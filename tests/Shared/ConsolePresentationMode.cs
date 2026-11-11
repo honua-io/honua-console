@@ -1,4 +1,4 @@
-namespace Honua.Console.IntegrationTests;
+namespace Honua.Console.TestFixtures;
 
 public enum ConsolePresentationMode
 {
