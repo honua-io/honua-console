@@ -20,17 +20,27 @@
         syncControls();
     }
 
-    function configure(isEnabled, storageKey) {
-        const nextKey = isEnabled ? storageKey : null;
-        if (enabled === isEnabled && key === nextKey) return;
-        enabled = isEnabled;
-        key = nextKey;
-        root.dataset.consoleThemeEnabled = String(enabled);
-        let saved;
-        try { saved = key ? localStorage.getItem(key) : null; } catch { /* Storage may be disabled. */ }
-        apply(saved);
+    function savedPreference() {
+        try { return key ? localStorage.getItem(key) : null; } catch { return null; /* Storage may be disabled. */ }
     }
-    window.honuaConsoleTheme = { configure };
+
+    function enable(storageKey) {
+        const nextKey = storageKey ?? null;
+        if (enabled && key === nextKey) return;
+        enabled = true;
+        key = nextKey;
+        root.dataset.consoleThemeEnabled = 'true';
+        apply(savedPreference());
+    }
+
+    function disable() {
+        if (!enabled && key === null) return;
+        enabled = false;
+        key = null;
+        root.dataset.consoleThemeEnabled = 'false';
+        apply(null);
+    }
+    window.honuaConsoleTheme = { enable, disable };
     apply(null);
     document.addEventListener('click', event => {
         if (!enabled || !event.target.closest?.('[data-console-theme-toggle]')) return;

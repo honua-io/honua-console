@@ -28,15 +28,22 @@
         {
             return;
         }
-        var enabled = V4.Enabled && !ConsoleEmbedRoutes.IsEmbed(Navigation);
-        var user = state.User;
+        if (!V4.Enabled || ConsoleEmbedRoutes.IsEmbed(Navigation))
+        {
+            await JavaScript.InvokeVoidAsync("honuaConsoleTheme.disable");
+            return;
+        }
+        await JavaScript.InvokeVoidAsync("honuaConsoleTheme.enable", PreferenceKey(state.User));
+    }
+
+    private string? PreferenceKey(System.Security.Claims.ClaimsPrincipal user)
+    {
         var id = user.Identity?.IsAuthenticated == true
             ? user.AccountId()
             : null;
-        var key = enabled && !string.IsNullOrEmpty(id)
-            ? "honua-theme:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.BaseUri.AbsoluteUri + "\n" + id)))
-            : null;
-        await JavaScript.InvokeVoidAsync("honuaConsoleTheme.configure", enabled, key);
+        return string.IsNullOrEmpty(id)
+            ? null
+            : "honua-theme:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Api.BaseUri.AbsoluteUri + "\n" + id)));
     }
 
     private void AuthenticationChanged(Task<AuthenticationState> state) => Refresh();
