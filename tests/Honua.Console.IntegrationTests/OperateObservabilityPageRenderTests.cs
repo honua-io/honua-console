@@ -48,6 +48,30 @@ public sealed class OperateObservabilityPageRenderTests
         Assert.Empty(registry.Current.Filters);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void JobProgressExposesItsIdentityAndNumericRange(bool v4Enabled)
+    {
+        using var context = new BunitContext();
+        context.Services.AddSingleton(new ConsoleV4Options { Enabled = v4Enabled });
+        context.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
+        context.Services.AddSingleton<IConsoleOperateObservabilityClient>(new StubOperateClient
+        {
+            Jobs = OperateSectionResult<IReadOnlyList<OperateJobRun>>.Allowed([BuildJob("progress-job")])
+        });
+        var page = context.Render<OperateObservabilityPage>();
+
+        page.WaitForAssertion(() =>
+        {
+            var progress = page.Find(".operate-progress[role='progressbar']");
+            Assert.Equal("progress-job progress", progress.GetAttribute("aria-label"));
+            Assert.Equal("0", progress.GetAttribute("aria-valuemin"));
+            Assert.Equal("100", progress.GetAttribute("aria-valuemax"));
+            Assert.Equal("50", progress.GetAttribute("aria-valuenow"));
+        });
+    }
+
     [Fact]
     public async Task AgentContextFollowsTheVisibleJob()
     {
