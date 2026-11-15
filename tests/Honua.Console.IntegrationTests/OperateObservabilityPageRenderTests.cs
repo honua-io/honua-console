@@ -85,14 +85,17 @@ public sealed class OperateObservabilityPageRenderTests
     [InlineData(true)]
     public void EventTimeline_PreservesDeduplicationAndSelectedEventEvidence(bool v4Enabled)
     {
-        var first = BuildEvent("evt-first", "First event", "corr-first");
-        var selected = BuildEvent("evt-selected", "Selected event", "corr-selected");
+        // Live-length ids (W3C traceparent correlations, 32-character job runs) so the Activity
+        // preview proves the phone-width layout keeps them inside the viewport.
+        var first = BuildEvent("evt-first", "First event", "00-6a559a1ccf9e3d173055c713cb153c14-fcdcdd227289e2b5-02");
+        var selected = BuildEvent("evt-selected", "Selected event", "00-e288af5a740e6c3560791fca26802ff3-3937449f00401fcd-02");
         using var context = new BunitContext();
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = v4Enabled });
         context.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
         context.Services.AddSingleton<IConsoleOperateObservabilityClient>(new StubOperateClient
         {
             Events = OperateSectionResult<IReadOnlyList<OperateEventRow>>.Allowed([first, selected, selected]),
+            Jobs = OperateSectionResult<IReadOnlyList<OperateJobRun>>.Allowed([BuildJob("38c955e23d90485d85d49063de02bd81")]),
         });
 
         var page = context.Render<OperateObservabilityPage>(parameters =>
@@ -104,7 +107,17 @@ public sealed class OperateObservabilityPageRenderTests
             Assert.Equal(selected.DetailHref, page.Find(".operate-selected-row a").GetAttribute("href"));
             Assert.Equal(selected.Message, page.Find("#event-detail-heading").TextContent);
             Assert.Contains(selected.CorrelationId, page.Find("[aria-labelledby='event-detail-heading']").TextContent);
+            Assert.Equal("38c955e23d90485d85d49063de02bd81", page.Find("#jobs table tbody td a").TextContent);
         });
+        var progress = page.Find("#jobs table .operate-progress");
+        Assert.Equal("progressbar", progress.GetAttribute("role"));
+        Assert.Equal("50", progress.GetAttribute("aria-valuenow"));
+        var headers = page.FindAll(".operate-event-table thead th").Select(header => header.TextContent).ToArray();
+        Assert.Equal(v4Enabled ? ["Time", "Action", "Severity", "What", "Reference"] : ["Time", "Kind", "Severity", "Message", "Correlation"], headers);
+        foreach (var row in page.FindAll("[data-timeline-row]"))
+        {
+            Assert.Equal(headers, row.QuerySelectorAll("td").Select(cell => cell.GetAttribute("data-label")).ToArray());
+        }
         if (v4Enabled) CatalogAdminPreview.Capture("activity-selected", page.Markup);
     }
 
