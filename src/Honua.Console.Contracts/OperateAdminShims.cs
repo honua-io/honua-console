@@ -1032,7 +1032,7 @@ public sealed record HonuaAdminUpdateMapServerSettingsRequest
 
 public sealed record HonuaAdminPublishedLayerSummary
 {
-    // SHIM(honua-sdk-dotnet#166): preserve Console identity while reading the server storage identifier.
+    // Preserve Console identity while reading the server storage identifier.
     [JsonPropertyName("storageLayerId")]
     public int LayerId { get; init; }
 

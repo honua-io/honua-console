@@ -351,15 +351,15 @@ public sealed class HonuaAdminOperateHttpClientPipelineTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PublishedLayerResponses_PreserveStorageLayerId(bool updateEnabled)
+    [InlineData("publish")]
+    [InlineData("enable")]
+    public async Task PublishedLayerResponses_PreserveStorageLayerId(string operation)
     {
         var handler = ScriptedHttpHandler.Returning(HttpStatusCode.OK,
             """{"success":true,"data":{"storageLayerId":27,"layerName":"Roads","serviceName":"transport","enabled":true}}""");
         using var client = CreateClient(handler);
 
-        var result = updateEnabled
+        var result = operation == "enable"
             ? await client.SetLayerEnabledAsync("conn-1", 27, true, "transport")
             : await client.PublishLayerAsync("conn-1", new Honua.Sdk.Admin.Models.PublishLayerRequest
             {
