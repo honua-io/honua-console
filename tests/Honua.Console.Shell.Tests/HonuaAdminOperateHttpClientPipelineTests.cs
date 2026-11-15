@@ -350,6 +350,29 @@ public sealed class HonuaAdminOperateHttpClientPipelineTests
         Assert.StartsWith("https://server.example/honua/api/v1/admin/", Assert.Single(handler.Requests).Uri?.AbsoluteUri);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishedLayerResponses_PreserveStorageLayerId(bool updateEnabled)
+    {
+        var handler = ScriptedHttpHandler.Returning(HttpStatusCode.OK,
+            """{"success":true,"data":{"storageLayerId":27,"layerName":"Roads","serviceName":"transport","enabled":true}}""");
+        using var client = CreateClient(handler);
+
+        var result = updateEnabled
+            ? await client.SetLayerEnabledAsync("conn-1", 27, true, "transport")
+            : await client.PublishLayerAsync("conn-1", new Honua.Sdk.Admin.Models.PublishLayerRequest
+            {
+                Schema = "public", Table = "roads", LayerName = "Roads", ServiceName = "transport"
+            });
+
+        Assert.Null(result.Issue);
+        Assert.NotNull(result.Data);
+        Assert.Equal(27, result.Data.LayerId);
+        Assert.Equal("Roads", result.Data.LayerName);
+        Assert.Equal("transport", result.Data.ServiceName);
+    }
+
     private const string FieldErrorBody = """
         {"errors":[
           {"code":"duplicate","fieldId":"name","message":"Already used"},

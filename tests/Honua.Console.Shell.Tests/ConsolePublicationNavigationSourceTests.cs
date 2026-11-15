@@ -59,8 +59,8 @@ public sealed class ConsolePublicationNavigationSourceTests
         {
             items = new[]
             {
-                new { layerId = 7, layerName = "Parcels", serviceName = "public roads", geometryType = "Polygon" },
-                new { layerId = 8, layerName = "Other", serviceName = "private", geometryType = "Point" }
+                new { storageLayerId = 7, layerName = "Parcels", serviceName = "public roads", geometryType = "Polygon" },
+                new { storageLayerId = 8, layerName = "Other", serviceName = "private", geometryType = "Point" }
             },
             page = 1,
             pageSize = 100,
@@ -84,7 +84,7 @@ public sealed class ConsolePublicationNavigationSourceTests
     {
         using var handler = new NavigationHandler(_ => SuccessfulEnvelope(new
         {
-            items = new[] { new { layerId = 9, layerName = "Roads" } },
+            items = new[] { new { storageLayerId = 9, layerName = "Roads" } },
             page = 1,
             pageSize = 100,
             total = 1
@@ -109,7 +109,7 @@ public sealed class ConsolePublicationNavigationSourceTests
             ? SuccessfulEnvelope(summaries)
             : SuccessfulEnvelope(new
             {
-                items = new[] { new { layerId = 7, layerName = "Roads", serviceName = "transport" } },
+                items = new[] { new { storageLayerId = 7, layerName = "Roads", serviceName = "transport" } },
                 page = 1,
                 pageSize = 100,
                 total = 1
@@ -164,7 +164,7 @@ public sealed class ConsolePublicationNavigationSourceTests
             ? new(HttpStatusCode.Forbidden)
             : SuccessfulEnvelope(new
             {
-                items = new[] { new { layerId = 1, layerName = "Roads", serviceName = "transport" } },
+                items = new[] { new { storageLayerId = 1, layerName = "Roads", serviceName = "transport" } },
                 page = 1,
                 pageSize = 100,
                 total = 1

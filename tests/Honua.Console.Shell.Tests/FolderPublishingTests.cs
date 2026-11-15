@@ -137,7 +137,7 @@ public sealed class FolderPublishingTests
             OnSend?.Invoke();
             if (LoseResponse) throw new HttpRequestException("The publication response was lost.");
             Binding = request.Options.TryGetValue(ConsoleAuthorityRequestOptions.Expected, out var binding) ? binding : null;
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { success = true, data = new { layerId = 7, layerName = "Parcels", serviceName = "logical service", enabled = true } }) };
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { success = true, data = new { storageLayerId = 7, layerName = "Parcels", serviceName = "logical service", enabled = true } }) };
         }
     }
 }

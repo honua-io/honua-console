@@ -151,6 +151,11 @@ Its query parser accepts Portal snippet `chrome` profiles (`full`,
 `minimal`, `none`), `legend`/`zoom` `on/off` controls, and only valid,
 non-degenerate WGS84 `extent=W,S,E,N` bounds.
 
+`HonuaAdminPublishedLayerSummary` keeps the Console-facing `LayerId` property
+while mapping the server's `storageLayerId` field explicitly. Catalog, navigation,
+workspace, publishing and enable-response tests pin this identity mapping. Owner:
+s-console-data; removal target: `honua-console#7` with the Operate SDK migration.
+
 ## Why This Boundary, Not "Whatever Works"
 
 Two alternatives were considered:
