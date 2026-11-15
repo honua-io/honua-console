@@ -9,6 +9,23 @@ namespace Honua.Console.Shell.Tests;
 public sealed class HonuaAdminCatalogReaderTests
 {
     [Fact]
+    public async Task EnabledResponseKeepsTheStorageLayerId()
+    {
+        using var client = Client(request =>
+        {
+            Assert.Equal(HttpMethod.Put, request.Method);
+            Assert.Equal("/api/v1/admin/connections/conn/layers/5/enabled?serviceName=roads", request.RequestUri!.PathAndQuery);
+            return """
+                {"success":true,"data":{"storageLayerId":5,"layerName":"Roads","enabled":true,"serviceName":"roads"}}
+                """;
+        });
+        var result = await client.SetLayerEnabledAsync("conn", 5, true, "roads");
+        Assert.NotNull(result.Data);
+        Assert.Equal(5, result.Data.LayerId);
+        Assert.True(result.Data.Enabled);
+    }
+
+    [Fact]
     public async Task PagedServiceListKeepsTheServerPage()
     {
         using var client = Client(_ => """
@@ -116,11 +133,12 @@ public sealed class HonuaAdminCatalogReaderTests
     public async Task PagedLayerListKeepsTheServerPage()
     {
         using var client = Client(_ => """
-            {"success":true,"data":{"items":[{"layerId":7,"layerName":"Parcels"}],"page":3,"pageSize":25,"total":40}}
+            {"success":true,"data":{"items":[{"storageLayerId":7,"layerName":"Parcels"}],"page":3,"pageSize":25,"total":40}}
             """);
         var page = await client.ListConnectionLayersAsync("conn", new HonuaAdminLayerListRequest(null, HonuaAdminCatalogQuery.First));
         Assert.True(page.Data is not null, page.Issue?.Detail);
         Assert.Equal("Parcels", Assert.Single(page.Data!.Items).LayerName);
+        Assert.Equal(7, Assert.Single(page.Data.Items).LayerId);
         Assert.Equal(3, page.Data.Page);
         Assert.Equal(25, page.Data.PageSize);
         Assert.Equal(40, page.Data.Total);
@@ -133,12 +151,13 @@ public sealed class HonuaAdminCatalogReaderTests
         {
             Assert.Equal(1, Page(request));
             return """
-                {"success":true,"data":[{"layerId":7,"layerName":"Parcels"},{"layerId":8,"layerName":"Roads"}]}
+                {"success":true,"data":[{"storageLayerId":7,"layerName":"Parcels"},{"storageLayerId":8,"layerName":"Roads"}]}
                 """;
         });
         var page = await client.ListConnectionLayersAsync("conn", new HonuaAdminLayerListRequest("roads", HonuaAdminCatalogQuery.First));
         Assert.True(page.Data is not null, page.Issue?.Detail);
         Assert.Equal(["Parcels", "Roads"], page.Data!.Items.Select(layer => layer.LayerName));
+        Assert.Equal([7, 8], page.Data.Items.Select(layer => layer.LayerId));
         Assert.Equal(1, page.Data.Page);
         Assert.Equal(2, page.Data.PageSize);
         Assert.Equal(2, page.Data.Total);
@@ -248,7 +267,7 @@ public sealed class HonuaAdminCatalogReaderTests
         using var client = Client(_ => JsonSerializer.Serialize(new
         {
             success = true,
-            data = new { items = new[] { new { serviceName = "roads", layerId = 7 } }, page, pageSize, total }
+            data = new { items = new[] { new { serviceName = "roads", storageLayerId = 7 } }, page, pageSize, total }
         }));
         var services = await ReadAllServices(client);
         var layers = await HonuaAdminCatalogReader.ReadAllAsync(

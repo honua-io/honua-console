@@ -32,6 +32,7 @@ public sealed class FolderPublishingTests
             AuthorityBinding = choice == "omit" ? null : "human-environment"
         });
         Assert.True(result.Succeeded, result.Detail);
+        Assert.Equal(7, result.LayerId);
         using var body = JsonDocument.Parse(handler.Body!);
         Assert.Equal("logical service", body.RootElement.GetProperty("serviceName").GetString());
         Assert.Equal("Public-service", body.RootElement.GetProperty("publicName").GetString());
@@ -137,7 +138,7 @@ public sealed class FolderPublishingTests
             OnSend?.Invoke();
             if (LoseResponse) throw new HttpRequestException("The publication response was lost.");
             Binding = request.Options.TryGetValue(ConsoleAuthorityRequestOptions.Expected, out var binding) ? binding : null;
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { success = true, data = new { layerId = 7, layerName = "Parcels", serviceName = "logical service", enabled = true } }) };
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { success = true, data = new { storageLayerId = 7, layerName = "Parcels", serviceName = "logical service", enabled = true } }) };
         }
     }
 }

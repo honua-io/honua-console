@@ -9,6 +9,24 @@ namespace Honua.Console.Shell.Tests;
 public sealed class ConsolePublicationNavigationSourceTests
 {
     [Fact]
+    public async Task CurrentPublishingContractKeepsEachStorageLayerDistinct()
+    {
+        using var handler = new NavigationHandler(_ => SuccessfulEnvelope(new
+        {
+            items = Enumerable.Range(3, 4).Select(id => new { storageLayerId = id, layerName = $"Layer {id}", serviceName = "roads" }),
+            page = 1,
+            pageSize = 100,
+            total = 4
+        }));
+        using var http = new HttpClient(handler);
+        using var client = new HonuaAdminOperateHttpClient(http, new(new Uri("https://fixture.invalid")));
+        var read = await new ServerConsolePublicationNavigationSource(client)
+            .ReadLayersAsync("roads", ["connection"], CancellationToken.None);
+        Assert.True(read.IsAllowed, read.Message);
+        Assert.Equal(Enumerable.Range(3, 4).Select(id => $"connection-layer-{id}"), read.Value!.Select(layer => layer.ResourceId));
+    }
+
+    [Fact]
     public async Task InitialReadForFiveHundredServicesDoesNotFetchConnectionsOrLayers()
     {
         using var handler = new NavigationHandler(_ => SuccessfulEnvelope(new
@@ -59,8 +77,8 @@ public sealed class ConsolePublicationNavigationSourceTests
         {
             items = new[]
             {
-                new { layerId = 7, layerName = "Parcels", serviceName = "public roads", geometryType = "Polygon" },
-                new { layerId = 8, layerName = "Other", serviceName = "private", geometryType = "Point" }
+                new { storageLayerId = 7, layerName = "Parcels", serviceName = "public roads", geometryType = "Polygon" },
+                new { storageLayerId = 8, layerName = "Other", serviceName = "private", geometryType = "Point" }
             },
             page = 1,
             pageSize = 100,
@@ -84,7 +102,7 @@ public sealed class ConsolePublicationNavigationSourceTests
     {
         using var handler = new NavigationHandler(_ => SuccessfulEnvelope(new
         {
-            items = new[] { new { layerId = 9, layerName = "Roads" } },
+            items = new[] { new { storageLayerId = 9, layerName = "Roads" } },
             page = 1,
             pageSize = 100,
             total = 1
@@ -109,7 +127,7 @@ public sealed class ConsolePublicationNavigationSourceTests
             ? SuccessfulEnvelope(summaries)
             : SuccessfulEnvelope(new
             {
-                items = new[] { new { layerId = 7, layerName = "Roads", serviceName = "transport" } },
+                items = new[] { new { storageLayerId = 7, layerName = "Roads", serviceName = "transport" } },
                 page = 1,
                 pageSize = 100,
                 total = 1
@@ -164,7 +182,7 @@ public sealed class ConsolePublicationNavigationSourceTests
             ? new(HttpStatusCode.Forbidden)
             : SuccessfulEnvelope(new
             {
-                items = new[] { new { layerId = 1, layerName = "Roads", serviceName = "transport" } },
+                items = new[] { new { storageLayerId = 1, layerName = "Roads", serviceName = "transport" } },
                 page = 1,
                 pageSize = 100,
                 total = 1

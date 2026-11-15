@@ -91,7 +91,7 @@ public sealed class ConsolePublicationExposureHttpTests(ITestOutputHelper output
                 : Enumerable.Range((page - 1) * 100, Math.Min(100, layerCount - (page - 1) * 100)).ToArray();
             return Task.FromResult(Envelope(new
             {
-                items = layers.Select(id => new { layerId = id, layerName = id == 7 ? "Bridges" : $"Layer {id}", serviceName = "z-parcels", geometryType = "LineString" }).ToArray(),
+                items = layers.Select(id => new { storageLayerId = id, layerName = id == 7 ? "Bridges" : $"Layer {id}", serviceName = "z-parcels", geometryType = "LineString" }).ToArray(),
                 page,
                 pageSize = 100,
                 total = layerCount
