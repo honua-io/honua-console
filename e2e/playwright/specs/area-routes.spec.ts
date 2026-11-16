@@ -26,7 +26,11 @@ for (const area of areas) {
 }
 
 async function expandNavigation(page: Page): Promise<boolean> {
-  const toggle = page.getByRole('button', {name:'Toggle navigation'});
+  const toggle = page.getByRole('button', {name:'Toggle navigation', includeHidden:true});
+  await expect(toggle).toBeAttached();
+  await page.waitForFunction(() => Array.from(
+    document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
+  ).every(link => link.sheet !== null));
   const compact = await toggle.isVisible();
   if (compact) {
     await toggle.press('Enter');
