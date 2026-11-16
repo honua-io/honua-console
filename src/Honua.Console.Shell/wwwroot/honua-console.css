@@ -2394,8 +2394,10 @@ p {
 .studio-field-grid label,
 .studio-stacked-field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px;
     min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .studio-field-grid span,
