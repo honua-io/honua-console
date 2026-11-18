@@ -224,6 +224,81 @@ test('polygon preview frames source bounds when the first idle has no rendered f
     });
 });
 
+test('unrendered polygon source features frame the preview at world zoom', async () => {
+    await fixture('camera-source-features', async ({ init, dispose, maps }) => {
+        const container = {};
+        assert.equal(await init(container, { styleUrl: 'https://api.example/styles/polygons.json', center: [0, 0], zoom: 1 }), true);
+        const map = maps[0];
+        map.features = [];
+        map.getStyle = () => ({
+            sources: { layer: { type: 'vector' } },
+            layers: [{ id: 'layer-fill', type: 'fill', source: 'layer', 'source-layer': 'layer' }],
+        });
+        map.querySourceFeatures = (source, options) => {
+            assert.equal(source, 'layer');
+            assert.equal(options.sourceLayer, 'layer');
+            return [{
+                geometry: {
+                    type: 'Polygon',
+                    coordinates: [[[-74.017, 40.703], [-73.943, 40.703], [-73.943, 40.812], [-74.017, 40.812], [-74.017, 40.703]]],
+                },
+            }];
+        };
+        map.fire('load');
+        assert.ok(map.center[0] < -73 && map.center[0] > -75);
+        assert.ok(map.center[1] > 40 && map.center[1] < 41);
+        assert.equal(map.zoom, 16);
+        dispose(container);
+    });
+});
+
+test('a 390px point preview frames source features when none are drawn', async () => {
+    await fixture('camera-narrow-points', async ({ init, dispose, maps }) => {
+        const container = {};
+        assert.equal(await init(container, { styleUrl: 'https://api.example/styles/points.json', center: [0, 0], zoom: 1 }), true);
+        const map = maps[0];
+        const canvas = { clientWidth: 390, clientHeight: 220 };
+        map.getCanvas = () => canvas;
+        map.features = [];
+        map.getStyle = () => ({
+            sources: { layer: { type: 'vector' } },
+            layers: [{ id: 'layer-points', type: 'circle', source: 'layer', 'source-layer': 'layer' }],
+        });
+        map.querySourceFeatures = () => [{ geometry: { coordinates: [[-74.006, 40.7128], [-73.9465, 40.8116]] } }];
+        map.fitBounds = (bounds, options) => {
+            map.padding = options.padding;
+            map.center = bounds[0].map((value, index) => (value + bounds[1][index]) / 2);
+            map.zoom = 16;
+        };
+        map.fire('load');
+        assert.equal(map.padding, 40);
+        assert.ok(map.center[0] < -73 && map.center[0] > -75);
+        assert.ok(map.center[1] > 40 && map.center[1] < 41);
+        dispose(container);
+    });
+});
+
+test('vector source bounds that arrive after load frame on sourcedata', async () => {
+    await fixture('camera-late-bounds', async ({ init, dispose, maps }) => {
+        const container = {};
+        assert.equal(await init(container, { styleUrl: 'https://api.example/styles/tilejson.json', center: [0, 0], zoom: 1 }), true);
+        const map = maps[0];
+        const style = {
+            sources: { layer: { type: 'vector' } },
+            layers: [{ id: 'layer-fill', type: 'fill', source: 'layer' }],
+        };
+        map.getStyle = () => style;
+        map.fire('load');
+        assert.deepEqual(map.center, [0, 0]);
+        style.sources.layer.bounds = [-74.017, 40.703, -73.943, 40.812];
+        map.fire('sourcedata');
+        assert.ok(map.center[0] < -73 && map.center[0] > -75);
+        assert.ok(map.center[1] > 40 && map.center[1] < 41);
+        assert.equal(map.zoom, 16);
+        dispose(container);
+    });
+});
+
 test('features that arrive after the first idle still frame the preview', async () => {
     await fixture('camera-late-features', async ({ init, dispose, maps }) => {
         const container = {};
