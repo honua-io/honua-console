@@ -113,8 +113,8 @@ function geographicBounds(value) {
     return [west, south, east, north];
 }
 
-// Padding must stay inside the canvas. A 390px preview is short enough that a fixed 40px
-// pad makes fitBounds throw, which used to abandon the frame.
+// Padding must stay inside the canvas. A fixed 40px pad is wider than a short 390px
+// preview, and fitBounds throws, so the frame retries until the canvas can hold the pad.
 function paddingFor(map) {
     const canvas = typeof map.getCanvas === 'function' ? map.getCanvas() : null;
     // No canvas probe (unit doubles) means a normal preview. A reported 0 is an unlaid-out pane.
@@ -126,18 +126,14 @@ function paddingFor(map) {
     return Math.max(0, Math.min(40, Math.floor(width / 2) - 8, Math.floor(height / 2) - 8));
 }
 
-function rememberFittedHome(map) {
-    map._homeCenter = map.getCenter().toArray();
-    map._homeZoom = map.getZoom();
-}
-
 function fitGeographic(map, bounds) {
     const padding = paddingFor(map);
     if (padding === null) {
         return false;
     }
     map.fitBounds([[bounds[0], bounds[1]], [bounds[2], bounds[3]]], { padding, maxZoom: 16, duration: 0 });
-    rememberFittedHome(map);
+    map._homeCenter = map.getCenter().toArray();
+    map._homeZoom = map.getZoom();
     return true;
 }
 
