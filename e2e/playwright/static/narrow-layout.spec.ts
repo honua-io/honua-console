@@ -61,10 +61,13 @@ test('sticky panes follow the measured top bar height', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, '/operate/connections', 'v4');
   const published = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--topbar-h').trim());
-  await expect.poll(published).toBe('48px');
+  const measured = () => page.evaluate(() => Math.ceil(document.querySelector('.console-topbar')!.getBoundingClientRect().height));
+  // The bar may wrap once the approval count renders, so compare against its measured height.
+  await expect.poll(async () => await published() === `${await measured()}px`).toBe(true);
+  const before = await measured();
   await page.evaluate(() => { document.querySelector<HTMLElement>('.console-topbar')!.style.paddingBlock = '20px'; });
-  const height = await page.evaluate(() => Math.ceil(document.querySelector('.console-topbar')!.getBoundingClientRect().height));
-  expect(height).toBeGreaterThan(48);
+  const height = await measured();
+  expect(height).toBeGreaterThan(before);
   await expect.poll(published).toBe(`${height}px`);
 });
 
