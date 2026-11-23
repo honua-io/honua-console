@@ -16,8 +16,11 @@ public sealed class ServingProtocolRouteTests
     [InlineData("Wfs20", "/wfs")]
     [InlineData("OgcFeatures", "/ogc/features")]
     [InlineData("OgcApiTiles", "/ogc/tiles")]
+    [InlineData("OGC-API-Tiles", "/ogc/tiles")]
     [InlineData("OgcApiMaps", "/ogc/maps")]
+    [InlineData("OGC-API-Maps", "/ogc/maps")]
     [InlineData("OgcApiCoverages", "/ogc/coverages")]
+    [InlineData("OGC-API-Coverages", "/ogc/coverages")]
     [InlineData("OData", "/odata")]
     [InlineData("Stac", "/stac")]
     public void ProtocolUrl_FolderPublication_UsesTheRegisteredPublicEndpoint(string protocol, string path)
