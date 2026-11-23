@@ -3,7 +3,7 @@ import { expect, request, type Locator, type Page, type TestInfo } from '@playwr
 
 export const serverUrl = process.env.HONUA_CONSOLE_E2E_SERVER_URL ?? 'http://127.0.0.1:8088';
 export type Session = { authenticated: boolean; principalId: string; environmentId: string; csrfToken: string; expiresAt: string };
-export type Draft = { draftId: string; itemId: string; ownerId: string; createdBy: string; envelope: { body: any } };
+export type Draft = { draftId: string; itemId: string; ownerId: string; createdBy: string; generation: number; envelope: { body: any } };
 
 /** Resolve the same subject again if Blazor replaces prerendered markup while scrolling. */
 export async function scrollForMilestone(subject: Locator) {

@@ -362,7 +362,9 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
       const layers = canvas.mapView?.map?.getStyle()?.layers;
       return layers?.find((layer: { id: string }) => layer.id === 'customer-attribute-labels')?.layout?.['text-field'];
     }), { message: 'the map must preview the label before Save', timeout: 30_000 }).toEqual(['get', 'name']);
-    expect((await readDraft(original.draftId)).envelope.body.mapSpec).toEqual(style);
+    const previewedDraft = await readDraft(original.draftId);
+    expect(previewedDraft.generation, 'preview must leave the server draft generation unchanged').toBe(authored.generation);
+    expect(previewedDraft.envelope.body.mapSpec).toEqual(style);
     await saveStyle.click();
     await expect(editor.getByRole('status')).toHaveText('Map style saved to the authorized draft.');
     await page.getByRole('button', { name: 'Return to map', exact: true }).click();
