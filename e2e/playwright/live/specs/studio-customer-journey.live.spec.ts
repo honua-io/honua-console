@@ -296,6 +296,8 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
     // Use Maputnik's shipped full-style editor for the attribute-label layer. This is
     // a real keyboard edit/blur/save through the sandboxed UI, preserving all authorized sources.
     const frame = editor.frameLocator('iframe');
+    const saveStyle = editor.getByRole('button', { name: 'Save map style', exact: true });
+    await expect(saveStyle).toBeDisabled();
     const withLabels = structuredClone(style);
     withLabels.layers.push({ id: 'customer-attribute-labels', type: 'symbol', source: fill.source,
       metadata: { 'honua:compositionLayerId': first.envelope.body.layers[0].id },
@@ -349,9 +351,19 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
     await page.keyboard.insertText(',' + JSON.stringify(withLabels.layers.at(-1)) + '\n');
     await expect(code).toContainText('customer-attribute-labels');
     await code.press('Tab');
-    await expect(editor.getByRole('status')).toHaveText('Unsaved visual edits. Preview only.', { timeout: 30_000 });
     await frame.getByRole('button', { name: 'Close', exact: true }).click();
-    await editor.getByRole('button', { name: 'Save map style', exact: true }).click();
+    // The navigation guard can replace the preview message while the edit stays dirty.
+    await expect(editor.getByRole('status')).toHaveText(
+      /^(?:Unsaved visual edits\. Preview only\.|Save or discard visual style edits before leaving\.)$/,
+      { timeout: 30_000 },
+    );
+    await expect(saveStyle).toBeEnabled();
+    await expect.poll(() => page.locator('honua-studio-canvas').evaluate((canvas: any) => {
+      const layers = canvas.mapView?.map?.getStyle()?.layers;
+      return layers?.find((layer: { id: string }) => layer.id === 'customer-attribute-labels')?.layout?.['text-field'];
+    }), { message: 'the map must preview the label before Save', timeout: 30_000 }).toEqual(['get', 'name']);
+    expect((await readDraft(original.draftId)).envelope.body.mapSpec).toEqual(style);
+    await saveStyle.click();
     await expect(editor.getByRole('status')).toHaveText('Map style saved to the authorized draft.');
     await page.getByRole('button', { name: 'Return to map', exact: true }).click();
     const labelled = await readDraft(original.draftId);
