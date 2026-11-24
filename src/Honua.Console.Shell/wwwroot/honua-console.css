@@ -9229,6 +9229,10 @@ button.console-chip:focus-visible {
     flex-wrap: wrap;
 }
 
+.approval-inbox-page:not(.approval-inbox-v4) .approval-inbox-detail .proposal-approval-reason {
+    max-inline-size: 100%;
+}
+
 .approval-inbox-select {
     display: flex;
     flex-direction: column;
