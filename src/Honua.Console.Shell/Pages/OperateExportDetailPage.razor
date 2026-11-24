@@ -114,6 +114,7 @@
     private ConsoleConfirmDialog? _confirm;
     private OperateSectionResult<ExportResponse>? _result;
     private string? _loadedExportId;
+    private long _loadGeneration;
     private string? _notice;
     private bool _pending;
 
@@ -125,7 +126,7 @@
         Unsaved = new() { PendingOperationCount = (_result is null ? 1 : 0) + (_pending ? 1 : 0) }
     };
 
-    // Re-read only when the route names another Export; a reply for a different Export is dropped.
+    // Only the latest read can update the page, even when the route returns to an earlier Export.
     protected override async Task OnParametersSetAsync()
     {
         if (ExportId == _loadedExportId)
@@ -134,10 +135,11 @@
         }
 
         var exportId = _loadedExportId = ExportId;
+        var loadGeneration = ++_loadGeneration;
         _result = null;
         _notice = null;
         var result = await Exports.GetAsync(exportId);
-        if (exportId == ExportId)
+        if (loadGeneration == _loadGeneration)
         {
             _result = result;
         }

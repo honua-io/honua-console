@@ -88,6 +88,31 @@ public sealed class ExportsDraftGuardTests
     }
 
     [Fact]
+    public void ReturningToAnExportKeepsTheLatestDetailWhenAnEarlierReadFinishes()
+    {
+        using var fixture = new ExportsPageFixture();
+        var client = fixture.Client;
+        var firstRead = new TaskCompletionSource<OperateSectionResult<ExportResponse>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.PendingDetail = firstRead.Task;
+        var page = fixture.Context.Render<OperateExportDetailPage>(parameters => parameters.Add(p => p.ExportId, "parcels"));
+
+        client.PendingDetail = null;
+        client.Detail = OperateSectionResult<ExportResponse>.Allowed(new ExportResponse { Id = "roads", Title = "County roads" });
+        page.Render(parameters => parameters.Add(p => p.ExportId, "roads"));
+        Assert.Equal("County roads", page.Find("h1").TextContent);
+
+        client.Detail = OperateSectionResult<ExportResponse>.Allowed(new ExportResponse { Id = "parcels", Title = "Current parcels" });
+        page.Render(parameters => parameters.Add(p => p.ExportId, "parcels"));
+        Assert.Equal("Current parcels", page.Find("h1").TextContent);
+        Assert.Equal(new[] { "parcels", "roads", "parcels" }, client.GetCalls);
+
+        var renderCount = page.RenderCount;
+        firstRead.SetResult(OperateSectionResult<ExportResponse>.Allowed(new ExportResponse { Id = "parcels", Title = "Earlier parcels" }));
+        page.WaitForState(() => page.RenderCount > renderCount);
+        Assert.Equal("Current parcels", page.Find("h1").TextContent);
+    }
+
+    [Fact]
     public async Task AnEmptyUnpublishReplyKeepsTheShownVersions()
     {
         using var fixture = new ExportsPageFixture();
