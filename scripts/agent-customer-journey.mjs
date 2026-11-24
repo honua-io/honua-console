@@ -143,7 +143,11 @@ export async function exerciseAgentPublication({ serverUrl, proposerKey, verifie
       value => value.items?.some(item => item.action === 'operation.completed'));
     if (!audit.items.some(item => item.action === 'operation.completed' && item.actor === expectedActor))
       throw new Error('Published operation audit does not identify the MCP actor');
-    const record = { dataset: dataset.name, format: dataset.format, layerId: id, geometryType: layer.geometryType, fields: layer.fields, actorOperationId: result.operationInstanceId, actor: expectedActor };
+    const record = {
+      dataset: dataset.name, format: dataset.format, connectionId: imported.connectionId,
+      layerId: id, geometryType: layer.geometryType, fields: layer.fields,
+      actorOperationId: result.operationInstanceId, actor: expectedActor,
+    };
     await observe('published', record);
     output.push(record);
   }
