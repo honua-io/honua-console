@@ -114,6 +114,19 @@ public sealed class ServiceImportOperationTests
     }
 
     [Fact]
+    public async Task GetImportJob_NotImplemented_ReportsUnsupportedAndStopsPolling()
+    {
+        var operation = CreateOperation(_ => new HttpResponseMessage(HttpStatusCode.NotImplemented));
+
+        var job = await operation.GetImportJobAsync("job-1");
+
+        Assert.Equal("Unsupported", job.Status);
+        Assert.True(job.Terminal);
+        Assert.False(job.TransientFailure);
+        Assert.False(job.Succeeded);
+    }
+
+    [Fact]
     public async Task GetImportJob_TransportFailure_IsNotTerminal_AndFlagsTransient()
     {
         var operation = CreateOperation(_ => throw new HttpRequestException("connection refused"));

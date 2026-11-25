@@ -138,9 +138,8 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
     }
 
     // Distinguishes a transport/transient failure (worth retrying — the import may still be running) from a
-    // definitive issue that will not change by polling again. Transport failures carry no status code; 5xx and
-    // the standard transient 408/429 statuses may recover; everything else (401/403/404/405/501, other 4xx)
-    // is definitive.
+    // definitive issue that will not change by polling again. A 501 response indicates an unsupported status
+    // endpoint and ends polling.
     private static bool IsTransientIssue(HonuaAdminEndpointIssue? issue)
     {
         if (issue is null)
@@ -153,6 +152,7 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
         {
             null => true,
             408 or 429 => true,
+            501 => false,
             >= 500 => true,
             _ => false,
         };
