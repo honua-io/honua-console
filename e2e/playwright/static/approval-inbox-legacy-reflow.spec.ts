@@ -30,11 +30,7 @@ const proposals = [
   },
 ];
 
-async function mockProposals(page: Page, v4Enabled: boolean) {
-  await page.route(`${origin}/console/config.json`, async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json(), v4Enabled } });
-  });
+async function mockProposals(page: Page) {
   await page.route(`${origin}/api/v1/admin/proposals**`, async route => {
     const pathname = new URL(route.request().url()).pathname;
     const matched = proposals.find(item => pathname.endsWith(`/${item.proposalId}`));
@@ -71,7 +67,11 @@ for (const v4Enabled of [false, true]) {
   for (const fontSize of [16, 32]) {
     test(`approvals inbox fits viewport with v4=${v4Enabled} at ${fontSize}px text`, async ({ page }, testInfo) => {
       const width = testInfo.project.name === 'mobile' ? 390 : 1280;
-      await mockProposals(page, v4Enabled);
+      await page.route(`${origin}/console/config.json`, async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), v4Enabled } });
+      });
+      await mockProposals(page);
       await page.setViewportSize({ width, height: 900 });
       await signInWithFixturePassword(page, origin, '/inbox');
       await page.waitForURL(url => url.pathname === '/console/inbox');
