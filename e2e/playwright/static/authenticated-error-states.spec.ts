@@ -5,24 +5,22 @@ const origin = 'http://127.0.0.1:5185';
 
 test.describe('Authenticated error states', () => {
   test('401 on a same-origin manager-bound route clears the session and redirects to sign-in', async ({ page }) => {
-    let expireSession = false;
     await page.route(`${origin}/api/v1/admin/observability/ops-health`, route => route.fulfill({
       status: 401,
       contentType: 'application/json',
       body: JSON.stringify({ title: 'Unauthorized', status: 401 }),
     }));
-    await page.route(`${origin}/api/v1/admin/auth/session`, route => {
-      if (expireSession && route.request().method() === 'GET') {
-        return route.fulfill({ status: 401 });
-      }
-      return route.continue();
-    });
 
     await signInWithFixturePassword(page, origin, '/operate/connections');
     await page.waitForURL(url => url.pathname === '/console/operate/connections');
 
-    expireSession = true;
-    await page.goto(`${origin}/console/operate/health`);
+    const toggle = page.getByRole('button', { name: 'Toggle navigation', exact: true });
+    if (await toggle.isVisible()) await toggle.click();
+    const operateMenu = page.locator('[data-navigation-menu="Operate"]');
+    await operateMenu.locator('summary').click();
+    const healthResponse = page.waitForResponse(`${origin}/api/v1/admin/observability/ops-health`);
+    await operateMenu.getByRole('link', { name: 'Health', exact: true }).click();
+    expect((await healthResponse).status()).toBe(401);
     await expect(page).toHaveURL(`${origin}/console/auth/signin?returnTo=%2Foperate%2Fhealth`);
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in', exact: true })).toBeVisible();
     await expect(page.getByText('Permission required')).toHaveCount(0);
