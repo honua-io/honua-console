@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -89,8 +88,19 @@ async function obtainReleaseArchive(lock, { cacheDirectory, fetchImpl, limits })
 }
 
 async function readCachedArchive(path, maxArchiveBytes) {
-  if (!existsSync(path) || (await stat(path)).size > maxArchiveBytes) return undefined;
-  return readFile(path);
+  let handle;
+  try {
+    handle = await open(path, "r");
+  } catch (error) {
+    if (error?.code === "ENOENT") return undefined;
+    throw error;
+  }
+  try {
+    if ((await handle.stat()).size > maxArchiveBytes) return undefined;
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
 }
 
 async function downloadArchive(url, { fetchImpl, maxArchiveBytes }) {
