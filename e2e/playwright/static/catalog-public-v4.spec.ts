@@ -177,3 +177,86 @@ test('public catalog explains when the result set is incomplete', async ({ page 
     .toBeVisible();
   expect(requestedCursors).toEqual([null, '2', '3', '4']);
 });
+
+async function assertPhoneSingleColumnCatalog(page: Page, label: string) {
+  const layout = await page.evaluate(() => {
+    const facets = document.querySelector('.public-catalog-facets')?.getBoundingClientRect();
+    const results = document.querySelector('.public-catalog-results')?.getBoundingClientRect();
+    const cards = Array.from(document.querySelectorAll('.public-catalog-card')).map(el => el.getBoundingClientRect());
+    const links = Array.from(document.querySelectorAll('.public-catalog-card h3 a')).map(el => ({
+      text: el.textContent?.trim() ?? '',
+      rect: el.getBoundingClientRect(),
+    }));
+    return {
+      innerWidth: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      facetsBottom: facets?.bottom ?? Infinity,
+      resultsTop: results?.top ?? -Infinity,
+      cardCount: cards.length,
+      firstCardBottom: cards[0]?.bottom ?? Infinity,
+      secondCardTop: cards[1]?.top ?? -Infinity,
+      links,
+    };
+  });
+  expect(layout.scrollWidth, `horizontal overflow (${label})`).toBeLessThanOrEqual(layout.innerWidth);
+  expect(layout.facetsBottom, `catalog facets must sit above results (${label})`).toBeLessThanOrEqual(layout.resultsTop + 1);
+  expect(layout.cardCount).toBeGreaterThanOrEqual(2);
+  expect(layout.firstCardBottom, `catalog cards must stack in a single column (${label})`).toBeLessThanOrEqual(layout.secondCardTop + 1);
+  for (const link of layout.links) {
+    expect(link.text.length, `readable link text (${label})`).toBeGreaterThan(0);
+    expect(link.rect.width, `link visible width (${label})`).toBeGreaterThan(0);
+    expect(link.rect.height, `link visible height (${label})`).toBeGreaterThan(0);
+    expect(link.rect.right, `item link fits viewport (${label})`).toBeLessThanOrEqual(layout.innerWidth + 1);
+  }
+}
+
+async function assertPhoneSingleColumnItem(page: Page, label: string) {
+  const layout = await page.evaluate(() => {
+    const main = document.querySelector('.public-item-main')?.getBoundingClientRect();
+    const aside = document.querySelector('.public-item-aside')?.getBoundingClientRect();
+    const links = Array.from(document.querySelectorAll('.share-opendata-back, [data-share-opendata-downloads] a'))
+      .map(el => ({ text: el.textContent?.trim() ?? '', rect: el.getBoundingClientRect() }));
+    return {
+      innerWidth: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      mainBottom: main?.bottom ?? Infinity,
+      asideTop: aside?.top ?? -Infinity,
+      links,
+    };
+  });
+  expect(layout.scrollWidth, `horizontal overflow (${label})`).toBeLessThanOrEqual(layout.innerWidth);
+  expect(layout.mainBottom, `public item main column must sit above details aside (${label})`).toBeLessThanOrEqual(layout.asideTop + 1);
+  expect(layout.links.length).toBeGreaterThanOrEqual(2);
+  for (const link of layout.links) {
+    expect(link.text.length, `readable item link text (${label})`).toBeGreaterThan(0);
+    expect(link.rect.width, `item link visible width (${label})`).toBeGreaterThan(0);
+    expect(link.rect.right, `item link fits viewport (${label})`).toBeLessThanOrEqual(layout.innerWidth + 1);
+  }
+}
+
+for (const fontSize of [16, 32]) {
+  test(`public catalog phone layout stacks facets above single-column results at ${fontSize}px text`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Phone layout verification runs on the 390px mobile project.');
+    await mockPublications(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(origin + publicCatalog);
+    await expect(page.getByRole('heading', { name: 'Explore open data', exact: true })).toBeVisible();
+    await expect(page.locator('.public-catalog-facets')).toBeVisible();
+    if (fontSize !== 16) {
+      await page.addStyleTag({ content: `html { font-size: ${fontSize}px !important; }` });
+    }
+    await assertPhoneSingleColumnCatalog(page, `public catalog 390px ${fontSize}px`);
+  });
+
+  test(`public item phone layout stays single-column with readable links at ${fontSize}px text`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'mobile', 'Phone layout verification runs on the 390px mobile project.');
+    await mockPublications(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(origin + publicCatalog + '/items/' + item.itemId);
+    await expect(page.getByRole('heading', { name: item.title, exact: true })).toBeVisible();
+    if (fontSize !== 16) {
+      await page.addStyleTag({ content: `html { font-size: ${fontSize}px !important; }` });
+    }
+    await assertPhoneSingleColumnItem(page, `public item 390px ${fontSize}px`);
+  });
+}

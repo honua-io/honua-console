@@ -69,8 +69,25 @@ async function checkSelectionAndClose(page: Page, proposalId: string, context: s
   await rowButton.click();
   const panel = page.locator(`.proposal-approval-panel[data-proposal-id="${proposalId}"]`);
   await expect(panel).toBeVisible();
-  await expect(panel.locator('#proposal-approval-reason')).toBeVisible();
+  const reason = panel.locator('#proposal-approval-reason');
+  await expect(reason).toBeVisible();
   await assertNoOverflow(page, `${context} open ${proposalId}`);
+  const boxes = await page.evaluate(id => {
+    const p = document.querySelector(`.proposal-approval-panel[data-proposal-id="${id}"]`);
+    const t = p?.querySelector('#proposal-approval-reason');
+    const pr = p?.getBoundingClientRect();
+    const tr = t?.getBoundingClientRect();
+    return {
+      innerWidth: window.innerWidth,
+      panelRight: pr?.right ?? Infinity,
+      panelWidth: pr?.width ?? 0,
+      reasonRight: tr?.right ?? Infinity,
+      reasonWidth: tr?.width ?? 0,
+    };
+  }, proposalId);
+  expect(boxes.panelRight, `panel exceeds viewport (${context} ${proposalId})`).toBeLessThanOrEqual(boxes.innerWidth + 1);
+  expect(boxes.reasonRight, `reason textarea exceeds panel (${context} ${proposalId})`).toBeLessThanOrEqual(boxes.panelRight + 1);
+  expect(boxes.reasonWidth, `reason textarea wider than panel (${context} ${proposalId})`).toBeLessThanOrEqual(boxes.panelWidth + 1);
   const closeButton = page.getByRole('button', { name: 'Close review', exact: true });
   await closeButton.click();
   await expect(panel).toHaveCount(0);
