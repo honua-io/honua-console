@@ -35,8 +35,7 @@ internal static class ConsoleShellConfiguration
     {
         foreach (var key in keys)
         {
-            var value = configuration[key];
-            if (!string.IsNullOrWhiteSpace(value))
+            if (configuration[key] is { } value)
             {
                 return value;
             }
