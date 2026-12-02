@@ -49,7 +49,7 @@
         <div class="console-action-row">
             @if (ConsoleSafeUrl.NormalizeHttpOrRelativeUrl(sel.Route) is { } safeRoute)
             {
-                <a class="console-button" href="@safeRoute" target="_blank" rel="noopener noreferrer" data-preview-open-route>Open route</a>
+                <a class="console-button" href="@HonuaServedRoutes.BrowserHrefFor(sel.ProtocolId, safeRoute)" target="_blank" rel="noopener noreferrer" data-preview-open-route>Open route</a>
             }
             else
             {

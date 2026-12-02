@@ -35,4 +35,36 @@ public static class HonuaServedRoutes
     public static string CatalogPathFor(string? serviceName, string protocol, string? folderName = null) =>
         PathFor(serviceName, protocol, folderName)
         ?? throw new InvalidOperationException($"Catalog protocol '{protocol}' has no served route.");
+
+    public static string BrowserHrefFor(string? protocol, string url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !IsGeoServicesProtocol(protocol))
+        {
+            return url;
+        }
+
+        var hashIndex = url.IndexOf('#');
+        var withoutFragment = hashIndex >= 0 ? url[..hashIndex] : url;
+        var fragment = hashIndex >= 0 ? url[hashIndex..] : string.Empty;
+
+        var queryIndex = withoutFragment.IndexOf('?');
+        if (queryIndex >= 0)
+        {
+            var query = withoutFragment[(queryIndex + 1)..];
+            if (query.Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Any(pair => pair.StartsWith("f=", StringComparison.OrdinalIgnoreCase)))
+            {
+                return url;
+            }
+
+            var separator = query.Length == 0 ? string.Empty : "&";
+            return $"{withoutFragment}{separator}f=pjson{fragment}";
+        }
+
+        return $"{withoutFragment}?f=pjson{fragment}";
+    }
+
+    private static bool IsGeoServicesProtocol(string? protocol) =>
+        protocol?.Trim().ToLowerInvariant() is
+            "featureserver" or "mapserver" or "imageserver" or "gpserver" or "vectortileserver";
 }

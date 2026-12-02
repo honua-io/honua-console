@@ -1,6 +1,6 @@
 @if (Endpoint.Url is { } url)
 {
-    <a class="console-service-web-service" href="@url" target="_blank" rel="noopener"><span>@Endpoint.Name</span><small>@url</small></a>
+    <a class="console-service-web-service" href="@HonuaServedRoutes.BrowserHrefFor(Endpoint.Name, url)" target="_blank" rel="noopener"><span>@Endpoint.Name</span><small>@url</small></a>
 }
 else
 {

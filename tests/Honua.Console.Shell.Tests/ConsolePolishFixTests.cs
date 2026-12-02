@@ -35,6 +35,17 @@ public sealed class ConsolePolishFixTests
         Assert.Equal(expectedPath, HonuaServedRoutes.PathFor(service, protocol, folder));
     }
 
+    [Theory]
+    [InlineData("FeatureServer", "https://localhost:8787/rest/services/PublicWorks/Maui_Transportation/FeatureServer", "https://localhost:8787/rest/services/PublicWorks/Maui_Transportation/FeatureServer?f=pjson")]
+    [InlineData("MapServer", "https://localhost:8787/rest/services/Planning/Maui_Parcels/MapServer", "https://localhost:8787/rest/services/Planning/Maui_Parcels/MapServer?f=pjson")]
+    [InlineData("VectorTileServer", "https://localhost:8787/rest/services/Planning/Maui_Parcels/VectorTileServer", "https://localhost:8787/rest/services/Planning/Maui_Parcels/VectorTileServer?f=pjson")]
+    [InlineData("FeatureServer", "https://localhost:8787/rest/services/a/FeatureServer?f=json", "https://localhost:8787/rest/services/a/FeatureServer?f=json")]
+    [InlineData("OgcFeatures", "https://localhost:8787/ogc/features", "https://localhost:8787/ogc/features")]
+    public void BrowserHrefForAppendsPjsonToGeoServicesLinks(string protocol, string input, string expected)
+    {
+        Assert.Equal(expected, HonuaServedRoutes.BrowserHrefFor(protocol, input));
+    }
+
     [Fact]
     public async Task OperateHealthRendersNotDeclaredInsteadOfSkewedWhenNoPlatformReleaseDeclared()
     {

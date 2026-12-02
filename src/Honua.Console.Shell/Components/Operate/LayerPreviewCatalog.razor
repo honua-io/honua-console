@@ -68,7 +68,7 @@
                                                 aria-label="Map @node.Name" @onclick="() => Select(node, routed[0])">Map</button>
                                         @foreach (var publication in routed.Take(CommonFormatCount))
                                         {
-                                            <a href="@publication.Route" target="_blank" rel="noopener" data-catalog-route="@publication.ProtocolId"
+                                            <a href="@HonuaServedRoutes.BrowserHrefFor(publication.ProtocolId, publication.Route!)" target="_blank" rel="noopener" data-catalog-route="@publication.ProtocolId"
                                                aria-label="@publication.ProtocolLabel for @node.Name">@publication.ProtocolLabel</a>
                                         }
                                     </div>
