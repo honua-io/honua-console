@@ -38,9 +38,9 @@ public static class ConsoleNavigation
             Data,
             new("/operate/connections", "Connections"),
             AddData,
-            Studio,
+            Studio with { FullModeOnly = true },
             new("/operate/exports", "Exports"),
-            new("/catalog", "Catalog & Sharing")
+            new("/catalog", "Catalog & Sharing") { RequiredArea = "catalog" }
         ]),
         new("Operations", [
             new("/approvals", "Approvals"),
@@ -49,15 +49,15 @@ public static class ConsoleNavigation
             new("/operate/deploy", "Deploy & Releases")
         ]),
         new("Security & Access", [
-            new("/operate/access/members", "Users"),
-            new("/operate/access", "Roles & Permissions"),
-            new("/operate/settings/api-keys", "API Keys"),
-            new("/operate/settings/identity", "SSO / OIDC"),
-            new("/operate/settings/oauth", "OAuth2 Clients"),
-            new("/operate/settings/data-security", "Data Security")
+            new("/operate/access/members", "Users") { FullModeOnly = true },
+            new("/operate/access", "Roles & Permissions") { FullModeOnly = true },
+            new("/operate/settings/api-keys", "API Keys") { FullModeOnly = true },
+            new("/operate/settings/identity", "SSO / OIDC") { FullModeOnly = true },
+            new("/operate/settings/oauth", "OAuth2 Clients") { FullModeOnly = true },
+            new("/operate/settings/data-security", "Data Security") { FullModeOnly = true }
         ]),
         new("Settings", [
-            new("/operate/settings", "Server Settings & CORS"),
+            new("/operate/settings", "Server Settings & CORS") { FullModeOnly = true },
             new("/environments", "Environments"),
             new("/support", "Support")
         ])
@@ -92,12 +92,17 @@ public static class ConsoleNavigation
                 groups.Add(new("Catalogs", [
                     new("/catalogs", "Catalogs"),
                     new("/metadata/fields", "Metadata fields"),
-                    new("/operate/catalogs", "Discovery endpoints"),
-                    new("/share/manage", "Open Data access")
+                    new("/operate/catalogs", "Discovery endpoints") { FullModeOnly = true },
+                    new("/share/manage", "Open Data access") { FullModeOnly = true, RequiredArea = "share" }
                 ]));
             }
 
-            groups.Add(group);
+            var destinations = group.Destinations
+                .Select(entry => entry.Path == "/catalog"
+                    ? entry with { Label = "Content" }
+                    : entry)
+                .ToArray();
+            groups.Add(group with { Destinations = destinations });
         }
 
         return groups;

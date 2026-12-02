@@ -48,7 +48,7 @@ public sealed class OperateConnectionV4RenderTests
 
         var page = context.Render<OperateConnectionsPage>();
 
-        Assert.Equal("/console/operate/connections/new/object-storage", page.Find("[data-add-object-storage]").GetAttribute("href"));
+        Assert.Equal("/console/operate/connections/new", page.Find("[data-add-connection]").GetAttribute("href"));
         var browse = Assert.Single(page.FindAll("[data-browse-bucket]"));
         Assert.Equal($"/console/operate/connections/{bucketId}/objects", browse.GetAttribute("href"));
     }

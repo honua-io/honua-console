@@ -44,11 +44,22 @@ public sealed class OperateLayerFieldAliasHiddenTests
 
         var page = ctx.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, layerReference));
 
+        if (enabled)
+        {
+            page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-fields-tab")), TimeSpan.FromSeconds(5));
+            Assert.NotNull(page.Find("#layer-style-tab"));
+            page.Find("#layer-fields-tab").Click();
+        }
+        else
+        {
+            page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-layer-style-link]")), TimeSpan.FromSeconds(5));
+            Assert.Equal($"{mount}operate/layers/{ResourceId}/style", page.Find("[data-layer-style-link]").GetAttribute("href"));
+        }
+
         page.WaitForAssertion(
             () => Assert.NotEmpty(page.FindAll("[data-field-row]")),
             TimeSpan.FromSeconds(5));
 
-        Assert.Equal($"{mount}operate/layers/{ResourceId}/style", page.Find("[data-layer-style-link]").GetAttribute("href"));
         var registry = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>();
         Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
         if (enabled)
@@ -66,13 +77,20 @@ public sealed class OperateLayerFieldAliasHiddenTests
 
         // Author a new alias + hide the field, then Save.
         page.Find("[data-field-alias]").Change("Status code");
-        page.Find("[data-field-hidden]").Change(true);
+        if (enabled)
+        {
+            page.Find("[data-field-visible]").Change(false);
+        }
+        else
+        {
+            page.Find("[data-field-hidden]").Change(true);
+        }
         if (enabled)
         {
             Assert.Equal(2, registry.Current.Unsaved.ChangedFieldCount);
             Assert.DoesNotContain("Status code", System.Text.Json.JsonSerializer.Serialize(registry.Current.Unsaved), StringComparison.Ordinal);
         }
-        page.Find("[data-field-save]").Click();
+        page.Find(enabled ? "[data-fields-save-all]" : "[data-field-save]").Click();
 
         // (1) The Save issued exactly one configuration update with Alias/Hidden populated.
         page.WaitForAssertion(
@@ -91,7 +109,15 @@ public sealed class OperateLayerFieldAliasHiddenTests
         page.WaitForAssertion(
             () => Assert.Contains("Status code", page.Find("[data-field-alias]").GetAttribute("value")!, StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
-        Assert.True(page.Find("[data-field-hidden]").HasAttribute("checked"));
+        if (enabled)
+        {
+            Assert.False(page.Find("[data-field-visible]").HasAttribute("checked"));
+            Assert.Equal("true", page.Find("[data-field-visible]").GetAttribute("data-field-hidden"));
+        }
+        else
+        {
+            Assert.True(page.Find("[data-field-hidden]").HasAttribute("checked"));
+        }
         Assert.Contains("Updated", page.Find("[data-field-result]").TextContent, StringComparison.Ordinal);
         if (enabled)
         {

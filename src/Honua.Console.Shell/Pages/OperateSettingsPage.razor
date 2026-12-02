@@ -148,42 +148,45 @@
         <OperateCapabilityStateList States="@_states" />
         <ConsoleConnectionNotice Heading="Could not read server info" Error="@_loadError" Busy="@_loading" OnRetry="LoadServerInfoAsync" />
 
-        <ConsolePanel Title="Server Information" HeadingId="server-configuration-heading">
-            @if (_loading)
-            {
-                <p class="console-muted" role="status">Reading server information…</p>
-            }
-            else if (_loadError is null && _settingsChanges.Count == 0)
-            {
-                <p class="console-muted">No additional server configuration details were reported.</p>
-            }
-            else if (_settingsChanges.Count > 0)
-            {
-                <ConsoleTableRegion Class="console-table-wrap" Label="Server information">
-                    <table class="console-table" data-server-info-table>
-                        <thead>
-                            <tr>
-                                <th scope="col">Category</th>
-                                <th scope="col">Setting</th>
-                                <th scope="col">Current value</th>
-                                <th scope="col">Scope</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var setting in _settingsChanges)
-                            {
+        @if (_loading || _settingsChanges.Count > 0 || (_loadError is null && _states.Count == 0))
+        {
+            <ConsolePanel Title="Server Information" HeadingId="server-configuration-heading">
+                @if (_loading)
+                {
+                    <p class="console-muted" role="status" data-server-info-loading>Reading server information…</p>
+                }
+                else if (_settingsChanges.Count == 0)
+                {
+                    <p class="console-muted" data-server-info-empty>No additional server configuration details were reported.</p>
+                }
+                else
+                {
+                    <ConsoleTableRegion Class="console-table-wrap" Label="Server information">
+                        <table class="console-table" data-server-info-table>
+                            <thead>
                                 <tr>
-                                    <td>@setting.Category</td>
-                                    <td>@setting.Name</td>
-                                    <td>@setting.ProposedChange</td>
-                                    <td>@setting.ApplyScope</td>
+                                    <th scope="col">Category</th>
+                                    <th scope="col">Setting</th>
+                                    <th scope="col">Current value</th>
+                                    <th scope="col">Scope</th>
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
-                </ConsoleTableRegion>
-            }
-        </ConsolePanel>
+                            </thead>
+                            <tbody>
+                                @foreach (var setting in _settingsChanges)
+                                {
+                                    <tr>
+                                        <td>@setting.Category</td>
+                                        <td>@setting.Name</td>
+                                        <td>@setting.ProposedChange</td>
+                                        <td>@setting.ApplyScope</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </ConsoleTableRegion>
+                }
+            </ConsolePanel>
+        }
     </section>
 
     @* Tab 2: CORS Origins *@

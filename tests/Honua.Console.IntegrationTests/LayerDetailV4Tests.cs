@@ -38,7 +38,9 @@ public sealed class LayerDetailV4Tests
             System.Text.RegularExpressions.Regex.Replace(summary.TextContent, @"\s+", " ").Trim());
         Assert.Equal("/console/operate/connections/conn-1", summary.QuerySelector("a")!.GetAttribute("href"));
         Assert.Equal("FEMA flood hazard zones.", page.Find(".console-service-description").TextContent);
-        Assert.Empty(page.FindAll(".console-page-heading-actions"));
+        Assert.Single(page.FindAll(".console-page-heading-actions"));
+        Assert.Equal("/console/operate/services/emergency/settings", page.Find("[data-layer-view-service-link]").GetAttribute("href"));
+        Assert.NotNull(page.Find("[data-layer-export-link]"));
     }
 
     [Fact]
@@ -49,7 +51,7 @@ public sealed class LayerDetailV4Tests
 
         var rows = page.FindAll("[data-layer-endpoint]");
         Assert.Equal(2, rows.Count);
-        Assert.Equal(Emergency.Endpoints[0].Url, rows[0].QuerySelector("a")!.GetAttribute("href"));
+        Assert.Equal(Emergency.Endpoints[0].Url + "?f=pjson", rows[0].QuerySelector("a")!.GetAttribute("href"));
         Assert.NotNull(rows[0].QuerySelector("[data-console-copy]"));
         Assert.Null(rows[1].QuerySelector("a"));
         Assert.Contains("Collections only", rows[1].TextContent, StringComparison.Ordinal);
@@ -62,7 +64,7 @@ public sealed class LayerDetailV4Tests
         var page = Render(ctx);
 
         var administration = page.Find(".console-service-administration");
-        Assert.NotNull(administration.QuerySelector("[data-layer-style-link]"));
+        Assert.NotNull(page.Find("#layer-style-tab"));
         Assert.NotNull(administration.QuerySelector("a[href='/console/operate/services/emergency/settings']"));
         Assert.NotNull(administration.QuerySelector("a[href='/console/operate/resources/conn-1-layer-2']"));
         var values = page.FindAll("[data-layer-administration] dd").Select(value => value.TextContent.Trim()).ToArray();

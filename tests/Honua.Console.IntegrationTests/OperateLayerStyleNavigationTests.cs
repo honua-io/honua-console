@@ -1,4 +1,5 @@
 using Bunit;
+using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
@@ -154,8 +155,10 @@ public sealed class OperateLayerStyleNavigationTests
         var selection = new ConsolePublicationLayerContext();
         var tree = context.Render<CascadingValue<ConsolePublicationLayerContext>>(parameters => parameters
             .Add(component => component.Value, selection)
-            .AddChildContent<ObservedStylePage>(child => child.Add(component => component.ResourceId, "first")));
-        var loading = tree.FindComponent<ObservedStylePage>().Instance.Loading;
+            .AddChildContent<ObservedStylePanel>(child => child
+                .Add(component => component.ResourceId, "first")
+                .Add(component => component.StandalonePageChrome, true)));
+        var loading = tree.FindComponent<ObservedStylePanel>().Instance.Loading;
         Assert.False(loading.IsCompleted);
         Assert.Null(selection.Selection);
         var revision = selection.Revision;
@@ -169,7 +172,7 @@ public sealed class OperateLayerStyleNavigationTests
         Assert.Equal(["first"], source.Reads);
     }
 
-    public sealed class ObservedStylePage : OperateLayerStylePage
+    public sealed class ObservedStylePanel : LayerStyleBuilderPanel
     {
         public Task Loading { get; private set; } = Task.CompletedTask;
         protected override Task OnParametersSetAsync() => Loading = base.OnParametersSetAsync();

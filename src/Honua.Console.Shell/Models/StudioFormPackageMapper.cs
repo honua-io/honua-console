@@ -187,10 +187,20 @@ public static class StudioFormPackageMapper
             LastValidation = ToValidationView(version.Validation)
         };
 
+        var uniqueSectionLabels = (document.Sections ?? [])
+            .Select(section => NullIfBlank(section.Label) ?? NullIfBlank(section.SectionId))
+            .Where(label => label is not null)
+            .GroupBy(label => label!, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1)
+            .Select(group => group.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
         foreach (var section in document.Sections ?? [])
         {
             var label = NullIfBlank(section.Label) ?? NullIfBlank(section.SectionId);
-            if (label is not null && !string.IsNullOrWhiteSpace(section.Description) && !state.SectionDescriptions.ContainsKey(label))
+            if (label is not null
+                && uniqueSectionLabels.Contains(label)
+                && !string.IsNullOrWhiteSpace(section.Description))
             {
                 state.SectionDescriptions[label] = section.Description;
             }
@@ -511,7 +521,10 @@ public static class StudioFormPackageMapper
 
             if (assignments.Remove(original.SectionId, out var assignment))
             {
-                var description = sectionDescriptions is not null
+                var isUniqueLabel = sections.UniqueByGroup.TryGetValue(assignment.Label, out var uniqueSection)
+                    && string.Equals(uniqueSection.SectionId, original.SectionId, StringComparison.Ordinal);
+                var description = isUniqueLabel
+                    && sectionDescriptions is not null
                     && sectionDescriptions.TryGetValue(assignment.Label, out var editedDescription)
                     ? NullIfBlank(editedDescription)
                     : original.Description;

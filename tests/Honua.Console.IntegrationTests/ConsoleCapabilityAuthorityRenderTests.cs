@@ -82,7 +82,7 @@ public sealed class ConsoleCapabilityAuthorityRenderTests
     }
 
     private static System.Collections.Generic.IReadOnlyList<AngleSharp.Dom.IElement> CatalogLinks(IRenderedComponent<ConsoleLayout> shell) =>
-        shell.FindAll(".console-topnav a[href='/catalog'], .console-topnav a[href='/share/public']");
+        shell.FindAll(".console-sidebar a[href='/catalog'], .console-sidebar a[href='/share/manage']");
 
     private static BunitContext CreateContext()
     {

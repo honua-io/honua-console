@@ -114,10 +114,10 @@ public sealed partial class ShareManagePageRenderTests
         page.WaitForAssertion(
             () => Assert.Contains("data-share-panel=\"opendata\"", page.Markup, StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
-        Assert.Contains("not bound to honua-server", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("Open-data metadata is unavailable", page.Markup, StringComparison.Ordinal);
         CapturePreview(page, "opendata", options.V4);
         page.Find("[data-share-tab='audit']").Click();
-        page.WaitForAssertion(() => Assert.Contains("Governed surface", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("Sharing audit log", page.Markup, StringComparison.Ordinal));
         CapturePreview(page, "audit", options.V4);
     }
 

@@ -41,6 +41,14 @@ public sealed class OperateLayerFieldRangeDomainTests
 
         var page = ctx.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, ResourceId));
 
+        if (enabled)
+        {
+            page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-fields-tab")), TimeSpan.FromSeconds(5));
+            page.Find("#layer-fields-tab").Click();
+            page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-domain-edit='elevation']")), TimeSpan.FromSeconds(5));
+            page.Find("[data-field-domain-edit='elevation']").Click();
+        }
+
         page.WaitForAssertion(
             () => Assert.NotEmpty(page.FindAll("[data-domain-save]")),
             TimeSpan.FromSeconds(5));
@@ -60,7 +68,10 @@ public sealed class OperateLayerFieldRangeDomainTests
         else Assert.Empty(registry.Current.Selection);
 
         // Author a RANGE domain with min/max, merge/split policy, and a numeric default value.
-        page.Find("[data-domain-field]").Change("elevation");
+        if (!enabled)
+        {
+            page.Find("[data-domain-field]").Change("elevation");
+        }
         page.Find("[data-domain-type]").Change(ConsoleDomainKind.Range.ToString());
         page.Find("[data-domain-name]").Change("elevation_range");
         page.Find("[data-domain-range-min]").Change("0");
@@ -228,18 +239,24 @@ public sealed class OperateLayerFieldRangeDomainTests
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(LayerData(ResourceId, LayerId));
         ctx.Services.AddSingleton<IConsoleLayerFieldsOperation>(fields);
         var page = ctx.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, ResourceId));
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-fields-tab")), TimeSpan.FromSeconds(5));
+        page.Find("#layer-fields-tab").Click();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-domain-edit='elevation']")), TimeSpan.FromSeconds(5));
+        page.Find("[data-field-domain-edit='elevation']").Click();
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-domain-save]")), TimeSpan.FromSeconds(5));
         var registry = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>();
 
-        page.Find("[data-domain-field]").Change("elevation");
         page.Find("[data-domain-type]").Change(ConsoleDomainKind.Range.ToString());
         page.Find("[data-domain-name]").Change("elevation_range");
+        page.Find("[data-domain-range-min]").Change("0");
+        page.Find("[data-domain-range-max]").Change("100");
         page.Find("[data-domain-save]").Click();
-        page.Find("[data-domain-name]").Change("elevation_range_v2");
+        page.Find("[data-field-alias]").Change("Elevation meters");
         await page.InvokeAsync(gate.SetResult);
 
         page.WaitForAssertion(() => Assert.Contains("Updated", page.Find("[data-domain-result]").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
         Assert.Equal("elevation_range", fields.DomainUpdates[0].Authoring.DomainName);
+        Assert.Equal("Elevation meters", page.Find("[data-field-alias]").GetAttribute("value"));
         Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
     }
 

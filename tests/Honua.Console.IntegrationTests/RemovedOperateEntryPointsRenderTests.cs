@@ -27,8 +27,8 @@ public sealed class RemovedOperateEntryPointsRenderTests
 
         var page = ctx.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, Parcels.CanonicalResourceId));
 
-        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-layer-style-link]")));
-        var hrefs = page.FindAll(".console-detail-actions a").Select(link => link.GetAttribute("href")).ToArray();
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(enabled ? "#layer-style-tab" : "[data-layer-style-link]")));
+        var hrefs = page.FindAll(".console-detail-actions a, .console-page-heading-actions a").Select(link => link.GetAttribute("href")).ToArray();
         Assert.DoesNotContain(hrefs, href => href!.EndsWith("/extrusion") || href.EndsWith("/subtypes") || href.EndsWith("/discovery"));
         Assert.Equal("/console/operate/exports/new?serviceId=cadastre&layerId=1&name=Parcels",
             page.Find("[data-layer-export-link]").GetAttribute("href"));
@@ -52,7 +52,7 @@ public sealed class RemovedOperateEntryPointsRenderTests
         Assert.Empty(page.FindAll("[data-publication-overrides-link], [data-service-discovery-link], [data-save-settings-caps]"));
         Assert.Contains(Cadastre.Endpoints[0].Url!, page.Markup, StringComparison.Ordinal);
         Assert.Empty(page.FindAll("fieldset[style], article[role='status']"));
-        Assert.Equal(enabled ? 4 : 0, page.FindAll("[role='tab']").Count);
+        Assert.Equal(enabled ? 5 : 0, page.FindAll("[role='tab']").Count);
         if (mount == "/console/") CatalogAdminPreview.Capture(enabled ? "data-service-detail" : "service", page.Markup);
         if (enabled)
         {
@@ -122,13 +122,14 @@ public sealed class RemovedOperateEntryPointsRenderTests
         page.Find("#service-access-tab").Click();
         Assert.Equal("service-access-tab", registry.Current.Filters["tab"]);
         Assert.False(page.Find("#service-access-panel").HasAttribute("hidden"));
-        page.Find("[data-allowed-roles]").Input("surveyors");
+        page.Find("[data-allowed-roles-custom]").Input("surveyors");
+        page.Find("[data-allowed-roles-add]").Click();
         Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
         Assert.DoesNotContain("surveyors", System.Text.Json.JsonSerializer.Serialize(registry.Current));
         page.Find("#service-layers-tab").Click();
         Assert.True(page.Find("#service-access-panel").HasAttribute("hidden"));
         page.Find("#service-access-tab").Click();
-        Assert.Equal("surveyors", page.Find("[data-allowed-roles]").GetAttribute("value"));
+        Assert.NotNull(page.Find("[data-allowed-role-pill='surveyors']"));
         Assert.Single(page.FindAll("[role='tab'][aria-selected='true'][tabindex='0']"));
         CatalogAdminPreview.Capture("data-service-detail-access", page.Markup);
         page.Find("#service-protocols-tab").Click();

@@ -120,8 +120,8 @@ public sealed class ResourceFirstPublishFlowTests
         var cut = ctx.Render<OperateDataFlowPage>();
 
         Assert.Empty(cut.FindAll("[data-driver], [data-ai-driver], [data-intake-mode='Ai'], textarea"));
-        Assert.Single(cut.FindAll("[data-workspace-open]"));
-        Assert.Single(cut.FindAll("[data-step-body='AddData']"));
+        Assert.Single(cut.FindAll("[data-add-data-hub]"));
+        Assert.Equal(3, cut.FindAll("[data-add-data-card]").Count);
     }
 
     [Fact]
@@ -335,10 +335,10 @@ public sealed class ResourceFirstPublishFlowTests
 
         var cut = ctx.Render<DataToPublishFlow>();
 
-        Assert.Contains("data-step-rail", cut.Markup, StringComparison.Ordinal);
-        Assert.Contains("data-step=\"AddData\"", cut.Markup, StringComparison.Ordinal);
-        Assert.Contains("data-step=\"Publish\"", cut.Markup, StringComparison.Ordinal);
-        Assert.Contains("data-step-body=\"AddData\"", cut.Markup, StringComparison.Ordinal);
+        Assert.Single(cut.FindAll("[data-add-data-hub]"));
+        Assert.Equal("/operate/publishing/quick", cut.Find("[data-add-data-action='table']").GetAttribute("href"));
+        Assert.Equal("/operate/resources/import", cut.Find("[data-add-data-action='file']").GetAttribute("href"));
+        Assert.Equal("/operate/import/service", cut.Find("[data-add-data-action='remote']").GetAttribute("href"));
     }
 
     [Fact]
@@ -349,9 +349,8 @@ public sealed class ResourceFirstPublishFlowTests
 
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
 
-        // Choose the existing resource, then continue — the flow must skip ② Resource and land on ③ Publish.
-        cut.Find("select[aria-label=\"Existing dataset\"]").Change("rsc_parcels");
-        cut.Find("[data-step-body=\"AddData\"] button.console-button").Click();
+        cut.Find("[data-existing-resource-select]").Change("rsc_parcels");
+        cut.Find("[data-existing-resource-continue]").Click();
 
         Assert.Contains("data-step-body=\"Publish\"", cut.Markup, StringComparison.Ordinal);
         Assert.Contains("data-publish-protocol-picker", cut.Markup, StringComparison.Ordinal);
@@ -364,8 +363,8 @@ public sealed class ResourceFirstPublishFlowTests
         RegisterExistingResource(ctx);
 
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
-        cut.Find("select[aria-label=\"Existing dataset\"]").Change("rsc_parcels");
-        cut.Find("[data-step-body=\"AddData\"] button.console-button").Click();
+        cut.Find("[data-existing-resource-select]").Change("rsc_parcels");
+        cut.Find("[data-existing-resource-continue]").Click();
 
         Assert.Equal("parcels", cut.Find("[data-service-slot]").TextContent);
         Assert.True(cut.Find("[data-protocol='FeatureServer']").HasAttribute("checked"));
@@ -380,12 +379,9 @@ public sealed class ResourceFirstPublishFlowTests
         using var ctx = NewContext();
         var cut = RenderExistingResourceFlow(ctx, new ConsoleV4Options { Enabled = false });
         Assert.Equal("Add data & publish", cut.Find("h1").TextContent);
-        AssertStepHeading(cut, "AddData", null);
-        ContinueFrom(cut, "AddData");
-        AssertStepHeading(cut, "Publish", "Choose how to expose this dataset");
-        ContinueFrom(cut, "Publish");
-        AssertStepHeading(cut, "Style", "Style this dataset");
-        ContinueFrom(cut, "Style");
+        cut.Find("[data-existing-resource-continue]").Click();
+        AssertStepHeading(cut, "Publish", "Choose service protocols");
+        cut.Find("[data-continue-golive]").Click();
         AssertStepHeading(cut, "GoLive", "parcels → parcels");
         Assert.Empty(cut.FindAll("[data-step-body='GoLive'] [role='region']"));
 
@@ -400,14 +396,11 @@ public sealed class ResourceFirstPublishFlowTests
         using var ctx = NewContext();
         var cut = RenderExistingResourceFlow(ctx, new ConsoleV4Options { Enabled = true });
         Assert.Equal("Add data", cut.Find("h1").TextContent);
-        AssertStepHeading(cut, "AddData", "Choose data");
         CatalogAdminPreview.Capture("data-flow-add", cut.Markup);
-        ContinueFrom(cut, "AddData");
-        AssertStepHeading(cut, "Publish", "Publish parcels");
+        cut.Find("[data-existing-resource-continue]").Click();
+        AssertStepHeading(cut, "Publish", "Configure protocols: parcels");
         CatalogAdminPreview.Capture("data-flow-publish", cut.Markup);
-        ContinueFrom(cut, "Publish");
-        AssertStepHeading(cut, "Style", "Style this dataset");
-        ContinueFrom(cut, "Style");
+        cut.Find("[data-continue-golive]").Click();
         AssertStepHeading(cut, "GoLive", "Go live: parcels → parcels");
         Assert.Single(cut.FindAll("[data-step-body='GoLive'] [role='region']"));
 
@@ -423,12 +416,9 @@ public sealed class ResourceFirstPublishFlowTests
         ctx.Services.AddSingleton(v4Options);
         ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
-        cut.Find("select[aria-label=\"Existing dataset\"]").Change("rsc_parcels");
+        cut.Find("[data-existing-resource-select]").Change("rsc_parcels");
         return cut;
     }
-
-    private static void ContinueFrom(IRenderedComponent<DataToPublishFlow> cut, string step) =>
-        cut.Find($"[data-step-body=\"{step}\"] button.console-button:not(.console-button-secondary)").Click();
 
     private static void AssertRealApplyResults(IRenderedComponent<DataToPublishFlow> cut)
     {
@@ -488,12 +478,9 @@ public sealed class ResourceFirstPublishFlowTests
     }
 
     [Fact]
-    public void Flow_RemoteServiceSource_EmbedsTheImportSurface_NotADeadEnd()
+    public void Flow_RemoteServiceSource_LinksToImportServicePage_NotADeadEnd()
     {
         using var ctx = NewContext();
-        // Remote-service import must be reachable through the unified flow (the old /operate/import/service
-        // route redirects to source=remoteservice): the AddData step embeds the import surface rather than
-        // dead-ending with "use the dedicated import surface".
         ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new UnsupportedServiceLayerPublishOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());
@@ -502,11 +489,8 @@ public sealed class ResourceFirstPublishFlowTests
 
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "remoteservice"));
 
-        Assert.Contains("data-remote-service-import", cut.Markup, StringComparison.Ordinal);
-        // The embedded import surface (OperateImportServicePage) renders its discovery form.
-        Assert.Contains("Import from a service", cut.Markup, StringComparison.Ordinal);
+        Assert.Equal("/operate/import/service", cut.Find("[data-add-data-action='remote']").GetAttribute("href"));
         Assert.DoesNotContain("use the dedicated import surface", cut.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("dedicated import surface", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -516,12 +500,11 @@ public sealed class ResourceFirstPublishFlowTests
         ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new OneConnectionDataSource("conn1", "Primary"));
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new UnsupportedStudioMapStyleCatalogDataSource());
-        var nav = ctx.Services.GetRequiredService<Bunit.TestDoubles.BunitNavigationManager>();
 
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "table"));
-        cut.Find("select[aria-label=\"Connection\"]").Change("conn1");
 
-        Assert.EndsWith("/operate/publishing/quick", nav.Uri, StringComparison.Ordinal);
+        Assert.Equal("/operate/publishing/quick", cut.Find("[data-add-data-action='table']").GetAttribute("href"));
+        Assert.Contains("1 connected database ready.", cut.Find("[data-add-data-card='table']").TextContent, StringComparison.Ordinal);
     }
 
     // ----------------------------------------------------------------- helpers

@@ -52,9 +52,9 @@ public sealed class ConsolePresentationTests
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/scenes");
         var page = context.Render<ConsoleLayout>();
         Assert.Equal(mode, page.Find("[data-console-mode]").GetAttribute("data-console-mode"));
-        Assert.NotEmpty(page.FindAll("a[href='/inbox']"));
+        Assert.NotEmpty(page.FindAll("a[href='/approvals']"));
         Assert.NotEmpty(page.FindAll("a[href='/operate/connections']"));
-        Assert.Contains("Preview", page.Find("[data-focused-preview]").TextContent);
+        Assert.Empty(page.FindAll("[data-focused-preview]"));
     }
 
     [Theory]
