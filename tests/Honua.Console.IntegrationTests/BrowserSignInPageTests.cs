@@ -72,11 +72,11 @@ public sealed class BrowserSignInPageTests
         Assert.Equal("username", username.GetAttribute("name"));
         Assert.Equal("username", username.GetAttribute("autocomplete"));
         Assert.Equal("admin", username.GetAttribute("value"));
-        Assert.True(username.HasAttribute("readonly"));
+        Assert.False(username.HasAttribute("readonly"));
 
         var password = page.Find("input[type=password]");
         Assert.Equal("current-password", password.GetAttribute("autocomplete"));
-        Assert.Contains("Administrator break-glass sign-in", page.Find("[data-signin-breakglass]").TextContent, StringComparison.Ordinal);
+        Assert.Contains("username and password", page.Find("[data-signin-breakglass]").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,13 +1,20 @@
 @page "/operate/settings/api-keys"
 @implements IDisposable
+@using Honua.Console.Shell.Components.Operate
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
 
-<section class="console-page">
+<section class="console-page" data-api-keys-page>
     <ConsolePageHeading Title="API keys">
-        <p><a href="@Navigation.ToConsoleHref("/operate/settings")">Settings</a> / API keys</p>
-        <p>Create and revoke credentials for the connected server. Full administrator authority is required for changes.</p>
+        <ChildContent>
+            <p><a href="@Navigation.ToConsoleHref("/operate/settings")">Settings</a> / API keys</p>
+            <p>Create, rotate, restrict, and revoke API keys for applications and automation agents.</p>
+        </ChildContent>
+        <Actions>
+            <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="LoadAsync" data-apikey-refresh>Refresh keys</button>
+        </Actions>
     </ConsolePageHeading>
+
     @if (_readIssue is not null)
     {
         <OperateSectionStatusPanel Heading="API keys" HeadingLevel="2" Status="@ReadStatus" Message="@_readIssue.Detail" />
@@ -16,63 +23,285 @@
     {
         <ConsoleStateView Kind="error" HeadingLevel="2" Title="@_issue.State" Message="@_issue.Detail" />
     }
+    @if (_statusMessage is not null)
+    {
+        <div class="console-state console-state-success" role="status" data-apikey-status>
+            <p>@_statusMessage</p>
+        </div>
+    }
     @if (_loading)
     {
         <ConsoleStateView Kind="loading" HeadingLevel="2" Title="Loading API keys" Message="Reading the connected server." />
     }
-    <p><button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="LoadAsync">Refresh keys</button></p>
+
     @if (_binding is not null)
     {
         @if (_secret is not null)
         {
-            <ConsolePanel Title="Save your API key" HeadingId="api-key-secret-heading">
+            <ConsolePanel Title="@(_secretHeading ?? "Save your API key")" HeadingId="api-key-secret-heading" Class="apikey-secret-panel">
                 <p>This secret is shown once. Save it securely before dismissing it.</p>
-                <label for="api-key-secret">New API key</label>
+                <label class="console-label" for="api-key-secret">New API key</label>
                 <div class="console-action-row">
-                    <input id="api-key-secret" class="console-input" type="text" readonly value="@_secret" autocomplete="off" spellcheck="false" />
+                    <input id="api-key-secret" class="console-input console-mono" type="text" readonly value="@_secret" autocomplete="off" spellcheck="false" />
                     <ConsoleCopyButton Text="@_secret" Label="Copy key" />
                 </div>
-                <button type="button" class="console-button" @onclick="DismissSecret">I saved the key</button>
+                <div class="console-action-row">
+                    <button type="button" class="console-button" @onclick="DismissSecret">I saved the key</button>
+                </div>
             </ConsolePanel>
         }
+
         @if (_keys.Count == 0)
         {
-            <ConsoleStateView HeadingLevel="2" Title="No API keys" Message="Create a key when an application needs access to this server." />
+            <ConsoleStateView HeadingLevel="2" Title="No API keys" Message="Create a key when an application or agent needs access to this server." />
         }
         else
         {
             <ConsolePanel Title="Server API keys" HeadingId="api-key-list-heading">
                 <ConsoleTableRegion Class="console-table-wrap" Label="API keys">
-                    <table class="console-table">
-                        <thead><tr><th scope="col">Name</th><th scope="col">Prefix</th><th scope="col">Permissions</th><th scope="col">Status</th><th scope="col">Expires</th><th scope="col">Actions</th></tr></thead>
+                    <table class="console-table" data-apikey-table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Name</th>
+                                <th scope="col">Kind</th>
+                                <th scope="col">Prefix</th>
+                                <th scope="col">Permissions</th>
+                                <th scope="col">Restrictions</th>
+                                <th scope="col">Last Used</th>
+                                <th scope="col">Expires</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
                         <tbody>
                             @foreach (var key in _keys)
                             {
-                                <tr @key="key.Id"><td>@key.Name</td><td><code>@key.KeyPrefix</code></td><td>@string.Join(", ", key.Permissions)</td><td>@key.Status</td><td>@Expiry(key.ExpiresAt)</td>
-                                    <td><button type="button" class="console-button console-button-secondary" disabled="@(_busy || _needsRefresh || key.RevokedAt is not null || string.Equals(key.Status, "revoked", StringComparison.OrdinalIgnoreCase))" aria-label="@($"Revoke {key.Name}")" @onclick="() => ConfirmRevoke(key)">Revoke</button></td></tr>
+                                var isRevoked = key.RevokedAt is not null || string.Equals(key.Status, "revoked", StringComparison.OrdinalIgnoreCase);
+                                var isAgent = string.Equals(key.Kind, "agent", StringComparison.OrdinalIgnoreCase);
+                                <tr @key="key.Id" data-apikey-row="@key.Id">
+                                    <td>
+                                        <strong>@key.Name</strong>
+                                        @if (!string.IsNullOrWhiteSpace(key.CreatedBy))
+                                        {
+                                            <div class="console-muted">by @key.CreatedBy</div>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="console-status @(isAgent ? "console-status-info" : "console-status-neutral")" data-apikey-row-kind>
+                                            @(isAgent ? "Agent" : "Standard")
+                                        </span>
+                                    </td>
+                                    <td><code>@key.KeyPrefix</code></td>
+                                    <td>
+                                        <div class="apikey-pill-list">
+                                            @foreach (var perm in key.Permissions)
+                                            {
+                                                <span class="apikey-permission-pill"><code>@perm</code></span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td data-apikey-row-restrictions>@FormatRestrictions(key)</td>
+                                    <td>@FormatOptionalTime(key.LastUsedAt)</td>
+                                    <td>@Expiry(key.ExpiresAt)</td>
+                                    <td>
+                                        <span class="console-status @StatusBadgeClass(key.Status)">@key.Status</span>
+                                    </td>
+                                    <td>
+                                        <div class="console-action-row">
+                                            <button type="button"
+                                                    class="console-button console-button-secondary"
+                                                    disabled="@(_busy || _needsRefresh || isRevoked || _secret is not null)"
+                                                    aria-label="@($"Rotate {key.Name}")"
+                                                    data-apikey-rotate="@key.Id"
+                                                    @onclick="() => ConfirmRotate(key)">Rotate</button>
+                                            <button type="button"
+                                                    class="console-button console-button-secondary"
+                                                    disabled="@(_busy || _needsRefresh || isRevoked)"
+                                                    aria-label="@($"Restrictions for {key.Name}")"
+                                                    data-apikey-restrictions="@key.Id"
+                                                    @onclick="() => OpenRestrictionsEditor(key)">Restrictions</button>
+                                            <button type="button"
+                                                    class="console-button console-button-secondary"
+                                                    disabled="@(_busy || _needsRefresh || isRevoked)"
+                                                    aria-label="@($"Revoke {key.Name}")"
+                                                    data-apikey-revoke="@key.Id"
+                                                    @onclick="() => ConfirmRevoke(key)">Revoke</button>
+                                        </div>
+                                    </td>
+                                </tr>
                             }
                         </tbody>
                     </table>
                 </ConsoleTableRegion>
             </ConsolePanel>
         }
-        <ConsolePanel Title="Create API key" HeadingId="api-key-create-heading">
-            <form @onsubmit="CreateAsync" @onsubmit:preventDefault>
-                <p class="console-muted">Grant only the permissions the application needs. Separate permissions with commas. An empty expiry means the key does not expire.</p>
-                <div class="studio-field-grid">
-                    <label for="api-key-name">
-                        <span>Name</span>
-                        <input id="api-key-name" class="console-input" @bind="_name" required maxlength="120" disabled="@_busy" autocomplete="off" />
-                    </label>
-                    <label for="api-key-permissions">
-                        <span>Permissions</span>
-                        <input id="api-key-permissions" class="console-input" @bind="_permissions" required disabled="@_busy" placeholder="admin:read" autocomplete="off" />
-                    </label>
-                    <label for="api-key-expiry">
-                        <span>Expiry (UTC)</span>
-                        <input id="api-key-expiry" class="console-input" type="datetime-local" @bind="_expiry" disabled="@_busy" />
-                    </label>
+
+        @if (_editingRestrictionsKey is { } editKey)
+        {
+            <div class="layer-domain-modal-backdrop" data-apikey-restrictions-modal @onclick="CloseRestrictionsEditor">
+                <div class="layer-domain-modal" role="dialog" aria-modal="true" aria-labelledby="apikey-restrictions-title" @onclick:stopPropagation="true">
+                    <header class="layer-domain-modal-header">
+                        <div>
+                            <h2 id="apikey-restrictions-title">Edit restrictions · @editKey.Name</h2>
+                            <p class="console-muted">Restrict where this key can be used. Leave lists empty to allow any origin or IP.</p>
+                        </div>
+                        <button type="button" class="console-button console-button-secondary" disabled="@_busy" aria-label="Close restrictions editor" @onclick="CloseRestrictionsEditor">×</button>
+                    </header>
+                    <div class="layer-domain-modal-body">
+                        <div class="console-field">
+                            <span class="console-label">Allowed referrer origins</span>
+                            <div class="console-action-row">
+                                <input class="console-input console-mono"
+                                       value="@_editReferrerInput"
+                                       disabled="@_busy"
+                                       placeholder="https://app.example.com"
+                                       aria-label="Add allowed referrer origin"
+                                       data-edit-referrer-input
+                                       @oninput="e => _editReferrerInput = e.Value?.ToString() ?? string.Empty"
+                                       @onchange="e => _editReferrerInput = e.Value?.ToString() ?? string.Empty" />
+                                <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-edit-referrer-add @onclick="AddEditReferrer">+ Add</button>
+                            </div>
+                            <div class="apikey-pill-list">
+                                @foreach (var origin in _editReferrers)
+                                {
+                                    <span class="apikey-permission-pill">
+                                        <code>@origin</code>
+                                        <button type="button" class="apikey-pill-remove" disabled="@_busy" aria-label="@($"Remove {origin}")" @onclick="() => _editReferrers.Remove(origin)">×</button>
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="console-field">
+                            <span class="console-label">Allowed IP / CIDR ranges</span>
+                            <div class="console-action-row">
+                                <input class="console-input console-mono"
+                                       value="@_editIpInput"
+                                       disabled="@_busy"
+                                       placeholder="203.0.113.0/24"
+                                       aria-label="Add allowed IP or CIDR range"
+                                       data-edit-ip-input
+                                       @oninput="e => _editIpInput = e.Value?.ToString() ?? string.Empty"
+                                       @onchange="e => _editIpInput = e.Value?.ToString() ?? string.Empty" />
+                                <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-edit-ip-add @onclick="AddEditIp">+ Add</button>
+                            </div>
+                            <div class="apikey-pill-list">
+                                @foreach (var range in _editIpRanges)
+                                {
+                                    <span class="apikey-permission-pill">
+                                        <code>@range</code>
+                                        <button type="button" class="apikey-pill-remove" disabled="@_busy" aria-label="@($"Remove {range}")" @onclick="() => _editIpRanges.Remove(range)">×</button>
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <footer class="layer-domain-modal-footer">
+                        <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="CloseRestrictionsEditor">Cancel</button>
+                        <button type="button" class="console-button" disabled="@_busy" data-edit-restrictions-save @onclick="SaveRestrictionsAsync">Save restrictions</button>
+                    </footer>
                 </div>
+            </div>
+        }
+
+        <ConsolePanel Title="Create API key" HeadingId="api-key-create-heading">
+            <form @onsubmit="CreateAsync" @onsubmit:preventDefault class="apikey-create-form">
+                <p class="console-muted">Grant only the permissions the application or agent needs.</p>
+
+                <div class="studio-field-grid">
+                    <label class="console-field" for="api-key-name">
+                        <span class="console-label">Name</span>
+                        <input id="api-key-name" class="console-input" @bind="_name" required maxlength="120" disabled="@_busy" autocomplete="off" placeholder="Reporting service" />
+                    </label>
+
+                    <label class="console-field" for="api-key-kind">
+                        <span class="console-label">Key kind</span>
+                        <select id="api-key-kind" class="console-input" @bind="_kind" disabled="@_busy" data-apikey-kind>
+                            <option value="standard">Standard application key</option>
+                            <option value="agent">AI / Automation agent key</option>
+                        </select>
+                    </label>
+
+                    <label class="console-field" for="api-key-expiry-preset">
+                        <span class="console-label">Expiration</span>
+                        <select id="api-key-expiry-preset" class="console-input" @bind="_expiryPreset" disabled="@_busy" data-apikey-expiry-preset>
+                            <option value="never">Never expires</option>
+                            <option value="30d">30 days</option>
+                            <option value="90d">90 days</option>
+                            <option value="365d">1 year</option>
+                            <option value="custom">Custom date (UTC)</option>
+                        </select>
+                    </label>
+
+                    @if (_expiryPreset == "custom")
+                    {
+                        <label class="console-field" for="api-key-expiry">
+                            <span class="console-label">Expiry (UTC)</span>
+                            <input id="api-key-expiry" class="console-input" type="datetime-local" @bind="_expiry" disabled="@_busy" />
+                        </label>
+                    }
+                </div>
+
+                <ApiKeyPermissionBuilder Permissions="_selectedPermissions"
+                                         PermissionsChanged="OnPermissionsChanged"
+                                         KeyKind="@_kind"
+                                         KeyKindChanged="OnKeyKindChanged"
+                                         Services="_services"
+                                         Disabled="_busy" />
+
+                <details class="apikey-restrictions-details" data-apikey-create-restrictions>
+                    <summary>Network &amp; origin restrictions (optional)@(_createReferrers.Count + _createIpRanges.Count > 0 ? $" · {_createReferrers.Count + _createIpRanges.Count} configured" : "")</summary>
+                    <div class="studio-field-grid">
+                        <div class="console-field">
+                            <span class="console-label">Allowed referrer origins</span>
+                            <div class="console-action-row">
+                                <input class="console-input console-mono"
+                                       value="@_createReferrerInput"
+                                       disabled="@_busy"
+                                       placeholder="https://app.example.com"
+                                       aria-label="Referrer origin"
+                                       data-apikey-referrer-input
+                                       @oninput="e => _createReferrerInput = e.Value?.ToString() ?? string.Empty"
+                                       @onchange="e => _createReferrerInput = e.Value?.ToString() ?? string.Empty" />
+                                <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-apikey-referrer-add @onclick="AddCreateReferrer">+ Add</button>
+                            </div>
+                            <div class="apikey-pill-list">
+                                @foreach (var origin in _createReferrers)
+                                {
+                                    <span class="apikey-permission-pill" data-apikey-referrer-pill="@origin">
+                                        <code>@origin</code>
+                                        <button type="button" class="apikey-pill-remove" disabled="@_busy" aria-label="@($"Remove {origin}")" @onclick="() => _createReferrers.Remove(origin)">×</button>
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="console-field">
+                            <span class="console-label">Allowed IP / CIDR ranges</span>
+                            <div class="console-action-row">
+                                <input class="console-input console-mono"
+                                       value="@_createIpInput"
+                                       disabled="@_busy"
+                                       placeholder="203.0.113.0/24"
+                                       aria-label="IP or CIDR range"
+                                       data-apikey-ip-input
+                                       @oninput="e => _createIpInput = e.Value?.ToString() ?? string.Empty"
+                                       @onchange="e => _createIpInput = e.Value?.ToString() ?? string.Empty" />
+                                <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-apikey-ip-add @onclick="AddCreateIp">+ Add</button>
+                            </div>
+                            <div class="apikey-pill-list">
+                                @foreach (var range in _createIpRanges)
+                                {
+                                    <span class="apikey-permission-pill" data-apikey-ip-pill="@range">
+                                        <code>@range</code>
+                                        <button type="button" class="apikey-pill-remove" disabled="@_busy" aria-label="@($"Remove {range}")" @onclick="() => _createIpRanges.Remove(range)">×</button>
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </details>
+
                 <div class="console-action-row">
                     <button type="submit" class="console-button" disabled="@(_busy || _needsRefresh || _secret is not null)">Create key</button>
                 </div>

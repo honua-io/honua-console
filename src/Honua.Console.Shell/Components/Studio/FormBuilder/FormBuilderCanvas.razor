@@ -1,0 +1,707 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+<main class="sfb-canvas-pane" aria-label="Form design canvas" data-sfb-canvas>
+    <div class="sfb-canvas-scroll">
+        <div class="sfb-canvas-sheet @(Selection.Kind == FormBuilderSelectionKind.Form ? "is-form-selected" : null)"
+             @ondragover:preventDefault
+             @ondrop="() => OnDropAtEnd.InvokeAsync()">
+
+            @* Clickable Form Header — selects Form settings *@
+            <div class="sfb-canvas-header @(Selection.Kind == FormBuilderSelectionKind.Form ? "is-selected" : null)"
+                 role="button"
+                 tabindex="0"
+                 data-sfb-select-form
+                 @onclick="() => OnSelect.InvokeAsync(FormBuilderSelection.ForForm())"
+                 @onkeydown="OnFormHeaderKeyDown">
+                <div class="sfb-canvas-header-top">
+                    <span class="sfb-canvas-target-pill">
+                        <FormBuilderIcon Name="layers" Size="13" />
+                        <span>@(string.IsNullOrWhiteSpace(Editor.ServiceId) ? "No target layer" : $"{Editor.ServiceId} · layer {Editor.LayerId}")</span>
+                    </span>
+                    <span class="sfb-canvas-count">@Editor.Fields.Count @(Editor.Fields.Count == 1 ? "field" : "fields")</span>
+                </div>
+                <h2 class="sfb-canvas-title">@(string.IsNullOrWhiteSpace(Editor.Title) ? "Untitled form" : Editor.Title)</h2>
+                @if (!string.IsNullOrWhiteSpace(Editor.Description))
+                {
+                    <p class="sfb-canvas-desc">@Editor.Description</p>
+                }
+                else
+                {
+                    <p class="sfb-canvas-desc is-placeholder">Click to configure form settings, target layer, and policies</p>
+                }
+            </div>
+
+            @if (Editor.Fields.Count == 0 && EmptySections.Count == 0)
+            {
+                <div class="sfb-canvas-empty" data-sfb-empty-state>
+                    <div class="sfb-canvas-empty-icon">
+                        <FormBuilderIcon Name="section" Size="28" />
+                    </div>
+                    <h3>Start designing your field form</h3>
+                    <p>Click or drag fields from the palette on the left, pull columns directly from your target layer, or start from a field inspection template.</p>
+                    <div class="sfb-canvas-empty-actions">
+                        @if (LayerFieldsCount > 0)
+                        {
+                            <button type="button"
+                                    class="sfb-btn sfb-btn-primary"
+                                    disabled="@(Disabled || ReadOnly)"
+                                    data-sfb-quickstart="layer"
+                                    @onclick="() => OnQuickStartLayerSchema.InvokeAsync()">
+                                Start from Layer Schema (@LayerFieldsCount)
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button"
+                                    class="sfb-btn sfb-btn-secondary"
+                                    disabled="@Disabled"
+                                    data-sfb-quickstart="layer"
+                                    @onclick="() => OnOpenLayerFieldsTab.InvokeAsync()">
+                                Start from Layer Schema
+                            </button>
+                        }
+                        <button type="button"
+                                class="sfb-btn sfb-btn-secondary"
+                                disabled="@(Disabled || ReadOnly)"
+                                data-sfb-quickstart="template"
+                                @onclick="() => OnQuickStartInspectionTemplate.InvokeAsync()">
+                            Add Inspection Template
+                        </button>
+                        <button type="button"
+                                class="sfb-btn sfb-btn-secondary"
+                                disabled="@(Disabled || ReadOnly)"
+                                data-sfb-quickstart="first"
+                                @onclick="() => OnQuickStartFirstField.InvokeAsync()">
+                            Add First Field
+                        </button>
+                    </div>
+                    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.Fields" State="Validation" />
+                </div>
+            }
+            else
+            {
+                <div class="sfb-canvas-body">
+                    @foreach (var group in BuildCanvasGroups())
+                    {
+                        var isNamedSection = !string.IsNullOrWhiteSpace(group.SectionName);
+                        var isSectionSelected = isNamedSection
+                            && Selection.Kind == FormBuilderSelectionKind.Section
+                            && string.Equals(Selection.SectionName, group.SectionName, StringComparison.Ordinal);
+                        var isCollapsed = isNamedSection && _collapsedSections.Contains(group.SectionName);
+                        var sectionMeta = isNamedSection && SectionMetadata.TryGetValue(group.SectionName, out var meta) ? meta : null;
+                        var sectionDesc = isNamedSection && Editor.SectionDescriptions.TryGetValue(group.SectionName, out var desc) ? desc : null;
+                        var sectionRuleSummary = sectionMeta is not null && !string.IsNullOrWhiteSpace(sectionMeta.VisibilityDependsOn)
+                            ? FormBuilderLogicEvaluator.FormatRuleSummary(
+                                sectionMeta.VisibilityDependsOn,
+                                sectionMeta.VisibilityOperator,
+                                sectionMeta.VisibilityValue,
+                                Editor.Fields)
+                            : string.Empty;
+
+                        @if (isNamedSection)
+                        {
+                            <section class="sfb-section-block @(isSectionSelected ? "is-selected" : null) @(isCollapsed ? "is-collapsed" : null)"
+                                     data-sfb-section="@group.SectionName"
+                                     @ondragover:preventDefault
+                                     @ondrop:stopPropagation
+                                     @ondrop="() => OnDropIntoSection.InvokeAsync(group.SectionName)">
+                                <div class="sfb-section-header"
+                                     @onclick="() => OnSelect.InvokeAsync(FormBuilderSelection.ForSection(group.SectionName))">
+                                    <button type="button"
+                                            class="sfb-section-chevron"
+                                            aria-expanded="@((!isCollapsed).ToString().ToLowerInvariant())"
+                                            aria-label="@($"Toggle section {group.SectionName}")"
+                                            @onclick:stopPropagation
+                                            @onclick="() => ToggleSectionCollapse(group.SectionName)">
+                                        <FormBuilderIcon Name="@(isCollapsed ? "chevron-right" : "down")" Size="14" />
+                                    </button>
+                                    <div class="sfb-section-heading">
+                                        <div class="sfb-section-title-row">
+                                            <h3 class="sfb-section-title">@group.SectionName</h3>
+                                            <span class="sfb-section-count">@group.Items.Count</span>
+                                            @if (!string.IsNullOrEmpty(sectionRuleSummary))
+                                            {
+                                                <span class="sfb-logic-badge" title="@sectionRuleSummary">
+                                                    <FormBuilderIcon Name="branch" Size="11" />
+                                                    <span>@sectionRuleSummary</span>
+                                                </span>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(sectionDesc))
+                                        {
+                                            <p class="sfb-section-desc">@sectionDesc</p>
+                                        }
+                                    </div>
+                                    @if (!ReadOnly)
+                                    {
+                                        <button type="button"
+                                                class="sfb-section-add-btn"
+                                                disabled="@Disabled"
+                                                title="@($"Add a field to {group.SectionName}")"
+                                                @onclick:stopPropagation
+                                                @onclick="() => OnAddFieldInSection.InvokeAsync(group.SectionName)">
+                                            <FormBuilderIcon Name="plus" Size="13" />
+                                            <span>Field</span>
+                                        </button>
+                                    }
+                                </div>
+
+                                @if (!isCollapsed)
+                                {
+                                    <div class="sfb-section-fields">
+                                        @if (group.Items.Count == 0)
+                                        {
+                                            <div class="sfb-section-empty-drop">
+                                                Drop a field here or click <strong>+ Field</strong>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var item in group.Items)
+                                            {
+                                                @RenderFieldCard(item.Field, item.Index)
+                                            }
+                                        }
+                                    </div>
+                                }
+                            </section>
+                        }
+                        else
+                        {
+                            <div class="sfb-ungrouped-fields">
+                                @foreach (var item in group.Items)
+                                {
+                                    @RenderFieldCard(item.Field, item.Index)
+                                }
+                            </div>
+                        }
+                    }
+
+                    @if (!ReadOnly)
+                    {
+                        <div class="sfb-canvas-drop-footer"
+                             @ondragover:preventDefault
+                             @ondrop:stopPropagation
+                             @ondrop="() => OnDropAtEnd.InvokeAsync()">
+                            <button type="button"
+                                    class="sfb-canvas-quick-add"
+                                    disabled="@Disabled"
+                                    @onclick="() => OnQuickStartFirstField.InvokeAsync()">
+                                <FormBuilderIcon Name="plus" Size="14" />
+                                <span>Add field</span>
+                            </button>
+                            <button type="button"
+                                    class="sfb-canvas-quick-add"
+                                    disabled="@Disabled"
+                                    @onclick="() => OnAddSection.InvokeAsync()">
+                                <FormBuilderIcon Name="section" Size="14" />
+                                <span>Add section</span>
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        @* Compact Offline & Publish Governance Footer right below the canvas *@
+        <section class="sfb-governance-bar" aria-labelledby="form-offline-heading" data-sfb-offline-bar>
+            <div class="sfb-governance-header">
+                <div>
+                    <h3 id="form-offline-heading" class="sfb-governance-title">Offline policy</h3>
+                    <p class="sfb-governance-sub">
+                        @if (Editor.OfflineEnabled)
+                        {
+                            var transports = new List<string>();
+                            if (Editor.ReplicaTransportEnabled) transports.Add("FeatureServer replica");
+                            if (Editor.FieldCollectionTransportEnabled) transports.Add("FieldCollection sync");
+                            @(transports.Count > 0
+                                ? $"Offline capture enabled via {string.Join(" + ", transports)} · conflict mode: {Editor.ConflictReviewMode}"
+                                : "Offline capture enabled — select at least one sync transport.")
+                        }
+                        else
+                        {
+                            @:Online submission only (offline capture disabled).
+                        }
+                    </p>
+                </div>
+                <button type="button"
+                        class="sfb-btn sfb-btn-secondary sfb-btn-sm"
+                        disabled="@Disabled"
+                        data-sfb-open-form-settings
+                        @onclick="() => OnOpenFormPolicySettings.InvokeAsync()">
+                    <FormBuilderIcon Name="sliders" Size="14" />
+                    <span>Form &amp; Policy Settings</span>
+                </button>
+            </div>
+
+            <label class="sfb-offline-review-check">
+                <input type="checkbox"
+                       @bind="Editor.OfflinePolicyReviewed"
+                       @bind:after="NotifyEdited"
+                       disabled="@Disabled" />
+                <span>I reviewed the offline/sync policy for this form (required before publish).</span>
+            </label>
+
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.OfflineTransports" State="Validation" />
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.SubmitOps" State="Validation" />
+        </section>
+    </div>
+</main>
+
+@code {
+    private readonly HashSet<string> _collapsedSections = new(StringComparer.Ordinal);
+
+    [Parameter, EditorRequired]
+    public StudioFormEditorState Editor { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public FormBuilderSelection Selection { get; set; } = FormBuilderSelection.ForForm();
+
+    [Parameter, EditorRequired]
+    public ValidationState Validation { get; set; } = new();
+
+    [Parameter]
+    public IReadOnlyList<string> EmptySections { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyDictionary<string, FormBuilderSectionMeta> SectionMetadata { get; set; } =
+        new Dictionary<string, FormBuilderSectionMeta>(StringComparer.Ordinal);
+
+    [Parameter]
+    public int LayerFieldsCount { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public EventCallback<FormBuilderSelection> OnSelect { get; set; }
+
+    [Parameter]
+    public EventCallback OnEdited { get; set; }
+
+    [Parameter]
+    public EventCallback<(int FromIndex, int Delta)> OnMoveField { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnDuplicateField { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnDeleteField { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnDragFieldStart { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnDropBeforeField { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnDropIntoSection { get; set; }
+
+    [Parameter]
+    public EventCallback OnDropAtEnd { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnAddFieldInSection { get; set; }
+
+    [Parameter]
+    public EventCallback OnAddSection { get; set; }
+
+    [Parameter]
+    public EventCallback OnQuickStartLayerSchema { get; set; }
+
+    [Parameter]
+    public EventCallback OnOpenLayerFieldsTab { get; set; }
+
+    [Parameter]
+    public EventCallback OnQuickStartInspectionTemplate { get; set; }
+
+    [Parameter]
+    public EventCallback OnQuickStartFirstField { get; set; }
+
+    [Parameter]
+    public EventCallback OnOpenFormPolicySettings { get; set; }
+
+    private Task NotifyEdited() => OnEdited.InvokeAsync();
+
+    private void ToggleSectionCollapse(string sectionName)
+    {
+        if (!_collapsedSections.Add(sectionName))
+        {
+            _collapsedSections.Remove(sectionName);
+        }
+    }
+
+    private Task OnFormHeaderKeyDown(KeyboardEventArgs e) =>
+        e.Key is "Enter" or " "
+            ? OnSelect.InvokeAsync(FormBuilderSelection.ForForm())
+            : Task.CompletedTask;
+
+    private IReadOnlyList<CanvasGroup> BuildCanvasGroups()
+    {
+        var groups = new List<CanvasGroup>();
+        var byName = new Dictionary<string, CanvasGroup>(StringComparer.Ordinal);
+
+        for (var i = 0; i < Editor.Fields.Count; i++)
+        {
+            var field = Editor.Fields[i];
+            var sectionName = (field.Group ?? string.Empty).Trim();
+            if (sectionName.Length == 0)
+            {
+                if (groups.Count > 0 && groups[^1].SectionName.Length == 0)
+                {
+                    groups[^1].Items.Add(new CanvasFieldItem(field, i));
+                }
+                else
+                {
+                    var ungrouped = new CanvasGroup(string.Empty);
+                    ungrouped.Items.Add(new CanvasFieldItem(field, i));
+                    groups.Add(ungrouped);
+                }
+            }
+            else
+            {
+                if (!byName.TryGetValue(sectionName, out var group))
+                {
+                    group = new CanvasGroup(sectionName);
+                    byName[sectionName] = group;
+                    groups.Add(group);
+                }
+
+                group.Items.Add(new CanvasFieldItem(field, i));
+            }
+        }
+
+        foreach (var empty in EmptySections)
+        {
+            var trimmed = empty.Trim();
+            if (trimmed.Length > 0 && !byName.ContainsKey(trimmed))
+            {
+                var group = new CanvasGroup(trimmed);
+                byName[trimmed] = group;
+                groups.Add(group);
+            }
+        }
+
+        return groups;
+    }
+
+    private bool FieldHasValidationErrors(int index) =>
+        Validation.Errors(StudioFormFieldKeys.FieldId(index)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldRangeMin(index)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldRangeMax(index)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldAttachmentMaxCount(index)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldVisibilityDependsOn(index)).Count > 0;
+
+    private RenderFragment RenderFieldCard(StudioFormFieldEditor field, int fieldIndex) => __builder =>
+    {
+        var isSelected = Selection.Kind == FormBuilderSelectionKind.Field && Selection.FieldIndex == fieldIndex;
+        var hasError = FieldHasValidationErrors(fieldIndex);
+        var appearance = FormBuilderDesignerCatalog.ResolveEffectiveAppearance(field);
+        var displayLabel = !string.IsNullOrWhiteSpace(field.Label)
+            ? field.Label
+            : !string.IsNullOrWhiteSpace(field.FieldId)
+                ? field.FieldId
+                : "Untitled field";
+        var ruleSummary = FormBuilderLogicEvaluator.FormatRuleSummary(
+            field.VisibilityDependsOn,
+            field.VisibilityOperator,
+            field.VisibilityValue,
+            Editor.Fields);
+        var choices = FormBuilderDesignerCatalog.ParseChoiceRows(field.Choices);
+
+        <div class="sfb-field-card @(isSelected ? "is-selected" : null) @(hasError ? "has-error" : null) @(field.Hidden ? "is-hidden-field" : null)"
+             @key="field"
+             draggable="@((!Disabled && !ReadOnly).ToString().ToLowerInvariant())"
+             data-canvas-field-index="@fieldIndex"
+             data-canvas-field-id="@field.FieldId"
+             data-field-appearance="@appearance"
+             data-selected="@(isSelected ? "true" : "false")"
+             @onclick:stopPropagation
+             @onclick="() => OnSelect.InvokeAsync(FormBuilderSelection.ForField(fieldIndex))"
+             @ondragstart:stopPropagation
+             @ondragstart="() => OnDragFieldStart.InvokeAsync(fieldIndex)"
+             @ondragover:preventDefault
+             @ondrop:stopPropagation
+             @ondrop="() => OnDropBeforeField.InvokeAsync(fieldIndex)">
+
+            <div class="sfb-field-card-top">
+                <div class="sfb-field-card-label-wrap">
+                    <span class="sfb-drag-grip" aria-hidden="true">
+                        <FormBuilderIcon Name="grip" Size="14" />
+                    </span>
+                    <span class="sfb-field-card-label">
+                        @displayLabel
+                        @if (field.Required)
+                        {
+                            <span class="sfb-required-star" aria-label="Required">*</span>
+                        }
+                    </span>
+                </div>
+
+                <div class="sfb-field-card-badges">
+                    @if (!string.IsNullOrEmpty(ruleSummary))
+                    {
+                        <span class="sfb-logic-badge" data-sfb-card-logic title="@ruleSummary">
+                            <FormBuilderIcon Name="branch" Size="11" />
+                            <span>@ruleSummary</span>
+                        </span>
+                    }
+                    @if (field.Hidden)
+                    {
+                        <span class="sfb-meta-chip">Hidden</span>
+                    }
+                    @if (field.ReadOnly)
+                    {
+                        <span class="sfb-meta-chip">Read-only</span>
+                    }
+                    @if (field.Private)
+                    {
+                        <span class="sfb-meta-chip sfb-meta-chip--private">Private</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(field.DefaultValue))
+                    {
+                        <span class="sfb-meta-chip sfb-meta-chip--default" title="Default value">=@field.DefaultValue</span>
+                    }
+                    <span class="sfb-type-chip">@FormBuilderDesignerCatalog.DisplayTypeLabel(field)</span>
+                </div>
+            </div>
+
+            @* Realistic field control preview *@
+            <div class="sfb-field-preview-mock">
+                @switch (appearance)
+                {
+                    case "multiline":
+                        <textarea class="sfb-mock-input sfb-mock-textarea"
+                                  rows="2"
+                                  disabled
+                                  tabindex="-1"
+                                  placeholder="@(string.IsNullOrWhiteSpace(field.Placeholder) ? $"Enter {displayLabel.ToLowerInvariant()}..." : field.Placeholder)"></textarea>
+                        break;
+
+                    case "number":
+                    case "decimal":
+                        <div class="sfb-mock-number-row">
+                            <input type="text"
+                                   class="sfb-mock-input"
+                                   disabled
+                                   tabindex="-1"
+                                   placeholder="@(string.IsNullOrWhiteSpace(field.Placeholder) ? (appearance == "decimal" ? "0.00" : "0") : field.Placeholder)" />
+                            @if (string.Equals(field.DomainKind, "range", StringComparison.OrdinalIgnoreCase)
+                                && (!string.IsNullOrWhiteSpace(field.RangeMin) || !string.IsNullOrWhiteSpace(field.RangeMax)))
+                            {
+                                <span class="sfb-mock-range-pill">@($"{(string.IsNullOrWhiteSpace(field.RangeMin) ? "−∞" : field.RangeMin)} .. {(string.IsNullOrWhiteSpace(field.RangeMax) ? "+∞" : field.RangeMax)}")</span>
+                            }
+                        </div>
+                        break;
+
+                    case "date":
+                    case "datetime":
+                        <div class="sfb-mock-icon-input">
+                            <input type="text"
+                                   class="sfb-mock-input"
+                                   disabled
+                                   tabindex="-1"
+                                   placeholder="@(appearance == "datetime" ? "YYYY-MM-DD HH:MM" : "YYYY-MM-DD")" />
+                            <span class="sfb-mock-input-addon"><FormBuilderIcon Name="@appearance" Size="14" /></span>
+                        </div>
+                        break;
+
+                    case "toggle":
+                        <div class="sfb-mock-toggle-group">
+                            <span class="sfb-mock-toggle-pill is-on">Yes</span>
+                            <span class="sfb-mock-toggle-pill">No</span>
+                        </div>
+                        break;
+
+                    case "radio":
+                        <div class="sfb-mock-choice-list">
+                            @if (choices.Count == 0)
+                            {
+                                <span class="sfb-mock-muted">No options configured yet — add choices in the inspector.</span>
+                            }
+                            else
+                            {
+                                @foreach (var choice in choices.Take(6))
+                                {
+                                    <span class="sfb-mock-radio-item">
+                                        <span class="sfb-mock-radio-dot"></span>
+                                        <span>@choice.Label</span>
+                                    </span>
+                                }
+                                @if (choices.Count > 6)
+                                {
+                                    <span class="sfb-mock-more">+@(choices.Count - 6) more</span>
+                                }
+                            }
+                        </div>
+                        break;
+
+                    case "checkboxes":
+                        <div class="sfb-mock-choice-list">
+                            @if (choices.Count == 0)
+                            {
+                                <span class="sfb-mock-muted">No options configured yet — add choices in the inspector.</span>
+                            }
+                            else
+                            {
+                                @foreach (var choice in choices.Take(6))
+                                {
+                                    <span class="sfb-mock-check-item">
+                                        <span class="sfb-mock-check-box"></span>
+                                        <span>@choice.Label</span>
+                                    </span>
+                                }
+                                @if (choices.Count > 6)
+                                {
+                                    <span class="sfb-mock-more">+@(choices.Count - 6) more</span>
+                                }
+                            }
+                        </div>
+                        break;
+
+                    case "dropdown":
+                        <select class="sfb-mock-input" disabled tabindex="-1">
+                            <option>@(choices.Count > 0 ? $"Select {displayLabel.ToLowerInvariant()} ({choices.Count} options)..." : "Select an option...")</option>
+                        </select>
+                        break;
+
+                    case "photo":
+                        <div class="sfb-mock-media-zone">
+                            <FormBuilderIcon Name="photo" Size="20" />
+                            <div class="sfb-mock-media-copy">
+                                <strong>Tap to capture photo or attach file</strong>
+                                <span>
+                                    @(field.AttachmentMaxCount is { } max ? $"Up to {max} files" : "Multiple photos")
+                                    · @FormBuilderDesignerCatalog.FormatPhotoFilenamePreview(field.PhotoNamingPattern, field.FieldId)
+                                </span>
+                            </div>
+                        </div>
+                        break;
+
+                    case "signature":
+                        <div class="sfb-mock-signature-pad">
+                            <FormBuilderIcon Name="signature" Size="18" />
+                            <span>Sign on line</span>
+                            <div class="sfb-mock-signature-line"></div>
+                        </div>
+                        break;
+
+                    case "barcode":
+                        <div class="sfb-mock-icon-input">
+                            <input type="text"
+                                   class="sfb-mock-input"
+                                   disabled
+                                   tabindex="-1"
+                                   placeholder="@(string.IsNullOrWhiteSpace(field.Placeholder) ? "Scan QR / barcode or type ID..." : field.Placeholder)" />
+                            <span class="sfb-mock-input-addon"><FormBuilderIcon Name="barcode" Size="15" /></span>
+                        </div>
+                        break;
+
+                    case "gps":
+                        <div class="sfb-mock-gps-box">
+                            <FormBuilderIcon Name="gps" Size="18" />
+                            <div>
+                                <strong>Capture GPS location</strong>
+                                <span>Records GNSS coordinates &amp; horizontal accuracy</span>
+                            </div>
+                        </div>
+                        break;
+
+                    case "calculated":
+                        <div class="sfb-mock-calculated">
+                            <FormBuilderIcon Name="calculated" Size="15" />
+                            <span>@(string.IsNullOrWhiteSpace(field.DefaultValue) ? "Auto-calculated on device" : $"Calculated: {field.DefaultValue}")</span>
+                        </div>
+                        break;
+
+                    case "info":
+                        <div class="sfb-mock-info-banner">
+                            <FormBuilderIcon Name="info" Size="16" />
+                            <span>@(string.IsNullOrWhiteSpace(field.Hint) ? "Informational guidance shown to field workers." : field.Hint)</span>
+                        </div>
+                        break;
+
+                    default:
+                        <input type="text"
+                               class="sfb-mock-input"
+                               disabled
+                               tabindex="-1"
+                               placeholder="@(string.IsNullOrWhiteSpace(field.Placeholder) ? $"Enter {displayLabel.ToLowerInvariant()}..." : field.Placeholder)" />
+                        break;
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(field.Hint) && appearance != "info")
+            {
+                <p class="sfb-field-card-hint">@field.Hint</p>
+            }
+
+            @* Surface field-level validation issues directly on the canvas card *@
+            @if (hasError)
+            {
+                <div class="sfb-field-card-errors">
+                    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldId(fieldIndex)" State="Validation" />
+                    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldRangeMin(fieldIndex)" State="Validation" />
+                    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldAttachmentMaxCount(fieldIndex)" State="Validation" />
+                    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldVisibilityDependsOn(fieldIndex)" State="Validation" />
+                </div>
+            }
+
+            @* Compact floating actions when selected or hovered *@
+            @if (!ReadOnly)
+            {
+                <div class="sfb-field-actions" @onclick:stopPropagation>
+                    <button type="button"
+                            class="sfb-field-action-btn"
+                            title="Move up"
+                            aria-label="@($"Move {displayLabel} up")"
+                            disabled="@(Disabled || fieldIndex == 0)"
+                            data-sfb-action="move-up"
+                            @onclick="() => OnMoveField.InvokeAsync((fieldIndex, -1))">
+                        <FormBuilderIcon Name="up" Size="13" />
+                    </button>
+                    <button type="button"
+                            class="sfb-field-action-btn"
+                            title="Move down"
+                            aria-label="@($"Move {displayLabel} down")"
+                            disabled="@(Disabled || fieldIndex == Editor.Fields.Count - 1)"
+                            data-sfb-action="move-down"
+                            @onclick="() => OnMoveField.InvokeAsync((fieldIndex, 1))">
+                        <FormBuilderIcon Name="down" Size="13" />
+                    </button>
+                    <button type="button"
+                            class="sfb-field-action-btn"
+                            title="Duplicate field"
+                            aria-label="@($"Duplicate {displayLabel}")"
+                            disabled="@Disabled"
+                            data-sfb-action="duplicate"
+                            @onclick="() => OnDuplicateField.InvokeAsync(fieldIndex)">
+                        <FormBuilderIcon Name="duplicate" Size="13" />
+                    </button>
+                    <button type="button"
+                            class="sfb-field-action-btn is-danger"
+                            title="Delete field"
+                            aria-label="@($"Delete {displayLabel}")"
+                            disabled="@Disabled"
+                            data-sfb-action="delete"
+                            @onclick="() => OnDeleteField.InvokeAsync(fieldIndex)">
+                        <FormBuilderIcon Name="trash" Size="13" />
+                    </button>
+                </div>
+            }
+        </div>
+    };
+
+    private sealed class CanvasGroup(string sectionName)
+    {
+        public string SectionName { get; } = sectionName;
+
+        public List<CanvasFieldItem> Items { get; } = [];
+    }
+
+    private readonly record struct CanvasFieldItem(StudioFormFieldEditor Field, int Index);
+}

@@ -24,30 +24,43 @@ public sealed record ConsoleNavigationContext(string Path, string Label, Console
 
 public static class ConsoleNavigation
 {
-    public static ConsoleNavigationDestination Data { get; } = new("/operate/data", "Datasets");
-    public static ConsoleNavigationDestination AddData { get; } = new("/operate/data/new", "Add data");
-    public static ConsoleNavigationDestination Health { get; } = new("/operate/health", "Health");
-    public static ConsoleNavigationDestination Studio { get; } = new("/studio", "Maps");
+    public static ConsoleNavigationDestination Data { get; } = new("/operate/services", "Services & Layers");
+    public static ConsoleNavigationDestination AddData { get; } = new("/operate/data/new", "Add Data");
+    public static ConsoleNavigationDestination Health { get; } = new("/operate/health", "Health & Metrics");
+    public static ConsoleNavigationDestination Studio { get; } = new("/studio/form", "Form Builder");
 
     public static IReadOnlyList<ConsoleNavigationGroup> Groups { get; } =
     [
-        new("Data", [Data, new("/operate/services", "Services"), new("/operate/layers", "Layers"),
-            new("/operate/connections", "Connections"), new("/operate/exports", "Exports"), AddData,
-            new("/operate/catalogs", "Discovery endpoints") { FullModeOnly = true },
-            new("/catalog", "Catalog") { RequiredArea = "catalog" },
-            new("/share/public", "Share") { RequiredArea = "share" },
-            new("/share/manage", "Open Data access") { FullModeOnly = true, RequiredArea = "share" }]),
-        new("Studio", [Studio, new("/catalog", "Map from catalog") { FullModeOnly = true, RequiredArea = "catalog" }, new("/studio/processes", "Processes"),
-            new("/studio/form", "Forms") { FullModeOnly = true }, new("/studio/report", "Reports") { FullModeOnly = true }]),
-        new("Operate", [new("/operate", "Dashboard"), new("/inbox", "Approvals"), Health,
-            new("/operate/copilot", "Findings") { FullModeOnly = true }, new("/operate/geoprocessing", "Geoprocessing"),
-            new("/operate/observability", "Observability"), new("/operate/metrics", "Metrics"),
-            new("/operate/deploy", "Deploy"),
-            new("/operate/releases", "Releases") { RequiredCapability = ConsoleCapabilityKeys.CrossEnvironmentPromotion }]),
-        new("Access", [new("/operate/access/members", "Users") { FullModeOnly = true },
-            new("/operate/access", "Roles") { FullModeOnly = true }]),
-        new("Settings", [new("/operate/settings", "Server settings") { FullModeOnly = true },
-            new("/operate/settings/api-keys", "API keys") { FullModeOnly = true }])
+        new("Overview", [
+            new("/", "Home")
+        ]),
+        new("Data & Services", [
+            Data,
+            new("/operate/connections", "Connections"),
+            AddData,
+            Studio,
+            new("/operate/exports", "Exports"),
+            new("/catalog", "Catalog & Sharing")
+        ]),
+        new("Operations", [
+            new("/approvals", "Approvals"),
+            Health,
+            new("/operate/geoprocessing", "Geoprocessing"),
+            new("/operate/deploy", "Deploy & Releases")
+        ]),
+        new("Security & Access", [
+            new("/operate/access/members", "Users"),
+            new("/operate/access", "Roles & Permissions"),
+            new("/operate/settings/api-keys", "API Keys"),
+            new("/operate/settings/identity", "SSO / OIDC"),
+            new("/operate/settings/oauth", "OAuth2 Clients"),
+            new("/operate/settings/data-security", "Data Security")
+        ]),
+        new("Settings", [
+            new("/operate/settings", "Server Settings & CORS"),
+            new("/environments", "Environments"),
+            new("/support", "Support")
+        ])
     ];
 
     private static IReadOnlyList<ConsoleNavigationGroup> CatalogAdminGroups { get; } = CreateCatalogAdministrationGroups();
@@ -66,29 +79,27 @@ public static class ConsoleNavigation
     public static IReadOnlyList<ConsoleNavigationGroup> Definitions(CatalogAdminOptions options) =>
         options.Enabled ? CatalogAdminGroups : Groups;
 
-    public static IEnumerable<ConsoleNavigationGroup> EnabledGroups(CatalogAdminOptions options, IConfiguration? configuration)
-    {
-        var studioEnabled = bool.TryParse(configuration?["Studio:EmbedJsStudio"], out var enabled) && enabled;
-        return Definitions(options).Where(group => group.Name != "Studio" || studioEnabled);
-    }
+    public static IEnumerable<ConsoleNavigationGroup> EnabledGroups(CatalogAdminOptions options, IConfiguration? configuration) =>
+        Definitions(options);
 
     private static IReadOnlyList<ConsoleNavigationGroup> CreateCatalogAdministrationGroups()
     {
-        var discovery = Groups.SelectMany(group => group.Destinations).Single(entry => entry.Path == "/operate/catalogs");
-        var openDataAccess = Groups.SelectMany(group => group.Destinations).Single(entry => entry.Path == "/share/manage");
         var groups = new List<ConsoleNavigationGroup>();
         foreach (var group in Groups)
         {
-            if (group.Name == "Operate")
-                groups.Add(new("Catalogs", [new("/catalogs", "Catalogs"), new("/metadata/fields", "Metadata fields"),
-                    discovery with { Label = "Discovery endpoints" },
-                    openDataAccess]));
-            var destinations = group.Destinations.Where(entry => entry.Path != discovery.Path && entry.Path != openDataAccess.Path)
-                .Select(entry => entry.Path == "/catalog"
-                    ? entry with { Label = group.Name == "Studio" ? "Map from Content" : "Content" }
-                    : entry).ToArray();
-            if (destinations.Length > 0) groups.Add(group with { Destinations = destinations });
+            if (group.Name == "Operations")
+            {
+                groups.Add(new("Catalogs", [
+                    new("/catalogs", "Catalogs"),
+                    new("/metadata/fields", "Metadata fields"),
+                    new("/operate/catalogs", "Discovery endpoints"),
+                    new("/share/manage", "Open Data access")
+                ]));
+            }
+
+            groups.Add(group);
         }
+
         return groups;
     }
 

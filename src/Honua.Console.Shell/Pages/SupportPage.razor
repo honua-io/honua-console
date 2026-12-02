@@ -40,7 +40,7 @@
             }
             <div class="studio-field-grid">
                 <label>
-                    <span>Severity</span>
+                    <span>Urgency</span>
                     <select class="console-input" disabled="@_busy" @bind="_severity">
                         <option value="sev1">@SupportTicketLabels.Display("sev1")</option>
                         <option value="sev2">@SupportTicketLabels.Display("sev2")</option>
@@ -48,41 +48,48 @@
                     </select>
                 </label>
                 <label>
-                    <span>Service</span>
-                    <input class="console-input" disabled="@_busy" @bind="_service" placeholder="honua-server" />
+                    <span>Affected area or service</span>
+                    <input class="console-input" disabled="@_busy" @bind="_service" placeholder="e.g. Map service, Layer editor, Server" />
                 </label>
                 <label>
-                    <span>Requested action</span>
-                    <input class="console-input" disabled="@_busy" @bind="_requestedAction" placeholder="Diagnose elevated 500s on FeatureServer" />
-                </label>
-                <label>
-                    <span>Allowed access mode</span>
-                    <select class="console-input" disabled="@_busy" @bind="_allowedAccessMode">
-                        <option value="read-only">@SupportTicketLabels.Display("read-only")</option>
-                        <option value="guided-fix">@SupportTicketLabels.Display("guided-fix")</option>
-                        <option value="operator-scoped">@SupportTicketLabels.Display("operator-scoped")</option>
-                    </select>
-                </label>
-                <label>
-                    <span>Access TTL (minutes)</span>
-                    <input class="console-input" disabled="@_busy" type="number" min="5" @bind="_ttlMinutes" />
-                </label>
-                <label>
-                    <span>Scoped telemetry key (optional)</span>
-                    <input class="console-input" disabled="@_busy" @bind="_scopedKey" placeholder="key for support auto-bundle telemetry pull" />
+                    <span>Summary</span>
+                    <input class="console-input" disabled="@_busy" @bind="_requestedAction" placeholder="Briefly describe what you need help with" />
                 </label>
             </div>
 
             <label class="support-symptoms-field">
-                <span>Symptoms</span>
+                <span>Details</span>
                 <textarea class="console-input" disabled="@_busy" rows="5" @bind="_symptoms"
-                          placeholder="What did you observe? Steps, timing, affected layers/services."></textarea>
+                          placeholder="What happened? Include steps, timing, and affected maps or layers."></textarea>
             </label>
 
-            <div class="studio-check-row">
-                <input id="support-rollback" disabled="@_busy" type="checkbox" @bind="_rollbackExpected" />
-                <label for="support-rollback"><span>A rollback may be expected as part of the fix</span></label>
-            </div>
+            <details class="support-advanced-diagnostics" data-support-advanced>
+                <summary>Advanced diagnostics</summary>
+                <p class="console-muted">Optional remote access settings if support needs to inspect your server directly.</p>
+                <div class="studio-field-grid">
+                    <label>
+                        <span>Remote support access</span>
+                        <select class="console-input" disabled="@_busy" @bind="_allowedAccessMode">
+                            <option value="read-only">@SupportTicketLabels.Display("read-only")</option>
+                            <option value="guided-fix">@SupportTicketLabels.Display("guided-fix")</option>
+                            <option value="operator-scoped">@SupportTicketLabels.Display("operator-scoped")</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Access duration (minutes)</span>
+                        <input class="console-input" disabled="@_busy" type="number" min="5" @bind="_ttlMinutes" />
+                    </label>
+                    <label>
+                        <span>Diagnostic telemetry key (optional)</span>
+                        <input class="console-input" disabled="@_busy" @bind="_scopedKey" placeholder="Optional key for automated telemetry pull" />
+                    </label>
+                </div>
+
+                <div class="studio-check-row">
+                    <input id="support-rollback" disabled="@_busy" type="checkbox" @bind="_rollbackExpected" />
+                    <label for="support-rollback"><span>A rollback may be needed as part of the fix</span></label>
+                </div>
+            </details>
 
             @if (!string.IsNullOrWhiteSpace(_error))
             {

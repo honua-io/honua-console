@@ -1,0 +1,199 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+<div class="sfb-logic-card" data-sfb-logic-editor>
+    <div class="sfb-logic-header">
+        <span class="sfb-logic-title">
+            <FormBuilderIcon Name="branch" Size="14" />
+            <span>@Heading</span>
+        </span>
+        @if (!string.IsNullOrWhiteSpace(DependsOn))
+        {
+            <button type="button"
+                    class="sfb-link-btn sfb-link-danger"
+                    disabled="@(Disabled || ReadOnly)"
+                    @onclick="ClearRule">
+                Clear rule
+            </button>
+        }
+    </div>
+
+    <p class="sfb-help-text">Show this @(TargetNoun) only when another field matches a condition.</p>
+
+    <div class="sfb-logic-builder">
+        <label class="sfb-field-group">
+            <span class="sfb-field-label">When field</span>
+            <select class="sfb-input"
+                    value="@DependsOn"
+                    disabled="@(Disabled || ReadOnly)"
+                    data-sfb-logic-field
+                    @onchange="OnDependsOnChanged">
+                <option value="">Always visible (no condition)</option>
+                @foreach (var candidate in CandidateFields)
+                {
+                    var label = string.IsNullOrWhiteSpace(candidate.Label) ? candidate.FieldId : $"{candidate.Label} ({candidate.FieldId})";
+                    <option value="@candidate.FieldId">@label</option>
+                }
+                @if (!string.IsNullOrWhiteSpace(DependsOn)
+                    && !CandidateFields.Any(f => string.Equals(f.FieldId, DependsOn, StringComparison.OrdinalIgnoreCase)))
+                {
+                    <option value="@DependsOn">@DependsOn (missing field)</option>
+                }
+            </select>
+        </label>
+
+        @if (!string.IsNullOrWhiteSpace(DependsOn))
+        {
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Condition</span>
+                <select class="sfb-input"
+                        value="@EffectiveOperator"
+                        disabled="@(Disabled || ReadOnly)"
+                        data-sfb-logic-operator
+                        @onchange="OnOperatorChanged">
+                    @foreach (var op in FormBuilderDesignerCatalog.VisibilityOperatorOptions)
+                    {
+                        <option value="@op.Value">@op.Label</option>
+                    }
+                </select>
+            </label>
+
+            @if (NeedsValue)
+            {
+                var triggerChoices = TriggerFieldChoices;
+                <label class="sfb-field-group">
+                    <span class="sfb-field-label">Value</span>
+                    @if (triggerChoices.Count > 0 && EffectiveOperator is "equals" or "notEquals")
+                    {
+                        <select class="sfb-input"
+                                value="@Value"
+                                disabled="@(Disabled || ReadOnly)"
+                                data-sfb-logic-value
+                                @onchange="OnValueChanged">
+                            <option value="">Select value…</option>
+                            @foreach (var choice in triggerChoices)
+                            {
+                                <option value="@choice.Code">@choice.Label (@choice.Code)</option>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(Value)
+                                && !triggerChoices.Any(c => string.Equals(c.Code, Value, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                <option value="@Value">@Value</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input class="sfb-input"
+                               type="text"
+                               value="@Value"
+                               disabled="@(Disabled || ReadOnly)"
+                               placeholder="@(EffectiveOperator == "in" ? "good, fair" : "Enter value...")"
+                               data-sfb-logic-value
+                               @onchange="OnValueChanged" />
+                    }
+                </label>
+            }
+
+            <div class="sfb-logic-preview" data-sfb-logic-summary>
+                <span class="sfb-logic-preview-label">Rule</span>
+                <span>@FormBuilderLogicEvaluator.FormatRuleSummary(DependsOn, EffectiveOperator, Value, AllFields)</span>
+            </div>
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ValidationFieldKey) && Validation is not null)
+    {
+        <ValidationMessageInline FieldKey="@ValidationFieldKey" State="Validation" />
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Heading { get; set; } = "Conditional visibility";
+
+    [Parameter]
+    public string TargetNoun { get; set; } = "field";
+
+    [Parameter]
+    public string? ExcludeFieldId { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<StudioFormFieldEditor> AllFields { get; set; } = [];
+
+    [Parameter]
+    public string DependsOn { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Operator { get; set; } = "equals";
+
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public string? ValidationFieldKey { get; set; }
+
+    [Parameter]
+    public ValidationState? Validation { get; set; }
+
+    [Parameter]
+    public EventCallback<(string DependsOn, string Operator, string Value)> OnRuleChanged { get; set; }
+
+    private string EffectiveOperator =>
+        string.IsNullOrWhiteSpace(Operator) ? "equals" : Operator;
+
+    private bool NeedsValue =>
+        !string.Equals(EffectiveOperator, "isEmpty", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(EffectiveOperator, "isNotEmpty", StringComparison.OrdinalIgnoreCase);
+
+    private IReadOnlyList<StudioFormFieldEditor> CandidateFields =>
+        AllFields
+            .Where(f => !string.IsNullOrWhiteSpace(f.FieldId)
+                && !string.Equals(f.FieldId.Trim(), ExcludeFieldId?.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+    private IReadOnlyList<FormBuilderChoiceRow> TriggerFieldChoices
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(DependsOn))
+            {
+                return [];
+            }
+
+            var trigger = AllFields.FirstOrDefault(f =>
+                string.Equals(f.FieldId?.Trim(), DependsOn.Trim(), StringComparison.OrdinalIgnoreCase));
+            return trigger is null ? [] : FormBuilderDesignerCatalog.ParseChoiceRows(trigger.Choices);
+        }
+    }
+
+    private Task OnDependsOnChanged(ChangeEventArgs e)
+    {
+        var nextDependsOn = e.Value?.ToString() ?? string.Empty;
+        var nextOp = string.IsNullOrWhiteSpace(nextDependsOn) ? "equals" : EffectiveOperator;
+        var nextVal = string.IsNullOrWhiteSpace(nextDependsOn) ? string.Empty : Value;
+        return OnRuleChanged.InvokeAsync((nextDependsOn, nextOp, nextVal));
+    }
+
+    private Task OnOperatorChanged(ChangeEventArgs e)
+    {
+        var nextOp = e.Value?.ToString() ?? "equals";
+        var nextVal = nextOp is "isEmpty" or "isNotEmpty" ? string.Empty : Value;
+        return OnRuleChanged.InvokeAsync((DependsOn, nextOp, nextVal));
+    }
+
+    private Task OnValueChanged(ChangeEventArgs e)
+    {
+        var nextVal = e.Value?.ToString() ?? string.Empty;
+        return OnRuleChanged.InvokeAsync((DependsOn, EffectiveOperator, nextVal));
+    }
+
+    private Task ClearRule() =>
+        OnRuleChanged.InvokeAsync((string.Empty, "equals", string.Empty));
+}

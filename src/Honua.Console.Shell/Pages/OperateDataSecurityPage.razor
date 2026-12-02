@@ -1,0 +1,733 @@
+@page "/operate/settings/data-security"
+@using Honua.Console.Contracts
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+<section class="console-page" data-data-security-page>
+    <ConsolePageHeading Title="Data security (RLS &amp; field masking)">
+        <ChildContent>
+            <p><a href="@Navigation.ToConsoleHref("/operate/settings")">Settings</a> / Data Security</p>
+            <p>Control which rows and attribute fields each role can see across services and layers.</p>
+        </ChildContent>
+        <Actions>
+            <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="LoadAsync" data-datasec-refresh>Refresh</button>
+        </Actions>
+    </ConsolePageHeading>
+
+    <div class="console-tabs" role="tablist" aria-label="Data security policy sections">
+        <button type="button"
+                role="tab"
+                class="console-tab @(_activeTab == "rls" ? "console-tab-active" : null)"
+                aria-selected="@(_activeTab == "rls")"
+                data-datasec-tab="rls"
+                @onclick='() => _activeTab = "rls"'>
+            Row-Level Security (@_rlsPolicies.Count)
+        </button>
+        <button type="button"
+                role="tab"
+                class="console-tab @(_activeTab == "masks" ? "console-tab-active" : null)"
+                aria-selected="@(_activeTab == "masks")"
+                data-datasec-tab="masks"
+                @onclick='() => _activeTab = "masks"'>
+            Field Masking (@_maskPolicies.Count)
+        </button>
+    </div>
+
+    @if (_readIssue is not null)
+    {
+        <OperateSectionStatusPanel Heading="Data security" HeadingLevel="2" Status="@MapStatus(_readIssue)" Message="@_readIssue.Detail" />
+    }
+    @if (_issue is not null)
+    {
+        <ConsoleStateView Kind="error" HeadingLevel="2" Title="@_issue.State" Message="@_issue.Detail" />
+    }
+    @if (_statusMessage is not null)
+    {
+        <div class="console-state console-state-success" role="status" data-datasec-status>
+            <p>@_statusMessage</p>
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <ConsoleStateView Kind="loading" HeadingLevel="2" Title="Loading data security policies" Message="Reading RLS and field-mask policies from the server." />
+    }
+    else if (_readIssue is null && _client is not null)
+    {
+        @if (_activeTab == "rls")
+        {
+            <div role="tabpanel" data-datasec-panel="rls">
+                @if (_rlsPolicies.Count == 0)
+                {
+                    <ConsoleStateView HeadingLevel="2" Title="No row-level security policies" Message="Add an RLS policy below to filter features per role based on JWT/OIDC claims or spatial areas." />
+                }
+                else
+                {
+                    <ConsolePanel Title="Active RLS policies" HeadingId="rls-list-heading">
+                        <ConsoleTableRegion Class="console-table-wrap" Label="Row-level security policies">
+                            <table class="console-table" data-rls-table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Role</th>
+                                        <th scope="col">Service</th>
+                                        <th scope="col">Layer</th>
+                                        <th scope="col">Rule</th>
+                                        <th scope="col">Description</th>
+                                        <th scope="col">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var policy in _rlsPolicies)
+                                    {
+                                        <tr @key="policy.PolicyId" data-rls-row="@policy.PolicyId">
+                                            <td><code>@policy.Role</code></td>
+                                            <td><code>@policy.Service</code></td>
+                                            <td><code>@policy.Layer</code></td>
+                                            <td>
+                                                <code>@policy.Attribute</code>
+                                                <span class="console-status console-status-neutral">@policy.Comparison</span>
+                                                <code>claim:@policy.ClaimType</code>
+                                                @if (!string.IsNullOrWhiteSpace(policy.FilterExpression))
+                                                {
+                                                    <div class="console-muted">Filter: <code>@policy.FilterExpression</code></div>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(policy.AreaGeometry))
+                                                {
+                                                    <div class="console-muted">Spatial area restriction active</div>
+                                                }
+                                            </td>
+                                            <td>@(policy.Description ?? "—")</td>
+                                            <td>
+                                                <button type="button" class="console-button console-button-secondary" disabled="@_busy"
+                                                        data-rls-delete="@policy.PolicyId" @onclick="() => ConfirmDeleteRls(policy)">
+                                                    Delete
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </ConsoleTableRegion>
+                    </ConsolePanel>
+                }
+
+                <ConsolePanel Title="Add row-level security policy" HeadingId="rls-create-heading">
+                    <form @onsubmit="CreateRlsAsync" @onsubmit:preventDefault data-rls-form>
+                        <div class="studio-field-grid">
+                            <label class="console-field" for="rls-role">
+                                <span class="console-label">Role</span>
+                                <select id="rls-role" class="console-input" @bind="_rlsRoleSelection" disabled="@_busy" data-rls-role>
+                                    <option value="*">All roles (*)</option>
+                                    @foreach (var role in _roles)
+                                    {
+                                        <option value="@role">@role</option>
+                                    }
+                                    <option value="__custom__">Custom role…</option>
+                                </select>
+                            </label>
+                            @if (_rlsRoleSelection == "__custom__")
+                            {
+                                <label class="console-field" for="rls-role-custom">
+                                    <span class="console-label">Custom role name</span>
+                                    <input id="rls-role-custom" class="console-input" @bind="_rlsCustomRole" disabled="@_busy" placeholder="field-inspector" data-rls-role-custom />
+                                </label>
+                            }
+
+                            <label class="console-field" for="rls-service">
+                                <span class="console-label">Service</span>
+                                <select id="rls-service" class="console-input" value="@_rlsServiceSelection" disabled="@_busy" data-rls-service @onchange="OnRlsServiceChangedAsync">
+                                    <option value="*">All services (*)</option>
+                                    @foreach (var svc in _services)
+                                    {
+                                        <option value="@svc.Name">@svc.DisplayName (@svc.Name)</option>
+                                    }
+                                    <option value="__custom__">Custom service…</option>
+                                </select>
+                            </label>
+                            @if (_rlsServiceSelection == "__custom__")
+                            {
+                                <label class="console-field" for="rls-service-custom">
+                                    <span class="console-label">Custom service name</span>
+                                    <input id="rls-service-custom" class="console-input console-mono" @bind="_rlsCustomService" disabled="@_busy" placeholder="parcels" data-rls-service-custom />
+                                </label>
+                            }
+
+                            <label class="console-field" for="rls-layer">
+                                <span class="console-label">Layer</span>
+                                <select id="rls-layer" class="console-input" value="@_rlsLayerSelection" disabled="@_busy" data-rls-layer @onchange="OnRlsLayerChangedAsync">
+                                    <option value="*">All layers (*)</option>
+                                    @foreach (var layer in LayersForService(_rlsServiceSelection))
+                                    {
+                                        <option value="@layer.Name">@layer.Name (#@layer.LayerId)</option>
+                                    }
+                                    <option value="__custom__">Custom layer…</option>
+                                </select>
+                            </label>
+                            @if (_rlsLayerSelection == "__custom__")
+                            {
+                                <label class="console-field" for="rls-layer-custom">
+                                    <span class="console-label">Custom layer name</span>
+                                    <input id="rls-layer-custom" class="console-input console-mono" @bind="_rlsCustomLayer" disabled="@_busy" placeholder="tax_lots" data-rls-layer-custom />
+                                </label>
+                            }
+
+                            <label class="console-field" for="rls-attribute">
+                                <span class="console-label">Attribute / column</span>
+                                @if (_rlsLayerFields.Count > 0 && _rlsAttributeSelection != "__custom__")
+                                {
+                                    <select id="rls-attribute" class="console-input console-mono" @bind="_rlsAttributeSelection" disabled="@_busy" data-rls-attribute>
+                                        <option value="">Select field…</option>
+                                        @foreach (var f in _rlsLayerFields)
+                                        {
+                                            <option value="@f.Name">@f.Name</option>
+                                        }
+                                        <option value="__custom__">Custom column…</option>
+                                    </select>
+                                }
+                                else
+                                {
+                                    <input id="rls-attribute" class="console-input console-mono" @bind="_rlsCustomAttribute" disabled="@_busy" placeholder="district_id" data-rls-attribute />
+                                }
+                            </label>
+
+                            <label class="console-field" for="rls-claim">
+                                <span class="console-label">Identity claim type</span>
+                                <input id="rls-claim" class="console-input console-mono" list="rls-claim-suggestions" @bind="_rlsClaimType" required disabled="@_busy" placeholder="department" data-rls-claim />
+                                <datalist id="rls-claim-suggestions">
+                                    <option value="sub" />
+                                    <option value="email" />
+                                    <option value="groups" />
+                                    <option value="department" />
+                                    <option value="region" />
+                                    <option value="tenant_id" />
+                                </datalist>
+                            </label>
+
+                            <label class="console-field" for="rls-comparison">
+                                <span class="console-label">Comparison</span>
+                                <select id="rls-comparison" class="console-input" @bind="_rlsComparison" disabled="@_busy" data-rls-comparison>
+                                    <option value="in">Matches any value in claim (in)</option>
+                                    <option value="equals">Exact match (equals)</option>
+                                </select>
+                            </label>
+
+                            <label class="console-field" for="rls-description">
+                                <span class="console-label">Description (optional)</span>
+                                <input id="rls-description" class="console-input" @bind="_rlsDescription" disabled="@_busy" maxlength="500" placeholder="Restrict field crews to their assigned district" data-rls-description />
+                            </label>
+                        </div>
+
+                        <details class="apikey-advanced-details">
+                            <summary>Optional SQL filter expression &amp; spatial area</summary>
+                            <div class="studio-field-grid">
+                                <label class="console-field" for="rls-filter-expr">
+                                    <span class="console-label">Additional filter expression</span>
+                                    <textarea id="rls-filter-expr" class="console-input console-mono" rows="2" @bind="_rlsFilterExpression" disabled="@_busy" placeholder="status = 'active'" data-rls-filter-expression></textarea>
+                                </label>
+                                <label class="console-field" for="rls-area-geom">
+                                    <span class="console-label">Area geometry (WKT or GeoJSON)</span>
+                                    <textarea id="rls-area-geom" class="console-input console-mono" rows="2" @bind="_rlsAreaGeometry" disabled="@_busy" placeholder="POLYGON((...))" data-rls-area-geometry></textarea>
+                                </label>
+                            </div>
+                        </details>
+
+                        <div class="console-action-row">
+                            <button type="submit" class="console-button" disabled="@_busy" data-rls-create>Add RLS policy</button>
+                        </div>
+                    </form>
+                </ConsolePanel>
+            </div>
+        }
+        else
+        {
+            <div role="tabpanel" data-datasec-panel="masks">
+                @if (_maskPolicies.Count == 0)
+                {
+                    <ConsoleStateView HeadingLevel="2" Title="No field-mask policies" Message="Add a field-mask policy below to redact sensitive attribute columns for specific roles." />
+                }
+                else
+                {
+                    <ConsolePanel Title="Active field-mask policies" HeadingId="mask-list-heading">
+                        <ConsoleTableRegion Class="console-table-wrap" Label="Field-mask policies">
+                            <table class="console-table" data-mask-table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Role</th>
+                                        <th scope="col">Service</th>
+                                        <th scope="col">Layer</th>
+                                        <th scope="col">Masked field</th>
+                                        <th scope="col">Description</th>
+                                        <th scope="col">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var policy in _maskPolicies)
+                                    {
+                                        <tr @key="policy.PolicyId" data-mask-row="@policy.PolicyId">
+                                            <td><code>@policy.Role</code></td>
+                                            <td><code>@policy.Service</code></td>
+                                            <td><code>@policy.Layer</code></td>
+                                            <td><code class="console-mono">@policy.Attribute</code></td>
+                                            <td>@(policy.Description ?? "—")</td>
+                                            <td>
+                                                <button type="button" class="console-button console-button-secondary" disabled="@_busy"
+                                                        data-mask-delete="@policy.PolicyId" @onclick="() => ConfirmDeleteMask(policy)">
+                                                    Delete
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </ConsoleTableRegion>
+                    </ConsolePanel>
+                }
+
+                <ConsolePanel Title="Add field-mask policy" HeadingId="mask-create-heading">
+                    <form @onsubmit="CreateMaskAsync" @onsubmit:preventDefault data-mask-form>
+                        <div class="studio-field-grid">
+                            <label class="console-field" for="mask-role">
+                                <span class="console-label">Role</span>
+                                <select id="mask-role" class="console-input" @bind="_maskRoleSelection" disabled="@_busy" data-mask-role>
+                                    <option value="*">All roles (*)</option>
+                                    @foreach (var role in _roles)
+                                    {
+                                        <option value="@role">@role</option>
+                                    }
+                                    <option value="__custom__">Custom role…</option>
+                                </select>
+                            </label>
+                            @if (_maskRoleSelection == "__custom__")
+                            {
+                                <label class="console-field" for="mask-role-custom">
+                                    <span class="console-label">Custom role name</span>
+                                    <input id="mask-role-custom" class="console-input" @bind="_maskCustomRole" disabled="@_busy" placeholder="viewer" data-mask-role-custom />
+                                </label>
+                            }
+
+                            <label class="console-field" for="mask-service">
+                                <span class="console-label">Service</span>
+                                <select id="mask-service" class="console-input" value="@_maskServiceSelection" disabled="@_busy" data-mask-service @onchange="OnMaskServiceChangedAsync">
+                                    <option value="*">All services (*)</option>
+                                    @foreach (var svc in _services)
+                                    {
+                                        <option value="@svc.Name">@svc.DisplayName (@svc.Name)</option>
+                                    }
+                                    <option value="__custom__">Custom service…</option>
+                                </select>
+                            </label>
+                            @if (_maskServiceSelection == "__custom__")
+                            {
+                                <label class="console-field" for="mask-service-custom">
+                                    <span class="console-label">Custom service name</span>
+                                    <input id="mask-service-custom" class="console-input console-mono" @bind="_maskCustomService" disabled="@_busy" placeholder="parcels" data-mask-service-custom />
+                                </label>
+                            }
+
+                            <label class="console-field" for="mask-layer">
+                                <span class="console-label">Layer</span>
+                                <select id="mask-layer" class="console-input" value="@_maskLayerSelection" disabled="@_busy" data-mask-layer @onchange="OnMaskLayerChangedAsync">
+                                    <option value="*">All layers (*)</option>
+                                    @foreach (var layer in LayersForService(_maskServiceSelection))
+                                    {
+                                        <option value="@layer.Name">@layer.Name (#@layer.LayerId)</option>
+                                    }
+                                    <option value="__custom__">Custom layer…</option>
+                                </select>
+                            </label>
+                            @if (_maskLayerSelection == "__custom__")
+                            {
+                                <label class="console-field" for="mask-layer-custom">
+                                    <span class="console-label">Custom layer name</span>
+                                    <input id="mask-layer-custom" class="console-input console-mono" @bind="_maskCustomLayer" disabled="@_busy" placeholder="parcels" data-mask-layer-custom />
+                                </label>
+                            }
+
+                            <label class="console-field" for="mask-attribute">
+                                <span class="console-label">Field to mask</span>
+                                @if (_maskLayerFields.Count > 0 && _maskAttributeSelection != "__custom__")
+                                {
+                                    <select id="mask-attribute" class="console-input console-mono" @bind="_maskAttributeSelection" disabled="@_busy" data-mask-attribute>
+                                        <option value="">Select field…</option>
+                                        @foreach (var f in _maskLayerFields)
+                                        {
+                                            <option value="@f.Name">@f.Name</option>
+                                        }
+                                        <option value="__custom__">Custom column…</option>
+                                    </select>
+                                }
+                                else
+                                {
+                                    <input id="mask-attribute" class="console-input console-mono" @bind="_maskCustomAttribute" disabled="@_busy" placeholder="owner_ssn" data-mask-attribute />
+                                }
+                            </label>
+
+                            <label class="console-field" for="mask-description">
+                                <span class="console-label">Description (optional)</span>
+                                <input id="mask-description" class="console-input" @bind="_maskDescription" disabled="@_busy" maxlength="500" placeholder="Hide PII from non-admin viewers" data-mask-description />
+                            </label>
+                        </div>
+
+                        <div class="console-action-row">
+                            <button type="submit" class="console-button" disabled="@_busy" data-mask-create>Add field-mask policy</button>
+                        </div>
+                    </form>
+                </ConsolePanel>
+            </div>
+        }
+    }
+
+    <ConsoleConfirmDialog @ref="_confirm" />
+</section>
+
+@code {
+    private IHonuaAdminOperateClient? _client;
+    private IOperateTransitionDataSource? _operateData;
+    private IConsoleLayerFieldsOperation? _layerFields;
+    private ConsoleConfirmDialog? _confirm;
+
+    private string _activeTab = "rls";
+    private IReadOnlyList<AdminRlsPolicyResponse> _rlsPolicies = [];
+    private IReadOnlyList<AdminFieldMaskPolicyResponse> _maskPolicies = [];
+    private IReadOnlyList<OperateServiceDetail> _services = [];
+    private IReadOnlyList<string> _roles = [];
+
+    private HonuaAdminEndpointIssue? _readIssue;
+    private HonuaAdminEndpointIssue? _issue;
+    private string? _statusMessage;
+    private bool _loading;
+    private bool _busy;
+
+    // RLS form state
+    private string _rlsRoleSelection = "*";
+    private string _rlsCustomRole = string.Empty;
+    private string _rlsServiceSelection = "*";
+    private string _rlsCustomService = string.Empty;
+    private string _rlsLayerSelection = "*";
+    private string _rlsCustomLayer = string.Empty;
+    private IReadOnlyList<ConsoleLayerField> _rlsLayerFields = [];
+    private string _rlsAttributeSelection = string.Empty;
+    private string _rlsCustomAttribute = string.Empty;
+    private string _rlsClaimType = "department";
+    private string _rlsComparison = "in";
+    private string _rlsFilterExpression = string.Empty;
+    private string _rlsAreaGeometry = string.Empty;
+    private string _rlsDescription = string.Empty;
+
+    // Field-mask form state
+    private string _maskRoleSelection = "*";
+    private string _maskCustomRole = string.Empty;
+    private string _maskServiceSelection = "*";
+    private string _maskCustomService = string.Empty;
+    private string _maskLayerSelection = "*";
+    private string _maskCustomLayer = string.Empty;
+    private IReadOnlyList<ConsoleLayerField> _maskLayerFields = [];
+    private string _maskAttributeSelection = string.Empty;
+    private string _maskCustomAttribute = string.Empty;
+    private string _maskDescription = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _client = Services.GetService<IHonuaAdminOperateClient>();
+        _operateData = Services.GetService<IOperateTransitionDataSource>();
+        _layerFields = Services.GetService<IConsoleLayerFieldsOperation>();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_client is null)
+        {
+            _readIssue = new("Unsupported", "Data security", "No Honua server connection is configured for data security policies.");
+            return;
+        }
+
+        _loading = _busy = true;
+        _readIssue = _issue = null;
+        try
+        {
+            var rlsTask = _client.ListRlsPoliciesAsync();
+            var maskTask = _client.ListFieldMaskPoliciesAsync();
+            var rolesTask = _client.ListSecurityRolesAsync();
+            await Task.WhenAll(rlsTask, maskTask, rolesTask);
+
+            var rlsResult = await rlsTask;
+            var maskResult = await maskTask;
+            var rolesResult = await rolesTask;
+
+            _readIssue = rlsResult.Issue ?? maskResult.Issue;
+            _rlsPolicies = rlsResult.Data ?? [];
+            _maskPolicies = maskResult.Data ?? [];
+            _roles = (rolesResult.Data ?? [])
+                .Select(r => r.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (_operateData is not null)
+            {
+                try
+                {
+                    var view = await _operateData.GetServicesViewAsync();
+                    _services = view.Services;
+                }
+                catch
+                {
+                    // Catalog dropdowns gracefully fall back to wildcard/custom.
+                }
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            _readIssue = new("Unavailable", "Data security", "The server could not be reached. Try refreshing.");
+        }
+        finally
+        {
+            _loading = _busy = false;
+        }
+    }
+
+    private IReadOnlyList<OperateServiceLayer> LayersForService(string serviceSelection)
+    {
+        if (string.IsNullOrWhiteSpace(serviceSelection) || serviceSelection is "*" or "__custom__")
+        {
+            return [];
+        }
+
+        return _services.FirstOrDefault(s =>
+            string.Equals(s.Name, serviceSelection, StringComparison.OrdinalIgnoreCase))?.Layers ?? [];
+    }
+
+    private async Task OnRlsServiceChangedAsync(ChangeEventArgs args)
+    {
+        _rlsServiceSelection = args.Value?.ToString() ?? "*";
+        _rlsLayerSelection = "*";
+        _rlsLayerFields = [];
+        _rlsAttributeSelection = string.Empty;
+        await Task.CompletedTask;
+    }
+
+    private async Task OnRlsLayerChangedAsync(ChangeEventArgs args)
+    {
+        _rlsLayerSelection = args.Value?.ToString() ?? "*";
+        _rlsAttributeSelection = string.Empty;
+        _rlsLayerFields = await LoadFieldsForSelectionAsync(_rlsServiceSelection, _rlsLayerSelection);
+    }
+
+    private async Task OnMaskServiceChangedAsync(ChangeEventArgs args)
+    {
+        _maskServiceSelection = args.Value?.ToString() ?? "*";
+        _maskLayerSelection = "*";
+        _maskLayerFields = [];
+        _maskAttributeSelection = string.Empty;
+        await Task.CompletedTask;
+    }
+
+    private async Task OnMaskLayerChangedAsync(ChangeEventArgs args)
+    {
+        _maskLayerSelection = args.Value?.ToString() ?? "*";
+        _maskAttributeSelection = string.Empty;
+        _maskLayerFields = await LoadFieldsForSelectionAsync(_maskServiceSelection, _maskLayerSelection);
+    }
+
+    private async Task<IReadOnlyList<ConsoleLayerField>> LoadFieldsForSelectionAsync(string serviceName, string layerName)
+    {
+        if (_layerFields is null || serviceName is "*" or "__custom__" || layerName is "*" or "__custom__")
+        {
+            return [];
+        }
+
+        var layer = LayersForService(serviceName).FirstOrDefault(l =>
+            string.Equals(l.Name, layerName, StringComparison.OrdinalIgnoreCase));
+        if (layer is null) return [];
+
+        try
+        {
+            var loaded = await _layerFields.GetFieldsAsync(layer.LayerId);
+            return loaded.Bound ? loaded.Fields : [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private async Task CreateRlsAsync()
+    {
+        if (_client is null || _busy) return;
+        var role = ResolveChoice(_rlsRoleSelection, _rlsCustomRole);
+        var service = ResolveChoice(_rlsServiceSelection, _rlsCustomService);
+        var layer = ResolveChoice(_rlsLayerSelection, _rlsCustomLayer);
+        var attribute = _rlsLayerFields.Count > 0 && _rlsAttributeSelection != "__custom__"
+            ? _rlsAttributeSelection.Trim()
+            : _rlsCustomAttribute.Trim();
+
+        if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(service)
+            || string.IsNullOrWhiteSpace(layer) || string.IsNullOrWhiteSpace(attribute)
+            || string.IsNullOrWhiteSpace(_rlsClaimType))
+        {
+            _issue = new("Invalid request", "RLS policies", "Role, Service, Layer, Attribute, and Claim Type are required.");
+            return;
+        }
+
+        _busy = true;
+        _issue = null;
+        _statusMessage = null;
+        try
+        {
+            var result = await _client.CreateRlsPolicyAsync(new CreateAdminRlsPolicyRequest
+            {
+                Role = role,
+                Service = service,
+                Layer = layer,
+                Attribute = attribute,
+                ClaimType = _rlsClaimType.Trim(),
+                Comparison = _rlsComparison,
+                FilterExpression = string.IsNullOrWhiteSpace(_rlsFilterExpression) ? null : _rlsFilterExpression.Trim(),
+                AreaGeometry = string.IsNullOrWhiteSpace(_rlsAreaGeometry) ? null : _rlsAreaGeometry.Trim(),
+                Description = string.IsNullOrWhiteSpace(_rlsDescription) ? null : _rlsDescription.Trim(),
+            });
+
+            _issue = result.Issue;
+            if (result.Issue is null && result.Data is { } created)
+            {
+                _rlsPolicies = [created, .. _rlsPolicies];
+                _rlsCustomAttribute = _rlsFilterExpression = _rlsAreaGeometry = _rlsDescription = string.Empty;
+                _rlsAttributeSelection = string.Empty;
+                _statusMessage = $"Added RLS policy on {created.Service}/{created.Layer} for role '{created.Role}'.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ConfirmDeleteRls(AdminRlsPolicyResponse policy)
+    {
+        if (_busy) return;
+        var del = EventCallback.Factory.Create(this, () => DeleteRlsAsync(policy));
+        _confirm?.Open(
+            $"Delete RLS policy for {policy.Role}?",
+            () => del.InvokeAsync(),
+            $"Removes row-level filtering on {policy.Service}/{policy.Layer} ({policy.Attribute}).",
+            confirmLabel: "Delete policy");
+    }
+
+    private async Task DeleteRlsAsync(AdminRlsPolicyResponse policy)
+    {
+        if (_client is null || _busy) return;
+        _busy = true;
+        _issue = null;
+        _statusMessage = null;
+        try
+        {
+            var result = await _client.DeleteRlsPolicyAsync(policy.PolicyId);
+            _issue = result.Issue;
+            if (result.Issue is null)
+            {
+                _rlsPolicies = _rlsPolicies.Where(p => p.PolicyId != policy.PolicyId).ToArray();
+                _statusMessage = $"Deleted RLS policy for '{policy.Role}'.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CreateMaskAsync()
+    {
+        if (_client is null || _busy) return;
+        var role = ResolveChoice(_maskRoleSelection, _maskCustomRole);
+        var service = ResolveChoice(_maskServiceSelection, _maskCustomService);
+        var layer = ResolveChoice(_maskLayerSelection, _maskCustomLayer);
+        var attribute = _maskLayerFields.Count > 0 && _maskAttributeSelection != "__custom__"
+            ? _maskAttributeSelection.Trim()
+            : _maskCustomAttribute.Trim();
+
+        if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(service)
+            || string.IsNullOrWhiteSpace(layer) || string.IsNullOrWhiteSpace(attribute))
+        {
+            _issue = new("Invalid request", "Field-mask policies", "Role, Service, Layer, and Field to mask are required.");
+            return;
+        }
+
+        _busy = true;
+        _issue = null;
+        _statusMessage = null;
+        try
+        {
+            var result = await _client.CreateFieldMaskPolicyAsync(new CreateAdminFieldMaskPolicyRequest
+            {
+                Role = role,
+                Service = service,
+                Layer = layer,
+                Attribute = attribute,
+                Description = string.IsNullOrWhiteSpace(_maskDescription) ? null : _maskDescription.Trim(),
+            });
+
+            _issue = result.Issue;
+            if (result.Issue is null && result.Data is { } created)
+            {
+                _maskPolicies = [created, .. _maskPolicies];
+                _maskCustomAttribute = _maskDescription = string.Empty;
+                _maskAttributeSelection = string.Empty;
+                _statusMessage = $"Added field-mask policy hiding '{created.Attribute}' for role '{created.Role}'.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ConfirmDeleteMask(AdminFieldMaskPolicyResponse policy)
+    {
+        if (_busy) return;
+        var del = EventCallback.Factory.Create(this, () => DeleteMaskAsync(policy));
+        _confirm?.Open(
+            $"Delete field-mask policy for {policy.Attribute}?",
+            () => del.InvokeAsync(),
+            $"Field '{policy.Attribute}' on {policy.Service}/{policy.Layer} will become visible to role '{policy.Role}'.",
+            confirmLabel: "Delete policy");
+    }
+
+    private async Task DeleteMaskAsync(AdminFieldMaskPolicyResponse policy)
+    {
+        if (_client is null || _busy) return;
+        _busy = true;
+        _issue = null;
+        _statusMessage = null;
+        try
+        {
+            var result = await _client.DeleteFieldMaskPolicyAsync(policy.PolicyId);
+            _issue = result.Issue;
+            if (result.Issue is null)
+            {
+                _maskPolicies = _maskPolicies.Where(p => p.PolicyId != policy.PolicyId).ToArray();
+                _statusMessage = $"Deleted field-mask policy for '{policy.Attribute}'.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string ResolveChoice(string selection, string custom) =>
+        selection == "__custom__" ? custom.Trim() : selection.Trim();
+
+    private static OperateSectionStatus MapStatus(HonuaAdminEndpointIssue issue) => issue.State switch
+    {
+        "Missing permission" => OperateSectionStatus.Forbidden,
+        _ when Enum.TryParse<OperateSectionStatus>(issue.State, out var parsed) => parsed,
+        _ => OperateSectionStatus.Unavailable,
+    };
+}

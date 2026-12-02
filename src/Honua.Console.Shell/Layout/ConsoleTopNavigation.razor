@@ -1,143 +1,95 @@
 @inject NavigationManager Navigation
-
 @inject IServiceProvider Services
 @implements IDisposable
 
-<header class="console-topbar">
-    <a class="console-topbar-brand" href="@Navigation.ToConsoleHref("/")">@if (!V4Enabled) { <span>H</span> }<strong>Honua Console</strong></a>
-    <button type="button" class="console-menu-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="console-primary" data-navigation-toggle>
-        <svg viewBox="0 0 24 24" width="@(V4Enabled ? 16 : 20)" height="@(V4Enabled ? 16 : 20)" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
-    </button>
-    @if (V4Enabled && AuthenticationStateTask is not null)
-    {
-        <AuthorizeView>
-            <Authorized>
-                <button type="button" class="console-topbar-tree-toggle" data-tree-toggle aria-expanded="false" aria-controls="console-publication-sidebar"
-                        aria-label="Browse services" title="Browse services"><ConsoleTreeIcon Name="folder" /></button>
-            </Authorized>
-        </AuthorizeView>
-    }
-    <nav id="console-primary" class="console-topnav" aria-label="Primary">
-        <NavLink href="@Navigation.ToConsoleHref("/")" Match="NavLinkMatch.All">Home</NavLink>
-        @foreach (var group in Groups)
-        {
-            <details class="console-navigation-menu" data-navigation-menu="@group.Name">
-                <summary>@group.Name@if (group.Name == "Operate") { <ConsoleApprovalCount /> }</summary>
-                <div class="console-navigation-items" role="group" aria-label="@group.Name">
-                    @foreach (var entry in group.Destinations)
-                    {
-                        var optInOff = IsOptInDisabled(entry);
-                        <NavLink href="@Navigation.ToConsoleHref(entry.Path)" Match="NavLinkMatch.All"
-                                 class="@(optInOff ? "console-nav-optin-off" : null)"
-                                 data-capability-state="@(optInOff ? "opt-in-off" : null)">
-                            @entry.Label
-                            @if (optInOff)
-                            {
-                                <small class="console-nav-badge-off">Preview · Off</small>
-                            }
-                            else if (entry.Path is not ("/studio" or "/studio/processes") && !ConsolePresentation.IsFocusedRoute(entry.Path))
-                            {
-                                <small>Preview</small>
-                            }
-                        </NavLink>
-                    }
-                </div>
-            </details>
-        }
-    </nav>
-    @if (!V4Enabled)
-    {
-        <ConsoleAccountControl />
-    }
-    <a class="console-environment-link" href="@Navigation.ToConsoleHref("/environments")" data-workspace-header-target
-       aria-label="@(V4Enabled && _environmentName is not null ? $"Environment: {_environmentName}. Choose an environment" : null)">@if (V4Enabled)
-       {
-           <span data-environment-name>@(_environmentName ?? "Choose an environment")</span>
-       }
-       else
-       {
-           <text>Choose an environment</text>
-       }</a>
-    <ConsoleThemeToggle />
-    @if (ConversationEnabled)
-    {
-        <button type="button" class="console-conversation-toggle" data-conversation-toggle aria-controls="console-conversation-drawer" aria-expanded="false" aria-label="@(V4Enabled ? "Conversation" : null)" title="@(V4Enabled ? "Conversation" : null)">
-            @if (V4Enabled)
-            {
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 2V11.5a10 10 0 0 1 20 0Z" /></svg>
-            }
-            else
-            {
-                <text>Conversation</text>
-            }
+<header class="console-topbar console-topbar-overhaul" data-console-topbar>
+    <div class="console-topbar-start">
+        <button type="button"
+                class="console-sidebar-toggle"
+                aria-label="Toggle navigation"
+                aria-expanded="@(SidebarOpen ? "true" : "false")"
+                aria-controls="console-primary"
+                data-sidebar-toggle
+                @onclick="ToggleSidebarAsync">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
         </button>
-    }
-    <a class="console-help-link" href="@Navigation.ToConsoleHref("/support")" aria-label="@(V4Enabled ? "Help" : null)" title="@(V4Enabled ? "Help" : null)">
-        @if (V4Enabled)
+
+        <a class="console-topbar-brand" href="@Navigation.ToConsoleHref("/")">
+            <span class="console-brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="12 3 21 8.5 12 14 3 8.5 12 3" />
+                    <polyline points="3 13.5 12 19 21 13.5" />
+                </svg>
+            </span>
+            <strong>Honua Console</strong>
+        </a>
+    </div>
+
+    <div class="console-topbar-end">
+        @if (_showEnvironmentPill)
         {
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3v1" /></svg>
+            <a class="console-environment-link"
+               href="@Navigation.ToConsoleHref("/environments")"
+               data-workspace-header-target
+               aria-label="@(_environmentName is not null ? $"Environment: {_environmentName}. Choose an environment" : "Choose an environment")">
+                <span data-environment-name>@(_environmentName ?? "Environments")</span>
+            </a>
         }
-        else
+        else if (!string.IsNullOrWhiteSpace(_environmentName))
         {
-            <text>Help</text>
+            <span class="console-environment-status" title="Connected server" data-environment-name>@_environmentName</span>
         }
-    </a>
-    @if (V4Enabled)
-    {
+
+        <ConsoleThemeToggle />
         <ConsoleAccountControl />
-    }
+    </div>
 </header>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-    private bool ConversationEnabled => Services.GetService<ConsoleConversationOptions>()?.Enabled ?? true;
-    private IConsoleCapabilityManifest? Capabilities => Services.GetService<IConsoleCapabilityManifest>();
-    private string? _environmentName;
-    private IConsoleEnvironmentProfileStore? _profiles;
-    private IConsoleCapabilityManifest? _capabilities;
+    [Parameter] public IReadOnlyList<ConsoleNavigationGroup> Groups { get; set; } = [];
+    [Parameter] public bool SidebarOpen { get; set; }
+    [Parameter] public EventCallback OnToggleSidebar { get; set; }
 
-    private bool IsOptInDisabled(ConsoleNavigationDestination entry) =>
-        entry.RequiredCapability is { } key && (_capabilities ?? Capabilities)?.IsOptInDisabled(key) == true;
+    private string? _environmentName;
+    private bool _showEnvironmentPill;
+    private IConsoleEnvironmentProfileStore? _profiles;
 
     protected override Task OnInitializedAsync()
     {
-        _capabilities = Capabilities;
-        if (_capabilities is not null) _capabilities.Changed += CapabilitiesChanged;
-        if (!V4Enabled) return Task.CompletedTask;
         _profiles = Services.GetService<IConsoleEnvironmentProfileStore>();
         if (_profiles is null) return Task.CompletedTask;
         _profiles.ActiveProfileChanged += ActiveProfileChanged;
-        return ReadEnvironmentNameAsync();
+        return ReadEnvironmentStateAsync();
     }
 
-    private void CapabilitiesChanged() => _ = InvokeAsync(StateHasChanged);
+    private Task ToggleSidebarAsync() => OnToggleSidebar.InvokeAsync();
 
     private void ActiveProfileChanged() => _ = InvokeAsync(async () =>
     {
-        await ReadEnvironmentNameAsync();
+        await ReadEnvironmentStateAsync();
         StateHasChanged();
     });
 
-    private async Task ReadEnvironmentNameAsync()
+    private async Task ReadEnvironmentStateAsync()
     {
         try
         {
             var profile = await _profiles!.GetActiveProfileAsync(CancellationToken.None);
+            var profiles = await _profiles.ListProfilesAsync(CancellationToken.None);
             _environmentName = string.IsNullOrWhiteSpace(profile?.DisplayName) ? null : profile.DisplayName;
+            _showEnvironmentPill = profiles.Count > 1 || _environmentName is null;
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.Text.Json.JsonException or OperationCanceledException)
         {
             _environmentName = null;
+            _showEnvironmentPill = true;
         }
     }
 
     public void Dispose()
     {
-        if (_capabilities is not null) _capabilities.Changed -= CapabilitiesChanged;
         if (_profiles is not null) _profiles.ActiveProfileChanged -= ActiveProfileChanged;
     }
-
-    [CascadingParameter] public Task<AuthenticationState>? AuthenticationStateTask { get; set; }
-
-    [Parameter] public IReadOnlyList<ConsoleNavigationGroup> Groups { get; set; } = [];
 }

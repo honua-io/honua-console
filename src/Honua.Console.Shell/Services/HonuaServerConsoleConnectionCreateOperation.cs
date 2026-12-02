@@ -127,6 +127,177 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
         return MapTestOutcome(result);
     }
 
+    public async Task<ConsoleConnectionDetail?> GetDetailAsync(
+        string connectionId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(connectionId))
+        {
+            return null;
+        }
+
+        var result = await _client.GetConnectionDetailAsync(connectionId, cancellationToken).ConfigureAwait(false);
+        if (result.Data is not { } detail)
+        {
+            return null;
+        }
+
+        return new ConsoleConnectionDetail
+        {
+            ConnectionId = detail.ConnectionId == Guid.Empty ? connectionId : detail.ConnectionId.ToString("D"),
+            Name = detail.Name ?? connectionId,
+            Description = detail.Description,
+            Host = detail.Host,
+            Port = detail.Port ?? 5432,
+            DatabaseName = detail.DatabaseName,
+            Username = detail.Username,
+            Provider = detail.Provider ?? "postgis",
+            SslRequired = detail.SslRequired ?? false,
+            SslMode = string.IsNullOrWhiteSpace(detail.SslMode) ? "Prefer" : detail.SslMode,
+            StorageType = detail.StorageType,
+            CredentialReference = detail.CredentialReference,
+            IsActive = detail.IsActive ?? true
+        };
+    }
+
+    public async Task<ConsoleConnectionCreateResult> UpdateAsync(
+        string connectionId,
+        ConsoleConnectionUpdateCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
+        ArgumentNullException.ThrowIfNull(command);
+
+        var request = new HonuaAdminUpdateConnectionRequest
+        {
+            Description = command.Description,
+            Host = command.Host,
+            Port = command.Port,
+            DatabaseName = command.DatabaseName,
+            Username = command.Username,
+            Password = string.IsNullOrWhiteSpace(command.Password) ? null : command.Password,
+            SslRequired = command.SslRequired,
+            SslMode = command.SslMode,
+            IsActive = command.IsActive,
+            SecretReference = string.IsNullOrWhiteSpace(command.SecretReference) ? null : command.SecretReference,
+            SecretType = string.IsNullOrWhiteSpace(command.SecretType) ? null : command.SecretType
+        };
+
+        var result = await _client.UpdateConnectionAsync(connectionId, request, cancellationToken).ConfigureAwait(false);
+        if (result.Data is { } updated)
+        {
+            return new ConsoleConnectionCreateResult
+            {
+                Succeeded = true,
+                State = "Updated",
+                Detail = "Connection settings saved.",
+                ConnectionId = updated.ConnectionId == Guid.Empty ? connectionId : updated.ConnectionId.ToString("D"),
+                Name = updated.Name
+            };
+        }
+
+        var issue = result.Issue;
+        if (IsUnsupportedStatus(issue))
+        {
+            return new ConsoleConnectionCreateResult
+            {
+                Succeeded = false,
+                State = "Unsupported",
+                Detail = "This server version does not support editing connections in place."
+            };
+        }
+
+        return new ConsoleConnectionCreateResult
+        {
+            Succeeded = false,
+            State = issue?.State ?? "Unavailable",
+            Detail = issue?.Detail ?? "Could not update the connection.",
+            FieldErrors = MapFieldErrors(issue)
+        };
+    }
+
+    public async Task<ConsoleConnectionDeleteResult> DeleteAsync(
+        string connectionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
+
+        var result = await _client.DeleteConnectionAsync(connectionId, cancellationToken).ConfigureAwait(false);
+        if (result.Issue is null && result.Data)
+        {
+            return ConsoleConnectionDeleteResult.Ok("Deleted", "Connection deleted.");
+        }
+
+        var issue = result.Issue;
+        if (IsUnsupportedStatus(issue))
+        {
+            return ConsoleConnectionDeleteResult.Fail(
+                "Unsupported",
+                "This server version does not support deleting connections.");
+        }
+
+        return ConsoleConnectionDeleteResult.Fail(
+            issue?.State ?? "Unavailable",
+            issue?.Detail ?? "Could not delete the connection.");
+    }
+
+    public async Task<ConsoleDatabaseDiscoveryResult> DiscoverDatabasesAsync(
+        ConsoleConnectionCreateCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var usesSecret = command.UsesSecretReference;
+        var request = new HonuaAdminDiscoverDatabasesRequest
+        {
+            Provider = command.Provider,
+            Host = usesSecret ? null : command.Host,
+            Port = usesSecret ? null : command.Port,
+            Username = usesSecret ? null : command.Username,
+            Password = usesSecret ? null : command.Password,
+            SslRequired = ConsoleConnectionCreateCommand.RequiresEncryptedTransport(command.SslMode),
+            SslMode = command.SslMode,
+            SecretReference = usesSecret ? command.SecretReference : null,
+            SecretType = usesSecret ? command.SecretType : null
+        };
+
+        var result = await _client.DiscoverDatabasesAsync(request, cancellationToken).ConfigureAwait(false);
+        if (result.Data is { } discovered)
+        {
+            var dbs = (discovered.Databases ?? [])
+                .Where(db => !string.IsNullOrWhiteSpace(db))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(db => db, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            return new ConsoleDatabaseDiscoveryResult
+            {
+                Succeeded = true,
+                State = "Discovered",
+                Detail = dbs.Length == 0
+                    ? "Connected, but no databases were listed. You can still type a database name manually."
+                    : $"Found {dbs.Length} database{(dbs.Length == 1 ? string.Empty : "s")}.",
+                Databases = dbs
+            };
+        }
+
+        var issue = result.Issue;
+        if (IsUnsupportedStatus(issue))
+        {
+            return ConsoleDatabaseDiscoveryResult.NotSupported(
+                "This server version does not support database discovery. Enter the database name manually.");
+        }
+
+        return ConsoleDatabaseDiscoveryResult.Failed(
+            issue?.State ?? "Unavailable",
+            issue?.Detail ?? "Could not list databases from the server.");
+    }
+
+    private static bool IsUnsupportedStatus(HonuaAdminEndpointIssue? issue) =>
+        issue is not null
+        && (issue.StatusCode is 404 or 405 or 501
+            || string.Equals(issue.State, "Unsupported", StringComparison.OrdinalIgnoreCase));
+
     private static ConsoleConnectionTestOutcome MapTestOutcome(
         HonuaAdminEndpointResult<HonuaAdminConnectionTestResult> result)
     {

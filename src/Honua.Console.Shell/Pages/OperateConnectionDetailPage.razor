@@ -1,8 +1,10 @@
 @page "/operate/connections/{ConnectionId}"
 @page "/operate/connections/{ConnectionId}/diagnostics"
 @implements IDisposable
+@using System.Globalization
 @using Honua.Console.Shell.Components.Operate
 @using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
 @inject IOperateTransitionDataSource OperateData
 @inject IConsoleConnectionCreateOperation ConnectionOps
 @inject IServiceProvider Services
@@ -25,7 +27,7 @@
         {
             <ConsolePageHeading Title="@_connection.Name">
                 <ChildContent><p>@_connection.Provider connection for @_connection.Target.</p></ChildContent>
-                <Actions>@TestAction</Actions>
+                <Actions>@HeaderActions</Actions>
             </ConsolePageHeading>
         }
         else
@@ -35,16 +37,56 @@
                 <h1>@_connection.Name</h1>
                 <p>@_connection.Provider connection for @_connection.Target.</p>
             </div>
-            <div class="console-action-row">@TestAction</div>
+            <div class="console-action-row">@HeaderActions</div>
+        }
+
+        @if (_confirmDelete)
+        {
+            <div class="console-panel console-state-warning" role="alertdialog" aria-label="Confirm delete connection" data-connection-delete-confirm>
+                <p class="console-kicker">Delete connection</p>
+                <p>Remove <strong>@_connection.Name</strong>? Connections with published layers cannot be deleted until those layers are removed.</p>
+                <div class="console-action-row">
+                    <button type="button" class="console-button console-button-danger" disabled="@_deleting" data-connection-delete-accept @onclick="DeleteConnectionAsync">
+                        @(_deleting ? "Deleting…" : "Confirm delete")
+                    </button>
+                    <button type="button" class="console-button console-button-secondary" disabled="@_deleting" @onclick="() => _confirmDelete = false">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        }
+
+        @if (_deleteResult is { Succeeded: false } delErr)
+        {
+            <div class="console-panel console-state-danger" role="alert" data-connection-delete-error>
+                <p class="console-kicker">@delErr.State</p>
+                <p>@delErr.Detail</p>
+            </div>
         }
 
         @if (_testOutcome is { } test)
         {
-            <div class="console-panel @(test.Tested && test.IsHealthy ? "console-state-success" : "console-state-warning")" role="status">
+            <div class="console-panel @(test.Tested && test.IsHealthy ? "console-state-success" : "console-state-warning")" role="status" data-connection-test-result>
                 <p class="console-kicker">@test.State</p>
                 <h2>@(test.Tested && test.IsHealthy ? "Connection test passed" : "Connection test")</h2>
                 <p>@test.Detail</p>
             </div>
+        }
+
+        @if (_editing && !IsObjectStorage)
+        {
+            @if (V4Enabled)
+            {
+                <ConsolePanel Title="Edit connection" HeadingId="connection-edit">@EditForm</ConsolePanel>
+            }
+            else
+            {
+                <article class="console-panel">
+                    <p class="console-kicker">Connection</p>
+                    <h2>Edit connection</h2>
+                    @EditForm
+                </article>
+            }
         }
 
         <div class="console-panel-grid">
@@ -71,6 +113,52 @@
                 </article>
             }
         </div>
+
+        @if (IsObjectStorage && Guid.TryParse(_connection.Id, out var bucketId))
+        {
+            <section class="console-section" data-connection-objects-entry>
+                @if (V4Enabled)
+                {
+                    <ConsolePanel Title="Bucket contents" HeadingId="connection-objects">
+                        <p>Browse cloud-optimized rasters, GeoParquet, and files in this bucket.</p>
+                        <div class="console-action-row">
+                            <a class="console-button-link" href="@Navigation.ToConsoleHref($"/operate/connections/{bucketId:D}/objects")">Browse files →</a>
+                        </div>
+                    </ConsolePanel>
+                }
+                else
+                {
+                    <article class="console-panel">
+                        <h2>Bucket contents</h2>
+                        <a class="console-button-link" href="@Navigation.ToConsoleHref($"/operate/connections/{bucketId:D}/objects")">Browse files →</a>
+                    </article>
+                }
+            </section>
+        }
+        else if (PublishOp is not null)
+        {
+            @if (V4Enabled)
+            {
+                <ConsolePanel Title="Browse tables" HeadingId="connection-tables">
+                    <Actions>
+                        <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_loadingTables" @onclick="LoadTablesAsync">
+                            @(_loadingTables ? "Refreshing…" : "Refresh tables")
+                        </button>
+                    </Actions>
+                    <ChildContent>@TablesContent</ChildContent>
+                </ConsolePanel>
+            }
+            else
+            {
+                <section class="console-section" data-connection-tables>
+                    <div class="console-page-heading">
+                        <p class="console-kicker">Tables</p>
+                        <h2>Browse tables</h2>
+                    </div>
+                    @TablesContent
+                </section>
+            }
+        }
 
         @if (_safeDiagnostic is not null)
         {
@@ -122,7 +210,9 @@
 
 @code {
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-    // operate/connections/{id}/diagnostics has four segments; the id itself may be any text.
+    private IServiceLayerPublishOperation? PublishOp => Services.GetService<IServiceLayerPublishOperation>();
+    private bool IsObjectStorage => string.Equals(_connection?.Provider, "aws-s3", StringComparison.OrdinalIgnoreCase);
+
     private bool OnDiagnosticsRoute =>
         Navigation.ToBaseRelativePath(new Uri(Navigation.Uri).GetLeftPart(UriPartial.Path))
             .Split('/', StringSplitOptions.RemoveEmptyEntries).Length == 4;
@@ -131,57 +221,213 @@
     {
         Route = ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForConnection(_connection?.Id ?? ConnectionId)) + (OnDiagnosticsRoute ? "/diagnostics" : string.Empty),
         Entities = _connection is { } connection ? [ConsoleAgentEntity.ForConnection(connection.Id)] : [],
-        Unsaved = new() { PendingOperationCount = (_loading ? 1 : 0) + (_testing ? 1 : 0) }
+        Unsaved = new() { PendingOperationCount = (_loading ? 1 : 0) + (_testing ? 1 : 0) + (_savingEdit ? 1 : 0) + (_deleting ? 1 : 0) }
     };
-    private RenderFragment TestAction => @<button class="console-button console-button-secondary" type="button" disabled="@_testing" @onclick="TestConnectionAsync">
-        @(_testing ? "Testing…" : "Test connection")
-    </button>;
+
+    private RenderFragment HeaderActions => @<div class="console-action-row">
+        <button class="console-button console-button-secondary" type="button" disabled="@(_testing || _deleting)" data-connection-test @onclick="TestConnectionAsync">
+            @(_testing ? "Testing…" : "Test connection")
+        </button>
+        @if (!IsObjectStorage)
+        {
+            <button class="console-button console-button-secondary" type="button" disabled="@(_savingEdit || _deleting)" data-connection-edit-toggle @onclick="ToggleEdit">
+                @(_editing ? "Close editor" : "Edit connection")
+            </button>
+        }
+        <button class="console-button console-button-secondary" type="button" disabled="@(_deleting || _testing)" data-connection-delete-toggle @onclick="() => _confirmDelete = !_confirmDelete">
+            Delete
+        </button>
+    </div>;
+
+    private RenderFragment EditForm => @<div data-connection-edit-form>
+        <div class="studio-field-grid">
+            <label>
+                <span>Host</span>
+                <input class="console-input" @bind="_editHost" data-edit-host placeholder="db.example.internal" />
+            </label>
+            <label>
+                <span>Port</span>
+                <input class="console-input" type="number" min="1" max="65535" @bind="_editPort" data-edit-port />
+            </label>
+            <label>
+                <span>Database</span>
+                <input class="console-input" @bind="_editDatabase" data-edit-database placeholder="honua_geo" />
+            </label>
+            <label>
+                <span>Username</span>
+                <input class="console-input" @bind="_editUsername" data-edit-username placeholder="honua_reader" />
+            </label>
+            <label>
+                <span>Password</span>
+                <input class="console-input" type="password" @bind="_editPassword" data-edit-password placeholder="Leave blank to keep existing" />
+                <small class="console-muted">Required when changing host, port, database, username, or SSL mode on a managed connection.</small>
+            </label>
+            <label>
+                <span>SSL mode</span>
+                <select class="console-input" @bind="_editSslMode" data-edit-ssl-mode>
+                    <option value="Prefer">Prefer</option>
+                    <option value="Require">Require</option>
+                    <option value="VerifyCa">Verify CA</option>
+                    <option value="VerifyFull">Verify full</option>
+                    <option value="Allow">Allow</option>
+                    <option value="Disable">Disable</option>
+                </select>
+            </label>
+            <label>
+                <span>Description</span>
+                <input class="console-input" @bind="_editDescription" data-edit-description placeholder="Optional description" />
+            </label>
+            <label class="console-checkbox-label">
+                <input type="checkbox" @bind="_editIsActive" data-edit-active />
+                <span>Connection active</span>
+            </label>
+        </div>
+
+        @if (_editResult is { } editRes)
+        {
+            <div class="console-panel @(editRes.Succeeded ? "console-state-success" : "console-state-warning")" role="status" data-connection-edit-result>
+                <p class="console-kicker">@editRes.State</p>
+                <p>@editRes.Detail</p>
+            </div>
+        }
+
+        <div class="console-action-row">
+            <button type="button" class="console-button" disabled="@_savingEdit" data-connection-edit-save @onclick="SaveEditAsync">
+                @(_savingEdit ? "Saving…" : "Save changes")
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@_savingEdit" @onclick="CancelEdit">
+                Cancel
+            </button>
+        </div>
+    </div>;
+
     private RenderFragment Overview => @<text>
-                <dl class="console-definition-list">
-                    <dt>Provider</dt>
-                    <dd>@_connection!.Provider</dd>
-                    <dt>Target</dt>
-                    <dd>@_connection!.Target</dd>
-                    <dt>Principal</dt>
-                    <dd>@_connection!.Principal</dd>
-                    <dt>Last tested</dt>
-                    <dd>@_connection!.LastTested</dd>
-                </dl>
+        <dl class="console-definition-list">
+            <dt>Provider</dt>
+            <dd>@_connection!.Provider</dd>
+            <dt>Target</dt>
+            <dd>@_connection!.Target</dd>
+            <dt>Principal</dt>
+            <dd>@_connection!.Principal</dd>
+            <dt>Last tested</dt>
+            <dd>@_connection!.LastTested</dd>
+            @if (_detail is { } detail)
+            {
+                <dt>SSL mode</dt>
+                <dd>@detail.SslMode</dd>
+                @if (!string.IsNullOrWhiteSpace(detail.Description))
+                {
+                    <dt>Description</dt>
+                    <dd>@detail.Description</dd>
+                }
+            }
+        </dl>
     </text>;
+
     private RenderFragment Diagnostics => @<text>
-                @if (_safeDiagnostic is null)
+        @if (_safeDiagnostic is null)
+        {
+            <OperateSectionHeading Text="No Active Diagnostic" />
+            <p class="console-muted">@(_connection!.Status is "Passed" or "Healthy"
+                ? "The latest connection test passed without an operator action."
+                : "No connection test result is available. Test the connection to check its health.")</p>
+        }
+        else
+        {
+            <OperateSectionHeading Text="@(_safeDiagnostic.FailureCode)" />
+            <p class="console-muted">@_safeDiagnostic.Summary</p>
+            <dl class="console-definition-list">
+                <dt>Outcome</dt>
+                <dd>@_safeDiagnostic.Outcome</dd>
+                @foreach (var evidence in _safeDiagnostic.Evidence)
                 {
-                    <OperateSectionHeading Text="No Active Diagnostic" />
-                    <p class="console-muted">@(_connection!.Status is "Passed" or "Healthy"
-                        ? "The latest connection test passed without an operator action."
-                        : "No connection test result is available. Test the connection to check its health.")</p>
+                    <dt>@evidence.Key</dt>
+                    <dd>@evidence.Value</dd>
                 }
-                else
-                {
-                    <OperateSectionHeading Text="@(_safeDiagnostic.FailureCode)" />
-                    <p class="console-muted">@_safeDiagnostic.Summary</p>
-                    <dl class="console-definition-list">
-                        <dt>Outcome</dt>
-                        <dd>@_safeDiagnostic.Outcome</dd>
-                        @foreach (var evidence in _safeDiagnostic.Evidence)
-                        {
-                            <dt>@evidence.Key</dt>
-                            <dd>@evidence.Value</dd>
-                        }
-                    </dl>
-                }
+            </dl>
+        }
     </text>;
-    private bool _loading = true;
+
+    private RenderFragment TablesContent => @<div data-connection-tables>
+        @if (_loadingTables)
+        {
+            <p class="console-muted">Loading tables…</p>
+        }
+        else if (!string.IsNullOrWhiteSpace(_tablesError))
+        {
+            <p class="console-muted" role="status">@_tablesError</p>
+        }
+        else if (_tables.Count == 0)
+        {
+            <p class="console-muted">No publishable tables were reported for this connection.</p>
+        }
+        else
+        {
+            <ConsoleTableRegion Class="console-table-wrap" Label="Connection tables">
+                <table class="console-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Table</th>
+                            <th scope="col">Geometry</th>
+                            <th scope="col">SRID</th>
+                            <th scope="col">Rows (est.)</th>
+                            <th scope="col">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var table in _tables)
+                        {
+                            <tr data-connection-table-row="@table.QualifiedName">
+                                <td class="console-mono">@table.QualifiedName</td>
+                                <td>@(table.GeometryType ?? "Table")</td>
+                                <td>@(table.Srid?.ToString(CultureInfo.InvariantCulture) ?? "—")</td>
+                                <td>@(table.EstimatedRows?.ToString("N0", CultureInfo.InvariantCulture) ?? "—")</td>
+                                <td>
+                                    <a class="console-button-link console-button-secondary console-button-small"
+                                       href="@PublishTableHref(table)"
+                                       data-table-publish-link="@table.QualifiedName">
+                                        Publish layer →
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </ConsoleTableRegion>
+        }
+    </div>;
 
     [Parameter]
     public string ConnectionId { get; set; } = string.Empty;
 
+    private bool _loading = true;
     private OperateConnectionSummary? _connection;
+    private ConsoleConnectionDetail? _detail;
     private OperateConnectionDiagnostic? _safeDiagnostic;
     private IReadOnlyList<OperateCapabilityState> _states = Array.Empty<OperateCapabilityState>();
     private OperateCapabilityState? _readFailure;
     private ConsoleConnectionTestOutcome? _testOutcome;
     private bool _testing;
+
+    private bool _editing;
+    private bool _savingEdit;
+    private ConsoleConnectionCreateResult? _editResult;
+    private string _editHost = string.Empty;
+    private int _editPort = 5432;
+    private string _editDatabase = string.Empty;
+    private string _editUsername = string.Empty;
+    private string _editPassword = string.Empty;
+    private string _editSslMode = "Prefer";
+    private string _editDescription = string.Empty;
+    private bool _editIsActive = true;
+
+    private bool _confirmDelete;
+    private bool _deleting;
+    private ConsoleConnectionDeleteResult? _deleteResult;
+
+    private bool _loadingTables;
+    private string? _tablesError;
+    private IReadOnlyList<ServiceLayerPublishTable> _tables = [];
 
     private string? _loadedConnectionId;
     private int _connectionGeneration;
@@ -194,11 +440,19 @@
             _loadedConnectionId = ConnectionId;
             _connectionGeneration++;
             _connection = null;
+            _detail = null;
             _safeDiagnostic = null;
             _states = Array.Empty<OperateCapabilityState>();
             _readFailure = null;
             _testOutcome = null;
             _testing = false;
+            _editing = false;
+            _editResult = null;
+            _confirmDelete = false;
+            _deleting = false;
+            _deleteResult = null;
+            _tables = [];
+            _tablesError = null;
         }
 
         return LoadAsync();
@@ -218,8 +472,19 @@
                 connection => string.Equals(connection.Id, connectionId, StringComparison.OrdinalIgnoreCase));
             _safeDiagnostic = _connection?.LastDiagnostic;
             _states = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Connections");
-            // A connection missing from a failed read may still exist, so the failure is shown instead of "not found".
             _readFailure = _connection is null ? _states.ReadFailure() : null;
+
+            if (_connection is not null)
+            {
+                _detail = await ConnectionOps.GetDetailAsync(connectionId);
+                if (generation != _connectionGeneration || loadGeneration != _loadGeneration) return;
+                SeedEditDraft();
+
+                if (!IsObjectStorage && PublishOp is not null)
+                {
+                    await LoadTablesAsync();
+                }
+            }
         }
         finally
         {
@@ -227,12 +492,153 @@
         }
     }
 
+    private async Task LoadTablesAsync()
+    {
+        if (PublishOp is null || _connection is null) return;
+        var generation = _connectionGeneration;
+        _loadingTables = true;
+        _tablesError = null;
+        try
+        {
+            var tables = await PublishOp.ListTablesAsync(_connection.Id);
+            if (generation != _connectionGeneration) return;
+            _tables = tables;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (generation != _connectionGeneration) return;
+            _tables = [];
+            _tablesError = "Tables could not be read from this connection right now.";
+        }
+        finally
+        {
+            if (generation == _connectionGeneration) _loadingTables = false;
+        }
+    }
+
+    private void SeedEditDraft()
+    {
+        if (_detail is { } detail)
+        {
+            _editHost = detail.Host ?? string.Empty;
+            _editPort = detail.Port;
+            _editDatabase = detail.DatabaseName ?? string.Empty;
+            _editUsername = detail.Username ?? string.Empty;
+            _editSslMode = string.IsNullOrWhiteSpace(detail.SslMode) ? "Prefer" : detail.SslMode;
+            _editDescription = detail.Description ?? string.Empty;
+            _editIsActive = detail.IsActive;
+        }
+        else if (_connection is { } summary)
+        {
+            ParseTargetFallback(summary.Target);
+            _editUsername = summary.Principal ?? string.Empty;
+            _editSslMode = "Prefer";
+            _editIsActive = true;
+        }
+
+        _editPassword = string.Empty;
+    }
+
+    private void ParseTargetFallback(string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return;
+        var slash = target.IndexOf('/');
+        var hostPort = slash >= 0 ? target[..slash] : target;
+        _editDatabase = slash >= 0 ? target[(slash + 1)..] : string.Empty;
+        var colon = hostPort.LastIndexOf(':');
+        if (colon > 0 && int.TryParse(hostPort[(colon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPort))
+        {
+            _editHost = hostPort[..colon];
+            _editPort = parsedPort;
+        }
+        else
+        {
+            _editHost = hostPort;
+        }
+    }
+
+    private void ToggleEdit()
+    {
+        _editing = !_editing;
+        _editResult = null;
+        if (_editing)
+        {
+            SeedEditDraft();
+        }
+    }
+
+    private void CancelEdit()
+    {
+        _editing = false;
+        _editResult = null;
+        SeedEditDraft();
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_savingEdit || _connection is null) return;
+        var generation = _connectionGeneration;
+        _savingEdit = true;
+        _editResult = null;
+        try
+        {
+            var command = new ConsoleConnectionUpdateCommand
+            {
+                Host = string.IsNullOrWhiteSpace(_editHost) ? null : _editHost.Trim(),
+                Port = _editPort,
+                DatabaseName = string.IsNullOrWhiteSpace(_editDatabase) ? null : _editDatabase.Trim(),
+                Username = string.IsNullOrWhiteSpace(_editUsername) ? null : _editUsername.Trim(),
+                Password = string.IsNullOrWhiteSpace(_editPassword) ? null : _editPassword,
+                SslRequired = ConsoleConnectionCreateCommand.RequiresEncryptedTransport(_editSslMode),
+                SslMode = _editSslMode,
+                Description = _editDescription.Trim(),
+                IsActive = _editIsActive
+            };
+
+            var result = await ConnectionOps.UpdateAsync(_connection.Id, command);
+            if (generation != _connectionGeneration) return;
+            _editResult = result;
+            if (result.Succeeded)
+            {
+                _editPassword = string.Empty;
+                await LoadAsync();
+            }
+        }
+        finally
+        {
+            if (generation == _connectionGeneration) _savingEdit = false;
+        }
+    }
+
+    private async Task DeleteConnectionAsync()
+    {
+        if (_deleting || _connection is null) return;
+        var generation = _connectionGeneration;
+        _deleting = true;
+        _deleteResult = null;
+        try
+        {
+            var result = await ConnectionOps.DeleteAsync(_connection.Id);
+            if (generation != _connectionGeneration) return;
+            _deleteResult = result;
+            if (result.Succeeded)
+            {
+                Navigation.NavigateTo(Navigation.ToConsoleHref("/operate/connections"));
+            }
+            else
+            {
+                _confirmDelete = false;
+            }
+        }
+        finally
+        {
+            if (generation == _connectionGeneration) _deleting = false;
+        }
+    }
+
     private async Task TestConnectionAsync()
     {
-        if (_testing)
-        {
-            return;
-        }
+        if (_testing) return;
 
         var connectionId = ConnectionId;
         var generation = _connectionGeneration;
@@ -240,8 +646,6 @@
         _testing = true;
         try
         {
-            // The server-side test persists the connection's health, so reload afterwards to refresh the
-            // status badge, last-tested time, and diagnostic from the canonical server read.
             var outcome = await ConnectionOps.TestExistingAsync(connectionId);
             if (generation != _connectionGeneration) return;
             _testOutcome = outcome;
@@ -252,6 +656,10 @@
             if (generation == _connectionGeneration) _testing = false;
         }
     }
+
+    private string PublishTableHref(ServiceLayerPublishTable table) =>
+        Navigation.ToConsoleHref(
+            $"/operate/publishing/quick?connectionId={Uri.EscapeDataString(_connection!.Id)}&schema={Uri.EscapeDataString(table.Schema)}&table={Uri.EscapeDataString(table.Table)}");
 
     public void Dispose()
     {

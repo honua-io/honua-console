@@ -1,93 +1,498 @@
 @page "/operate/settings"
 @implements IDisposable
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
+@using Microsoft.Extensions.DependencyInjection
 @inject IOperateTransitionDataSource OperateData
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
 
-<section class="console-page">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Settings">
-            <p>Runtime configuration and policy from the connected honua-server.</p>
-            <p><a href="@Navigation.ToConsoleHref("/operate/settings/api-keys")">Manage API keys</a></p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operate / Settings</p>
-            <h1>Settings</h1>
-            <p>A read-only summary of the connected honua-server's effective runtime configuration and policy: admin API and metadata-schema compatibility, license edition and entitlements, and identity (admin API keys, OIDC providers). Each row shows the current value and the admin endpoint it was read from. Server-level settings are changed through honua-server's own configuration; per-service runtime settings (protocols, access tier) live on each service's Settings tab.</p>
-        </div>
-    }
-    <OperateCapabilityStateList States="@_states" />
+<section class="console-page console-settings-overhaul" data-settings-page>
+    <ConsolePageHeading Title="Server Settings">
+        <ChildContent>
+            <p>Configure runtime GIS behavior, browser CORS origins, and server security policies.</p>
+        </ChildContent>
+        <Actions>
+            <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/settings/api-keys")">API Keys</a>
+            <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/access/members")">Users</a>
+        </Actions>
+    </ConsolePageHeading>
 
-    <ConsoleConnectionNotice Heading="Could not read settings" Error="@_loadError" Busy="@_loading" OnRetry="LoadAsync" />
-    @if (_loading)
+    <ConsoleTabs Tabs="SettingsTabs" Label="Server settings sections" SelectedId="@_selectedTab" SelectedIdChanged="OnTabSelected" />
+
+    @* Tab 1: General Runtime Settings + Server Info *@
+    <section id="settings-general-panel"
+             class="console-overhaul-stack"
+             role="tabpanel"
+             aria-labelledby="@GeneralTabId"
+             hidden="@(_selectedTab != GeneralTabId)"
+             tabindex="0"
+             data-settings-tab-panel="general">
+
+        <ConsolePanel Title="Runtime GIS Settings" HeadingId="runtime-settings-heading">
+            <Actions>
+                @if (_runtimeSettings.Bound)
+                {
+                    <span class="console-status console-state-neutral" data-runtime-settings-source>
+                        @(_runtimeSettings.Source == "database" ? "Saved in database" : "Server default")
+                    </span>
+                }
+            </Actions>
+            <ChildContent>
+                @if (_loadingRuntime)
+                {
+                    <p class="console-muted" role="status">Loading runtime settings…</p>
+                }
+                else if (!_runtimeSettings.Bound)
+                {
+                    <div class="console-state console-state-neutral" role="status" data-runtime-settings-fallback>
+                        <p>@_runtimeSettings.Detail</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="console-form-constrained" data-runtime-settings-form>
+                        <label class="console-toggle-row">
+                            <input type="checkbox" @bind="_editPublicCatalogEnabled" data-settings-public-catalog />
+                            <span>
+                                <strong>Public Services Directory enabled</strong>
+                                <small class="console-muted">Allow unauthenticated browsers and GIS clients to browse the root services directory.</small>
+                            </span>
+                        </label>
+
+                        @if (!_editPublicCatalogEnabled)
+                        {
+                            <div class="console-state console-state-warning" role="alert" data-settings-catalog-warning>
+                                <p><strong>Public directory disabled:</strong> Unauthenticated catalog discovery and public map previews will be hidden until re-enabled.</p>
+                            </div>
+                        }
+
+                        <div class="console-form-grid-2">
+                            <label class="console-field">
+                                <span>Default max record count</span>
+                                <input class="console-input"
+                                       type="number"
+                                       min="1"
+                                       max="100000"
+                                       @bind="_editMaxRecordCount"
+                                       data-settings-max-records />
+                                <small class="console-muted">Maximum features returned per query when a layer does not specify its own limit (1 – 100,000).</small>
+                            </label>
+
+                            <label class="console-field">
+                                <span>Default basemap URL</span>
+                                <input class="console-input"
+                                       type="url"
+                                       placeholder="https://demotiles.maplibre.org/style.json"
+                                       @bind="_editBasemapUrl"
+                                       data-settings-basemap-url />
+                                <small class="console-muted">MapLibre style JSON URL used by default in layer previews and web maps. Leave empty for server default.</small>
+                            </label>
+                        </div>
+
+                        <div class="console-form-grid-2">
+                            <label class="console-field">
+                                <span>Mapbox token</span>
+                                <input class="console-input console-mono"
+                                       type="password"
+                                       autocomplete="off"
+                                       placeholder="@(_runtimeSettings.HasMapboxToken ? "Configured (enter a new token to replace)" : "pk.eyJ1...")"
+                                       disabled="@_clearMapboxToken"
+                                       @bind="_editMapboxToken"
+                                       data-settings-mapbox-token />
+                                <small class="console-muted">
+                                    @(_runtimeSettings.HasMapboxToken
+                                        ? "A Mapbox token is currently stored on the server. Leave blank to keep it unchanged."
+                                        : "Optional access token for Mapbox basemaps and 3D terrain tiles.")
+                                </small>
+                            </label>
+
+                            @if (_runtimeSettings.HasMapboxToken)
+                            {
+                                <label class="console-toggle-row console-toggle-row--inline">
+                                    <input type="checkbox" @bind="_clearMapboxToken" data-settings-clear-mapbox />
+                                    <span>Clear stored Mapbox token</span>
+                                </label>
+                            }
+                        </div>
+
+                        <div class="console-action-row">
+                            <button type="button"
+                                    class="console-button"
+                                    disabled="@_savingRuntime"
+                                    @onclick="SaveRuntimeSettingsAsync"
+                                    data-settings-runtime-save>
+                                @(_savingRuntime ? "Saving…" : "Save settings")
+                            </button>
+                            <button type="button"
+                                    class="console-button console-button-secondary"
+                                    disabled="@_savingRuntime"
+                                    @onclick="ResetRuntimeDraft"
+                                    data-settings-runtime-reset>
+                                Reset
+                            </button>
+                        </div>
+
+                        @if (_runtimeSaveResult is { } rsr)
+                        {
+                            <div class="console-state @(rsr.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-settings-runtime-result>
+                                <p><strong>@rsr.State:</strong> @rsr.Detail</p>
+                            </div>
+                        }
+                    </div>
+                }
+            </ChildContent>
+        </ConsolePanel>
+
+        <OperateCapabilityStateList States="@_states" />
+        <ConsoleConnectionNotice Heading="Could not read server info" Error="@_loadError" Busy="@_loading" OnRetry="LoadServerInfoAsync" />
+
+        <ConsolePanel Title="Server Information" HeadingId="server-configuration-heading">
+            @if (_loading)
+            {
+                <p class="console-muted" role="status">Reading server information…</p>
+            }
+            else if (_loadError is null && _settingsChanges.Count == 0)
+            {
+                <p class="console-muted">No additional server configuration details were reported.</p>
+            }
+            else if (_settingsChanges.Count > 0)
+            {
+                <ConsoleTableRegion Class="console-table-wrap" Label="Server information">
+                    <table class="console-table" data-server-info-table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Category</th>
+                                <th scope="col">Setting</th>
+                                <th scope="col">Current value</th>
+                                <th scope="col">Scope</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var setting in _settingsChanges)
+                            {
+                                <tr>
+                                    <td>@setting.Category</td>
+                                    <td>@setting.Name</td>
+                                    <td>@setting.ProposedChange</td>
+                                    <td>@setting.ApplyScope</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </ConsoleTableRegion>
+            }
+        </ConsolePanel>
+    </section>
+
+    @* Tab 2: CORS Origins *@
+    <section id="settings-cors-panel"
+             class="console-overhaul-stack"
+             role="tabpanel"
+             aria-labelledby="@CorsTabId"
+             hidden="@(_selectedTab != CorsTabId)"
+             tabindex="0"
+             data-settings-tab-panel="cors">
+
+        <ConsolePanel Title="CORS Allowed Origins" HeadingId="cors-origins-heading">
+            <Actions>
+                @if (_corsPolicy.Bound)
+                {
+                    <button type="button"
+                            class="console-button console-button-small"
+                            disabled="@_savingCors"
+                            @onclick="OpenAddOriginModal"
+                            data-cors-add-button>
+                        + Add origin
+                    </button>
+                }
+            </Actions>
+            <ChildContent>
+                <p class="console-muted">Control which browser web applications can make cross-origin requests to Honua REST, OGC, and tile endpoints. Changes take effect immediately without restarting the server.</p>
+
+                @if (_loadingCors)
+                {
+                    <p class="console-muted" role="status">Loading CORS policy…</p>
+                }
+                else if (!_corsPolicy.Bound)
+                {
+                    <div class="console-state console-state-neutral" role="status" data-cors-fallback>
+                        <p>@_corsPolicy.Detail</p>
+                    </div>
+                }
+                else
+                {
+                    <ConsoleTableRegion Class="console-table-wrap" Label="Allowed CORS origins">
+                        <table class="console-table" data-cors-table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Allowed Origin</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (_editOrigins.Count == 0)
+                                {
+                                    <tr data-cors-allow-all>
+                                        <td><code class="console-mono">*</code> <span class="console-muted">(Allow all origins)</span></td>
+                                        <td><span class="console-muted">Default open policy</span></td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @for (var i = 0; i < _editOrigins.Count; i++)
+                                    {
+                                        var idx = i;
+                                        var origin = _editOrigins[idx];
+                                        <tr data-cors-origin-row="@idx">
+                                            <td><code class="console-mono">@origin</code></td>
+                                            <td class="console-table-actions">
+                                                <button type="button"
+                                                        class="console-button console-button-secondary console-button-small"
+                                                        disabled="@_savingCors"
+                                                        @onclick="() => OpenEditOriginModal(idx)"
+                                                        data-cors-edit="@idx">
+                                                    Edit
+                                                </button>
+                                                <button type="button"
+                                                        class="console-button console-button-secondary console-button-small"
+                                                        disabled="@_savingCors"
+                                                        @onclick="() => RemoveOrigin(idx)"
+                                                        data-cors-delete="@idx">
+                                                    Delete
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </ConsoleTableRegion>
+
+                    <div class="console-form-constrained console-cors-options">
+                        <div class="console-form-grid-2">
+                            <label class="console-toggle-row">
+                                <input type="checkbox"
+                                       @bind="_editAllowCredentials"
+                                       disabled="@(_savingCors || HasWildcardOrigin)"
+                                       data-cors-allow-credentials />
+                                <span>
+                                    <strong>Allow credentials</strong>
+                                    <small class="console-muted">Send cookies or Authorization headers across origins (requires explicit origins, not <code>*</code>).</small>
+                                </span>
+                            </label>
+
+                            <label class="console-field">
+                                <span>Preflight cache (minutes)</span>
+                                <input class="console-input"
+                                       type="number"
+                                       min="0"
+                                       max="1440"
+                                       disabled="@_savingCors"
+                                       @bind="_editPreflightMinutes"
+                                       data-cors-preflight-minutes />
+                            </label>
+                        </div>
+
+                        <div class="console-action-row">
+                            <button type="button"
+                                    class="console-button"
+                                    disabled="@_savingCors"
+                                    @onclick="SaveCorsPolicyAsync"
+                                    data-cors-save>
+                                @(_savingCors ? "Saving…" : "Save CORS policy")
+                            </button>
+                            <button type="button"
+                                    class="console-button console-button-secondary"
+                                    disabled="@_savingCors"
+                                    @onclick="ResetCorsDraft"
+                                    data-cors-reset>
+                                Reset
+                            </button>
+                        </div>
+
+                        @if (_corsSaveResult is { } csr)
+                        {
+                            <div class="console-state @(csr.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-cors-result>
+                                <p><strong>@csr.State:</strong> @csr.Detail</p>
+                            </div>
+                        }
+                    </div>
+                }
+            </ChildContent>
+        </ConsolePanel>
+    </section>
+
+    @* Tab 3: Security & Access Shortcuts *@
+    <section id="settings-security-panel"
+             class="console-overhaul-stack"
+             role="tabpanel"
+             aria-labelledby="@SecurityTabId"
+             hidden="@(_selectedTab != SecurityTabId)"
+             tabindex="0"
+             data-settings-tab-panel="security">
+
+        <ConsolePanel Title="Security & Access Management" HeadingId="settings-security-heading">
+            <p class="console-muted">Manage operator accounts, granular GIS role permissions, scoped API keys, identity providers, and data-level access policies.</p>
+            <div class="console-shortcut-grid" data-settings-security-shortcuts>
+                <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/access/members")">
+                    <h3>Users</h3>
+                    <p>Add local users, assign roles, reset passwords, and inspect effective permissions.</p>
+                </a>
+                <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/access")">
+                    <h3>Roles &amp; Permissions</h3>
+                    <p>Create, edit, and clone roles with per-service and per-layer operation grants.</p>
+                </a>
+                <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/settings/api-keys")">
+                    <h3>API Keys</h3>
+                    <p>Issue application or automation keys with scoped permissions, IP/referrer restrictions, and rotation.</p>
+                </a>
+                <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/settings/identity")">
+                    <h3>SSO / OIDC Providers</h3>
+                    <p>Configure Entra ID, Okta, Auth0, Keycloak, or custom OpenID Connect sign-in.</p>
+                </a>
+                <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/settings/oauth")">
+                    <h3>OAuth2 Clients</h3>
+                    <p>Register OAuth2 clients and manage operator and MCP scopes.</p>
+                </a>
+                <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/settings/data-security")">
+                    <h3>Data Security</h3>
+                    <p>Define row-level security filters and attribute field masks by role and layer.</p>
+                </a>
+            </div>
+        </ConsolePanel>
+    </section>
+
+    @if (_originModalOpen)
     {
-        <p role="status">Reading settings…</p>
-    }
-    else if (_loadError is null && _settingsChanges.Count == 0 && _states.Count == 0)
-    {
-        <EmptyState Area="operate" Subject="runtime settings" />
-    }
-    else if (_settingsChanges.Count > 0)
-    {
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Server configuration" HeadingId="server-configuration-heading">
-                <p>Read-only. Each setting shows its current value and source endpoint.</p>
-                @SettingsTable
-                <p>Change server-level settings in honua-server configuration. Change protocols and access on each service's Settings tab.</p>
-            </ConsolePanel>
-        }
-        else
-        {
-            @SettingsTable
-        }
+        <div class="console-modal-backdrop" data-cors-modal @onclick="CloseOriginModal">
+            <div class="console-modal" role="dialog" aria-modal="true" aria-labelledby="cors-modal-title" @onclick:stopPropagation="true">
+                <header class="console-modal-header">
+                    <h2 id="cors-modal-title">@(_editingOriginIndex.HasValue ? "Edit allowed origin" : "Add allowed origin")</h2>
+                    <button type="button" class="console-button console-button-secondary console-button-small" aria-label="Close" @onclick="CloseOriginModal">×</button>
+                </header>
+                <div class="console-modal-body">
+                    <label class="console-field">
+                        <span>Origin URL or wildcard pattern</span>
+                        <input class="console-input console-mono"
+                               placeholder="https://maps.example.com or https://*.example.com"
+                               @bind="_modalOriginInput"
+                               data-cors-modal-input />
+                        <small class="console-muted">Include scheme and host (no trailing path). Examples: <code>https://gis.county.gov</code>, <code>https://*.county.gov</code>, or <code>*</code>.</small>
+                    </label>
+                    @if (!string.IsNullOrWhiteSpace(_modalOriginError))
+                    {
+                        <div class="console-state console-state-danger" role="alert" data-cors-modal-error>
+                            <p>@_modalOriginError</p>
+                        </div>
+                    }
+                </div>
+                <footer class="console-modal-footer">
+                    <button type="button" class="console-button console-button-secondary" @onclick="CloseOriginModal">Cancel</button>
+                    <button type="button" class="console-button" @onclick="ApplyOriginModal" data-cors-modal-confirm>
+                        @(_editingOriginIndex.HasValue ? "Update origin" : "Add origin")
+                    </button>
+                </footer>
+            </div>
+        </div>
     }
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-    private RenderFragment SettingsTable => @<text>
-        <ConsoleTableRegion Class="console-table-wrap" Label="Server settings">
-            <table class="console-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Category</th>
-                        <th scope="col">Setting</th>
-                        <th scope="col">Current value</th>
-                        <th scope="col">Scope</th>
-                        <th scope="col">Read from</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var setting in _settingsChanges)
-                    {
-                        <tr>
-                            <td>@setting.Category</td>
-                            <td>@setting.Name</td>
-                            <td>@setting.ProposedChange</td>
-                            <td>@setting.ApplyScope</td>
-                            <td><span class="console-mono">@setting.PolicyState</span></td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </ConsoleTableRegion>
-    </text>;
-    private IReadOnlyList<OperateSettingsChange> _settingsChanges = Array.Empty<OperateSettingsChange>();
-    private IReadOnlyList<OperateCapabilityState> _states = Array.Empty<OperateCapabilityState>();
+    private const string GeneralTabId = "settings-general-tab";
+    private const string CorsTabId = "settings-cors-tab";
+    private const string SecurityTabId = "settings-security-tab";
 
-    private readonly CancellationTokenSource _lifetime = new();
-    private bool _disposed;
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
+    private IConsoleServerRuntimeSettingsOperation RuntimeSettingsOp =>
+        Services.GetService<IConsoleServerRuntimeSettingsOperation>() ?? new UnsupportedConsoleServerRuntimeSettingsOperation();
+
+    private IReadOnlyList<ConsoleTab> SettingsTabs =>
+    [
+        new(GeneralTabId, "General", "settings-general-panel"),
+        new(CorsTabId, "CORS Origins", "settings-cors-panel")
+        {
+            Count = _corsPolicy.Bound ? _editOrigins.Count : null
+        },
+        new(SecurityTabId, "Security", "settings-security-panel")
+    ];
+
+    private string _selectedTab = GeneralTabId;
+    private bool _tabInitialized;
+    private string? _lastAppliedTabQuery;
+
+    private IReadOnlyList<OperateSettingsChange> _settingsChanges = [];
+    private IReadOnlyList<OperateCapabilityState> _states = [];
     private bool _loading;
     private string? _loadError;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    private ConsoleServerRuntimeSettings _runtimeSettings = ConsoleServerRuntimeSettings.Unbound("Loading…");
+    private bool _loadingRuntime;
+    private bool _savingRuntime;
+    private ConsoleServerRuntimeSettingsSaveResult? _runtimeSaveResult;
+    private bool _editPublicCatalogEnabled = true;
+    private int _editMaxRecordCount = 1000;
+    private string _editBasemapUrl = string.Empty;
+    private string _editMapboxToken = string.Empty;
+    private bool _clearMapboxToken;
 
-    private async Task LoadAsync()
+    private ConsoleCorsPolicy _corsPolicy = ConsoleCorsPolicy.Unbound("Loading…");
+    private bool _loadingCors;
+    private bool _savingCors;
+    private ConsoleCorsPolicySaveResult? _corsSaveResult;
+    private List<string> _editOrigins = [];
+    private bool _editAllowCredentials;
+    private int _editPreflightMinutes = 10;
+
+    private bool _originModalOpen;
+    private int? _editingOriginIndex;
+    private string _modalOriginInput = string.Empty;
+    private string? _modalOriginError;
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _disposed;
+
+    private bool HasWildcardOrigin => _editOrigins.Any(origin => string.Equals(origin.Trim(), "*", StringComparison.Ordinal));
+
+    protected override void OnParametersSet()
+    {
+        if (!_tabInitialized || !string.Equals(_lastAppliedTabQuery, Tab, StringComparison.Ordinal))
+        {
+            _tabInitialized = true;
+            _lastAppliedTabQuery = Tab;
+            _selectedTab = Tab?.Trim().ToLowerInvariant() switch
+            {
+                "cors" => CorsTabId,
+                "security" => SecurityTabId,
+                _ => GeneralTabId
+            };
+        }
+    }
+
+    protected override Task OnInitializedAsync() =>
+        Task.WhenAll(LoadServerInfoAsync(), LoadRuntimeSettingsAsync(), LoadCorsPolicyAsync());
+
+    private void OnTabSelected(string tabId)
+    {
+        _selectedTab = tabId;
+        var slug = tabId switch
+        {
+            CorsTabId => "cors",
+            SecurityTabId => "security",
+            _ => null
+        };
+        _lastAppliedTabQuery = slug;
+        var nextUri = Navigation.GetUriWithQueryParameter("tab", slug);
+        if (!string.Equals(Navigation.Uri, nextUri, StringComparison.Ordinal))
+        {
+            Navigation.NavigateTo(nextUri, replace: true);
+        }
+    }
+
+    private async Task LoadServerInfoAsync()
     {
         if (_loading || _disposed) return;
         _loading = true;
@@ -100,7 +505,7 @@
             _loadError = null;
             if (_settingsChanges.Count == 0 && _states.Count > 0 && _states.All(IsReadFailure))
             {
-                _states = Array.Empty<OperateCapabilityState>();
+                _states = [];
                 _loadError = ReadFailedMessage;
             }
         }
@@ -115,10 +520,199 @@
         }
     }
 
+    private async Task LoadRuntimeSettingsAsync()
+    {
+        if (_disposed) return;
+        _loadingRuntime = true;
+        try
+        {
+            var settings = await RuntimeSettingsOp.GetRuntimeSettingsAsync(_lifetime.Token);
+            if (_disposed) return;
+            _runtimeSettings = settings;
+            ResetRuntimeDraft();
+        }
+        catch (Exception) when (_disposed) { }
+        finally
+        {
+            if (!_disposed) _loadingRuntime = false;
+        }
+    }
+
+    private void ResetRuntimeDraft()
+    {
+        _editPublicCatalogEnabled = _runtimeSettings.PublicCatalogEnabled;
+        _editMaxRecordCount = _runtimeSettings.DefaultMaxRecordCount > 0 ? _runtimeSettings.DefaultMaxRecordCount : 1000;
+        _editBasemapUrl = _runtimeSettings.DefaultBasemapUrl ?? string.Empty;
+        _editMapboxToken = string.Empty;
+        _clearMapboxToken = false;
+        _runtimeSaveResult = null;
+    }
+
+    private async Task SaveRuntimeSettingsAsync()
+    {
+        if (_savingRuntime || _disposed) return;
+        _savingRuntime = true;
+        _runtimeSaveResult = null;
+        try
+        {
+            var update = new ConsoleServerRuntimeSettingsUpdate
+            {
+                PublicCatalogEnabled = _editPublicCatalogEnabled,
+                DefaultMaxRecordCount = Math.Clamp(_editMaxRecordCount, 1, 100000),
+                DefaultBasemapUrl = _editBasemapUrl.Trim(),
+                MapboxToken = !_clearMapboxToken && !string.IsNullOrWhiteSpace(_editMapboxToken) ? _editMapboxToken.Trim() : null,
+                ClearMapboxToken = _clearMapboxToken
+            };
+            var result = await RuntimeSettingsOp.SaveRuntimeSettingsAsync(update, _lifetime.Token);
+            if (_disposed) return;
+            _runtimeSaveResult = result;
+            if (result.Succeeded && result.Settings is { } saved)
+            {
+                _runtimeSettings = saved;
+                _editPublicCatalogEnabled = saved.PublicCatalogEnabled;
+                _editMaxRecordCount = saved.DefaultMaxRecordCount;
+                _editBasemapUrl = saved.DefaultBasemapUrl ?? string.Empty;
+                _editMapboxToken = string.Empty;
+                _clearMapboxToken = false;
+            }
+        }
+        finally
+        {
+            if (!_disposed) _savingRuntime = false;
+        }
+    }
+
+    private async Task LoadCorsPolicyAsync()
+    {
+        if (_disposed) return;
+        _loadingCors = true;
+        try
+        {
+            var policy = await RuntimeSettingsOp.GetCorsPolicyAsync(_lifetime.Token);
+            if (_disposed) return;
+            _corsPolicy = policy;
+            ResetCorsDraft();
+        }
+        catch (Exception) when (_disposed) { }
+        finally
+        {
+            if (!_disposed) _loadingCors = false;
+        }
+    }
+
+    private void ResetCorsDraft()
+    {
+        _editOrigins = [.. _corsPolicy.AllowedOrigins];
+        _editAllowCredentials = _corsPolicy.AllowCredentials;
+        _editPreflightMinutes = _corsPolicy.PreflightMaxAgeMinutes;
+        _corsSaveResult = null;
+    }
+
+    private void OpenAddOriginModal()
+    {
+        _editingOriginIndex = null;
+        _modalOriginInput = string.Empty;
+        _modalOriginError = null;
+        _originModalOpen = true;
+    }
+
+    private void OpenEditOriginModal(int index)
+    {
+        if (index < 0 || index >= _editOrigins.Count) return;
+        _editingOriginIndex = index;
+        _modalOriginInput = _editOrigins[index];
+        _modalOriginError = null;
+        _originModalOpen = true;
+    }
+
+    private void CloseOriginModal()
+    {
+        _originModalOpen = false;
+        _modalOriginError = null;
+    }
+
+    private void ApplyOriginModal()
+    {
+        var candidate = _modalOriginInput.Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            _modalOriginError = "Enter an origin such as https://maps.example.com or *.";
+            return;
+        }
+
+        if (candidate != "*"
+            && !candidate.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            && !candidate.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        {
+            _modalOriginError = "Origin must start with https:// or http:// (or be *).";
+            return;
+        }
+
+        var duplicateIndex = _editOrigins.FindIndex(existing => string.Equals(existing, candidate, StringComparison.OrdinalIgnoreCase));
+        if (duplicateIndex >= 0 && duplicateIndex != _editingOriginIndex)
+        {
+            _modalOriginError = "That origin is already in the list.";
+            return;
+        }
+
+        if (_editingOriginIndex is { } idx && idx >= 0 && idx < _editOrigins.Count)
+        {
+            _editOrigins[idx] = candidate;
+        }
+        else
+        {
+            _editOrigins.Add(candidate);
+        }
+
+        if (candidate == "*")
+        {
+            _editAllowCredentials = false;
+        }
+
+        _originModalOpen = false;
+        _modalOriginError = null;
+        _corsSaveResult = null;
+    }
+
+    private void RemoveOrigin(int index)
+    {
+        if (index < 0 || index >= _editOrigins.Count) return;
+        _editOrigins.RemoveAt(index);
+        _corsSaveResult = null;
+    }
+
+    private async Task SaveCorsPolicyAsync()
+    {
+        if (_savingCors || _disposed) return;
+        _savingCors = true;
+        _corsSaveResult = null;
+        try
+        {
+            var update = new ConsoleCorsPolicyUpdate
+            {
+                AllowedOrigins = _editOrigins.ToArray(),
+                AllowCredentials = HasWildcardOrigin ? false : _editAllowCredentials,
+                PreflightMaxAgeMinutes = Math.Clamp(_editPreflightMinutes, 0, 1440)
+            };
+            var result = await RuntimeSettingsOp.SaveCorsPolicyAsync(update, _lifetime.Token);
+            if (_disposed) return;
+            _corsSaveResult = result;
+            if (result.Succeeded && result.Policy is { } saved)
+            {
+                _corsPolicy = saved;
+                _editOrigins = [.. saved.AllowedOrigins];
+                _editAllowCredentials = saved.AllowCredentials;
+                _editPreflightMinutes = saved.PreflightMaxAgeMinutes;
+            }
+        }
+        finally
+        {
+            if (!_disposed) _savingCors = false;
+        }
+    }
+
     private const string ReadFailedMessage = "The settings request did not complete. Retry to read the current configuration.";
 
-    // A transport failure carries no HTTP status; a malformed success body is "Unsupported" with a 2xx
-    // status. Both mean the read did not complete, so show the retry notice instead of raw client text.
     private static bool IsReadFailure(OperateCapabilityState state) =>
         (string.Equals(state.State, "Unavailable", StringComparison.OrdinalIgnoreCase) && state.StatusCode is null)
         || (string.Equals(state.State, "Unsupported", StringComparison.OrdinalIgnoreCase) && state.StatusCode is >= 200 and < 300);

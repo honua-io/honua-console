@@ -57,6 +57,19 @@ internal static class OperateRegistrations
         services.AddServerBound<IConsoleLayerMetadataOperation, HonuaServerConsoleLayerMetadataOperation, UnsupportedConsoleLayerMetadataOperation>(server);
         services.AddServerBound<IConsoleLayerRelationshipsOperation, HonuaServerConsoleLayerRelationshipsOperation, UnsupportedConsoleLayerRelationshipsOperation>(server);
         services.AddServerBound<IConsoleLayerFilterOperation, HonuaServerConsoleLayerFilterOperation, UnsupportedConsoleLayerFilterOperation>(server);
+        services.AddServerBound<IAdminAccessClient, HttpAdminAccessClient, UnsupportedAdminAccessClient>(server);
+        if (server.BaseUri is { } runtimeBaseUri)
+        {
+            services.TryAddSingleton<IConsoleServerRuntimeSettingsOperation>(provider =>
+                new HonuaServerRuntimeSettingsOperation(
+                    HonuaServerClientFactory.Create(provider, runtimeBaseUri),
+                    server.AdminApiKey,
+                    ownsHttp: true));
+        }
+        else
+        {
+            services.TryAddSingleton<IConsoleServerRuntimeSettingsOperation, UnsupportedConsoleServerRuntimeSettingsOperation>();
+        }
     }
 
     // The temporal API has no enumeration verb, so the viewer reads a configured "serviceId:layerId" list.

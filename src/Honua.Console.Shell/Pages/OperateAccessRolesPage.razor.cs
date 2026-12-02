@@ -3,26 +3,13 @@ using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Pages;
 
 public partial class OperateAccessRolesPage
 {
-    private RbacOverviewView? _overview;
-    private RbacCapabilityState? _bindingState;
-    private bool _retiredEnvironmentLink;
-    private bool _loading = true;
-
-    private bool _showCreate;
-    private bool _showAudit;
-    private bool _saving;
-    private string _newRoleName = string.Empty;
-    private string _newRoleDescription = string.Empty;
-    private readonly HashSet<string> _newRoleGrants = new(StringComparer.Ordinal);
-    private string? _mutationError;
-    private ConsoleConfirmDialog? _confirm;
-    private IReadOnlyList<RbacAuditEntryView> _audit = [];
-    private RbacCapabilityState? _auditIssue;
+    private const string CustomValue = "__custom__";
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
@@ -30,18 +17,84 @@ public partial class OperateAccessRolesPage
     [SupplyParameterFromQuery(Name = "environment")]
     private string? Environment { get; set; }
 
-    private string EnvironmentId => string.IsNullOrWhiteSpace(Environment) ? "current" : Environment!;
+    private IAdminAccessClient? AdminAccess => Services.GetService<IAdminAccessClient>();
 
-    private string AccessHref(string path) => string.IsNullOrWhiteSpace(Environment)
-        ? path
-        : $"{path}?environment={Uri.EscapeDataString(Environment!)}";
+    private bool _loading = true;
+    private bool _bound;
+    private bool _retiredEnvironmentLink;
+    private bool _saving;
+    private string? _loadError;
+    private string? _loadErrorState;
+    private string? _statusBanner;
+    private bool _statusBannerError;
 
-    private string? _environmentId;
+    private IReadOnlyList<AdminRoleSummary> _roles = [];
+    private IReadOnlyList<OperateServiceDetail> _catalogServices = [];
+
+    private bool _editorOpen;
+    private bool _editorReadOnly;
+    private AdminRoleSummary? _editingRole;
+    private string _editorName = string.Empty;
+    private string _editorDescription = string.Empty;
+    private readonly List<AdminPermissionGrant> _editorGrants = [];
+    private string? _editorError;
+
+    private string _grantService = "*";
+    private string _grantLayer = "*";
+    private bool _customServiceMode;
+    private bool _customLayerMode;
+    private readonly HashSet<string> _selectedOperations = new(StringComparer.OrdinalIgnoreCase) { "query", "metadata" };
+
+    private ConsoleConfirmDialog? _confirm;
+    private string? _loadedEnvironmentKey;
     private int _generation;
-    private int _auditRequest;
     private bool _disposed;
 
+    private int BuiltInCount => _roles.Count(r => r.IsBuiltIn);
+    private int CustomCount => _roles.Count(r => !r.IsBuiltIn);
+
+    private string EditorHeading => _editorReadOnly
+        ? $"Role details · {_editingRole?.Name}"
+        : _editingRole is null
+            ? "Create custom role"
+            : $"Edit role · {_editingRole.Name}";
+
+    private string ServiceSelectValue => _customServiceMode
+        ? CustomValue
+        : string.Equals(_grantService, "*", StringComparison.Ordinal) || _catalogServices.Any(s => string.Equals(s.Name, _grantService, StringComparison.Ordinal))
+            ? _grantService
+            : CustomValue;
+
+    private string LayerSelectValue => _customLayerMode
+        ? CustomValue
+        : string.Equals(_grantLayer, "*", StringComparison.Ordinal) || LayersForSelectedService.Any(l => string.Equals(l.Name, _grantLayer, StringComparison.Ordinal))
+            ? _grantLayer
+            : CustomValue;
+
+    private IReadOnlyList<OperateServiceLayer> LayersForSelectedService
+    {
+        get
+        {
+            if (string.Equals(_grantService, "*", StringComparison.Ordinal))
+            {
+                return _catalogServices
+                    .SelectMany(s => s.Layers)
+                    .DistinctBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+
+            var service = _catalogServices.FirstOrDefault(s => string.Equals(s.Name, _grantService, StringComparison.OrdinalIgnoreCase));
+            return service?.Layers.OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToArray() ?? [];
+        }
+    }
+
     private bool IsCurrent(int generation) => !_disposed && generation == _generation;
+
+    private string AccessHref(string path) => Navigation.ToConsoleHref(
+        string.IsNullOrWhiteSpace(Environment)
+            ? "/" + path.TrimStart('/')
+            : "/" + path.TrimStart('/') + $"?environment={Uri.EscapeDataString(Environment!)}");
 
     protected override async Task OnParametersSetAsync()
     {
@@ -49,231 +102,391 @@ public partial class OperateAccessRolesPage
         {
             _retiredEnvironmentLink = true;
             _loading = false;
-            _overview = null;
-            _bindingState = null;
-            _showCreate = false;
-            _showAudit = false;
-            _audit = [];
-            _auditIssue = null;
-            _mutationError = null;
-            _saving = false;
-            _environmentId = null;
+            _roles = [];
+            CloseEditor();
             _generation++;
             return;
         }
 
         _retiredEnvironmentLink = false;
-        if (string.Equals(_environmentId, EnvironmentId, StringComparison.Ordinal)) return;
-        _environmentId = EnvironmentId;
-        await LoadEnvironmentAsync();
+        var key = Environment ?? "current";
+        if (string.Equals(_loadedEnvironmentKey, key, StringComparison.Ordinal)) return;
+        _loadedEnvironmentKey = key;
+        await LoadAsync();
     }
 
-    private Task RetryAsync() => LoadEnvironmentAsync();
-
-    private async Task LoadEnvironmentAsync()
+    private async Task LoadAsync()
     {
         var generation = ++_generation;
         _loading = true;
-        _bindingState = null;
-        _overview = null;
-        _showCreate = false;
-        _showAudit = false;
-        _saving = false;
-        _mutationError = null;
-        _audit = [];
-        _auditIssue = null;
-        await ReloadOverviewAsync(generation);
+        _loadError = null;
+        _loadErrorState = null;
+        CloseEditor();
+
+        var client = AdminAccess;
+        if (client is null)
+        {
+            _bound = false;
+            _loadErrorState = "Missing binding";
+            _loadError = "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL to manage roles on honua-server.";
+            _loading = false;
+            return;
+        }
+
+        var rolesResult = await client.ListRolesAsync();
+        if (!IsCurrent(generation)) return;
+
+        _bound = rolesResult.Bound;
+        if (!rolesResult.Succeeded)
+        {
+            _loadErrorState = rolesResult.State ?? "Unavailable";
+            _loadError = rolesResult.Detail ?? "Could not load roles from honua-server.";
+            _roles = [];
+        }
+        else
+        {
+            _roles = rolesResult.Roles;
+            await LoadCatalogServicesSafelyAsync(generation);
+        }
+
         if (IsCurrent(generation)) _loading = false;
     }
 
-    private async Task ReloadOverviewAsync(int generation)
+    private async Task LoadCatalogServicesSafelyAsync(int generation)
     {
-        if (!IsCurrent(generation)) return;
-        var load = await RbacData.LoadOverviewAsync(_environmentId!);
-        if (!IsCurrent(generation)) return;
-        _overview = load.Overview;
-        _bindingState = load.HasOverview ? null : load.CapabilityStates.FirstOrDefault();
+        var operateData = Services.GetService<IOperateTransitionDataSource>();
+        if (operateData is null) return;
+
+        try
+        {
+            var servicesView = await operateData.GetServicesViewAsync();
+            if (IsCurrent(generation))
+            {
+                _catalogServices = servicesView.Services;
+            }
+        }
+        catch
+        {
+            // Catalog lookup is a helper for dropdowns; custom input fallback remains available.
+        }
     }
+
+    private void OpenCreateRole()
+    {
+        _editorOpen = true;
+        _editorReadOnly = false;
+        _editingRole = null;
+        _editorName = string.Empty;
+        _editorDescription = string.Empty;
+        _editorGrants.Clear();
+        _editorError = null;
+        ResetGrantBuilder();
+    }
+
+    private async Task OpenEditRoleAsync(AdminRoleSummary role)
+    {
+        _editorOpen = true;
+        _editorReadOnly = false;
+        _editingRole = role;
+        _editorName = role.Name;
+        _editorDescription = role.Description ?? string.Empty;
+        _editorGrants.Clear();
+        _editorError = null;
+        ResetGrantBuilder();
+
+        await PopulateEditorGrantsAsync(role);
+    }
+
+    private async Task OpenViewRoleAsync(AdminRoleSummary role)
+    {
+        _editorOpen = true;
+        _editorReadOnly = true;
+        _editingRole = role;
+        _editorName = role.Name;
+        _editorDescription = role.Description ?? string.Empty;
+        _editorGrants.Clear();
+        _editorError = null;
+
+        await PopulateEditorGrantsAsync(role);
+    }
+
+    private async Task OpenCloneRoleAsync(AdminRoleSummary role)
+    {
+        OpenCloneRole(role);
+        await PopulateEditorGrantsAsync(role);
+    }
+
+    private void OpenCloneRole(AdminRoleSummary role)
+    {
+        _editorOpen = true;
+        _editorReadOnly = false;
+        _editingRole = null;
+        _editorName = $"{role.Name}-custom";
+        _editorDescription = string.IsNullOrWhiteSpace(role.Description)
+            ? $"Cloned from {role.Name}"
+            : role.Description;
+        _editorGrants.Clear();
+        _editorGrants.AddRange(role.Permissions);
+        _editorError = null;
+        ResetGrantBuilder();
+    }
+
+    private async Task PopulateEditorGrantsAsync(AdminRoleSummary role)
+    {
+        if (role.Permissions.Count > 0)
+        {
+            _editorGrants.Clear();
+            _editorGrants.AddRange(role.Permissions);
+            return;
+        }
+
+        if (AdminAccess is null) return;
+        var generation = _generation;
+        var permResult = await AdminAccess.GetRolePermissionsAsync(role.RoleId);
+        if (!IsCurrent(generation) || !_editorOpen) return;
+
+        if (permResult.Succeeded && permResult.Data is not null)
+        {
+            _editorGrants.Clear();
+            _editorGrants.AddRange(permResult.Data);
+        }
+    }
+
+    private void CloseEditor()
+    {
+        _editorOpen = false;
+        _editorReadOnly = false;
+        _editingRole = null;
+        _editorError = null;
+    }
+
+    private void ResetGrantBuilder()
+    {
+        _grantService = "*";
+        _grantLayer = "*";
+        _customServiceMode = false;
+        _customLayerMode = false;
+        _selectedOperations.Clear();
+        _selectedOperations.Add("query");
+        _selectedOperations.Add("metadata");
+    }
+
+    private void OnGrantServiceChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "*";
+        if (string.Equals(value, CustomValue, StringComparison.Ordinal))
+        {
+            _customServiceMode = true;
+            _grantService = string.Empty;
+        }
+        else
+        {
+            _customServiceMode = false;
+            _grantService = value;
+            _grantLayer = "*";
+            _customLayerMode = false;
+        }
+    }
+
+    private void OnGrantLayerChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? "*";
+        if (string.Equals(value, CustomValue, StringComparison.Ordinal))
+        {
+            _customLayerMode = true;
+            _grantLayer = string.Empty;
+        }
+        else
+        {
+            _customLayerMode = false;
+            _grantLayer = value;
+        }
+    }
+
+    private void ToggleOperation(string wireName, ChangeEventArgs e)
+    {
+        var isChecked = e.Value is bool b ? b : string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (isChecked) _selectedOperations.Add(wireName);
+        else _selectedOperations.Remove(wireName);
+    }
+
+    private void AddSelectedGrants()
+    {
+        var service = string.IsNullOrWhiteSpace(_grantService) ? "*" : _grantService.Trim();
+        var layer = string.IsNullOrWhiteSpace(_grantLayer) ? "*" : _grantLayer.Trim();
+
+        foreach (var op in _selectedOperations)
+        {
+            AddUniqueGrant(new AdminPermissionGrant
+            {
+                Service = service,
+                Layer = layer,
+                Operation = op,
+            });
+        }
+    }
+
+    private void ApplyReadOnlyPreset()
+    {
+        AddUniqueGrant(new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "query" });
+        AddUniqueGrant(new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "metadata" });
+    }
+
+    private void ApplyEditorPreset()
+    {
+        foreach (var op in new[] { "query", "insert", "update", "delete", "metadata" })
+        {
+            AddUniqueGrant(new AdminPermissionGrant { Service = "*", Layer = "*", Operation = op });
+        }
+    }
+
+    private void ApplyAdminPreset()
+    {
+        AddUniqueGrant(new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "*" });
+    }
+
+    private void AddUniqueGrant(AdminPermissionGrant grant)
+    {
+        var exists = _editorGrants.Any(g =>
+            string.Equals(g.Service, grant.Service, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(g.Layer, grant.Layer, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(g.Operation, grant.Operation, StringComparison.OrdinalIgnoreCase));
+        if (!exists)
+        {
+            _editorGrants.Add(grant);
+        }
+    }
+
+    private void RemoveGrant(AdminPermissionGrant grant) => _editorGrants.Remove(grant);
+
+    private async Task SaveRoleAsync()
+    {
+        if (_saving || _editorReadOnly || AdminAccess is null) return;
+        _editorError = null;
+
+        var name = _editorName.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            _editorError = "Role name is required.";
+            return;
+        }
+
+        var description = string.IsNullOrWhiteSpace(_editorDescription) ? null : _editorDescription.Trim();
+        var grants = _editorGrants.ToArray();
+        var generation = _generation;
+
+        await Notifications.RunGuardedAsync(
+            async () =>
+            {
+                Guid targetRoleId;
+                if (_editingRole is null)
+                {
+                    var createResult = await AdminAccess.CreateRoleAsync(name, description);
+                    if (!IsCurrent(generation)) return;
+                    if (!createResult.Succeeded || createResult.Data is null)
+                    {
+                        _editorError = createResult.Detail;
+                        return;
+                    }
+                    targetRoleId = createResult.Data.RoleId;
+                }
+                else
+                {
+                    targetRoleId = _editingRole.RoleId;
+                    var updateResult = await AdminAccess.UpdateRoleAsync(targetRoleId, name, description);
+                    if (!IsCurrent(generation)) return;
+                    if (!updateResult.Succeeded)
+                    {
+                        _editorError = updateResult.Detail;
+                        return;
+                    }
+                }
+
+                var permResult = await AdminAccess.SetRolePermissionsAsync(targetRoleId, grants);
+                if (!IsCurrent(generation)) return;
+                if (!permResult.Succeeded)
+                {
+                    _editorError = permResult.Detail;
+                    return;
+                }
+
+                var message = _editingRole is null
+                    ? $"Created role '{name}' with {grants.Length} permission grant(s)."
+                    : $"Saved role '{name}' with {grants.Length} permission grant(s).";
+
+                CloseEditor();
+                _statusBannerError = false;
+                _statusBanner = message;
+                Notifications.Success(message);
+                await RefreshRolesOnlyAsync(generation);
+            },
+            setBusy: busy => { if (IsCurrent(generation)) { _saving = busy; StateHasChanged(); } },
+            failureMessage: "Couldn't save role");
+    }
+
+    private void ConfirmDeleteRole(AdminRoleSummary role)
+    {
+        if (_confirm is null || _saving || role.IsBuiltIn) return;
+        var generation = _generation;
+        _confirm.Open(
+            title: $"Delete role '{role.Name}'?",
+            onConfirm: () => DeleteRoleAsync(role, generation),
+            body: $"This permanently removes the custom role '{role.Name}' and its permission grants. This cannot be undone.",
+            confirmLabel: "Delete role");
+    }
+
+    private async Task DeleteRoleAsync(AdminRoleSummary role, int generation)
+    {
+        if (_saving || !IsCurrent(generation) || AdminAccess is null) return;
+
+        await Notifications.RunGuardedAsync(
+            async () =>
+            {
+                var result = await AdminAccess.DeleteRoleAsync(role.RoleId);
+                if (!IsCurrent(generation)) return;
+
+                if (!result.Succeeded)
+                {
+                    _statusBannerError = true;
+                    _statusBanner = result.Detail;
+                    return;
+                }
+
+                if (_editingRole?.RoleId == role.RoleId) CloseEditor();
+                _statusBannerError = false;
+                _statusBanner = $"Deleted role '{role.Name}'.";
+                Notifications.Success(_statusBanner);
+                await RefreshRolesOnlyAsync(generation);
+            },
+            setBusy: busy => { if (IsCurrent(generation)) { _saving = busy; StateHasChanged(); } },
+            failureMessage: $"Couldn't delete role '{role.Name}'");
+    }
+
+    private async Task RefreshRolesOnlyAsync(int generation)
+    {
+        if (AdminAccess is null) return;
+        var rolesResult = await AdminAccess.ListRolesAsync();
+        if (!IsCurrent(generation)) return;
+        if (rolesResult.Succeeded)
+        {
+            _roles = rolesResult.Roles;
+        }
+    }
+
+    private static IReadOnlyList<string> SummarizeGrants(IReadOnlyList<AdminPermissionGrant> grants) =>
+        grants
+            .GroupBy(g => (g.Service, g.Layer))
+            .Select(group =>
+            {
+                var ops = string.Join(", ", group.Select(g => g.Operation).Distinct(StringComparer.OrdinalIgnoreCase));
+                return $"{group.Key.Service}/{group.Key.Layer}: {ops}";
+            })
+            .Take(6)
+            .ToArray();
 
     public void Dispose()
     {
         _disposed = true;
         _generation++;
     }
-
-    private void ToggleCreate()
-    {
-        if (_saving || _overview?.CanManageRoles != true) return;
-        _showCreate = !_showCreate;
-        _mutationError = null;
-        if (_showCreate)
-        {
-            _newRoleName = string.Empty;
-            _newRoleDescription = string.Empty;
-            _newRoleGrants.Clear();
-            // Default the server's first (baseline) permission so a new role is never empty. Only listed keys
-            // may be sent: the server refuses the whole request for an unknown one, and the operator could not
-            // see or untick a key that has no checkbox.
-            if (_overview?.Permissions.FirstOrDefault() is { } baseline)
-            {
-                _newRoleGrants.Add(baseline.Key);
-            }
-        }
-    }
-
-    private void OnGrantChanged(string permissionKey, ChangeEventArgs change)
-    {
-        if (_saving) return;
-        if (change.Value is true)
-        {
-            _newRoleGrants.Add(permissionKey);
-        }
-        else
-        {
-            _newRoleGrants.Remove(permissionKey);
-        }
-    }
-
-    private Task SubmitCreateAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_newRoleName) || _saving || _overview?.CanManageRoles != true)
-        {
-            return Task.CompletedTask;
-        }
-
-        var generation = _generation;
-        var environment = _environmentId!;
-        _mutationError = null;
-        return RunMutationAsync(generation,
-            () => CreateRoleAsync(generation, environment), "Couldn't create the role");
-    }
-
-    private async Task CreateRoleAsync(int generation, string environment)
-    {
-        var result = await RbacData.CreateRoleAsync(
-            environment, _newRoleName.Trim(),
-            string.IsNullOrWhiteSpace(_newRoleDescription) ? null : _newRoleDescription.Trim(),
-            _newRoleGrants.ToArray());
-        if (!IsCurrent(generation)) return;
-        if (!result.Succeeded)
-        {
-            _mutationError = result.Error ?? "The role could not be created.";
-            return;
-        }
-        _showCreate = false;
-        await ReloadOverviewAsync(generation);
-        if (IsCurrent(generation) && _showAudit) await LoadAuditAsync();
-    }
-
-    private void ConfirmDeleteRole(string roleId, string roleName)
-    {
-        if (_confirm is null || _saving || _overview?.CanManageRoles != true) return;
-        var generation = _generation;
-        _confirm.Open(
-            title: $"Delete role '{roleName}'?",
-            onConfirm: () => DeleteRoleAsync(roleId, roleName, generation),
-            body: $"This permanently removes the custom role '{roleName}' and revokes any grants using it. This cannot be undone.",
-            confirmLabel: "Delete role");
-    }
-
-    private Task DeleteRoleAsync(string roleId, string roleName, int generation)
-    {
-        if (_saving || !IsCurrent(generation) || _overview?.CanManageRoles != true) return Task.CompletedTask;
-        var environment = _environmentId!;
-        _mutationError = null;
-        return RunMutationAsync(generation,
-            async () =>
-            {
-                var result = await RbacData.DeleteRoleAsync(environment, roleId);
-                if (!IsCurrent(generation)) return;
-                if (result.Succeeded)
-                {
-                    await ReloadOverviewAsync(generation);
-                    if (IsCurrent(generation) && _showAudit)
-                    {
-                        await LoadAuditAsync();
-                    }
-                    if (IsCurrent(generation)) Notifications.Success($"Role '{roleName}' deleted.");
-                }
-                else
-                {
-                    _mutationError = result.Error ?? $"Role '{roleName}' could not be deleted.";
-                }
-            },
-            $"Couldn't delete role '{roleName}'");
-    }
-
-    private async Task ToggleAuditAsync()
-    {
-        _showAudit = !_showAudit;
-        if (_showAudit)
-        {
-            await LoadAuditAsync();
-        }
-    }
-
-    private async Task LoadAuditAsync()
-    {
-        var generation = _generation;
-        var request = ++_auditRequest;
-        var load = await RbacData.LoadAuditAsync(_environmentId!);
-        if (!IsCurrent(generation) || request != _auditRequest || !_showAudit) return;
-        _audit = load.Entries;
-        _auditIssue = load.FirstIssue;
-    }
-
-    private Task<bool> RunMutationAsync(int generation, Func<Task> operation, string failureMessage) =>
-        Notifications.RunGuardedAsync(
-            async () =>
-            {
-                try { await operation(); }
-                catch (Exception) when (!IsCurrent(generation)) { }
-            },
-            setBusy: busy =>
-            {
-                if (!IsCurrent(generation)) return;
-                _saving = busy;
-                StateHasChanged();
-            },
-            failureMessage: failureMessage);
-
-    private static RenderFragment RenderGrant(RbacGrantView grant) => builder =>
-    {
-        if (grant.IsNotGranted)
-        {
-            builder.OpenElement(0, "span");
-            builder.AddAttribute(1, "class", "rbac-dash");
-            builder.AddContent(2, "—");
-            builder.CloseElement();
-            return;
-        }
-
-        switch (grant.Grant)
-        {
-            case HonuaConsolePermissionGrants.Scoped:
-                builder.OpenElement(0, "span");
-                builder.AddAttribute(1, "class", "console-status console-state-info rbac-badge-scoped");
-                builder.AddContent(2, "scoped");
-                builder.CloseElement();
-                break;
-            case HonuaConsolePermissionGrants.EnvScoped:
-                builder.OpenElement(0, "span");
-                builder.AddAttribute(1, "class", "console-status console-state-neutral rbac-badge-env");
-                builder.AddContent(2, "env-scoped");
-                builder.CloseElement();
-                break;
-            case HonuaConsolePermissionGrants.Custom:
-                builder.OpenElement(0, "span");
-                builder.AddAttribute(1, "class", "console-status console-state-info rbac-badge-custom");
-                builder.AddContent(2, string.IsNullOrWhiteSpace(grant.Qualifier) ? "●" : grant.Qualifier);
-                builder.CloseElement();
-                break;
-            default:
-                builder.OpenElement(0, "span");
-                builder.AddAttribute(1, "class", "console-status console-state-success rbac-dot-granted-badge");
-                builder.AddContent(2, string.IsNullOrWhiteSpace(grant.Qualifier) ? "●" : grant.Qualifier);
-                builder.CloseElement();
-                break;
-        }
-    };
 }

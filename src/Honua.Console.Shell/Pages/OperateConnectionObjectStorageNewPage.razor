@@ -7,14 +7,37 @@
 <UnsavedChangesGuard IsDirty="IsDirty" Message="You have an unsaved bucket connection. Leave this page and discard it?" />
 
 <section class="console-page" data-object-storage-new>
-    <ConsolePageHeading Title="Add object storage">
+    <ConsolePageHeading Title="Add connection">
         <ChildContent>
-            <p>Connect a bucket the way you connect a database. Honua reads it through a role you create in your own account, so no access keys are stored and Honua never edits your bucket policy.</p>
+            <p>Connect an Amazon S3 bucket using a read-only IAM role in your account, so no access keys are stored and Honua never modifies your bucket policy.</p>
         </ChildContent>
         <Actions>
-            <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/connections/new")">Add a database instead</a>
+            <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/connections")">All connections</a>
         </Actions>
     </ConsolePageHeading>
+
+    <div class="console-provider-chooser" role="group" aria-label="Choose connection provider" data-provider-chooser>
+        <a class="console-provider-card" href="@Navigation.ToConsoleHref("/operate/connections/new?provider=postgis")" data-provider-card="postgis">
+            <strong>PostgreSQL / PostGIS</strong>
+            <small>Port 5432</small>
+        </a>
+        <a class="console-provider-card" href="@Navigation.ToConsoleHref("/operate/connections/new?provider=sqlserver")" data-provider-card="sqlserver">
+            <strong>SQL Server</strong>
+            <small>Port 1433</small>
+        </a>
+        <a class="console-provider-card" href="@Navigation.ToConsoleHref("/operate/connections/new?provider=mysql")" data-provider-card="mysql">
+            <strong>MySQL / MariaDB</strong>
+            <small>Port 3306</small>
+        </a>
+        <a class="console-provider-card" href="@Navigation.ToConsoleHref("/operate/connections/new?provider=oracle")" data-provider-card="oracle">
+            <strong>Oracle</strong>
+            <small>Port 1521</small>
+        </a>
+        <span class="console-provider-card is-selected" aria-current="page" data-provider-card="aws-s3">
+            <strong>Amazon S3</strong>
+            <small>Cloud object storage</small>
+        </span>
+    </div>
 
     <ConsolePanel Title="Storage location" HeadingId="object-storage-bucket-heading">
         <div class="studio-field-grid">
@@ -69,7 +92,7 @@
                         <li>In the trust policy, allow this installation's AWS principal to call <code>sts:AssumeRole</code> with condition <code>sts:ExternalId</code> equal to <code>@setup.ExternalId</code>.</li>
                         <li>Grant read-only permissions: <code>s3:GetObject</code> on <code>@ObjectResourceArn</code>, plus <code>s3:ListBucket</code>, <code>s3:GetBucketLocation</code>, and <code>s3:GetBucketRequestPayment</code> on <code>@BucketResourceArn</code>.</li>
                     </ol>
-                    <p>To enable the quick-create link, an administrator can set <code>Connections__ObjectStorage__QuickCreateTemplateUrl</code> to an HTTPS CloudFormation template URL.</p>
+                    <p>To enable the one-click role link, ask your Honua administrator to configure an HTTPS CloudFormation role template URL in server settings.</p>
                 </div>
             }
         }
@@ -136,7 +159,6 @@
     private bool IsComplete => HasBucket && !string.IsNullOrWhiteSpace(_name) && !string.IsNullOrWhiteSpace(_region)
         && !string.IsNullOrWhiteSpace(_roleArn) && _setup is { IsAllowed: true };
     private bool IsCreated => _created is { IsAllowed: true };
-    // A create has a server-side effect, so the fields stay read-only while it runs and after it succeeds.
     private bool IsLocked => _busy || IsCreated;
     private bool IsDirty => !IsCreated
         && new[] { _name, _bucket, _prefix, _region, _roleArn, _description }.Any(value => !string.IsNullOrWhiteSpace(value));
@@ -152,7 +174,6 @@
         }
     };
 
-    // Every edit starts a new draft, so a reply for the previous draft is dropped rather than shown.
     private void OnEdit()
     {
         _draftVersion++;
@@ -160,7 +181,6 @@
         _created = null;
     }
 
-    // The external id and quick-create link are bound to the bucket and prefix, so a change asks for a new link.
     private void OnBucketEdit()
     {
         _bucketVersion++;
@@ -220,7 +240,6 @@
         }
     }
 
-    // The create reply is always kept: the server may have created the connection even if the draft changed.
     private async Task CreateAsync()
     {
         if (IsCreated || !IsComplete || _busy)
@@ -239,7 +258,6 @@
         }
     }
 
-    // Only an absolute https link is offered; anything else from the server is not rendered as a link.
     private static string? QuickCreateHref(ObjectStorageSetupResponse setup) =>
         Uri.TryCreate(setup.QuickCreateUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
             ? uri.AbsoluteUri

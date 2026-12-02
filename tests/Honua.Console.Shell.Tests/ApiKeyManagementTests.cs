@@ -41,7 +41,7 @@ public sealed class ApiKeyManagementTests
         using var fixture = new Fixture();
         fixture.Handler.HasKey = true;
         var page = fixture.Context.Render<OperateApiKeysPage>();
-        page.WaitForAssertion(() => Assert.Equal(["Name", "Prefix", "Permissions", "Status", "Expires", "Actions"], page.FindAll("thead th").Select(header => header.TextContent)));
+        page.WaitForAssertion(() => Assert.Equal(["Name", "Kind", "Prefix", "Permissions", "Restrictions", "Last Used", "Expires", "Status", "Actions"], page.FindAll("thead th").Select(header => header.TextContent)));
         Assert.All(page.FindAll("thead th"), header => Assert.Equal("col", header.GetAttribute("scope")));
         V4PagePreview.Capture("api-keys-headers", page.Markup);
     }

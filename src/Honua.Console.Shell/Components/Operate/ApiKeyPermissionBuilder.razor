@@ -1,0 +1,440 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
+
+<div class="apikey-permission-builder" data-apikey-permission-builder>
+    <div class="apikey-builder-section">
+        <p class="console-label">Quick presets</p>
+        <div class="apikey-preset-row" data-apikey-presets>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="readonly-admin" @onclick='() => ApplyPresetAsync(["admin:read"], "standard")'>
+                Read-Only Admin
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="full-admin" @onclick='() => ApplyPresetAsync(["admin:*"], "standard")'>
+                Full Admin
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="service-reader" @onclick='() => ApplyPresetAsync(["read:*"], "standard")'>
+                Service/Layer Reader
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="service-editor" @onclick="ApplyServiceEditorPresetAsync">
+                Service/Layer Editor
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="ops-observer" @onclick='() => ApplyPresetAsync(["ops:read"], "standard")'>
+                Ops Observer
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="ai-agent" @onclick='() => ApplyPresetAsync(["ops:read", "ops:propose"], "agent")'>
+                AI Agent Key
+            </button>
+        </div>
+    </div>
+
+    <div class="apikey-builder-section">
+        <p class="console-label">Admin &amp; operations permissions</p>
+        <div class="apikey-checkbox-grid" data-apikey-checkboxes>
+            @foreach (var grant in StandardGrants)
+            {
+                var isChecked = HasPermission(grant.Code);
+                <label class="apikey-grant-option" data-apikey-grant-option="@grant.Code">
+                    <input type="checkbox"
+                           checked="@isChecked"
+                           disabled="@Disabled"
+                           data-apikey-grant="@grant.Code"
+                           @onchange="e => TogglePermissionAsync(grant.Code, e.Value is bool b && b)" />
+                    <span>
+                        <strong><code>@grant.Code</code></strong>
+                        <small class="console-muted">@grant.Description</small>
+                    </span>
+                </label>
+            }
+        </div>
+    </div>
+
+    <div class="apikey-builder-section" data-apikey-scope-builder>
+        <p class="console-label">Resource-scoped data &amp; geoprocessing grants</p>
+        <p class="console-muted">Grant access to specific services, layers, or geoprocessing tools. Wildcards (<code>*</code>) are allowed for <code>read</code> only — <code>write</code> and <code>execute</code> require explicit targets.</p>
+
+        <div class="apikey-scope-controls">
+            <label class="console-field">
+                <span class="console-label">Action</span>
+                <select class="console-input"
+                        value="@_scopeAction"
+                        disabled="@Disabled"
+                        aria-label="Scope action"
+                        data-scope-action
+                        @onchange="OnScopeActionChanged">
+                    <option value="read">Read (read:)</option>
+                    <option value="write">Write (write:)</option>
+                    <option value="execute">Execute (execute:)</option>
+                </select>
+            </label>
+
+            <label class="console-field">
+                <span class="console-label">Service</span>
+                <select class="console-input"
+                        value="@_scopeServiceSelection"
+                        disabled="@Disabled"
+                        aria-label="Scope service"
+                        data-scope-service
+                        @onchange="OnScopeServiceChanged">
+                    @if (_scopeAction == "read")
+                    {
+                        <option value="*">All services (*)</option>
+                    }
+                    @foreach (var svc in Services)
+                    {
+                        <option value="@svc.Name">@svc.DisplayName (@svc.Name)</option>
+                    }
+                    <option value="__custom__">Custom service name…</option>
+                </select>
+            </label>
+
+            @if (_scopeServiceSelection == "__custom__")
+            {
+                <label class="console-field">
+                    <span class="console-label">Service name</span>
+                    <input class="console-input console-mono"
+                           value="@_customService"
+                           disabled="@Disabled"
+                           placeholder="parcels"
+                           aria-label="Custom service name"
+                           data-scope-service-custom
+                           @oninput="e => { _customService = e.Value?.ToString() ?? string.Empty; _scopeError = null; }"
+                           @onchange="e => { _customService = e.Value?.ToString() ?? string.Empty; _scopeError = null; }" />
+                </label>
+            }
+
+            @if (_scopeAction == "execute")
+            {
+                <label class="console-field">
+                    <span class="console-label">Process ID</span>
+                    <input class="console-input console-mono"
+                           value="@_scopeProcess"
+                           disabled="@Disabled"
+                           placeholder="buffer-analysis"
+                           aria-label="Geoprocessing process ID"
+                           data-scope-process
+                           @oninput="e => { _scopeProcess = e.Value?.ToString() ?? string.Empty; _scopeError = null; }"
+                           @onchange="e => { _scopeProcess = e.Value?.ToString() ?? string.Empty; _scopeError = null; }" />
+                </label>
+            }
+            else if (_scopeServiceSelection != "*")
+            {
+                <label class="console-field">
+                    <span class="console-label">Layer</span>
+                    <select class="console-input"
+                            value="@_scopeLayerSelection"
+                            disabled="@Disabled"
+                            aria-label="Scope layer"
+                            data-scope-layer
+                            @onchange="OnScopeLayerChanged">
+                        @if (_scopeAction == "read")
+                        {
+                            <option value="*">All layers (*)</option>
+                        }
+                        else
+                        {
+                            <option value="">Entire service (all layers)</option>
+                        }
+                        @foreach (var layer in SelectedServiceLayers)
+                        {
+                            <option value="@layer.Name">@layer.Name (#@layer.LayerId)</option>
+                        }
+                        <option value="__custom__">Custom layer name…</option>
+                    </select>
+                </label>
+
+                @if (_scopeLayerSelection == "__custom__")
+                {
+                    <label class="console-field">
+                        <span class="console-label">Layer name</span>
+                        <input class="console-input console-mono"
+                               value="@_customLayer"
+                               disabled="@Disabled"
+                               placeholder="parcels"
+                               aria-label="Custom layer name"
+                               data-scope-layer-custom
+                               @oninput="e => { _customLayer = e.Value?.ToString() ?? string.Empty; _scopeError = null; }"
+                               @onchange="e => { _customLayer = e.Value?.ToString() ?? string.Empty; _scopeError = null; }" />
+                    </label>
+                }
+            }
+
+            <div class="apikey-scope-add-wrap">
+                <button type="button"
+                        class="console-button console-button-secondary"
+                        disabled="@Disabled"
+                        data-scope-add
+                        @onclick="AddScopeAsync">
+                    + Add scope
+                </button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_scopeError))
+        {
+            <p class="console-state console-state-danger" role="alert" data-scope-error>@_scopeError</p>
+        }
+    </div>
+
+    <div class="apikey-builder-section">
+        <p class="console-label">Selected permissions (@Permissions.Count)</p>
+        @if (Permissions.Count == 0)
+        {
+            <p class="console-muted" data-apikey-pills-empty>No permissions selected yet. Pick a preset, check a grant, or add a resource scope above.</p>
+        }
+        else
+        {
+            <div class="apikey-pill-list" data-apikey-selected-pills>
+                @foreach (var permission in Permissions)
+                {
+                    <span class="apikey-permission-pill" data-apikey-pill="@permission">
+                        <code>@permission</code>
+                        <button type="button"
+                                class="apikey-pill-remove"
+                                disabled="@Disabled"
+                                aria-label="@($"Remove {permission}")"
+                                data-apikey-pill-remove="@permission"
+                                @onclick="() => RemovePermissionAsync(permission)">
+                            ×
+                        </button>
+                    </span>
+                }
+            </div>
+        }
+    </div>
+
+    <details class="apikey-advanced-details" data-apikey-custom-details>
+        <summary>Custom / raw permissions</summary>
+        <label class="console-field" for="api-key-permissions">
+            <span class="console-label">Permissions (comma-separated)</span>
+            <input id="api-key-permissions"
+                   class="console-input console-mono"
+                   value="@RawPermissionsText"
+                   disabled="@Disabled"
+                   placeholder="admin:read, read:parcels/*"
+                   autocomplete="off"
+                   @onchange="OnRawPermissionsChangedAsync" />
+        </label>
+    </details>
+</div>
+
+@code {
+    private sealed record GrantDescriptor(string Code, string Description);
+
+    private static readonly IReadOnlyList<GrantDescriptor> StandardGrants =
+    [
+        new("admin:read", "View server settings, services, layers, connections, users, and API keys."),
+        new("admin:write", "Create and modify layers, services, and connections (excludes credentials and users)."),
+        new("admin:approve", "Approve or reject pending operational proposals."),
+        new("admin:*", "Full administrator access including users, roles, OIDC, and API keys."),
+        new("ops:read", "View operational health, metrics, and findings."),
+        new("ops:propose", "Submit governed operational proposals for approval."),
+        new("ops:*", "Full operations read and proposal access."),
+    ];
+
+    [Parameter] public IReadOnlyList<string> Permissions { get; set; } = [];
+    [Parameter] public EventCallback<IReadOnlyList<string>> PermissionsChanged { get; set; }
+    [Parameter] public string KeyKind { get; set; } = "standard";
+    [Parameter] public EventCallback<string> KeyKindChanged { get; set; }
+    [Parameter] public IReadOnlyList<OperateServiceDetail> Services { get; set; } = [];
+    [Parameter] public bool Disabled { get; set; }
+
+    private string _scopeAction = "read";
+    private string _scopeServiceSelection = "*";
+    private string _customService = string.Empty;
+    private string _scopeLayerSelection = "*";
+    private string _customLayer = string.Empty;
+    private string _scopeProcess = string.Empty;
+    private string? _scopeError;
+
+    private string RawPermissionsText => string.Join(", ", Permissions);
+
+    private IReadOnlyList<OperateServiceLayer> SelectedServiceLayers
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_scopeServiceSelection) || _scopeServiceSelection is "*" or "__custom__")
+            {
+                return [];
+            }
+
+            var match = Services.FirstOrDefault(s =>
+                string.Equals(s.Name, _scopeServiceSelection, StringComparison.OrdinalIgnoreCase));
+            return match?.Layers ?? [];
+        }
+    }
+
+    private bool HasPermission(string code) =>
+        Permissions.Any(p => string.Equals(p, code, StringComparison.OrdinalIgnoreCase));
+
+    private async Task ApplyPresetAsync(IReadOnlyList<string> grants, string kind)
+    {
+        _scopeError = null;
+        await PermissionsChanged.InvokeAsync(grants);
+        if (!string.Equals(KeyKind, kind, StringComparison.OrdinalIgnoreCase))
+        {
+            await KeyKindChanged.InvokeAsync(kind);
+        }
+    }
+
+    private async Task ApplyServiceEditorPresetAsync()
+    {
+        _scopeError = null;
+        _scopeAction = "write";
+        if (Services.Count > 0)
+        {
+            var svc = Services[0];
+            _scopeServiceSelection = svc.Name;
+            _scopeLayerSelection = svc.Layers.Count > 0 ? svc.Layers[0].Name : string.Empty;
+            var writeGrant = svc.Layers.Count > 0
+                ? $"write:{svc.Name}/{svc.Layers[0].Name}"
+                : $"write:{svc.Name}";
+            await ApplyPresetAsync([$"read:{svc.Name}/*", writeGrant], "standard");
+        }
+        else
+        {
+            _scopeServiceSelection = "__custom__";
+            _scopeLayerSelection = string.Empty;
+            _scopeError = "Select or enter a target service name below and click + Add scope to grant write access (wildcards are not allowed on write grants).";
+        }
+    }
+
+    private Task TogglePermissionAsync(string code, bool enabled)
+    {
+        _scopeError = null;
+        var next = Permissions
+            .Where(p => !string.Equals(p, code, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (enabled)
+        {
+            next.Add(code);
+        }
+
+        return PermissionsChanged.InvokeAsync(next);
+    }
+
+    private Task RemovePermissionAsync(string code)
+    {
+        _scopeError = null;
+        var next = Permissions
+            .Where(p => !string.Equals(p, code, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return PermissionsChanged.InvokeAsync(next);
+    }
+
+    private void OnScopeActionChanged(ChangeEventArgs args)
+    {
+        _scopeAction = args.Value?.ToString() ?? "read";
+        _scopeError = null;
+        if (_scopeAction != "read" && _scopeServiceSelection == "*")
+        {
+            _scopeServiceSelection = Services.Count > 0 ? Services[0].Name : "__custom__";
+        }
+
+        if (_scopeAction == "read")
+        {
+            _scopeLayerSelection = "*";
+        }
+        else if (_scopeAction == "write")
+        {
+            _scopeLayerSelection = string.Empty;
+        }
+    }
+
+    private void OnScopeServiceChanged(ChangeEventArgs args)
+    {
+        _scopeServiceSelection = args.Value?.ToString() ?? "*";
+        _scopeError = null;
+        _scopeLayerSelection = _scopeAction == "read" ? "*" : string.Empty;
+    }
+
+    private void OnScopeLayerChanged(ChangeEventArgs args)
+    {
+        _scopeLayerSelection = args.Value?.ToString() ?? string.Empty;
+        _scopeError = null;
+    }
+
+    private Task AddScopeAsync()
+    {
+        _scopeError = null;
+        var service = _scopeServiceSelection == "__custom__"
+            ? _customService.Trim()
+            : _scopeServiceSelection.Trim();
+
+        if (string.IsNullOrWhiteSpace(service))
+        {
+            _scopeError = "Enter or select a service name.";
+            return Task.CompletedTask;
+        }
+
+        string grant;
+        if (_scopeAction == "read")
+        {
+            if (service == "*")
+            {
+                grant = "read:*";
+            }
+            else
+            {
+                var layer = _scopeLayerSelection == "__custom__"
+                    ? _customLayer.Trim()
+                    : _scopeLayerSelection.Trim();
+                grant = string.IsNullOrWhiteSpace(layer) ? $"read:{service}" : $"read:{service}/{layer}";
+            }
+        }
+        else if (_scopeAction == "write")
+        {
+            var layer = _scopeLayerSelection == "__custom__"
+                ? _customLayer.Trim()
+                : _scopeLayerSelection.Trim();
+
+            if (service.Contains('*', StringComparison.Ordinal) || layer.Contains('*', StringComparison.Ordinal))
+            {
+                _scopeError = "Wildcards (*) are not allowed on write grants. Choose an explicit service and optional layer.";
+                return Task.CompletedTask;
+            }
+
+            grant = string.IsNullOrWhiteSpace(layer) ? $"write:{service}" : $"write:{service}/{layer}";
+        }
+        else
+        {
+            var process = _scopeProcess.Trim();
+            if (string.IsNullOrWhiteSpace(process))
+            {
+                _scopeError = "Enter an exact process ID for execute grants.";
+                return Task.CompletedTask;
+            }
+
+            if (service.Contains('*', StringComparison.Ordinal) || process.Contains('*', StringComparison.Ordinal))
+            {
+                _scopeError = "Wildcards (*) are not allowed on execute grants.";
+                return Task.CompletedTask;
+            }
+
+            grant = $"execute:{service}/{process}";
+        }
+
+        var next = Permissions.ToList();
+        if (!next.Any(p => string.Equals(p, grant, StringComparison.OrdinalIgnoreCase)))
+        {
+            next.Add(grant);
+        }
+
+        return PermissionsChanged.InvokeAsync(next);
+    }
+
+    private Task OnRawPermissionsChangedAsync(ChangeEventArgs args)
+    {
+        _scopeError = null;
+        var raw = args.Value?.ToString() ?? string.Empty;
+        var parsed = raw
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return PermissionsChanged.InvokeAsync(parsed);
+    }
+}

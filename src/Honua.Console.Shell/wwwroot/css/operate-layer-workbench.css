@@ -447,6 +447,13 @@
     gap: var(--space-3);
 }
 
+.layer-style-base-catalog .console-chip-row,
+.layer-style-builder ul.console-chip-row {
+    list-style: none;
+    padding-left: 0;
+    margin: 0;
+}
+
 .layer-style-section-header {
     display: flex;
     flex-wrap: wrap;

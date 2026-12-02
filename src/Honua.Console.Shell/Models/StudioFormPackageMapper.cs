@@ -77,7 +77,7 @@ public static class StudioFormPackageMapper
                 ServiceId = NullIfBlank(state.ServiceId),
                 LayerId = state.LayerId
             },
-            Sections = BuildSections(state.Fields, sections),
+            Sections = BuildSections(state.Fields, sections, state.SectionDescriptions),
             Fields = BuildFields(state.Fields, baseDocument.Fields, sections),
             SubmitPolicy = baseDocument.SubmitPolicy with
             {
@@ -187,6 +187,15 @@ public static class StudioFormPackageMapper
             LastValidation = ToValidationView(version.Validation)
         };
 
+        foreach (var section in document.Sections ?? [])
+        {
+            var label = NullIfBlank(section.Label) ?? NullIfBlank(section.SectionId);
+            if (label is not null && !string.IsNullOrWhiteSpace(section.Description) && !state.SectionDescriptions.ContainsKey(label))
+            {
+                state.SectionDescriptions[label] = section.Description;
+            }
+        }
+
         foreach (var field in document.Fields ?? [])
         {
             state.Fields.Add(ToFieldEditor(field, privateIds, attachmentByField, sectionLabels));
@@ -270,11 +279,16 @@ public static class StudioFormPackageMapper
         {
             FieldId = fieldId,
             Label = NullIfBlank(field.Label),
+            Hint = NullIfBlank(field.Hint),
             Type = NullIfBlank(field.Type) ?? "text",
             TargetField = field.IsAttachment ? null : NullIfBlank(field.TargetField),
             SectionId = ResolveSectionId(field, sections),
             Required = field.Required,
+            ReadOnly = field.ReadOnly,
             Private = field.Private,
+            DefaultValue = !string.IsNullOrWhiteSpace(field.DefaultValue)
+                ? ParseValueElement(field.DefaultValue, original?.DefaultValue)
+                : null,
             Domain = ToDomain(field, original?.Domain),
             Validation = ToValidationRules(field, original?.Validation ?? []),
             Visibility = ToVisibility(field, original?.Visibility)
@@ -291,12 +305,15 @@ public static class StudioFormPackageMapper
         {
             FieldId = field.FieldId ?? string.Empty,
             Label = field.Label ?? string.Empty,
+            Hint = field.Hint ?? string.Empty,
             Type = field.Type ?? "text",
             TargetField = field.TargetField ?? string.Empty,
             Group = ResolveGroup(field.SectionId, sectionLabels),
             OriginalSectionId = field.SectionId ?? string.Empty,
             Required = field.Required,
-            Private = field.Private || (field.FieldId is not null && privateIds.Contains(field.FieldId))
+            ReadOnly = field.ReadOnly,
+            Private = field.Private || (field.FieldId is not null && privateIds.Contains(field.FieldId)),
+            DefaultValue = field.DefaultValue is { } defaultValue ? JsonElementToString(defaultValue) : string.Empty
         };
 
         if (field.Domain is { } domain)
@@ -462,7 +479,8 @@ public static class StudioFormPackageMapper
 
     private static HonuaFormSectionDefinition[] BuildSections(
         IReadOnlyList<StudioFormFieldEditor> fields,
-        SectionLookup sections)
+        SectionLookup sections,
+        IReadOnlyDictionary<string, string>? sectionDescriptions = null)
     {
         var assignments = fields
             .Select(field => new
@@ -493,9 +511,14 @@ public static class StudioFormPackageMapper
 
             if (assignments.Remove(original.SectionId, out var assignment))
             {
+                var description = sectionDescriptions is not null
+                    && sectionDescriptions.TryGetValue(assignment.Label, out var editedDescription)
+                    ? NullIfBlank(editedDescription)
+                    : original.Description;
                 merged.Add(original with
                 {
                     Label = assignment.Label,
+                    Description = description,
                     FieldIds = assignment.FieldIds
                 });
             }
@@ -511,6 +534,10 @@ public static class StudioFormPackageMapper
         {
             SectionId = assignment.SectionId,
             Label = assignment.Label,
+            Description = sectionDescriptions is not null
+                && sectionDescriptions.TryGetValue(assignment.Label, out var desc)
+                ? NullIfBlank(desc)
+                : null,
             FieldIds = assignment.FieldIds
         }));
 

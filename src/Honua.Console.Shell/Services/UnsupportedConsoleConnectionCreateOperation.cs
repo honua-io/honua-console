@@ -28,4 +28,23 @@ public sealed class UnsupportedConsoleConnectionCreateOperation : IConsoleConnec
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleConnectionTestOutcome.MissingBinding(
             "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL so the console can test connections against honua-server."));
+
+    public Task<ConsoleConnectionCreateResult> UpdateAsync(
+        string connectionId,
+        ConsoleConnectionUpdateCommand command,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleConnectionCreateResult.MissingBinding(
+            "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL so the console can update connections on honua-server."));
+
+    public Task<ConsoleConnectionDeleteResult> DeleteAsync(
+        string connectionId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleConnectionDeleteResult.MissingBinding(
+            "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL so the console can delete connections on honua-server."));
+
+    public Task<ConsoleDatabaseDiscoveryResult> DiscoverDatabasesAsync(
+        ConsoleConnectionCreateCommand command,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleDatabaseDiscoveryResult.NotSupported(
+            "Database discovery is unavailable without a connected honua-server. Enter the database name manually."));
 }

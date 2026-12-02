@@ -55,9 +55,14 @@ public sealed class ConsoleApiClient(HttpClient http)
             ?? throw new JsonException("Missing CSRF request token.");
     }
 
-    public async Task SignInCookieAsync(string password, CancellationToken cancellationToken = default)
+    public Task SignInCookieAsync(string password, CancellationToken cancellationToken = default) =>
+        SignInCookieAsync(username: null, password, cancellationToken);
+
+    public async Task SignInCookieAsync(string? username, string password, CancellationToken cancellationToken = default)
     {
-        using var response = await http.PostAsJsonAsync("api/v1/admin/auth/session", new { password }, cancellationToken);
+        var trimmedUsername = string.IsNullOrWhiteSpace(username) ? null : username.Trim();
+        object body = trimmedUsername is null ? new { password } : new { username = trimmedUsername, password };
+        using var response = await http.PostAsJsonAsync("api/v1/admin/auth/session", body, cancellationToken);
         EnsureSuccess(response);
     }
 
@@ -89,11 +94,16 @@ public sealed class ConsoleApiClient(HttpClient http)
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.UserInfo.Length == 0
         && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) ? uri : null;
 
-    public async Task<ConsoleSessionCredentials> GetPasswordTokenAsync(string password, CancellationToken cancellationToken = default)
+    public Task<ConsoleSessionCredentials> GetPasswordTokenAsync(string password, CancellationToken cancellationToken = default) =>
+        GetPasswordTokenAsync(username: null, password, cancellationToken);
+
+    public async Task<ConsoleSessionCredentials> GetPasswordTokenAsync(string? username, string password, CancellationToken cancellationToken = default)
     {
+        var trimmedUsername = string.IsNullOrWhiteSpace(username) ? null : username.Trim();
+        object body = trimmedUsername is null ? new { password } : new { username = trimmedUsername, password };
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/admin/auth/password-token")
         {
-            Content = JsonContent.Create(new { password })
+            Content = JsonContent.Create(body)
         };
         request.Options.Set(BrowserCredentialRequestOptions.Omit, true);
         using var response = await http.SendAsync(request, cancellationToken);
@@ -178,7 +188,10 @@ public sealed class BrowserAuthenticationStateProvider : AuthenticationStateProv
     private Task<AuthenticationState>? _state;
     public bool SupportsPasswordSignIn => api.SupportsPasswordSignIn;
 
-    public async Task SignInAsync(string password, CancellationToken cancellationToken = default)
+    public Task SignInAsync(string password, CancellationToken cancellationToken = default) =>
+        SignInAsync("admin", password, cancellationToken);
+
+    public async Task SignInAsync(string username, string password, CancellationToken cancellationToken = default)
     {
         if (!SupportsPasswordSignIn)
         {
@@ -192,13 +205,13 @@ public sealed class BrowserAuthenticationStateProvider : AuthenticationStateProv
             {
                 var csrf = await api.GetCsrfAsync(cancellationToken);
                 session.Set(new ClaimsPrincipal(new ClaimsIdentity()), new ConsoleSessionCredentials(CsrfToken: csrf));
-                await api.SignInCookieAsync(password, cancellationToken);
+                await api.SignInCookieAsync(username, password, cancellationToken);
                 serverSessionStarted = true;
-                if (api.CapturesManagementBearer) await CaptureManagementBearerAsync(password, cancellationToken);
+                if (api.CapturesManagementBearer) await CaptureManagementBearerAsync(username, password, cancellationToken);
             }
             else
             {
-                var credentials = await api.GetPasswordTokenAsync(password, cancellationToken);
+                var credentials = await api.GetPasswordTokenAsync(username, password, cancellationToken);
                 session.Set(new ClaimsPrincipal(new ClaimsIdentity()), credentials);
             }
             await LoadAuthenticatedStateAsync();
@@ -212,11 +225,11 @@ public sealed class BrowserAuthenticationStateProvider : AuthenticationStateProv
     }
 
     // Serving pages stay usable when the server issues no manager bearer; management calls say why.
-    private async Task CaptureManagementBearerAsync(string password, CancellationToken cancellationToken)
+    private async Task CaptureManagementBearerAsync(string? username, string password, CancellationToken cancellationToken)
     {
         try
         {
-            var bearer = await api.GetPasswordTokenAsync(password, cancellationToken);
+            var bearer = await api.GetPasswordTokenAsync(username, password, cancellationToken);
             session.RememberManagementBearer(bearer.AccessToken!, bearer.ExpiresAt);
         }
         catch (HttpRequestException exception)

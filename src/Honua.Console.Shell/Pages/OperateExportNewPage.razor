@@ -1,5 +1,9 @@
 @page "/operate/exports/new"
+@using System.Globalization
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
 @inject IConsoleExportsClient Exports
+@inject IServiceProvider Services
 @inject NavigationManager Navigation
 
 <ConsoleAgentContext Context="@AgentContext" />
@@ -7,11 +11,11 @@
 <section class="console-page" data-export-new>
     <ConsolePageHeading Title="Export as files">
         <ChildContent>
-            <p>Writes this Layer as cloud-native files in a new immutable Version: GeoParquet for the rows and PMTiles for the map, described by one collection document.</p>
+            <p>Write a layer as cloud-native files in a new immutable version: GeoParquet for tabular rows and PMTiles for vector map tiles.</p>
         </ChildContent>
     </ConsolePageHeading>
 
-    @if (!HasLayerSource)
+    @if (!HasQuerySource && _catalogServices.Count == 0 && !_loadingCatalog)
     {
         <OperateSectionStatusPanel Heading="Export source" Status="OperateSectionStatus.Rejected" HeadingLevel="2"
                                    Message="Open a Layer and choose Export as files, so the Export knows which Layer to write." />
@@ -20,12 +24,44 @@
     else
     {
         <ConsolePanel Title="Source" HeadingId="export-source-heading">
-            <dl class="console-definition-list" data-export-source>
-                <dt>Layer</dt>
-                <dd>@(string.IsNullOrWhiteSpace(Name) ? $"Layer {LayerId}" : Name)</dd>
-                <dt>Service</dt>
-                <dd><code>@ServiceId</code></dd>
-            </dl>
+            @if (HasQuerySource)
+            {
+                <dl class="console-definition-list" data-export-source>
+                    <dt>Layer</dt>
+                    <dd>@(string.IsNullOrWhiteSpace(Name) ? $"Layer {LayerId}" : Name)</dd>
+                    <dt>Service</dt>
+                    <dd><code>@ServiceId</code></dd>
+                </dl>
+            }
+            else if (_loadingCatalog)
+            {
+                <p class="console-muted">Loading published services and layers…</p>
+            }
+            else
+            {
+                <div class="studio-field-grid" data-export-source-picker>
+                    <label>
+                        <span>Service</span>
+                        <select class="console-input" aria-label="Export service" value="@_selectedServiceName" data-export-service-select @onchange="OnServiceSelected">
+                            <option value="">Select a service…</option>
+                            @foreach (var svc in _catalogServices)
+                            {
+                                <option value="@svc.Name">@svc.DisplayName</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        <span>Layer</span>
+                        <select class="console-input" aria-label="Export layer" value="@_selectedLayerIdText" disabled="@(SelectedServiceLayers.Count == 0)" data-export-layer-select @onchange="OnLayerSelected">
+                            <option value="">@(SelectedServiceLayers.Count == 0 ? "Select a service first…" : "Select a layer…")</option>
+                            @foreach (var layer in SelectedServiceLayers)
+                            {
+                                <option value="@layer.LayerId.ToString(CultureInfo.InvariantCulture)">@layer.Name (#@layer.LayerId)</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+            }
             <p class="console-muted">@ExportPresentation.PublicFollowsLayer</p>
         </ConsolePanel>
 
@@ -36,7 +72,7 @@
                     <input class="console-input" @bind="_exportId" @bind:event="oninput" placeholder="parcels" aria-describedby="export-id-hint" data-export-id />
                 </label>
                 <div>
-                    <small id="export-id-hint" class="console-muted">3-64 lowercase letters, digits or hyphens. Left empty, the server names it after the Layer. The id is part of every file URL.</small>
+                    <small id="export-id-hint" class="console-muted">3-64 lowercase letters, digits or hyphens. Left empty, the server names it after the layer. The id is part of every file URL.</small>
                     @if (ExportIdError is { } error)
                     {
                         <ul class="console-validation-inline" role="list" data-export-id-error>
@@ -46,7 +82,7 @@
                 </div>
             </div>
             <div class="console-action-row">
-                <button type="button" class="console-button" disabled="@(_busy || ExportIdError is not null)" data-export-create @onclick="CreateAsync">
+                <button type="button" class="console-button" disabled="@(!HasEffectiveSource || _busy || ExportIdError is not null)" data-export-create @onclick="CreateAsync">
                     @(_busy ? "Starting…" : "Export as files")
                 </button>
                 <a href="@Navigation.ToConsoleHref("/operate/exports")">All Exports</a>
@@ -78,18 +114,40 @@
 </section>
 
 @code {
+    private IOperateTransitionDataSource? OperateData => Services.GetService<IOperateTransitionDataSource>();
+
     private string _exportId = string.Empty;
     private bool _busy;
+    private bool _loadingCatalog;
     private OperateSectionResult<ExportResponse>? _result;
+    private IReadOnlyList<OperateServiceDetail> _catalogServices = [];
+    private string _selectedServiceName = string.Empty;
+    private string _selectedLayerIdText = string.Empty;
+    private string? _selectedLayerName;
 
     [SupplyParameterFromQuery(Name = "serviceId")] public string? ServiceId { get; set; }
     [SupplyParameterFromQuery(Name = "layerId")] public int? LayerId { get; set; }
     [SupplyParameterFromQuery(Name = "name")] public string? Name { get; set; }
 
     private string? _sourceKey;
+    private bool _catalogLoaded;
 
-    // A result belongs to the Layer it was started for; opening another Layer clears it.
-    protected override void OnParametersSet()
+    private bool HasQuerySource => !string.IsNullOrWhiteSpace(ServiceId) && LayerId is not null;
+
+    private string? EffectiveServiceId => HasQuerySource ? ServiceId!.Trim() : string.IsNullOrWhiteSpace(_selectedServiceName) ? null : _selectedServiceName.Trim();
+
+    private int? EffectiveLayerId => HasQuerySource
+        ? LayerId
+        : int.TryParse(_selectedLayerIdText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+
+    private string? EffectiveLayerName => HasQuerySource ? Name : _selectedLayerName;
+
+    private bool HasEffectiveSource => !string.IsNullOrWhiteSpace(EffectiveServiceId) && EffectiveLayerId is not null;
+
+    private IReadOnlyList<OperateServiceLayer> SelectedServiceLayers =>
+        _catalogServices.FirstOrDefault(s => string.Equals(s.Name, _selectedServiceName, StringComparison.OrdinalIgnoreCase))?.Layers ?? [];
+
+    protected override async Task OnParametersSetAsync()
     {
         var sourceKey = $"{ServiceId}/{LayerId}";
         if (sourceKey != _sourceKey)
@@ -97,9 +155,63 @@
             _sourceKey = sourceKey;
             _result = null;
         }
+
+        if (!HasQuerySource && !_catalogLoaded && OperateData is not null)
+        {
+            _catalogLoaded = true;
+            _loadingCatalog = true;
+            try
+            {
+                var view = await OperateData.GetLayersViewAsync();
+                _catalogServices = view.Services
+                    .Where(service => service.Layers.Count > 0)
+                    .OrderBy(service => service.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+                if (_catalogServices.Count > 0 && string.IsNullOrWhiteSpace(_selectedServiceName))
+                {
+                    _selectedServiceName = _catalogServices[0].Name;
+                    var firstLayer = _catalogServices[0].Layers[0];
+                    _selectedLayerIdText = firstLayer.LayerId.ToString(CultureInfo.InvariantCulture);
+                    _selectedLayerName = firstLayer.Name;
+                }
+            }
+            catch
+            {
+                _catalogServices = [];
+            }
+            finally
+            {
+                _loadingCatalog = false;
+            }
+        }
     }
 
-    private bool HasLayerSource => !string.IsNullOrWhiteSpace(ServiceId) && LayerId is not null;
+    private void OnServiceSelected(ChangeEventArgs e)
+    {
+        _selectedServiceName = e.Value?.ToString() ?? string.Empty;
+        _result = null;
+        var layers = SelectedServiceLayers;
+        if (layers.Count > 0)
+        {
+            _selectedLayerIdText = layers[0].LayerId.ToString(CultureInfo.InvariantCulture);
+            _selectedLayerName = layers[0].Name;
+        }
+        else
+        {
+            _selectedLayerIdText = string.Empty;
+            _selectedLayerName = null;
+        }
+    }
+
+    private void OnLayerSelected(ChangeEventArgs e)
+    {
+        _selectedLayerIdText = e.Value?.ToString() ?? string.Empty;
+        _result = null;
+        var layer = SelectedServiceLayers.FirstOrDefault(l =>
+            string.Equals(l.LayerId.ToString(CultureInfo.InvariantCulture), _selectedLayerIdText, StringComparison.Ordinal));
+        _selectedLayerName = layer?.Name;
+    }
 
     private string? ExportIdError =>
         string.IsNullOrWhiteSpace(_exportId) || ExportPresentation.IsValidExportId(_exportId.Trim())
@@ -112,13 +224,13 @@
         Unsaved = new()
         {
             ChangedFieldCount = string.IsNullOrWhiteSpace(_exportId) ? 0 : 1,
-            PendingOperationCount = _busy ? 1 : 0
+            PendingOperationCount = (_busy ? 1 : 0) + (_loadingCatalog ? 1 : 0)
         }
     };
 
     private async Task CreateAsync()
     {
-        if (!HasLayerSource || ExportIdError is not null || _busy)
+        if (!HasEffectiveSource || ExportIdError is not null || _busy)
         {
             return;
         }
@@ -128,7 +240,13 @@
         {
             _result = await Exports.CreateAsync(new ExportCreateRequest
             {
-                Source = new ExportSourceDescriptor { Kind = "layer", ServiceId = ServiceId!.Trim(), LayerId = LayerId, Name = Name },
+                Source = new ExportSourceDescriptor
+                {
+                    Kind = "layer",
+                    ServiceId = EffectiveServiceId!,
+                    LayerId = EffectiveLayerId,
+                    Name = EffectiveLayerName
+                },
                 ExportId = string.IsNullOrWhiteSpace(_exportId) ? null : _exportId.Trim()
             });
         }

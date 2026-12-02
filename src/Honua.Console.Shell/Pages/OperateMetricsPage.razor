@@ -2,28 +2,32 @@
 @using Honua.Console.Shell.Components
 @inject IOperateMetricsDataSource MetricsData
 @inject IServiceProvider Services
+@inject NavigationManager ConsoleNavigation
 
 <section class="console-page console-operate-page @(V4Enabled ? "console-monitoring-v4 console-metrics-v4" : null)">
     @if (V4Enabled)
     {
         <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
         <ConsolePageHeading Title="Server metrics">
-            <p>Connection pool, cache, memory, upload queue and database resilience from the connected server. Each metric shows its own state when it is unavailable.</p>
+            <p>Connection pool, cache hit ratio, memory usage, upload queue, and database resilience.</p>
         </ConsolePageHeading>
     }
     else
     {
         <div class="console-page-heading operate-heading">
-            <p class="console-kicker">Operator workflow</p>
+            <p class="console-kicker">Monitoring</p>
             <h1>Operate Metrics</h1>
             <p>
-                Quantitative server performance and health at a glance: connection-pool and query-admission saturation,
-                cache hit ratio, memory and GC pressure, the upload queue, database resilience, and the comprehensive
-                health report. Bound to the connected honua-server production-monitoring API; each metric degrades on its
-                own and renders an honest missing-binding state when unavailable.
+                Server performance and resource metrics: database connection pool, query concurrency,
+                cache hit ratio, memory usage, upload queue, database resilience, and dependency health checks.
             </p>
         </div>
     }
+
+    <nav class="console-chip-row operate-monitoring-tabs" aria-label="Monitoring views" data-monitoring-tabs>
+        <a class="console-chip" href="@ConsoleNavigation.ToConsoleHref("/operate/health")" aria-current="false" data-monitoring-tab="health">Operational health</a>
+        <a class="console-chip is-selected" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")" aria-current="page" data-monitoring-tab="metrics">Server metrics</a>
+    </nav>
 
     <nav class="operate-section-nav" aria-label="Operate metrics sections">
         <a href="#connection-pool">Connection pool</a>
@@ -45,6 +49,88 @@
             <OperateSectionStatusPanel Heading="Server metrics"
                 Status="_snapshot.ConnectionPool.Status"
                 Message="@_snapshot.ConnectionPool.Message" />
+        }
+        else
+        {
+            <div class="console-panel-grid operate-monitoring-kpis" data-monitoring-kpi-strip aria-label="Server metrics summary">
+                @if (_snapshot.ConnectionPool.IsAllowed)
+                {
+                    var poolKpi = _snapshot.ConnectionPool.Value!;
+                    <article class="console-panel operate-kpi-card" data-kpi="metrics-pool">
+                        <div class="console-panel-heading">
+                            <div>
+                                <p class="console-kicker">Connection pool</p>
+                                <h3>@poolKpi.Utilization.DisplayValue</h3>
+                            </div>
+                            <span class="console-status @poolKpi.Health.CssClass">@poolKpi.HealthLabel</span>
+                        </div>
+                        <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Connection pool utilization">
+                            <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
+                            <rect x="0" y="2" width="@ScaleBar(poolKpi.Utilization.ClampedWidth)" height="8" rx="4" fill="var(--viz-3, #2563eb)" />
+                        </svg>
+                        <p class="console-muted">@poolKpi.TotalFailures failures · @poolKpi.TotalTimeouts timeouts</p>
+                    </article>
+                }
+
+                @if (_snapshot.Cache.IsAllowed)
+                {
+                    var cacheKpi = _snapshot.Cache.Value!;
+                    <article class="console-panel operate-kpi-card" data-kpi="metrics-cache">
+                        <div class="console-panel-heading">
+                            <div>
+                                <p class="console-kicker">Cache hit ratio</p>
+                                <h3>@cacheKpi.HitRatio.DisplayValue</h3>
+                            </div>
+                            <span class="console-status @cacheKpi.Health.CssClass">@cacheKpi.Health.Label</span>
+                        </div>
+                        <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Cache hit ratio">
+                            <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
+                            <rect x="0" y="2" width="@ScaleBar(cacheKpi.HitRatio.ClampedWidth)" height="8" rx="4" fill="var(--viz-1, #0d9488)" />
+                        </svg>
+                        <p class="console-muted">@(cacheKpi.Recommendations.Count == 0 ? "No tuning changes recommended." : $"{cacheKpi.Recommendations.Count} tuning tip(s)")</p>
+                    </article>
+                }
+
+                @if (_snapshot.Resources.IsAllowed)
+                {
+                    var resKpi = _snapshot.Resources.Value!;
+                    <article class="console-panel operate-kpi-card" data-kpi="metrics-memory">
+                        <div class="console-panel-heading">
+                            <div>
+                                <p class="console-kicker">Memory working set</p>
+                                <h3>@resKpi.MemoryUsageMB MB</h3>
+                            </div>
+                            <span class="console-status @resKpi.PressureStatus.CssClass">@resKpi.MemoryPressureLevel</span>
+                        </div>
+                        <svg class="operate-kpi-spark" viewBox="0 0 120 20" width="120" height="20" role="img" aria-label="GC generation counts">
+                            @foreach (var bar in GcBars(resKpi))
+                            {
+                                <rect x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" rx="2" fill="@bar.Fill" />
+                            }
+                        </svg>
+                        <p class="console-muted">Managed heap @FormatBytes(resKpi.GcTotalMemoryBytes)</p>
+                    </article>
+                }
+
+                @if (_snapshot.DatabaseResilience.IsAllowed)
+                {
+                    var dbKpi = _snapshot.DatabaseResilience.Value!;
+                    <article class="console-panel operate-kpi-card" data-kpi="metrics-resilience">
+                        <div class="console-panel-heading">
+                            <div>
+                                <p class="console-kicker">Query error rate</p>
+                                <h3>@dbKpi.ErrorRate.DisplayValue</h3>
+                            </div>
+                            <span class="console-status @dbKpi.ErrorRate.Status.CssClass">@dbKpi.ErrorRate.Status.Label</span>
+                        </div>
+                        <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Query error rate">
+                            <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
+                            <rect x="0" y="2" width="@ScaleBar(dbKpi.ErrorRate.ClampedWidth)" height="8" rx="4" fill="@(dbKpi.ErrorRate.Status.IsFailure ? "var(--c-danger, #b3261e)" : "var(--viz-2, #d97706)")" />
+                        </svg>
+                        <p class="console-muted">Circuit breaker @(dbKpi.CircuitBreakerEnabled ? "enabled" : "disabled") · @dbKpi.QueryFailures query failures</p>
+                    </article>
+                }
+            </div>
         }
 
         <section id="connection-pool" class="operate-section" aria-labelledby="connection-pool-heading">
@@ -387,5 +473,24 @@
 
         var megabytes = bytes / (1024.0 * 1024.0);
         return megabytes.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+    }
+
+    private sealed record KpiSparkBar(int X, int Y, int Width, int Height, string Fill);
+
+    private static int ScaleBar(int percent) => (int)Math.Round(Math.Clamp(percent, 0, 100) * 1.2);
+
+    private static IReadOnlyList<KpiSparkBar> GcBars(OperateResourceMetric resources)
+    {
+        var values = new[] { resources.Gen0Collections, resources.Gen1Collections, resources.Gen2Collections };
+        var fills = new[] { "var(--viz-1, #0d9488)", "var(--viz-3, #2563eb)", "var(--viz-2, #d97706)" };
+        var max = Math.Max(1, values.Max());
+        var bars = new KpiSparkBar[3];
+        for (var i = 0; i < 3; i++)
+        {
+            var height = Math.Max(3, (int)Math.Round(values[i] * 18.0 / max));
+            bars[i] = new KpiSparkBar(i * 42, 20 - height, 34, height, fills[i]);
+        }
+
+        return bars;
     }
 }

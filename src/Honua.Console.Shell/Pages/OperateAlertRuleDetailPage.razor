@@ -46,14 +46,14 @@
         <ConsoleStateView HeadingLevel="2" Kind="loading"
                           Kicker="Alert rule"
                           Title="Loading rule"
-                          Message="Reading the server-owned alert rule definition from honua-server." />
+                          Message="Loading alert rule details." />
     }
     else if (_view.BindingState is { } binding)
     {
         <ConsoleStateView HeadingLevel="2" Kind="@StateKind(binding.State)"
                           Kicker="@binding.State"
                           Title="Alert rule editor is not bound"
-                          Message="@(binding.Detail + " (contract: " + binding.Contract + ")")" />
+                          Message="@binding.Detail" />
     }
     else if (_rule is null)
     {
@@ -134,7 +134,16 @@
             </label>
             <label>
                 <span>Operator</span>
-                <input class="console-input" @bind="_operator" data-rule-operator placeholder="gte, lte, enters, dwells" />
+                <select class="console-input" @bind="_operator" data-rule-operator aria-label="Operator">
+                    @foreach (var option in OperatorOptions)
+                    {
+                        <option value="@option.Value">@option.Label</option>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_operator) && !OperatorOptions.Any(o => string.Equals(o.Value, _operator, StringComparison.Ordinal)))
+                    {
+                        <option value="@_operator">@_operator (custom)</option>
+                    }
+                </select>
             </label>
             <label>
                 <span>Threshold</span>
@@ -142,7 +151,16 @@
             </label>
             <label>
                 <span>Window</span>
-                <input class="console-input" @bind="_window" data-rule-window placeholder="5m, 1h" />
+                <select class="console-input" @bind="_window" data-rule-window aria-label="Evaluation window">
+                    @foreach (var option in WindowOptions)
+                    {
+                        <option value="@option.Value">@option.Label</option>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_window) && !WindowOptions.Any(o => string.Equals(o.Value, _window, StringComparison.Ordinal)))
+                    {
+                        <option value="@_window">@_window (custom)</option>
+                    }
+                </select>
             </label>
             <label>
                 <span>Geofence zone (geofence/dwell)</span>
@@ -179,13 +197,13 @@
                 <ConsoleStateView HeadingLevel="@StateHeadingLevel" Kind="@StateKind(testBinding.State)"
                                   Kicker="@testBinding.State"
                                   Title="Rule test is not bound"
-                                  Message="@(testBinding.Detail + " (contract: " + testBinding.Contract + ")")" />
+                                  Message="@testBinding.Detail" />
             }
             else
             {
                 <div class="console-panel @(test.Succeeded ? "console-state-success" : "console-state-warning")" role="status" data-rule-test-result>
-                    <p class="console-kicker">Non-production test</p>
-                    <p>@(test.Succeeded ? "Draft validation passed. No event was emitted and the rule remains disabled." : "Draft validation failed. The rule was not enabled.")</p>
+                    <p class="console-kicker">Dry-run test</p>
+                    <p>@(test.Succeeded ? "Validation passed. No alert was sent and the rule remains disabled." : "Validation failed. The rule was not enabled.")</p>
                     @foreach (var error in test.Errors) { <p>@error</p> }
                     @foreach (var warning in test.Warnings) { <p>@warning</p> }
                 </div>
@@ -199,17 +217,43 @@
                 <ConsoleStateView HeadingLevel="@StateHeadingLevel" Kind="@StateKind(saveBinding.State)"
                                   Kicker="@saveBinding.State"
                                   Title="Rule save is not bound"
-                                  Message="@(saveBinding.Detail + " (contract: " + saveBinding.Contract + ")")" />
+                                  Message="@saveBinding.Detail" />
             }
             else if (result.Succeeded)
             {
                 <div class="console-panel console-state-success" role="status" data-rule-saved>
                     <p class="console-kicker">Saved</p>
-                    <p>The alert rule was saved on honua-server.</p>
+                    <p>The alert rule was saved.</p>
                 </div>
             }
         }
     </text>;
+
+    private sealed record SelectOption(string Value, string Label);
+
+    private static readonly SelectOption[] OperatorOptions =
+    [
+        new("gt", "Greater than (>)"),
+        new("gte", "Greater than or equal (>=)"),
+        new("lt", "Less than (<)"),
+        new("lte", "Less than or equal (<=)"),
+        new("eq", "Equals (=)"),
+        new("neq", "Does not equal (!=)"),
+        new("enters", "Enters geofence"),
+        new("exits", "Exits geofence"),
+        new("dwells", "Dwells inside geofence")
+    ];
+
+    private static readonly SelectOption[] WindowOptions =
+    [
+        new("1m", "1 minute (1m)"),
+        new("5m", "5 minutes (5m)"),
+        new("15m", "15 minutes (15m)"),
+        new("30m", "30 minutes (30m)"),
+        new("1h", "1 hour (1h)"),
+        new("6h", "6 hours (6h)"),
+        new("24h", "24 hours (24h)")
+    ];
 
     [Parameter]
     public string RuleId { get; set; } = string.Empty;

@@ -1,6 +1,8 @@
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Honua.Console.Shell.Pages;
 
@@ -31,12 +33,8 @@ public partial class OperateServiceDetailPage
         (!_selectedProtocols.SetEquals(_settings.EnabledProtocols) ? 1 : 0)
         + (_allowAnonymous != _settings.AllowAnonymous ? 1 : 0)
         + (_allowAnonymousWrite != _settings.AllowAnonymousWrite ? 1 : 0)
-        + (!RolesMatch(_allowedRoles, _settings.AllowedRoles) ? 1 : 0)
-        + (!RolesMatch(_allowedWriteRoles, _settings.AllowedWriteRoles) ? 1 : 0);
-
-    private static bool RolesMatch(string current, IReadOnlyList<string> saved) =>
-        new HashSet<string>(ParseRoles(current), StringComparer.OrdinalIgnoreCase).SetEquals(saved);
-
+        + (!SelectedReadRoles.SetEquals(_settings.AllowedRoles) ? 1 : 0)
+        + (!SelectedWriteRoles.SetEquals(_settings.AllowedWriteRoles) ? 1 : 0);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -70,8 +68,12 @@ public partial class OperateServiceDetailPage
     private readonly HashSet<string> _selectedProtocols = new(StringComparer.OrdinalIgnoreCase);
     private bool _allowAnonymous;
     private bool _allowAnonymousWrite;
-    private string _allowedRoles = string.Empty;
-    private string _allowedWriteRoles = string.Empty;
+    private readonly HashSet<string> SelectedReadRoles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> SelectedWriteRoles = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<string> _catalogRoleNames = [];
+    private string _customReadRoleInput = string.Empty;
+    private string _customWriteRoleInput = string.Empty;
+    private string? _copiedEndpoint;
     private bool _savingProtocols;
     private bool _savingAccess;
     private Honua.Console.Shell.Components.ConsoleConfirmDialog? _accessConfirm;
@@ -80,6 +82,17 @@ public partial class OperateServiceDetailPage
     private int _serviceGeneration;
     private int _loadGeneration;
     private int _settingsGeneration;
+
+    private IReadOnlyList<string> AllKnownRoleNames
+    {
+        get
+        {
+            var set = new HashSet<string>(_catalogRoleNames, StringComparer.OrdinalIgnoreCase);
+            foreach (var role in SelectedReadRoles) set.Add(role);
+            foreach (var role in SelectedWriteRoles) set.Add(role);
+            return set.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -96,6 +109,9 @@ public partial class OperateServiceDetailPage
             _savingAccess = false;
             _folderUnsaved = new();
             _metadataUnsaved = new();
+            _copiedEndpoint = null;
+            _customReadRoleInput = string.Empty;
+            _customWriteRoleInput = string.Empty;
         }
 
         var serviceName = ServiceName;
@@ -132,6 +148,34 @@ public partial class OperateServiceDetailPage
         }
 
         ApplySettings(settings, expected);
+
+        if (settings.Bound && _catalogRoleNames.Count == 0)
+        {
+            await LoadCatalogRolesSafelyAsync(generation);
+        }
+    }
+
+    private async Task LoadCatalogRolesSafelyAsync(int generation)
+    {
+        var accessClient = Services.GetService<IAdminAccessClient>();
+        if (accessClient is null) return;
+
+        try
+        {
+            var result = await accessClient.ListRolesAsync();
+            if (generation == _serviceGeneration && result.Succeeded)
+            {
+                _catalogRoleNames = result.Roles
+                    .Select(r => r.Name)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(r => r, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+        }
+        catch
+        {
+            // Role picker degrades gracefully to custom role tags if roles cannot be read.
+        }
     }
 
     private void ApplySettings(ServiceSettingsView settings, ServiceSettingsView? expected)
@@ -150,13 +194,15 @@ public partial class OperateServiceDetailPage
         {
             _allowAnonymousWrite = settings.AllowAnonymousWrite;
         }
-        if (expected is null || RolesMatch(_allowedRoles, expected.AllowedRoles))
+        if (expected is null || SelectedReadRoles.SetEquals(expected.AllowedRoles))
         {
-            _allowedRoles = string.Join(", ", settings.AllowedRoles);
+            SelectedReadRoles.Clear();
+            SelectedReadRoles.UnionWith(settings.AllowedRoles);
         }
-        if (expected is null || RolesMatch(_allowedWriteRoles, expected.AllowedWriteRoles))
+        if (expected is null || SelectedWriteRoles.SetEquals(expected.AllowedWriteRoles))
         {
-            _allowedWriteRoles = string.Join(", ", settings.AllowedWriteRoles);
+            SelectedWriteRoles.Clear();
+            SelectedWriteRoles.UnionWith(settings.AllowedWriteRoles);
         }
 
         _settings = settings;
@@ -167,12 +213,6 @@ public partial class OperateServiceDetailPage
 
     private static string RuntimeSettingScope(OperateRuntimeSetting setting) =>
         setting.Name.StartsWith("mapServer.", StringComparison.OrdinalIgnoreCase) ? "Compatibility default" : setting.ApplyScope;
-
-    private static string[] ParseRoles(string? raw) =>
-        (raw ?? string.Empty)
-            .Split(new[] { ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
 
     private void ToggleProtocol(string protocol, bool enabled)
     {
@@ -186,6 +226,79 @@ public partial class OperateServiceDetailPage
         }
 
         _configResult = null;
+    }
+
+    private void ToggleReadRole(string roleName, ChangeEventArgs e)
+    {
+        var isChecked = e.Value is bool b ? b : string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (isChecked) SelectedReadRoles.Add(roleName);
+        else SelectedReadRoles.Remove(roleName);
+        _configResult = null;
+    }
+
+    private void RemoveReadRole(string roleName)
+    {
+        SelectedReadRoles.Remove(roleName);
+        _configResult = null;
+    }
+
+    private void AddCustomReadRole()
+    {
+        foreach (var role in ParseRoles(_customReadRoleInput))
+        {
+            SelectedReadRoles.Add(role);
+        }
+        _customReadRoleInput = string.Empty;
+        _configResult = null;
+    }
+
+    private void ToggleWriteRole(string roleName, ChangeEventArgs e)
+    {
+        var isChecked = e.Value is bool b ? b : string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (isChecked) SelectedWriteRoles.Add(roleName);
+        else SelectedWriteRoles.Remove(roleName);
+        _configResult = null;
+    }
+
+    private void RemoveWriteRole(string roleName)
+    {
+        SelectedWriteRoles.Remove(roleName);
+        _configResult = null;
+    }
+
+    private void AddCustomWriteRole()
+    {
+        foreach (var role in ParseRoles(_customWriteRoleInput))
+        {
+            SelectedWriteRoles.Add(role);
+        }
+        _customWriteRoleInput = string.Empty;
+        _configResult = null;
+    }
+
+    private static string[] ParseRoles(string? raw) =>
+        (raw ?? string.Empty)
+            .Split([',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    private async Task CopyEndpointUrlAsync(string endpointName, string url)
+    {
+        var js = Services.GetService<IJSRuntime>();
+        if (js is not null)
+        {
+            try
+            {
+                await js.InvokeVoidAsync("navigator.clipboard.writeText", url);
+            }
+            catch
+            {
+                // Clipboard API may be unavailable in non-secure or headless test contexts.
+            }
+        }
+
+        _copiedEndpoint = endpointName;
+        Notifications.Success($"Copied {endpointName} endpoint URL.");
     }
 
     private Task SaveProtocolsAsync()
@@ -265,8 +378,8 @@ public partial class OperateServiceDetailPage
             ServiceName = serviceName,
             AllowAnonymous = _allowAnonymous,
             AllowAnonymousWrite = _allowAnonymousWrite,
-            AllowedRoles = ParseRoles(_allowedRoles),
-            AllowedWriteRoles = ParseRoles(_allowedWriteRoles)
+            AllowedRoles = SelectedReadRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToArray(),
+            AllowedWriteRoles = SelectedWriteRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToArray()
         };
         var expected = _settings with
         {
@@ -301,5 +414,4 @@ public partial class OperateServiceDetailPage
             },
             failureMessage: "Couldn't save access policy");
     }
-
 }

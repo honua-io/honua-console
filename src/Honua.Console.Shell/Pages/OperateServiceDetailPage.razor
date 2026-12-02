@@ -3,6 +3,7 @@
 @using Honua.Console.Shell.Components.Operate
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
+@using Microsoft.JSInterop
 @inject IOperateTransitionDataSource OperateData
 @inject IServiceConfigurationOperation ServiceConfig
 @inject IConsoleNotificationService Notifications
@@ -58,9 +59,11 @@
                 <section id="service-limits-panel" @ref="_limitsPanel" role="tabpanel" aria-labelledby="service-limits-tab" hidden="@(_selectedTab != "service-limits-tab")" tabindex="0">
                     @Runtime
                     @if (_selectedTab == "service-limits-tab" && !_settings.Bound) { @ConfigurationState }
-                    @if (_settings.Bound) { @RenderingLimits }
+                    @if (_settings.Bound && _settings.MapServer is not null) { @RenderingLimits }
                 </section>
-                @AdministrationV4
+                <section id="service-general-panel" @ref="_generalPanel" role="tabpanel" aria-labelledby="service-general-tab" hidden="@(_selectedTab != "service-general-tab")" tabindex="0">
+                    @AdministrationV4
+                </section>
             }
             else
             {
@@ -104,18 +107,17 @@
         },
         new("service-protocols-tab", "Protocols", "service-protocols-panel") { Count = ProtocolsReported ? ProtocolCount : null },
         new("service-access-tab", "Access", "service-access-panel"),
-        new("service-limits-tab", "Limits and rendering", "service-limits-panel")
+        new("service-limits-tab", "Limits", "service-limits-panel"),
+        new("service-general-tab", "General & Metadata", "service-general-panel")
     ];
 
     private RenderFragment ServiceSummary => @<text>Service <code>@ServicePath</code> · @(_service!.IsLayerService ? ConsolePublicationTreeContext.FormatCount(_service!.LayerCount, "layer") : ConsoleServiceKind.SummaryLabel(_service!.ServiceCategory)) · @ProtocolSummary@if (AccessSummary is { } access) { <span data-service-access-summary> · @access</span> }@foreach (var connection in Connections) { <span data-service-connection> · connection <a href="@Navigation.ToConsoleHref($"/operate/connections/{Uri.EscapeDataString(connection.Id)}")">@connection.Name</a></span> }</text>;
 
-
-
     private RenderFragment AdministrationV4 => @<text>
-        <ConsolePanel Title="Administration" HeadingId="service-administration-heading" Class="console-service-administration">
+        <ConsolePanel Title="Service summary" HeadingId="service-administration-heading" Class="console-service-administration">
             <div class="console-action-row">
-                <button type="button" class="console-button console-button-secondary" @onclick="@(() => OpenTab("service-access-tab"))" data-service-admin-access>Access</button>
-                <button type="button" class="console-button console-button-secondary" @onclick="@(() => OpenTab("service-limits-tab"))">Limits and rendering</button>
+                <button type="button" class="console-button console-button-secondary" @onclick="@(() => OpenTab("service-access-tab"))" data-service-admin-access>Access policy</button>
+                <button type="button" class="console-button console-button-secondary" @onclick="@(() => OpenTab("service-limits-tab"))">Runtime limits</button>
                 <a class="console-button console-button-secondary" href="@SectionHref("service-metadata-editor")" @onclick="() => FocusSection(_metadataEditor)">Edit metadata</a>
             </div>
             <dl class="console-service-kv">
@@ -207,6 +209,23 @@
                     <dd>
                         <strong title="@slot.Status">@slot.Status</strong>
                         <small title="@slot.Url">@(slot.Url ?? "No single service URL")</small>
+                        @if (!string.IsNullOrWhiteSpace(slot.Url))
+                        {
+                            var endpointUrl = slot.Url;
+                            var endpointName = slot.Name;
+                            <div class="service-endpoint-actions">
+                                <a class="console-button console-button-secondary console-button-small"
+                                   href="@HonuaServedRoutes.BrowserHrefFor(endpointName, endpointUrl)"
+                                   target="_blank"
+                                   rel="noopener">Open</a>
+                                <button class="console-button console-button-secondary console-button-small"
+                                        type="button"
+                                        data-copy-endpoint-url="@endpointName"
+                                        @onclick="() => CopyEndpointUrlAsync(endpointName, endpointUrl)">
+                                    @(string.Equals(_copiedEndpoint, endpointName, StringComparison.Ordinal) ? "Copied!" : "Copy URL")
+                                </button>
+                            </div>
+                        }
                     </dd>
                 </div>
             }
@@ -240,7 +259,10 @@
                 <div class="console-panel-grid">
                     @ProtocolEditor
                     @AccessEditor
-                    @RenderingLimits
+                    @if (_settings.MapServer is not null)
+                    {
+                        @RenderingLimits
+                    }
                 </div>
             }
         </section>
@@ -326,18 +348,97 @@
             <input type="checkbox" @bind="_allowAnonymousWrite" data-allow-anonymous-write />
             <span>Allow anonymous write</span>
         </label>
-        <label class="console-field">
-            <span>Allowed read roles</span>
-            <input type="text" @bind="_allowedRoles" @bind:event="oninput" data-allowed-roles
-                   placeholder="viewer, editor" />
-            <small>Comma- or newline-separated role names granted read access. Leave blank to clear.</small>
-        </label>
-        <label class="console-field">
-            <span>Allowed write roles</span>
-            <input type="text" @bind="_allowedWriteRoles" @bind:event="oninput" data-allowed-write-roles
-                   placeholder="editor, admin" />
-            <small>Comma- or newline-separated role names granted write access. Leave blank to clear.</small>
-        </label>
+
+        <fieldset class="service-role-picker" data-allowed-roles-picker>
+            <legend>Allowed read roles</legend>
+            <p class="console-muted">Select roles granted read access to this service. Leave empty to allow any signed-in user.</p>
+            @if (AllKnownRoleNames.Count > 0)
+            {
+                <div class="console-check-grid">
+                    @foreach (var roleName in AllKnownRoleNames)
+                    {
+                        <label class="console-inline-check">
+                            <input type="checkbox"
+                                   checked="@SelectedReadRoles.Contains(roleName)"
+                                   @onchange="e => ToggleReadRole(roleName, e)"
+                                   data-allowed-role-option="@roleName" />
+                            <span>@roleName</span>
+                        </label>
+                    }
+                </div>
+            }
+            @if (SelectedReadRoles.Count > 0)
+            {
+                <div class="console-chip-row service-role-pills">
+                    @foreach (var roleName in SelectedReadRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase))
+                    {
+                        <span class="console-status console-state-info" data-allowed-role-pill="@roleName">
+                            @roleName
+                            <button type="button" class="service-role-pill-remove" aria-label="@($"Remove read role {roleName}")" @onclick="() => RemoveReadRole(roleName)">×</button>
+                        </span>
+                    }
+                </div>
+            }
+            <div class="service-role-custom-row">
+                <input class="console-input"
+                       type="text"
+                       placeholder="Add custom role name…"
+                       @bind="_customReadRoleInput"
+                       @bind:event="oninput"
+                       data-allowed-roles-custom />
+                <button class="console-button console-button-secondary console-button-small"
+                        type="button"
+                        disabled="@string.IsNullOrWhiteSpace(_customReadRoleInput)"
+                        @onclick="AddCustomReadRole"
+                        data-allowed-roles-add>Add</button>
+            </div>
+        </fieldset>
+
+        <fieldset class="service-role-picker" data-allowed-write-roles-picker>
+            <legend>Allowed write roles</legend>
+            <p class="console-muted">Select roles granted write/edit access to this service.</p>
+            @if (AllKnownRoleNames.Count > 0)
+            {
+                <div class="console-check-grid">
+                    @foreach (var roleName in AllKnownRoleNames)
+                    {
+                        <label class="console-inline-check">
+                            <input type="checkbox"
+                                   checked="@SelectedWriteRoles.Contains(roleName)"
+                                   @onchange="e => ToggleWriteRole(roleName, e)"
+                                   data-allowed-write-role-option="@roleName" />
+                            <span>@roleName</span>
+                        </label>
+                    }
+                </div>
+            }
+            @if (SelectedWriteRoles.Count > 0)
+            {
+                <div class="console-chip-row service-role-pills">
+                    @foreach (var roleName in SelectedWriteRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase))
+                    {
+                        <span class="console-status console-state-info" data-allowed-write-role-pill="@roleName">
+                            @roleName
+                            <button type="button" class="service-role-pill-remove" aria-label="@($"Remove write role {roleName}")" @onclick="() => RemoveWriteRole(roleName)">×</button>
+                        </span>
+                    }
+                </div>
+            }
+            <div class="service-role-custom-row">
+                <input class="console-input"
+                       type="text"
+                       placeholder="Add custom role name…"
+                       @bind="_customWriteRoleInput"
+                       @bind:event="oninput"
+                       data-allowed-write-roles-custom />
+                <button class="console-button console-button-secondary console-button-small"
+                        type="button"
+                        disabled="@string.IsNullOrWhiteSpace(_customWriteRoleInput)"
+                        @onclick="AddCustomWriteRole"
+                        data-allowed-write-roles-add>Add</button>
+            </div>
+        </fieldset>
+
         <div class="console-action-row">
             <button class="console-button" type="button" disabled="@(_savingProtocols || _savingAccess)"
                     @onclick="RequestSaveAccessAsync" data-save-access>
@@ -348,11 +449,38 @@
     </text>;
 
     private RenderFragment RenderingLimits => @<text>
-        <article class="console-panel" data-mapserver-unsupported>
-            <h3>MapServer render settings</h3>
-            <HonuaState Kind="unavailable" Title="Unsupported"
-                        Message="This server does not support editing MapServer render settings. The settings read reports compatibility defaults." HeadingLevel="4" />
-        </article>
+        @if (_settings.MapServer is { } ms)
+        {
+            <ConsolePanel Title="MapServer render limits" HeadingId="service-mapserver-limits-heading">
+                <dl class="console-service-kv">
+                    @if (ms.MaxImageWidth is { } w && ms.MaxImageHeight is { } h)
+                    {
+                        <dt>Max image size</dt>
+                        <dd>@w × @h px</dd>
+                    }
+                    @if (ms.DefaultImageWidth is { } dw && ms.DefaultImageHeight is { } dh)
+                    {
+                        <dt>Default image size</dt>
+                        <dd>@dw × @dh px</dd>
+                    }
+                    @if (ms.DefaultDpi is { } dpi)
+                    {
+                        <dt>Default DPI</dt>
+                        <dd>@dpi</dd>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(ms.DefaultFormat))
+                    {
+                        <dt>Default format</dt>
+                        <dd>@ms.DefaultFormat</dd>
+                    }
+                    @if (ms.MaxFeaturesPerLayer is { } maxFeat)
+                    {
+                        <dt>Max features per layer</dt>
+                        <dd>@maxFeat.ToString("N0")</dd>
+                    }
+                </dl>
+            </ConsolePanel>
+        }
     </text>;
 
     private RenderFragment Layers => @<text>
