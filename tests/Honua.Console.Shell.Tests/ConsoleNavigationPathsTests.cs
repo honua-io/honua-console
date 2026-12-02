@@ -69,11 +69,37 @@ public sealed class ConsoleNavigationPathsTests
     [InlineData("/admin/auth/callback", "/admin/auth/callback")]
     [InlineData("/auth/logout", "/auth/logout")]
     [InlineData("https://external.example/studio", "https://external.example/studio")]
+    [InlineData("http://localhost:8080/studio", "http://localhost:8080/studio")]
+    [InlineData("  https://external.example/docs?v=1#top  ", "https://external.example/docs?v=1#top")]
     [InlineData("#details", "#details")]
     [InlineData("?tab=jobs", "?tab=jobs")]
     public void MixedLinksKeepServerAndExternalDestinations(string target, string expected)
     {
         Assert.Equal(expected, new HostedNavigationManager(BaseUri).ToConsoleLinkHref(target));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("JAVASCRIPT:alert(1)")]
+    [InlineData("  javascript:alert(1)")]
+    [InlineData("java\tscript:alert(1)")]
+    [InlineData("data:text/html,<script>alert(1)</script>")]
+    [InlineData("vbscript:msgbox(1)")]
+    [InlineData("file:///etc/passwd")]
+    [InlineData("ftp://files.example/archive.zip")]
+    [InlineData("blob:https://honua.example/1234")]
+    [InlineData("//evil.example/console/")]
+    [InlineData("/\\evil.example/console/")]
+    [InlineData("/http://evil.example/path")]
+    [InlineData("https://user:pass@evil.example/studio")]
+    [InlineData("/operate/../../auth")]
+    [InlineData("#details\ninjected")]
+    public void MixedLinksRejectDisallowedSchemesAndUnsafeTargets(string? target)
+    {
+        Assert.Null(new HostedNavigationManager(BaseUri).ToConsoleLinkHref(target));
     }
 
     [Fact]

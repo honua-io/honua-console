@@ -1,3 +1,4 @@
+using Honua.Console.Shell.Security;
 using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.Shell.Services;
@@ -29,17 +30,39 @@ public static class ConsoleNavigationPaths
 
     public static string? ToConsoleLinkHref(this NavigationManager navigation, string? target)
     {
-        if (target is null || !target.StartsWith('/') || target.StartsWith("//", StringComparison.Ordinal))
-            return target;
+        if (string.IsNullOrWhiteSpace(target))
+            return null;
+
+        var trimmed = target.Trim();
+        if (trimmed.Any(char.IsControl) || trimmed.Contains('\\', StringComparison.Ordinal))
+            return null;
+
+        if (trimmed.StartsWith('#') || trimmed.StartsWith('?'))
+            return trimmed;
+
+        if (!trimmed.StartsWith('/'))
+            return ConsoleSafeUrl.NormalizeHttpUrl(trimmed);
+
+        var safePath = ConsoleSafeUrl.NormalizeHttpOrRelativeUrl(trimmed);
+        if (safePath is null)
+            return null;
 
         // Mixed evidence and action lists can also contain server API and protocol URLs.
         // Only application route families belong under the Console mount.
-        var family = target.Split('/', '?', '#')[1];
+        var family = safePath.Split('/', '?', '#')[1];
         var isConsoleRoute = family is "" or "approvals" or "catalog" or "catalogs" or "embed"
             or "environments" or "inbox" or "maps" or "metadata" or "not-found" or "operate"
             or "public" or "setup" or "share" or "studio" or "support"
-            || target.Split('?', '#')[0] == "/auth/signin";
-        return isConsoleRoute ? navigation.ToConsoleHref(target) : target;
+            || safePath.Split('?', '#')[0] == "/auth/signin";
+        if (!isConsoleRoute)
+            return safePath;
+
+        var href = navigation.GetConsoleHref(safePath);
+        if (href is null)
+            return null;
+
+        var resolved = navigation.ToAbsoluteUri(href);
+        return resolved.PathAndQuery + resolved.Fragment;
     }
 
     public static string? GetConsoleHref(this NavigationManager navigation, string? target)
