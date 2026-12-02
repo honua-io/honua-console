@@ -1,6 +1,8 @@
 using Honua.Console.Shell.DependencyInjection;
+using Honua.Console.Shell.Services;
 using Honua.Console.Web.Auth;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Honua.Console.Web;
 
@@ -36,6 +38,7 @@ internal static class LegacyConsoleStartup
         builder.Services.AddHonuaConsoleShell(ConsoleShellConfiguration.ReadOptions(builder.Configuration));
 
         builder.AddConsoleAuthentication();
+        builder.Services.Replace(ServiceDescriptor.Singleton<IConsoleSupportPortalClient, LegacySupportPortalClient>());
         builder.AddConsoleServerSessionBff();
         builder.Services.Configure<ForwardedHeadersOptions>(ConsoleForwardedHeaders.Apply);
     }

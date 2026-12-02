@@ -129,6 +129,14 @@ public sealed class HttpConsoleSupportPortalClient : IConsoleSupportPortalClient
             {
                 throw;
             }
+            catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return SupportPortalResult<T>.Denied(
+                    OperateSectionStatus.Forbidden,
+                    string.IsNullOrWhiteSpace(ex.Message)
+                        ? "Sign in to Honua before accessing Support & Advisories."
+                        : ex.Message);
+            }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
             {
                 return SupportPortalResult<T>.Denied(
@@ -143,15 +151,25 @@ public sealed class HttpConsoleSupportPortalClient : IConsoleSupportPortalClient
         CancellationToken cancellationToken)
     {
         var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        return ParseErrorResult<T>(response.StatusCode, body, response.ReasonPhrase);
+    }
+
+    public static SupportPortalResult<T> ParseErrorResult<T>(
+        HttpStatusCode code,
+        string? body,
+        string? reasonPhrase = null)
+    {
         var payload = TryParseError(body);
-        var status = ResolveFailureStatus(response.StatusCode, payload);
+        var status = ResolveFailureStatus(code, payload);
         var message = !string.IsNullOrWhiteSpace(payload?.Message)
             ? payload.Message!
-            : $"The Support Portal proxy returned {(int)response.StatusCode} {response.ReasonPhrase}.";
+            : string.IsNullOrWhiteSpace(reasonPhrase)
+                ? $"The Support Portal proxy returned {(int)code}."
+                : $"The Support Portal proxy returned {(int)code} {reasonPhrase}.";
         return SupportPortalResult<T>.Denied(status, message);
     }
 
-    private static SupportPortalErrorPayload? TryParseError(string body)
+    private static SupportPortalErrorPayload? TryParseError(string? body)
     {
         if (string.IsNullOrWhiteSpace(body))
         {

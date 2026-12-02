@@ -1,5 +1,3 @@
-using System.Net.Http.Headers;
-using System.Text;
 using Honua.Console.Contracts;
 using Honua.Console.Web.Auth;
 using Microsoft.AspNetCore.Antiforgery;
@@ -70,7 +68,7 @@ internal static class SupportPortalBff
             return gateFailure;
         }
 
-        var forward = new ForwardRequest { Binding = binding!, Method = HttpMethod.Get, UpstreamPath = upstreamPath };
+        var forward = new SupportPortalForwardRequest { Binding = binding!, Method = HttpMethod.Get, UpstreamPath = upstreamPath };
         return await ForwardAsync(context, forward, token);
     }
 
@@ -100,22 +98,30 @@ internal static class SupportPortalBff
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        var (body, bodyError) = await ReadBoundedBodyAsync(context.Request.Body, token);
-        if (bodyError is not null)
+        var rawBody = await BoundedStreamReader.ReadBytesOrNullAsync(context.Request.Body, MaximumRequestBytes, token);
+        if (rawBody is null)
         {
-            return bodyError;
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
+        byte[]? body = rawBody;
         if (target.Kind == MutationKind.Preflight)
         {
-            (body, bodyError) = await SupportPortalPreflightEnricher.AttachContextAsync(context, body!, token);
+            IResult? bodyError;
+            (body, bodyError) = await SupportPortalPreflightEnricher.AttachContextAsync(context.RequestServices, rawBody, token);
             if (bodyError is not null)
             {
                 return bodyError;
             }
         }
 
-        var forward = new ForwardRequest { Binding = binding!, Method = HttpMethod.Post, UpstreamPath = target.Path, Body = body };
+        var forward = new SupportPortalForwardRequest
+        {
+            Binding = binding!,
+            Method = HttpMethod.Post,
+            UpstreamPath = target.Path,
+            Body = body
+        };
         return await ForwardAsync(context, forward, token);
     }
 
@@ -157,103 +163,17 @@ internal static class SupportPortalBff
         }
     }
 
-    private static async Task<(byte[]? Body, IResult? Error)> ReadBoundedBodyAsync(Stream source, CancellationToken token)
-    {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[8192];
-        int read;
-        while ((read = await source.ReadAsync(chunk, token)) != 0)
-        {
-            if (buffer.Length + read > MaximumRequestBytes)
-            {
-                return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return (buffer.ToArray(), null);
-    }
-
     private static async Task<IResult> ForwardAsync(
         HttpContext context,
-        ForwardRequest forward,
+        SupportPortalForwardRequest forward,
         CancellationToken token)
     {
-        var client = context.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient(HttpClientName);
-        using var request = BuildUpstreamRequest(forward);
-        try
-        {
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
-            if ((int)response.StatusCode is >= 300 and < 400)
-            {
-                return Results.StatusCode(StatusCodes.Status502BadGateway);
-            }
-
-            var content = await ReadBoundedResponseAsync(response.Content, token);
-            if (content is null)
-            {
-                return Results.StatusCode(StatusCodes.Status502BadGateway);
-            }
-
-            var safeBody = ScrubConfiguredSecret(content, forward.Binding.ApiKey);
-            var mediaType = ResolveJsonMediaType(response.Content.Headers.ContentType?.MediaType);
-            return Results.Content(safeBody, mediaType, statusCode: (int)response.StatusCode);
-        }
-        catch (HttpRequestException)
-        {
-            return Results.StatusCode(StatusCodes.Status502BadGateway);
-        }
-        catch (TaskCanceledException) when (!token.IsCancellationRequested)
-        {
-            return Results.StatusCode(StatusCodes.Status504GatewayTimeout);
-        }
+        var httpClients = context.RequestServices.GetRequiredService<IHttpClientFactory>();
+        var reply = await SupportPortalUpstreamProxy.SendAsync(httpClients, forward, token);
+        return reply.Body is null
+            ? Results.StatusCode((int)reply.StatusCode)
+            : Results.Content(reply.Body, reply.MediaType, statusCode: (int)reply.StatusCode);
     }
-
-    private static HttpRequestMessage BuildUpstreamRequest(ForwardRequest forward)
-    {
-        var uri = new Uri(forward.Binding.BaseUri, forward.UpstreamPath);
-        var request = new HttpRequestMessage(forward.Method, uri);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", forward.Binding.ApiKey);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        if (forward.Body is not null)
-        {
-            var payload = forward.Body.Length == 0 ? "{}"u8.ToArray() : forward.Body;
-            request.Content = new ByteArrayContent(payload);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        }
-
-        return request;
-    }
-
-    private static async Task<string?> ReadBoundedResponseAsync(HttpContent content, CancellationToken token)
-    {
-        await using var stream = await content.ReadAsStreamAsync(token);
-        using var output = new MemoryStream();
-        var chunk = new byte[8192];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, token)) != 0)
-        {
-            if (output.Length + read > MaximumResponseBytes)
-            {
-                return null;
-            }
-
-            output.Write(chunk, 0, read);
-        }
-
-        return Encoding.UTF8.GetString(output.ToArray());
-    }
-
-    private static string ScrubConfiguredSecret(string body, string apiKey) =>
-        string.IsNullOrEmpty(apiKey) || !body.Contains(apiKey, StringComparison.Ordinal)
-            ? body
-            : body.Replace(apiKey, "[redacted]", StringComparison.Ordinal);
-
-    private static string ResolveJsonMediaType(string? mediaType) =>
-        string.Equals(mediaType, "application/problem+json", StringComparison.OrdinalIgnoreCase)
-            ? "application/problem+json"
-            : "application/json";
 
     private enum MutationKind
     {
@@ -264,15 +184,4 @@ internal static class SupportPortalBff
     private sealed record UpstreamTarget(string Path, MutationKind Kind);
 
     private sealed record TicketMutation(string TicketId, Func<string, string> BuildPath);
-
-    private sealed record ForwardRequest
-    {
-        public required SupportPortalBinding Binding { get; init; }
-
-        public required HttpMethod Method { get; init; }
-
-        public required string UpstreamPath { get; init; }
-
-        public byte[]? Body { get; init; }
-    }
 }

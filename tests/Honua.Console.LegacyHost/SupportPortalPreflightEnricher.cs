@@ -9,7 +9,7 @@ namespace Honua.Console.Web;
 internal static class SupportPortalPreflightEnricher
 {
     internal static async Task<(byte[]? Body, IResult? Error)> AttachContextAsync(
-        HttpContext context,
+        IServiceProvider services,
         byte[] rawBody,
         CancellationToken token)
     {
@@ -19,7 +19,7 @@ internal static class SupportPortalPreflightEnricher
             return (null, Results.BadRequest());
         }
 
-        var snapshot = await CaptureConnectedContextAsync(context, token);
+        var snapshot = await CaptureConnectedContextAsync(services, token);
         ApplyPreflightDefaults(root, snapshot);
         return (Encoding.UTF8.GetBytes(root.ToJsonString()), null);
     }
@@ -41,11 +41,11 @@ internal static class SupportPortalPreflightEnricher
         }
     }
 
-    private static async Task<ConnectedServerSnapshot> CaptureConnectedContextAsync(HttpContext context, CancellationToken token)
+    private static async Task<ConnectedServerSnapshot> CaptureConnectedContextAsync(IServiceProvider services, CancellationToken token)
     {
-        var profiles = context.RequestServices.GetService<IConsoleEnvironmentProfileStore>();
+        var profiles = services.GetService<IConsoleEnvironmentProfileStore>();
         var profile = profiles is null ? null : await profiles.GetActiveProfileAsync(token);
-        var serverVersion = await TryReadServerVersionAsync(context.RequestServices, token);
+        var serverVersion = await TryReadServerVersionAsync(services, token);
         var build = ConsoleBuildMetadata.Create();
         return new ConnectedServerSnapshot
         {

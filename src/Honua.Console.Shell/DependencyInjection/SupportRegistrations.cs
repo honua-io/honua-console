@@ -33,9 +33,9 @@ internal static class SupportRegistrations
             return;
         }
 
-        services.TryAddSingleton<IConsoleSupportPortalClient>(_ =>
+        services.TryAddSingleton<IConsoleSupportPortalClient>(serviceProvider =>
             new HttpConsoleSupportPortalClient(
-                ShellHttpClients.Standalone(ShellHttpClients.ReadTimeout),
+                ShellHttpClients.SupportPortalBound(serviceProvider, portalBffUri),
                 portalBffUri));
     }
 
