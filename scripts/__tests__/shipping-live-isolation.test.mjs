@@ -139,3 +139,49 @@ test('shipping replay adds the disposable override to quickstart files between i
   assert.match(python[update].script,
     /'COMPOSE_FILE': values\['COMPOSE_FILE'\] \+ separator \+ 'compose\.override\.yaml'/);
 });
+
+test('shipping-live scheduled manifest resolver selects distinct server and composeExecutor digests', () => {
+  const workflow = readFileSync(resolve('.github/workflows/shipping-live.yml'), 'utf8');
+  const scriptMatch = workflow.match(/python3 - "\$manifest_path" "\$run_id" "\$bundle_sha" <<'PY' >> "\$GITHUB_ENV"\n([\s\S]*?)\n\s+PY/);
+  assert.ok(scriptMatch, 'Expected inline manifest resolver in shipping-live.yml');
+  const indent = scriptMatch[1].match(/^(\s*)/)[1];
+  const script = scriptMatch[1].split('\n').map(line => (line.startsWith(indent) ? line.slice(indent.length) : line)).join('\n');
+
+  const root = mkdtempSync(join(tmpdir(), 'shipping-manifest-'));
+  const serverSha = '786dc6e3094dab77dd2a8c98d297524e97bd3980';
+  const serverDigest = `sha256:${'1'.repeat(64)}`;
+  const executorDigest = `sha256:${'2'.repeat(64)}`;
+  const bundleSha = '3'.repeat(64);
+  const manifestPath = join(root, 'platform-manifest.yaml');
+  writeFileSync(manifestPath, [
+    'components:',
+    '  honua-server:',
+    `    sha: "${serverSha}"`,
+    '    image: "ghcr.io/honua-io/honua-server:nightly-aot-786dc6e"',
+    `    digest: "${serverDigest}"`,
+    '    composeExecutor:',
+    '      image: "ghcr.io/honua-io/honua-server:nightly-compose-executor-786dc6e"',
+    `      digest: "${executorDigest}"`,
+    '      platformDigests:',
+    `        amd64: "sha256:${'4'.repeat(64)}"`,
+    '    dbSchema: "237"',
+    '  honua-console:',
+    '    sha: "1e90d094ea79863ff862333d86ace7692875a847"',
+  ].join('\n'));
+  try {
+    const res = spawnSync('python3', ['-', manifestPath, '46164841829', bundleSha], {
+      input: script,
+      encoding: 'utf8',
+    });
+    assert.equal(res.status, 0, res.stderr);
+    const out = Object.fromEntries(res.stdout.trim().split('\n').map(line => line.split('=', 2)));
+    assert.equal(out.SERVER_SOURCE_SHA, serverSha);
+    assert.equal(out.SERVER_IMAGE, `ghcr.io/honua-io/honua-server@${serverDigest}`);
+    assert.equal(out.EXECUTOR_IMAGE, `ghcr.io/honua-io/honua-server@${executorDigest}`);
+    assert.notEqual(out.SERVER_IMAGE, out.EXECUTOR_IMAGE);
+    assert.equal(out.CONSOLE_RUN_ID, '46164841829');
+    assert.equal(out.CONSOLE_BUNDLE_SHA256, bundleSha);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
