@@ -20,10 +20,16 @@ var configuration = await configurationClient.GetFromJsonAsync<ConsoleRuntimeCon
     ?? throw new InvalidOperationException("Console config.json is missing.");
 var apiBaseUri = configuration.ResolveApiBaseUri(applicationBaseUri);
 var managementBaseUri = configuration.ResolveManagementBaseUri(applicationBaseUri, apiBaseUri);
+var supportPortalBaseUri = configuration.ResolveSupportPortalBaseUri(applicationBaseUri);
 configuration.EnsureManagementSignIn(applicationBaseUri, apiBaseUri, managementBaseUri);
 var servingSameOrigin = ConsoleRuntimeConfiguration.SameOrigin(apiBaseUri, applicationBaseUri);
 var session = new ConsoleBrowserSession();
-var clients = new BrowserServerBoundClientFactory(new BrowserApiOrigins(apiBaseUri, applicationBaseUri, managementBaseUri), session);
+var clients = new BrowserServerBoundClientFactory(
+    new BrowserApiOrigins(apiBaseUri, applicationBaseUri, managementBaseUri)
+    {
+        SupportPortal = supportPortalBaseUri
+    },
+    session);
 builder.Services.AddSingleton<IConsoleManagerEndpoint>(new ConfiguredConsoleManagerEndpoint(apiBaseUri, managementBaseUri));
 builder.Services.AddSingleton(configuration);
 builder.Services.AddSingleton(session);
@@ -49,6 +55,7 @@ builder.Services.AddSingleton<IConsoleOperatorBearerProvider>(new BrowserOperato
 builder.Services.AddHonuaConsoleShell(new HonuaConsoleShellOptions
 {
     ServerBaseUrl = apiBaseUri.AbsoluteUri,
+    SupportPortalBffBaseUrl = supportPortalBaseUri?.AbsoluteUri,
     V4Enabled = configuration.V4Enabled,
     ConversationEnabled = false
 });

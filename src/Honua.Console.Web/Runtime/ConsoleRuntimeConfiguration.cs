@@ -11,6 +11,9 @@ public sealed record ConsoleRuntimeConfiguration
     // Null means management calls stay on the serving API. An empty value is not a configured endpoint.
     public string? ManagementApiBaseUrl { get; init; }
 
+    // Null means the Support Portal BFF proxy is unconfigured. An empty value is not a configured endpoint.
+    public string? SupportPortalBffBaseUrl { get; init; }
+
     public ConsoleBrowserAuthConfiguration Auth { get; init; } = new();
     public bool V4Enabled { get; init; } = true;
 
@@ -38,6 +41,19 @@ public sealed record ConsoleRuntimeConfiguration
         }
 
         return management;
+    }
+
+    public Uri? ResolveSupportPortalBaseUri(Uri applicationBaseUri)
+    {
+        ArgumentNullException.ThrowIfNull(applicationBaseUri);
+        if (SupportPortalBffBaseUrl is null) return null;
+        var support = RequireBase(applicationBaseUri, SupportPortalBffBaseUrl, "supportPortalBffBaseUrl");
+        if (!AdmittedByShippedConnectPolicy(support))
+        {
+            throw new InvalidOperationException("supportPortalBffBaseUrl must be HTTPS, or loopback HTTP on localhost or 127.0.0.1. The shipped Content-Security-Policy blocks every other HTTP origin, including IPv6.");
+        }
+
+        return support;
     }
 
     // A manager on another origin needs an operator bearer. Cross-origin apiBaseUrl already signs in with one.

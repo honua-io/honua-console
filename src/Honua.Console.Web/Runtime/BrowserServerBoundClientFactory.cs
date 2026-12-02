@@ -13,6 +13,7 @@ public sealed class BrowserServerBoundClientFactory(
     public HttpClient CreateServerBoundClient(Uri baseUri, TimeSpan? timeout = null) => Create(baseUri, timeout, BrowserApiAccess.Authenticated);
     public HttpClient CreatePublicClient(Uri baseUri, TimeSpan? timeout = null) => Create(baseUri, timeout, BrowserApiAccess.Public);
     public HttpClient CreateManagerBoundClient(Uri baseUri, TimeSpan? timeout = null) => Create(baseUri, timeout, BrowserApiAccess.Manager);
+    public HttpClient CreateSupportPortalClient(Uri baseUri, TimeSpan? timeout = null) => Create(baseUri, timeout, BrowserApiAccess.SupportPortal);
 
     private HttpClient Create(Uri baseUri, TimeSpan? timeout, BrowserApiAccess access) => new(
         new BrowserApiHandler(origins, session, access)
@@ -63,6 +64,22 @@ internal sealed class BrowserApiHandler(
 
     private void PrepareRequest(HttpRequestMessage request)
     {
+        var target = ResolveTarget(request);
+        if (access != BrowserApiAccess.Public && !session.IsAuthenticated)
+        {
+            throw new HttpRequestException("Sign in to Honua before accessing this API.", null, System.Net.HttpStatusCode.Unauthorized);
+        }
+
+        ApplyOperatorCredentials(request, target);
+    }
+
+    private Uri ResolveTarget(HttpRequestMessage request)
+    {
+        if (access == BrowserApiAccess.SupportPortal)
+        {
+            return SupportPortalTarget(request.RequestUri);
+        }
+
         var target = ServingTarget(request.RequestUri);
         if (access == BrowserApiAccess.Manager)
         {
@@ -70,12 +87,19 @@ internal sealed class BrowserApiHandler(
             request.RequestUri = target;
         }
 
-        if (access != BrowserApiAccess.Public && !session.IsAuthenticated)
+        return target;
+    }
+
+    private Uri SupportPortalTarget(Uri? target)
+    {
+        if (origins.SupportPortal is not { } supportOrigin
+            || target is null || !target.IsAbsoluteUri || !supportOrigin.IsBaseOf(target)
+            || target.UserInfo.Length != 0 || target.Fragment.Length != 0)
         {
-            throw new HttpRequestException("Sign in to Honua before accessing this API.", null, System.Net.HttpStatusCode.Unauthorized);
+            throw new HttpRequestException("Support Portal requests must target the configured Support Portal BFF.");
         }
 
-        ApplyOperatorCredentials(request, target);
+        return target;
     }
 
     private Uri ServingTarget(Uri? target)
@@ -165,11 +189,15 @@ internal static class BrowserCredentialRequestOptions
     internal static readonly HttpRequestOptionsKey<bool> Omit = new("Honua.Console.OmitBrowserCredentials");
 }
 
-public sealed record BrowserApiOrigins(Uri Api, Uri Application, Uri? Management = null);
+public sealed record BrowserApiOrigins(Uri Api, Uri Application, Uri? Management = null)
+{
+    public Uri? SupportPortal { get; init; }
+}
 
 internal enum BrowserApiAccess
 {
     Authenticated,
     Public,
-    Manager
+    Manager,
+    SupportPortal
 }
