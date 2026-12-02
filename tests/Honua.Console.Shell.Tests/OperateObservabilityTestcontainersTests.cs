@@ -74,7 +74,10 @@ public sealed class OperateObservabilityTestcontainersTests
                 .WithEnvironment("HONUA_DEV_AUTH_ALLOW_BYPASS", "true")
                 // Alert processing refuses to start with tenant resolution on (the server
                 // default): its stores are instance-wide, so alerts need a single-tenant instance.
+                // Observability alert endpoints and stores also require the alerts.geofence
+                // preview capability opt-in.
                 .WithEnvironment("MultiTenancy__Enabled", "false")
+                .WithEnvironment("Capabilities__Experimental__alerts.geofence__Enabled", "true")
                 .WithEnvironment("Alerts__Enabled", "true")
                 .WithEnvironment("Alerts__Edition", "Enterprise")
                 .WithEnvironment("OperateObservabilityFixture__Enabled", "true")
