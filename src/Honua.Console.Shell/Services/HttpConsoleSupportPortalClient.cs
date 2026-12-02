@@ -114,16 +114,9 @@ public sealed class HttpConsoleSupportPortalClient : IConsoleSupportPortalClient
                 using var response = await _http
                     .SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                     .ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                {
-                    return await ReadErrorAsync<T>(response, cancellationToken).ConfigureAwait(false);
-                }
-
-                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-                var value = await JsonSerializer.DeserializeAsync(stream, responseType, cancellationToken).ConfigureAwait(false);
-                return value is null
-                    ? SupportPortalResult<T>.Denied(OperateSectionStatus.Unavailable, "The Support Portal proxy returned an empty response.")
-                    : SupportPortalResult<T>.Allowed(value);
+                return response.IsSuccessStatusCode
+                    ? await ReadSuccessAsync(response, responseType, cancellationToken).ConfigureAwait(false)
+                    : await ReadErrorAsync<T>(response, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -131,11 +124,10 @@ public sealed class HttpConsoleSupportPortalClient : IConsoleSupportPortalClient
             }
             catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
-                return SupportPortalResult<T>.Denied(
-                    OperateSectionStatus.Forbidden,
-                    string.IsNullOrWhiteSpace(ex.Message)
-                        ? "Sign in to Honua before accessing Support & Advisories."
-                        : ex.Message);
+                var detail = string.IsNullOrWhiteSpace(ex.Message)
+                    ? "Sign in to Honua before accessing Support & Advisories."
+                    : ex.Message;
+                return SupportPortalResult<T>.Denied(OperateSectionStatus.Forbidden, detail);
             }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
             {
@@ -144,6 +136,18 @@ public sealed class HttpConsoleSupportPortalClient : IConsoleSupportPortalClient
                     "The Support Portal proxy is unreachable or returned an unreadable response.");
             }
         }
+    }
+
+    private static async Task<SupportPortalResult<T>> ReadSuccessAsync<T>(
+        HttpResponseMessage response,
+        JsonTypeInfo<T> responseType,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var value = await JsonSerializer.DeserializeAsync(stream, responseType, cancellationToken).ConfigureAwait(false);
+        return value is null
+            ? SupportPortalResult<T>.Denied(OperateSectionStatus.Unavailable, "The Support Portal proxy returned an empty response.")
+            : SupportPortalResult<T>.Allowed(value);
     }
 
     private static async Task<SupportPortalResult<T>> ReadErrorAsync<T>(
