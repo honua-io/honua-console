@@ -437,7 +437,7 @@
                             <dd>@publication.RollbackTargetVersionId</dd>
                         }
                         <dt>Updated</dt>
-                        <dd>@publication.UpdatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</dd>
+                        <dd>@ConsoleTimestampFormatter.FormatDateTime(publication.UpdatedAt)</dd>
                     </dl>
                     <div class="console-action-row">
                         <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => EditPublished(publication)">Edit / republish</button>
@@ -481,7 +481,7 @@
                                             <td>@version.DependencyCount</td>
                                             <td>@(version.IsActive ? "active" : "—")</td>
                                             <td>@version.CreatedBy</td>
-                                            <td>@version.CreatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</td>
+                                            <td>@ConsoleTimestampFormatter.FormatDateTime(version.CreatedAt)</td>
                                             <td>
                                                 @if (!version.IsActive)
                                                 {

@@ -714,7 +714,7 @@ public static class OperateObservabilityMapper
 
 
     internal static string FormatTimestamp(DateTimeOffset value) =>
-        value.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+        ConsoleTimestampFormatter.FormatDateTime(value);
 
     internal static string FormatTimestamp(DateTimeOffset? value) =>
         value is { } resolved ? FormatTimestamp(resolved) : "never";

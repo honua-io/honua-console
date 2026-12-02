@@ -35,7 +35,7 @@
                 }
                 else if (alert.AcknowledgedAt is { } acknowledgedAt)
                 {
-                    <p role="status" data-acknowledged>Acknowledged @acknowledgedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")</p>
+                    <p role="status" data-acknowledged>Acknowledged @ConsoleTimestampFormatter.FormatDateTime(acknowledgedAt)</p>
                 }
                 else
                 {
@@ -47,7 +47,7 @@
                 {
                     @if (alert.SuppressedUntil is { } suppressedUntil && suppressedUntil > Clock.GetUtcNow())
                     {
-                        <p role="status" data-snoozed>Snoozed until @suppressedUntil.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")</p>
+                        <p role="status" data-snoozed>Snoozed until @ConsoleTimestampFormatter.FormatDateTime(suppressedUntil)</p>
                     }
                     else if (!string.IsNullOrWhiteSpace(alert.Severity) && !string.Equals(alert.Severity, "critical", StringComparison.OrdinalIgnoreCase))
                     {

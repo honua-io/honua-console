@@ -56,7 +56,7 @@
         }
         @if (_lastFindingsReadUtc is { } findingsRead)
         {
-            <text> · Findings read @findingsRead.ToString("HH:mm:ss", CultureInfo.InvariantCulture) UTC</text>
+            <text> · Findings read @ConsoleTimestampFormatter.FormatTime(findingsRead)</text>
         }
     </span>
 

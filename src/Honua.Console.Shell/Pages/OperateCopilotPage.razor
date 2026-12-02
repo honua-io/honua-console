@@ -983,7 +983,7 @@
 
     private static string FormatTimestamp(DateTimeOffset? timestamp) => timestamp is null
         ? "not reported"
-        : timestamp.Value.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
+        : ConsoleTimestampFormatter.FormatDateTimeWithSeconds(timestamp.Value);
 
     private static string DisplayValue(string? value) =>
         string.IsNullOrWhiteSpace(value) ? "not reported" : value;

@@ -160,7 +160,7 @@
                     <pre class="console-code" data-share-secret-value>@secret.Token</pre>
                     @if (secret.ExpiresAt is { } expiry)
                     {
-                        <p class="console-muted">Expires @expiry.ToString("yyyy-MM-dd HH:mm 'UTC'").</p>
+                        <p class="console-muted">Expires @ConsoleTimestampFormatter.FormatDateTime(expiry).</p>
                     }
                 </article>
             </section>
@@ -194,7 +194,7 @@
                         @if (share.UpdatedAt is { } updated)
                         {
                             <dt>Updated</dt>
-                            <dd>@updated.ToString("yyyy-MM-dd HH:mm 'UTC'") @(share.UpdatedById is null ? string.Empty : $"by {share.UpdatedById}")</dd>
+                            <dd>@ConsoleTimestampFormatter.FormatDateTime(updated) @(share.UpdatedById is null ? string.Empty : $"by {share.UpdatedById}")</dd>
                         }
                     </dl>
                 </article>
@@ -277,8 +277,8 @@
                                         {
                                             <tr data-share-token="@token.TokenId">
                                                 <td><small>@token.TokenId</small></td>
-                                                <td>@token.CreatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</td>
-                                                <td>@(token.ExpiresAt is { } e ? e.ToString("yyyy-MM-dd HH:mm 'UTC'") : "never")</td>
+                                                <td>@ConsoleTimestampFormatter.FormatDateTime(token.CreatedAt)</td>
+                                                <td>@(token.ExpiresAt is { } e ? ConsoleTimestampFormatter.FormatDateTime(e) : "never")</td>
                                                 <td>@(token.IsExpired ? "expired/revoked" : "active")</td>
                                                 <td>
                                                     @if (!token.IsExpired)
@@ -408,7 +408,7 @@
                                             <dt>Generate strategy</dt>
                                             <dd>On-demand · cache for 7 days</dd>
                                             <dt>Last regenerated</dt>
-                                            <dd>@summary.Modified.ToString("yyyy-MM-dd HH:mm 'UTC'")</dd>
+                                            <dd>@ConsoleTimestampFormatter.FormatDateTime(summary.Modified)</dd>
                                         </dl>
                                     </section>
 

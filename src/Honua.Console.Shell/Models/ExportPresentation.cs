@@ -77,7 +77,7 @@ public static partial class ExportPresentation
     }
 
     public static string When(DateTimeOffset? value) =>
-        value?.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) ?? "—";
+        value is { } resolved ? Services.ConsoleTimestampFormatter.FormatDateTime(resolved) : "—";
 
     public static string NewExportRoute(string serviceId, int layerId, string? layerName) =>
         $"/operate/exports/new?serviceId={Uri.EscapeDataString(serviceId)}&layerId={layerId.ToString(CultureInfo.InvariantCulture)}" +

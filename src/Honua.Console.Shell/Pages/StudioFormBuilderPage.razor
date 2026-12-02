@@ -115,7 +115,7 @@
                                     <td>@(string.IsNullOrWhiteSpace(package.ServiceId) ? "unset" : package.ServiceId) / layer @package.LayerId</td>
                                     <td>@(package.DraftVersion?.ToString() ?? "—")</td>
                                     <td>@(package.PublishedVersion?.ToString() ?? "—")</td>
-                                    <td>@package.UpdatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</td>
+                                    <td>@ConsoleTimestampFormatter.FormatDateTime(package.UpdatedAt)</td>
                                 </tr>
                             }
                         </tbody>

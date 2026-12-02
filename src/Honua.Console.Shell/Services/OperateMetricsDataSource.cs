@@ -316,7 +316,7 @@ internal static class OperateMetricsMapper
     private static string FormatTimestamp(DateTimeOffset timestamp) =>
         timestamp == default
             ? "unknown"
-            : timestamp.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
+            : ConsoleTimestampFormatter.FormatDateTimeWithSeconds(timestamp);
 
     private static string FormatDuration(TimeSpan duration) =>
         duration.TotalMilliseconds < 1000

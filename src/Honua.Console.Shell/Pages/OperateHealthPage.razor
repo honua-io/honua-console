@@ -252,7 +252,9 @@
                             <p class="console-muted">@_view.Deploy.PlatformRelease.ReleaseLabel</p>
                         </div>
                         <span class="console-status @_view.Deploy.PlatformRelease.CoVersionStatus.CssClass">
-                            @(_view.Deploy.PlatformRelease.IsCoVersioned ? "co-versioned" : "skewed")
+                            @(_view.Deploy.PlatformRelease.ReleaseDeclared
+                                ? (_view.Deploy.PlatformRelease.IsCoVersioned ? "co-versioned" : "skewed")
+                                : "not declared")
                         </span>
                     </div>
                     <p class="console-muted">@_view.Deploy.PlatformRelease.CoVersionStatus.Description</p>
