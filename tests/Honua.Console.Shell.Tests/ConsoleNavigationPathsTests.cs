@@ -71,6 +71,12 @@ public sealed class ConsoleNavigationPathsTests
     [InlineData("https://external.example/studio", "https://external.example/studio")]
     [InlineData("http://localhost:8080/studio", "http://localhost:8080/studio")]
     [InlineData("  https://external.example/docs?v=1#top  ", "https://external.example/docs?v=1#top")]
+    [InlineData("operate/events/ev-1", "operate/events/ev-1")]
+    [InlineData("operate/jobs/job-1", "operate/jobs/job-1")]
+    [InlineData("operate/geoprocessing/job-1", "operate/geoprocessing/job-1")]
+    [InlineData("studio/automations/auto-1/versions", "studio/automations/auto-1/versions")]
+    [InlineData("inbox?proposalId=p1", "inbox?proposalId=p1")]
+    [InlineData("./operate/jobs/job-1", "./operate/jobs/job-1")]
     [InlineData("#details", "#details")]
     [InlineData("?tab=jobs", "?tab=jobs")]
     public void MixedLinksKeepServerAndExternalDestinations(string target, string expected)
@@ -96,6 +102,8 @@ public sealed class ConsoleNavigationPathsTests
     [InlineData("/http://evil.example/path")]
     [InlineData("https://user:pass@evil.example/studio")]
     [InlineData("/operate/../../auth")]
+    [InlineData("../operate")]
+    [InlineData("operate/../../auth")]
     [InlineData("#details\ninjected")]
     public void MixedLinksRejectDisallowedSchemesAndUnsafeTargets(string? target)
     {

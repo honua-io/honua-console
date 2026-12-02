@@ -41,20 +41,13 @@ public static class ConsoleNavigationPaths
             return trimmed;
 
         if (!trimmed.StartsWith('/'))
-            return ConsoleSafeUrl.NormalizeHttpUrl(trimmed);
+            return ResolveNonSlashLinkHref(navigation, trimmed);
 
         var safePath = ConsoleSafeUrl.NormalizeHttpOrRelativeUrl(trimmed);
         if (safePath is null)
             return null;
 
-        // Mixed evidence and action lists can also contain server API and protocol URLs.
-        // Only application route families belong under the Console mount.
-        var family = safePath.Split('/', '?', '#')[1];
-        var isConsoleRoute = family is "" or "approvals" or "catalog" or "catalogs" or "embed"
-            or "environments" or "inbox" or "maps" or "metadata" or "not-found" or "operate"
-            or "public" or "setup" or "share" or "studio" or "support"
-            || safePath.Split('?', '#')[0] == "/auth/signin";
-        if (!isConsoleRoute)
+        if (!IsConsoleRoute(safePath))
             return safePath;
 
         var href = navigation.GetConsoleHref(safePath);
@@ -63,6 +56,27 @@ public static class ConsoleNavigationPaths
 
         var resolved = navigation.ToAbsoluteUri(href);
         return resolved.PathAndQuery + resolved.Fragment;
+    }
+
+    private static string? ResolveNonSlashLinkHref(NavigationManager navigation, string target)
+    {
+        var firstSegmentEnd = target.IndexOfAny(['/', '?', '#']);
+        var firstSegment = firstSegmentEnd < 0 ? target : target[..firstSegmentEnd];
+        if (firstSegment.Contains(':', StringComparison.Ordinal) || Uri.TryCreate(target, UriKind.Absolute, out _))
+            return ConsoleSafeUrl.NormalizeHttpUrl(target);
+
+        return navigation.GetConsoleHref(target) is not null ? target : null;
+    }
+
+    // Mixed evidence and action lists can also contain server API and protocol URLs.
+    // Only application route families belong under the Console mount.
+    private static bool IsConsoleRoute(string path)
+    {
+        var family = path.Split('/', '?', '#')[1];
+        return family is "" or "approvals" or "catalog" or "catalogs" or "embed"
+            or "environments" or "inbox" or "maps" or "metadata" or "not-found" or "operate"
+            or "public" or "setup" or "share" or "studio" or "support"
+            || path.Split('?', '#')[0] == "/auth/signin";
     }
 
     public static string? GetConsoleHref(this NavigationManager navigation, string? target)
