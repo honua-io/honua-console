@@ -148,7 +148,7 @@ function extractShippingManifestResolver() {
   return scriptMatch[1].split('\n').map(line => (line.startsWith(indent) ? line.slice(indent.length) : line)).join('\n');
 }
 
-function writeManifestFixture(root, serverSha, serverDigest, executorDigest) {
+function writeManifestFixture(root, { serverSha, serverDigest, executorDigest }) {
   const manifestPath = join(root, 'platform-manifest.yaml');
   writeFileSync(manifestPath, [
     'components:',
@@ -175,7 +175,7 @@ test('shipping-live scheduled manifest resolver selects distinct server and comp
   const executorDigest = `sha256:${'2'.repeat(64)}`;
   const bundleSha = '3'.repeat(64);
   try {
-    const manifestPath = writeManifestFixture(root, serverSha, serverDigest, executorDigest);
+    const manifestPath = writeManifestFixture(root, { serverSha, serverDigest, executorDigest });
     const res = spawnSync('python3', ['-', manifestPath, '46164841829', bundleSha], {
       input: extractShippingManifestResolver(),
       encoding: 'utf8',
