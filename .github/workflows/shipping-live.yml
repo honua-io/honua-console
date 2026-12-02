@@ -55,18 +55,35 @@ jobs:
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name console-static-release --dir scheduled-bundle
           receipt="$(ls scheduled-bundle/honua-console-*.zip.json | head -n 1)"
           bundle_sha="$(jq -r .sha256 "$receipt")"
-          manifest_json="$(gh api repos/honua-io/honua-release/contents/platform-manifest.yaml -H 'Accept: application/vnd.github.raw')"
-          python3 - "$manifest_json" "$run_id" "$bundle_sha" <<'PY' >> "$GITHUB_ENV"
+          manifest_path="scheduled-bundle/platform-manifest.yaml"
+          gh api repos/honua-io/honua-release/contents/platform-manifest.yaml -H 'Accept: application/vnd.github.raw' > "$manifest_path"
+          python3 - "$manifest_path" "$run_id" "$bundle_sha" <<'PY' >> "$GITHUB_ENV"
+          from pathlib import Path
           import re, sys
-          manifest, run_id, bundle_sha = sys.argv[1], sys.argv[2], sys.argv[3]
+
+          def strip_tag(ref: str) -> str:
+            no_digest = ref.split('@', 1)[0]
+            return no_digest.rsplit(':', 1)[0] if ':' in no_digest.rsplit('/', 1)[-1] else no_digest
+
+          manifest, run_id, bundle_sha = Path(sys.argv[1]).read_text(encoding="utf-8"), sys.argv[2], sys.argv[3]
           server_block = manifest.split('  honua-server:', 1)[1].split('\n  honua-console:', 1)[0]
-          sha_m = re.search(r'^\s+sha:\s*"([a-f0-9]{40})"', server_block, re.M)
-          digest_m = re.search(r'^\s+digest:\s*"(sha256:[a-f0-9]{64})"', server_block, re.M)
+          sha_m = re.search(r'^    sha:\s*"([a-f0-9]{40})"', server_block, re.M)
+          server_img_m = re.search(r'^    image:\s*"([^"\s]+)"', server_block, re.M)
+          digest_m = re.search(r'^    digest:\s*"(sha256:[a-f0-9]{64})"', server_block, re.M)
           assert sha_m and digest_m, "Missing pinned honua-server sha or digest in platform-manifest.yaml"
-          image = f"ghcr.io/honua-io/honua-server@{digest_m.group(1)}"
+          assert '\n    composeExecutor:' in server_block, "Missing composeExecutor block in platform-manifest.yaml"
+          exec_block = re.split(r'\n    [A-Za-z]', server_block.split('\n    composeExecutor:', 1)[1], maxsplit=1)[0]
+          exec_img_m = re.search(r'^      image:\s*"([^"\s]+)"', exec_block, re.M)
+          exec_digest_m = re.search(r'^      digest:\s*"(sha256:[a-f0-9]{64})"', exec_block, re.M)
+          assert exec_digest_m, "Missing pinned honua-server composeExecutor digest in platform-manifest.yaml"
+          server_repo = strip_tag(server_img_m.group(1)) if server_img_m else "ghcr.io/honua-io/honua-server"
+          exec_repo = strip_tag(exec_img_m.group(1)) if exec_img_m else server_repo
+          server_image = f"{server_repo}@{digest_m.group(1)}"
+          executor_image = f"{exec_repo}@{exec_digest_m.group(1)}"
+          assert executor_image != server_image, "composeExecutor digest must differ from serving image digest"
           print(f"SERVER_SOURCE_SHA={sha_m.group(1)}")
-          print(f"SERVER_IMAGE={image}")
-          print(f"EXECUTOR_IMAGE={image}")
+          print(f"SERVER_IMAGE={server_image}")
+          print(f"EXECUTOR_IMAGE={executor_image}")
           print(f"CONSOLE_RUN_ID={run_id}")
           print(f"CONSOLE_BUNDLE_SHA256={bundle_sha}")
           PY
