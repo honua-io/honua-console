@@ -140,18 +140,15 @@ test('shipping replay adds the disposable override to quickstart files between i
     /'COMPOSE_FILE': values\['COMPOSE_FILE'\] \+ separator \+ 'compose\.override\.yaml'/);
 });
 
-test('shipping-live scheduled manifest resolver selects distinct server and composeExecutor digests', () => {
+function extractShippingManifestResolver() {
   const workflow = readFileSync(resolve('.github/workflows/shipping-live.yml'), 'utf8');
   const scriptMatch = workflow.match(/python3 - "\$manifest_path" "\$run_id" "\$bundle_sha" <<'PY' >> "\$GITHUB_ENV"\n([\s\S]*?)\n\s+PY/);
   assert.ok(scriptMatch, 'Expected inline manifest resolver in shipping-live.yml');
   const indent = scriptMatch[1].match(/^(\s*)/)[1];
-  const script = scriptMatch[1].split('\n').map(line => (line.startsWith(indent) ? line.slice(indent.length) : line)).join('\n');
+  return scriptMatch[1].split('\n').map(line => (line.startsWith(indent) ? line.slice(indent.length) : line)).join('\n');
+}
 
-  const root = mkdtempSync(join(tmpdir(), 'shipping-manifest-'));
-  const serverSha = '786dc6e3094dab77dd2a8c98d297524e97bd3980';
-  const serverDigest = `sha256:${'1'.repeat(64)}`;
-  const executorDigest = `sha256:${'2'.repeat(64)}`;
-  const bundleSha = '3'.repeat(64);
+function writeManifestFixture(root, serverSha, serverDigest, executorDigest) {
   const manifestPath = join(root, 'platform-manifest.yaml');
   writeFileSync(manifestPath, [
     'components:',
@@ -168,9 +165,19 @@ test('shipping-live scheduled manifest resolver selects distinct server and comp
     '  honua-console:',
     '    sha: "1e90d094ea79863ff862333d86ace7692875a847"',
   ].join('\n'));
+  return manifestPath;
+}
+
+test('shipping-live scheduled manifest resolver selects distinct server and composeExecutor digests', () => {
+  const root = mkdtempSync(join(tmpdir(), 'shipping-manifest-'));
+  const serverSha = '786dc6e3094dab77dd2a8c98d297524e97bd3980';
+  const serverDigest = `sha256:${'1'.repeat(64)}`;
+  const executorDigest = `sha256:${'2'.repeat(64)}`;
+  const bundleSha = '3'.repeat(64);
   try {
+    const manifestPath = writeManifestFixture(root, serverSha, serverDigest, executorDigest);
     const res = spawnSync('python3', ['-', manifestPath, '46164841829', bundleSha], {
-      input: script,
+      input: extractShippingManifestResolver(),
       encoding: 'utf8',
     });
     assert.equal(res.status, 0, res.stderr);
