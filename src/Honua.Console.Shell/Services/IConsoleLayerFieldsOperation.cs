@@ -32,4 +32,55 @@ public interface IConsoleLayerFieldsOperation
         string? alias,
         bool hidden,
         CancellationToken cancellationToken = default);
+
+    async Task<ConsoleSetDomainResult> SetFieldsConfigurationAsync(
+        int layerId,
+        IReadOnlyList<ConsoleFieldConfigurationChange> changes,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.Count == 0)
+        {
+            return new ConsoleSetDomainResult
+            {
+                Succeeded = true,
+                State = "Unchanged",
+                Detail = "No field changes to save.",
+            };
+        }
+
+        ConsoleSetDomainResult? last = null;
+        var updated = 0;
+        foreach (var change in changes)
+        {
+            last = await SetFieldConfigurationAsync(
+                    layerId,
+                    change.FieldName,
+                    change.Alias,
+                    change.Hidden,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (!last.Succeeded)
+            {
+                return last;
+            }
+
+            updated++;
+        }
+
+        return updated == 1 && last is not null
+            ? last
+            : new ConsoleSetDomainResult
+            {
+                Succeeded = true,
+                State = "Updated",
+                Detail = $"Updated {updated} field(s).",
+            };
+    }
+
+    Task<ConsoleSyncSchemaResult> SyncSchemaAsync(
+        int layerId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleSyncSchemaResult.NotSupported(
+            "This Honua server connection does not expose schema sync yet."));
 }

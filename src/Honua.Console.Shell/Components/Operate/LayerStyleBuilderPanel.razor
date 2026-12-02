@@ -1,0 +1,1421 @@
+@implements IDisposable
+@using System.Globalization
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
+@inject IOperateLayerStyleOverrideDataSource OverrideData
+@inject IStudioMapStyleCatalogDataSource StyleCatalog
+@inject IConsoleNotificationService Notifications
+@inject IServiceProvider Services
+
+@if (StandalonePageChrome)
+{
+    @if (V4Enabled)
+    {
+        <ConsolePanel Title="Base styles" HeadingId="layer-base-styles">@CatalogContent</ConsolePanel>
+        <ConsolePanel Title="Layer overrides" HeadingId="layer-overrides">@OverrideContent</ConsolePanel>
+    }
+    else
+    {
+        <article class="console-panel">
+            <p class="console-kicker">Available base styles</p>
+            <h2>Server style list</h2>
+            @CatalogContent
+        </article>
+        <section class="console-section" aria-label="Layer style overrides">
+            <div class="console-page-heading">
+                <p class="console-kicker">Layer presentation</p>
+                <h2>Layer style overrides</h2>
+            </div>
+            @OverrideContent
+        </section>
+    }
+}
+else
+{
+    <div class="layer-style-builder" data-layer-style-builder="@ResourceId">
+        <section class="layer-style-card layer-style-base-catalog" aria-label="Base styles">
+            <div class="layer-style-section-header">
+                <div>
+                    <p class="console-kicker">Base styles</p>
+                    <h3>Server style catalog</h3>
+                </div>
+                <span class="console-muted">Shared OGC API styles available on this server</span>
+            </div>
+            @CatalogContent
+        </section>
+
+        @OverrideContent
+    </div>
+}
+
+@code {
+    [CascadingParameter] public ConsolePublicationLayerContext? PublicationContext { get; set; }
+
+    [Parameter, EditorRequired] public string ResourceId { get; set; } = string.Empty;
+
+    [Parameter] public string? GeometryType { get; set; }
+
+    [Parameter] public IReadOnlyList<ConsoleLayerField>? Fields { get; set; }
+
+    [Parameter] public EventCallback<int> UnsavedCountChanged { get; set; }
+
+    [Parameter] public EventCallback<int> PendingCountChanged { get; set; }
+
+    [Parameter] public EventCallback<OperateLayerStyleOverrideView> OverridesLoaded { get; set; }
+
+    [Parameter] public bool StandalonePageChrome { get; set; }
+
+    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
+
+    private bool _loading = true;
+    private bool _saving;
+    private string? _loadedResourceId;
+    private long _resourceGeneration;
+    private long _loadGeneration;
+    private StudioMapStyleCatalog _catalog = StudioMapStyleCatalog.Empty;
+    private OperateLayerStyleOverrideView _overrides = new(string.Empty, []);
+    private OperateLayerStyleOverrideSaveResult? _saveResult;
+    private IReadOnlyList<ConsoleLayerField> _fetchedFields = [];
+    private int _lastReportedUnsaved = -1;
+    private int _lastReportedPending = -1;
+
+    private readonly Dictionary<string, LayerStyleDraft> _drafts = new(StringComparer.Ordinal);
+
+    private string? EffectiveGeometryType =>
+        !string.IsNullOrWhiteSpace(GeometryType) ? GeometryType : PublicationContext?.Selection?.GeometryType;
+
+    private IReadOnlyList<ConsoleLayerField> EffectiveFields =>
+        Fields is { Count: > 0 } supplied ? supplied : _fetchedFields;
+
+    private IReadOnlyList<ConsoleLayerField> AttributeFields =>
+        EffectiveFields.Where(LayerStyleJsonCodec.IsAttributeField).ToArray();
+
+    private IReadOnlyList<ConsoleLayerField> NumericFields
+    {
+        get
+        {
+            var attrs = AttributeFields;
+            var numeric = attrs.Where(LayerStyleJsonCodec.IsNumericField).ToArray();
+            return numeric.Length > 0 ? numeric : attrs;
+        }
+    }
+
+    private int ChangedFieldCount => _overrides.Layers.Sum(layer =>
+        (PopupValue(layer.LayerId) != (layer.PopupInfoJson ?? string.Empty) ? 1 : 0) +
+        (DrawingValue(layer.LayerId) != (layer.DrawingInfoJson ?? string.Empty) ? 1 : 0));
+
+    private int PendingOperationCount => (_loading ? 1 : 0) + (_saving ? 1 : 0);
+
+    private RenderFragment CatalogContent => @<div data-layer-style-catalog>
+        @if (_catalog.Issue is { } catalogState)
+        {
+            <div class="console-panel console-state-warning" role="status" data-style-catalog-state>
+                <p class="console-kicker">@catalogState.State</p>
+                <p>@catalogState.Detail</p>
+            </div>
+        }
+        else if (_catalog.Styles.Count == 0)
+        {
+            <p class="console-muted">The connected server advertises no styles on /ogc/styles.</p>
+        }
+        else
+        {
+            <ul class="console-chip-row" data-style-catalog-list>
+                @foreach (var style in _catalog.Styles)
+                {
+                    <li><span class="console-status console-state-neutral">@style.Label</span></li>
+                }
+            </ul>
+        }
+    </div>;
+
+    private RenderFragment OverrideContent => @<text>
+        @if (_loading)
+        {
+            <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="loading"
+                              Kicker="Layer presentation"
+                              Title="Loading layer overrides"
+                              Message="Reading layer style and popup overrides from honua-server." />
+        }
+        else if (_overrides.BindingState is { } binding)
+        {
+            <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="@StateKind(binding.State)"
+                              Kicker="@binding.State"
+                              Title="@StateTitle(binding.State)"
+                              Message="@(binding.Detail + " (contract: " + binding.Contract + ")")" />
+            @if (binding.State == OperateLayerStyleBindingState.Unavailable)
+            {
+                <div class="console-action-row">
+                    <button class="console-button" type="button" @onclick="LoadAsync" data-layer-style-retry>Retry</button>
+                </div>
+            }
+        }
+        else if (_overrides.Layers.Count == 0)
+        {
+            <EmptyState Area="operate" Subject="layer overrides" />
+        }
+        else
+        {
+            @foreach (var layer in _overrides.Layers)
+            {
+                var draft = DraftFor(layer);
+                var attrFields = AttributeFields;
+                var numFields = NumericFields;
+                <article class="@(StandalonePageChrome && !V4Enabled ? "console-panel" : "console-section") layer-style-layer" data-layer-style="@layer.LayerId">
+                    <div class="console-panel-heading">
+                        <div>
+                            <p class="console-kicker">@layer.ServiceName</p>
+                            <h3>@layer.LayerName</h3>
+                        </div>
+                        <span class="console-status console-state-neutral" data-style-geometry-badge>@GeometryLabel(draft.Drawing.GeometryKind)</span>
+                    </div>
+
+                    @* Visual Renderer Builder *@
+                    <section class="layer-style-card" aria-label="Visual renderer builder" data-style-renderer-builder>
+                        <div class="layer-style-section-header">
+                            <div>
+                                <p class="console-kicker">Symbology</p>
+                                <h4>Renderer</h4>
+                            </div>
+                            <div class="layer-style-renderer-tabs" role="radiogroup" aria-label="Renderer type">
+                                <button type="button"
+                                        class="console-button @(draft.Drawing.RendererType == LayerRendererType.Simple ? "" : "console-button-secondary")"
+                                        role="radio"
+                                        aria-checked="@(draft.Drawing.RendererType == LayerRendererType.Simple ? "true" : "false")"
+                                        data-style-renderer-type="simple"
+                                        @onclick="() => SetRendererType(draft, LayerRendererType.Simple)">
+                                    Single symbol
+                                </button>
+                                <button type="button"
+                                        class="console-button @(draft.Drawing.RendererType == LayerRendererType.UniqueValue ? "" : "console-button-secondary")"
+                                        role="radio"
+                                        aria-checked="@(draft.Drawing.RendererType == LayerRendererType.UniqueValue ? "true" : "false")"
+                                        data-style-renderer-type="uniqueValue"
+                                        @onclick="() => SetRendererType(draft, LayerRendererType.UniqueValue)">
+                                    Unique values
+                                </button>
+                                <button type="button"
+                                        class="console-button @(draft.Drawing.RendererType == LayerRendererType.ClassBreaks ? "" : "console-button-secondary")"
+                                        role="radio"
+                                        aria-checked="@(draft.Drawing.RendererType == LayerRendererType.ClassBreaks ? "true" : "false")"
+                                        data-style-renderer-type="classBreaks"
+                                        @onclick="() => SetRendererType(draft, LayerRendererType.ClassBreaks)">
+                                    Class breaks
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="layer-style-grid">
+                            <label class="layer-style-range-field">
+                                <span>Layer transparency (%) <strong>@draft.Drawing.TransparencyPercent%</strong></span>
+                                <input class="console-input" type="range" min="0" max="100" step="1"
+                                       value="@draft.Drawing.TransparencyPercent"
+                                       aria-label="Layer transparency percent"
+                                       data-style-transparency
+                                       @onchange="e => SetTransparency(draft, e)" />
+                            </label>
+                        </div>
+
+                        @if (draft.Drawing.RendererType == LayerRendererType.Simple)
+                        {
+                            var sym = draft.Drawing.SimpleSymbol;
+                            <div class="layer-style-symbol-row" data-style-simple-editor>
+                                <div class="layer-style-grid">
+                                    <div class="layer-style-color-field">
+                                        <span>@(draft.Drawing.GeometryKind == LayerGeometryKind.Line ? "Stroke color" : "Fill color")</span>
+                                        <span class="layer-style-color-inputs">
+                                            <input type="color" value="@sym.FillColor"
+                                                   aria-label="Fill color picker"
+                                                   data-style-fill-color
+                                                   @onchange="e => UpdateSimpleSymbol(draft, s => s.FillColor = NormalizeHex(e.Value?.ToString(), s.FillColor))" />
+                                            <input class="console-input console-mono" type="text" value="@sym.FillColor"
+                                                   aria-label="Fill color hex"
+                                                   @onchange="e => UpdateSimpleSymbol(draft, s => s.FillColor = NormalizeHex(e.Value?.ToString(), s.FillColor))" />
+                                        </span>
+                                    </div>
+
+                                    @if (draft.Drawing.GeometryKind != LayerGeometryKind.Line)
+                                    {
+                                        <div class="layer-style-color-field">
+                                            <span>Outline color</span>
+                                            <span class="layer-style-color-inputs">
+                                                <input type="color" value="@sym.OutlineColor"
+                                                       aria-label="Outline color picker"
+                                                       data-style-outline-color
+                                                       @onchange="e => UpdateSimpleSymbol(draft, s => s.OutlineColor = NormalizeHex(e.Value?.ToString(), s.OutlineColor))" />
+                                                <input class="console-input console-mono" type="text" value="@sym.OutlineColor"
+                                                       aria-label="Outline color hex"
+                                                       @onchange="e => UpdateSimpleSymbol(draft, s => s.OutlineColor = NormalizeHex(e.Value?.ToString(), s.OutlineColor))" />
+                                            </span>
+                                        </div>
+                                    }
+
+                                    <label class="layer-style-range-field">
+                                        <span>Symbol opacity (%) <strong>@sym.OpacityPercent%</strong></span>
+                                        <input class="console-input" type="range" min="0" max="100" step="1"
+                                               value="@sym.OpacityPercent"
+                                               aria-label="Symbol opacity percent"
+                                               data-style-opacity
+                                               @onchange="e => UpdateSimpleSymbol(draft, s => s.OpacityPercent = ParseIntClamped(e.Value?.ToString(), s.OpacityPercent, 0, 100))" />
+                                    </label>
+
+                                    @if (draft.Drawing.GeometryKind == LayerGeometryKind.Point)
+                                    {
+                                        <label>
+                                            <span>Marker size (px)</span>
+                                            <input class="console-input" type="number" min="2" max="64" step="1"
+                                                   value="@FormatNum(sym.Size)"
+                                                   aria-label="Marker size in pixels"
+                                                   data-style-size
+                                                   @onchange="e => UpdateSimpleSymbol(draft, s => s.Size = ParseDoubleClamped(e.Value?.ToString(), s.Size, 2, 64))" />
+                                        </label>
+                                    }
+
+                                    <label>
+                                        <span>@(draft.Drawing.GeometryKind == LayerGeometryKind.Line ? "Stroke width (px)" : "Outline width (px)")</span>
+                                        <input class="console-input" type="number" min="0" max="24" step="0.5"
+                                               value="@FormatNum(sym.OutlineWidth)"
+                                               aria-label="Outline width in pixels"
+                                               data-style-outline-width
+                                               @onchange="e => UpdateSimpleSymbol(draft, s => s.OutlineWidth = ParseDoubleClamped(e.Value?.ToString(), s.OutlineWidth, 0, 24))" />
+                                    </label>
+                                </div>
+
+                                <div class="layer-style-preview-box" aria-label="Live symbol preview">
+                                    @RenderSymbolPreviewSvg(draft.Drawing.GeometryKind, sym, draft.Drawing.TransparencyPercent, 72)
+                                    <span class="console-muted">@GeometryLabel(draft.Drawing.GeometryKind) preview</span>
+                                </div>
+                            </div>
+                        }
+                        else if (draft.Drawing.RendererType == LayerRendererType.UniqueValue)
+                        {
+                            <div data-style-unique-editor>
+                                <div class="layer-style-grid">
+                                    <label>
+                                        <span>Category field</span>
+                                        @if (attrFields.Count > 0)
+                                        {
+                                            <select class="console-input" aria-label="Unique value field"
+                                                    value="@draft.Drawing.UniqueValueField"
+                                                    data-style-unique-field
+                                                    @onchange="e => UpdateDrawing(draft, d => d.UniqueValueField = e.Value?.ToString() ?? string.Empty)">
+                                                @if (!string.IsNullOrWhiteSpace(draft.Drawing.UniqueValueField)
+                                                    && !attrFields.Any(f => string.Equals(f.Name, draft.Drawing.UniqueValueField, StringComparison.OrdinalIgnoreCase)))
+                                                {
+                                                    <option value="@draft.Drawing.UniqueValueField">@draft.Drawing.UniqueValueField</option>
+                                                }
+                                                @foreach (var layerField in attrFields)
+                                                {
+                                                    <option value="@layerField.Name">@FieldDisplay(layerField)</option>
+                                                }
+                                            </select>
+                                        }
+                                        else
+                                        {
+                                            <input class="console-input" type="text"
+                                                   value="@draft.Drawing.UniqueValueField"
+                                                   placeholder="e.g. zoning"
+                                                   aria-label="Unique value field"
+                                                   data-style-unique-field
+                                                   @onchange="e => UpdateDrawing(draft, d => d.UniqueValueField = e.Value?.ToString()?.Trim() ?? string.Empty)" />
+                                        }
+                                    </label>
+
+                                    <div class="layer-style-color-field">
+                                        <span>Default ("Other") symbol</span>
+                                        <span class="layer-style-color-inputs">
+                                            <input type="color" value="@draft.Drawing.DefaultSymbol.FillColor"
+                                                   aria-label="Default symbol color"
+                                                   data-style-default-color
+                                                   @onchange="e => UpdateDrawing(draft, d => d.DefaultSymbol.FillColor = NormalizeHex(e.Value?.ToString(), d.DefaultSymbol.FillColor))" />
+                                            <input class="console-input" type="text" value="@draft.Drawing.DefaultLabel"
+                                                   aria-label="Default symbol label"
+                                                   placeholder="Other"
+                                                   @onchange="e => UpdateDrawing(draft, d => d.DefaultLabel = e.Value?.ToString() ?? string.Empty)" />
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div class="layer-style-value-table" data-style-unique-rows>
+                                    @if (draft.Drawing.UniqueValues.Count == 0)
+                                    {
+                                        <p class="console-muted">No category values yet. Add values to assign distinct colors.</p>
+                                    }
+                                    else
+                                    {
+                                        <table class="console-table">
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col">Symbol</th>
+                                                    <th scope="col">Value</th>
+                                                    <th scope="col">Legend label</th>
+                                                    <th scope="col"><span class="sr-only">Remove</span></th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @for (var i = 0; i < draft.Drawing.UniqueValues.Count; i++)
+                                                {
+                                                    var index = i;
+                                                    var row = draft.Drawing.UniqueValues[index];
+                                                    <tr data-style-unique-row="@index">
+                                                        <td>
+                                                            <span class="layer-style-swatch-cell">
+                                                                @RenderSymbolPreviewSvg(draft.Drawing.GeometryKind, row.Symbol, draft.Drawing.TransparencyPercent, 28)
+                                                                <input type="color" value="@row.Symbol.FillColor"
+                                                                       aria-label="@($"Color for value {index + 1}")"
+                                                                       @onchange="e => UpdateUniqueRow(draft, index, r => r.Symbol.FillColor = NormalizeHex(e.Value?.ToString(), r.Symbol.FillColor))" />
+                                                            </span>
+                                                        </td>
+                                                        <td>
+                                                            <input class="console-input" type="text" value="@row.Value"
+                                                                   placeholder="Value"
+                                                                   aria-label="@($"Category value {index + 1}")"
+                                                                   @onchange="e => UpdateUniqueRow(draft, index, r => r.Value = e.Value?.ToString() ?? string.Empty)" />
+                                                        </td>
+                                                        <td>
+                                                            <input class="console-input" type="text" value="@row.Label"
+                                                                   placeholder="Display label"
+                                                                   aria-label="@($"Category label {index + 1}")"
+                                                                   @onchange="e => UpdateUniqueRow(draft, index, r => r.Label = e.Value?.ToString() ?? string.Empty)" />
+                                                        </td>
+                                                        <td>
+                                                            <button type="button" class="console-button console-button-secondary console-button-small"
+                                                                    aria-label="@($"Remove unique value {index + 1}")"
+                                                                    data-style-remove-unique="@index"
+                                                                    @onclick="() => RemoveUniqueRow(draft, index)">
+                                                                Remove
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    }
+
+                                    <div class="console-action-row">
+                                        <button type="button" class="console-button console-button-secondary console-button-small"
+                                                data-style-add-unique
+                                                @onclick="() => AddUniqueRow(draft)">
+                                            + Add value
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div data-style-breaks-editor>
+                                <div class="layer-style-grid">
+                                    <label>
+                                        <span>Numeric field</span>
+                                        @if (numFields.Count > 0)
+                                        {
+                                            <select class="console-input" aria-label="Class breaks field"
+                                                    value="@draft.Drawing.ClassBreaksField"
+                                                    data-style-breaks-field
+                                                    @onchange="e => UpdateDrawing(draft, d => d.ClassBreaksField = e.Value?.ToString() ?? string.Empty)">
+                                                @if (!string.IsNullOrWhiteSpace(draft.Drawing.ClassBreaksField)
+                                                    && !numFields.Any(f => string.Equals(f.Name, draft.Drawing.ClassBreaksField, StringComparison.OrdinalIgnoreCase)))
+                                                {
+                                                    <option value="@draft.Drawing.ClassBreaksField">@draft.Drawing.ClassBreaksField</option>
+                                                }
+                                                @foreach (var layerField in numFields)
+                                                {
+                                                    <option value="@layerField.Name">@FieldDisplay(layerField)</option>
+                                                }
+                                            </select>
+                                        }
+                                        else
+                                        {
+                                            <input class="console-input" type="text"
+                                                   value="@draft.Drawing.ClassBreaksField"
+                                                   placeholder="e.g. assessed_value"
+                                                   aria-label="Class breaks field"
+                                                   data-style-breaks-field
+                                                   @onchange="e => UpdateDrawing(draft, d => d.ClassBreaksField = e.Value?.ToString()?.Trim() ?? string.Empty)" />
+                                        }
+                                    </label>
+
+                                    <div class="layer-style-color-field">
+                                        <span>Default ("Other") symbol</span>
+                                        <span class="layer-style-color-inputs">
+                                            <input type="color" value="@draft.Drawing.DefaultSymbol.FillColor"
+                                                   aria-label="Default break color"
+                                                   @onchange="e => UpdateDrawing(draft, d => d.DefaultSymbol.FillColor = NormalizeHex(e.Value?.ToString(), d.DefaultSymbol.FillColor))" />
+                                            <input class="console-input" type="text" value="@draft.Drawing.DefaultLabel"
+                                                   aria-label="Default break label"
+                                                   placeholder="Other"
+                                                   @onchange="e => UpdateDrawing(draft, d => d.DefaultLabel = e.Value?.ToString() ?? string.Empty)" />
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div class="layer-style-value-table" data-style-break-rows>
+                                    @if (draft.Drawing.ClassBreaks.Count == 0)
+                                    {
+                                        <p class="console-muted">No class breaks yet. Add numeric ranges to color features by value.</p>
+                                    }
+                                    else
+                                    {
+                                        <table class="console-table">
+                                            <thead>
+                                                <tr>
+                                                    <th scope="col">Symbol</th>
+                                                    <th scope="col">Min</th>
+                                                    <th scope="col">Max</th>
+                                                    <th scope="col">Legend label</th>
+                                                    <th scope="col"><span class="sr-only">Remove</span></th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @for (var i = 0; i < draft.Drawing.ClassBreaks.Count; i++)
+                                                {
+                                                    var index = i;
+                                                    var row = draft.Drawing.ClassBreaks[index];
+                                                    <tr data-style-break-row="@index">
+                                                        <td>
+                                                            <span class="layer-style-swatch-cell">
+                                                                @RenderSymbolPreviewSvg(draft.Drawing.GeometryKind, row.Symbol, draft.Drawing.TransparencyPercent, 28)
+                                                                <input type="color" value="@row.Symbol.FillColor"
+                                                                       aria-label="@($"Color for class break {index + 1}")"
+                                                                       @onchange="e => UpdateBreakRow(draft, index, r => r.Symbol.FillColor = NormalizeHex(e.Value?.ToString(), r.Symbol.FillColor))" />
+                                                            </span>
+                                                        </td>
+                                                        <td>
+                                                            <input class="console-input" type="number" step="any" value="@FormatNum(row.MinValue)"
+                                                                   aria-label="@($"Minimum value for class break {index + 1}")"
+                                                                   @onchange="e => UpdateBreakRow(draft, index, r => r.MinValue = ParseDouble(e.Value?.ToString(), r.MinValue))" />
+                                                        </td>
+                                                        <td>
+                                                            <input class="console-input" type="number" step="any" value="@FormatNum(row.MaxValue)"
+                                                                   aria-label="@($"Maximum value for class break {index + 1}")"
+                                                                   @onchange="e => UpdateBreakRow(draft, index, r => r.MaxValue = ParseDouble(e.Value?.ToString(), r.MaxValue))" />
+                                                        </td>
+                                                        <td>
+                                                            <input class="console-input" type="text" value="@row.Label"
+                                                                   placeholder="Range label"
+                                                                   aria-label="@($"Label for class break {index + 1}")"
+                                                                   @onchange="e => UpdateBreakRow(draft, index, r => r.Label = e.Value?.ToString() ?? string.Empty)" />
+                                                        </td>
+                                                        <td>
+                                                            <button type="button" class="console-button console-button-secondary console-button-small"
+                                                                    aria-label="@($"Remove class break {index + 1}")"
+                                                                    data-style-remove-break="@index"
+                                                                    @onclick="() => RemoveBreakRow(draft, index)">
+                                                                Remove
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    }
+
+                                    <div class="console-action-row">
+                                        <button type="button" class="console-button console-button-secondary console-button-small"
+                                                data-style-add-break
+                                                @onclick="() => AddBreakRow(draft)">
+                                            + Add break
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </section>
+
+                    @* Optional Map Labels Builder *@
+                    <section class="layer-style-card" aria-label="Map labels" data-style-labels-builder>
+                        <div class="layer-style-section-header">
+                            <div>
+                                <p class="console-kicker">Labeling</p>
+                                <h4>Map labels</h4>
+                            </div>
+                            <label class="console-checkbox-label">
+                                <input type="checkbox"
+                                       checked="@draft.Drawing.Labels.Enabled"
+                                       data-style-labels-enabled
+                                       @onchange="e => UpdateDrawing(draft, d => d.Labels.Enabled = e.Value is bool b && b)" />
+                                <span>Enable labels</span>
+                            </label>
+                        </div>
+
+                        @if (draft.Drawing.Labels.Enabled)
+                        {
+                            <div class="layer-style-grid" data-style-labels-fields>
+                                <label>
+                                    <span>Label field</span>
+                                    @if (attrFields.Count > 0)
+                                    {
+                                        <select class="console-input" aria-label="Label field"
+                                                value="@draft.Drawing.Labels.FieldName"
+                                                data-style-label-field
+                                                @onchange="e => UpdateDrawing(draft, d => d.Labels.FieldName = e.Value?.ToString() ?? string.Empty)">
+                                            @if (!string.IsNullOrWhiteSpace(draft.Drawing.Labels.FieldName)
+                                                && !attrFields.Any(f => string.Equals(f.Name, draft.Drawing.Labels.FieldName, StringComparison.OrdinalIgnoreCase)))
+                                            {
+                                                <option value="@draft.Drawing.Labels.FieldName">@draft.Drawing.Labels.FieldName</option>
+                                            }
+                                            @foreach (var layerField in attrFields)
+                                            {
+                                                <option value="@layerField.Name">@FieldDisplay(layerField)</option>
+                                            }
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <input class="console-input" type="text"
+                                               value="@draft.Drawing.Labels.FieldName"
+                                               placeholder="e.g. name"
+                                               aria-label="Label field"
+                                               data-style-label-field
+                                               @onchange="e => UpdateDrawing(draft, d => d.Labels.FieldName = e.Value?.ToString()?.Trim() ?? string.Empty)" />
+                                    }
+                                </label>
+
+                                <label>
+                                    <span>Font size (px)</span>
+                                    <input class="console-input" type="number" min="6" max="48" step="1"
+                                           value="@FormatNum(draft.Drawing.Labels.FontSize)"
+                                           aria-label="Label font size"
+                                           data-style-label-size
+                                           @onchange="e => UpdateDrawing(draft, d => d.Labels.FontSize = ParseDoubleClamped(e.Value?.ToString(), d.Labels.FontSize, 6, 48))" />
+                                </label>
+
+                                <div class="layer-style-color-field">
+                                    <span>Text color</span>
+                                    <span class="layer-style-color-inputs">
+                                        <input type="color" value="@draft.Drawing.Labels.TextColor"
+                                               aria-label="Label text color"
+                                               data-style-label-color
+                                               @onchange="e => UpdateDrawing(draft, d => d.Labels.TextColor = NormalizeHex(e.Value?.ToString(), d.Labels.TextColor))" />
+                                        <input class="console-input console-mono" type="text" value="@draft.Drawing.Labels.TextColor"
+                                               aria-label="Label text color hex"
+                                               @onchange="e => UpdateDrawing(draft, d => d.Labels.TextColor = NormalizeHex(e.Value?.ToString(), d.Labels.TextColor))" />
+                                    </span>
+                                </div>
+
+                                <div class="layer-style-color-field">
+                                    <label class="console-checkbox-label">
+                                        <input type="checkbox"
+                                               checked="@draft.Drawing.Labels.HaloEnabled"
+                                               data-style-label-halo
+                                               @onchange="e => UpdateDrawing(draft, d => d.Labels.HaloEnabled = e.Value is bool b && b)" />
+                                        <span>Text halo</span>
+                                    </label>
+                                    @if (draft.Drawing.Labels.HaloEnabled)
+                                    {
+                                        <span class="layer-style-color-inputs">
+                                            <input type="color" value="@draft.Drawing.Labels.HaloColor"
+                                                   aria-label="Label halo color"
+                                                   data-style-label-halo-color
+                                                   @onchange="e => UpdateDrawing(draft, d => d.Labels.HaloColor = NormalizeHex(e.Value?.ToString(), d.Labels.HaloColor))" />
+                                            <input class="console-input console-mono" type="text" value="@draft.Drawing.Labels.HaloColor"
+                                                   aria-label="Label halo color hex"
+                                                   @onchange="e => UpdateDrawing(draft, d => d.Labels.HaloColor = NormalizeHex(e.Value?.ToString(), d.Labels.HaloColor))" />
+                                        </span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </section>
+
+                    @* Visual Popup Builder *@
+                    <section class="layer-style-card" aria-label="Visual popup builder" data-style-popup-builder>
+                        <div class="layer-style-section-header">
+                            <div>
+                                <p class="console-kicker">Popups</p>
+                                <h4>Feature popup</h4>
+                            </div>
+                            <span class="console-muted">Configure what opens when a user clicks a feature</span>
+                        </div>
+
+                        <div class="layer-style-popup-title-group">
+                            <label>
+                                <span>Popup title template</span>
+                                <input class="console-input" type="text"
+                                       value="@draft.Popup.TitleTemplate"
+                                       placeholder="e.g. Parcel {parcel_id}"
+                                       aria-label="Popup title template"
+                                       data-style-popup-title
+                                       @onchange="e => UpdatePopup(draft, p => p.TitleTemplate = e.Value?.ToString() ?? string.Empty)" />
+                            </label>
+
+                            @if (attrFields.Count > 0)
+                            {
+                                <div class="layer-style-field-chips" data-style-popup-chips aria-label="Insert field token into popup title">
+                                    <span class="console-muted">Insert field:</span>
+                                    @foreach (var layerField in attrFields)
+                                    {
+                                        var fieldName = layerField.Name;
+                                        <button type="button"
+                                                class="layer-style-chip"
+                                                data-style-field-chip="@fieldName"
+                                                @onclick="() => InsertPopupFieldToken(draft, fieldName)">
+                                            @($"{{{fieldName}}}")
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <div class="layer-style-popup-fields" data-style-popup-fields>
+                            <div class="layer-style-section-header">
+                                <span>Visible fields</span>
+                                <div class="console-action-row">
+                                    @if (draft.Popup.FieldInfos.Count > 0)
+                                    {
+                                        <button type="button" class="console-button console-button-secondary console-button-small"
+                                                data-style-popup-show-all
+                                                @onclick="() => SetAllPopupFieldsVisible(draft, true)">
+                                            Show all
+                                        </button>
+                                        <button type="button" class="console-button console-button-secondary console-button-small"
+                                                data-style-popup-hide-all
+                                                @onclick="() => SetAllPopupFieldsVisible(draft, false)">
+                                            Hide all
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="console-button console-button-secondary console-button-small"
+                                                data-style-popup-add-field
+                                                @onclick="() => AddPopupField(draft)">
+                                            + Add field
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+
+                            @if (draft.Popup.FieldInfos.Count == 0)
+                            {
+                                <p class="console-muted">No attribute fields loaded yet. Add a field or edit Advanced JSON below.</p>
+                            }
+                            else
+                            {
+                                <table class="console-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Visible</th>
+                                            <th scope="col">Field</th>
+                                            <th scope="col">Display label</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @for (var i = 0; i < draft.Popup.FieldInfos.Count; i++)
+                                        {
+                                            var index = i;
+                                            var fieldInfo = draft.Popup.FieldInfos[index];
+                                            <tr data-style-popup-field-row="@fieldInfo.FieldName">
+                                                <td>
+                                                    <input type="checkbox"
+                                                           checked="@fieldInfo.Visible"
+                                                           aria-label="@($"Show {fieldInfo.FieldName} in popup")"
+                                                           data-style-popup-field-visible="@fieldInfo.FieldName"
+                                                           @onchange="e => UpdatePopupField(draft, index, f => f.Visible = e.Value is bool b && b)" />
+                                                </td>
+                                                <td class="console-mono">
+                                                    @if (attrFields.Count > 0)
+                                                    {
+                                                        @fieldInfo.FieldName
+                                                    }
+                                                    else
+                                                    {
+                                                        <input class="console-input console-mono" type="text"
+                                                               value="@fieldInfo.FieldName"
+                                                               placeholder="field_name"
+                                                               aria-label="@($"Popup field name {index + 1}")"
+                                                               @onchange="e => UpdatePopupField(draft, index, f => f.FieldName = e.Value?.ToString()?.Trim() ?? string.Empty)" />
+                                                    }
+                                                </td>
+                                                <td>
+                                                    <input class="console-input" type="text"
+                                                           value="@fieldInfo.Label"
+                                                           placeholder="@fieldInfo.FieldName"
+                                                           aria-label="@($"Display label for {fieldInfo.FieldName}")"
+                                                           data-style-popup-field-label="@fieldInfo.FieldName"
+                                                           @onchange="e => UpdatePopupField(draft, index, f => f.Label = e.Value?.ToString() ?? string.Empty)" />
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </div>
+
+                        <label>
+                            <span>Description / HTML template (optional)</span>
+                            <textarea class="console-input" rows="3"
+                                      value="@draft.Popup.DescriptionTemplate"
+                                      placeholder="Optional summary or HTML template, e.g. <p>Owner: {owner_name}</p>"
+                                      aria-label="Popup description template"
+                                      data-style-popup-description
+                                      @onchange="e => UpdatePopup(draft, p => p.DescriptionTemplate = e.Value?.ToString() ?? string.Empty)"></textarea>
+                        </label>
+                    </section>
+
+                    @* Power-user Escape Hatch: Collapsible Advanced JSON *@
+                    <details class="layer-style-advanced" data-layer-style-advanced>
+                        <summary>Advanced JSON (drawingInfo &amp; popupInfo)</summary>
+                        <div class="layer-style-advanced-body">
+                            @if (!string.IsNullOrWhiteSpace(draft.PopupJsonError))
+                            {
+                                <p class="console-muted" role="status" data-style-popup-json-error>
+                                    Popup JSON syntax note: @draft.PopupJsonError
+                                </p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(draft.DrawingJsonError))
+                            {
+                                <p class="console-muted" role="status" data-style-drawing-json-error>
+                                    Drawing JSON syntax note: @draft.DrawingJsonError
+                                </p>
+                            }
+                            <div class="studio-field-grid">
+                                <label>
+                                    <span>Popup info (GeoServices popupInfo JSON — e.g. <code>{"title":"{name}","fieldInfos":[…]}</code>)</span>
+                                    <textarea class="console-input console-mono" rows="6" data-layer-style-popup
+                                              value="@PopupValue(layer.LayerId)"
+                                              @onchange="e => SetRawPopup(layer, e)"></textarea>
+                                </label>
+                                <label>
+                                    <span>Drawing info (renderer JSON — e.g. <code>{"renderer":{"type":"uniqueValue",…}}</code>)</span>
+                                    <textarea class="console-input console-mono" rows="6" data-layer-style-drawing
+                                              value="@DrawingValue(layer.LayerId)"
+                                              @onchange="e => SetRawDrawing(layer, e)"></textarea>
+                                </label>
+                            </div>
+                        </div>
+                    </details>
+
+                    <div class="console-action-row layer-style-actions">
+                        <button class="console-button" type="button" disabled="@_saving"
+                                @onclick="() => SaveLayerAsync(layer)" data-layer-style-save>
+                            @(_saving ? "Saving..." : "Save style & popups")
+                        </button>
+                    </div>
+                </article>
+            }
+
+            @if (_saveResult is { } result && result.BindingState is { } saveBinding)
+            {
+                <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="@StateKind(saveBinding.State)"
+                                  Kicker="@saveBinding.State"
+                                  Title="@SaveStateTitle(saveBinding.State)"
+                                  Message="@(saveBinding.Detail + " (contract: " + saveBinding.Contract + ")")" />
+            }
+            else if (_saveResult is { Succeeded: true })
+            {
+                <div class="console-panel console-state-success" role="status" data-layer-style-saved>
+                    <p class="console-kicker">Saved</p>
+                    <p>The layer presentation override was saved in the environment.</p>
+                </div>
+            }
+        }
+    </text>;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!string.Equals(_loadedResourceId, ResourceId, StringComparison.Ordinal))
+        {
+            _loadedResourceId = ResourceId;
+            _resourceGeneration++;
+            _overrides = new(ResourceId, []);
+            _catalog = StudioMapStyleCatalog.Empty;
+            _drafts.Clear();
+            _fetchedFields = [];
+            _saving = false;
+            _saveResult = null;
+            await LoadAsync();
+            return;
+        }
+
+        // If the parent provides Fields or GeometryType after initial load, enrich visual models without marking dirty.
+        SyncExternalMetadataIntoDrafts();
+    }
+
+    private async Task LoadAsync()
+    {
+        var generation = ++_loadGeneration;
+        var resourceId = ResourceId;
+        var publication = StandalonePageChrome ? PublicationContext : null;
+        var attempt = publication?.BeginRead(resourceId);
+
+        _loading = true;
+        await NotifyCountsAsync();
+
+        var catalog = await StyleCatalog.GetStyleCatalogAsync();
+        if (generation != _loadGeneration) return;
+
+        var overrides = await OverrideData.GetOverridesAsync(resourceId);
+        if (generation != _loadGeneration) return;
+
+        _catalog = catalog;
+        _overrides = overrides;
+        if (attempt is { } read) publication!.CompleteStyleRead(read, overrides);
+
+        // If caller did not pass Fields, opportunistically fetch layer fields when the operation is registered.
+        if ((Fields is null || Fields.Count == 0)
+            && overrides.BindingState is null
+            && overrides.LayerId is { } numericLayerId
+            && Services.GetService<IConsoleLayerFieldsOperation>() is { } fieldsOp)
+        {
+            try
+            {
+                var loadedFields = await fieldsOp.GetFieldsAsync(numericLayerId);
+                if (generation != _loadGeneration) return;
+                if (loadedFields.Bound)
+                {
+                    _fetchedFields = loadedFields.Fields;
+                }
+            }
+            catch
+            {
+                // Fields are an enhancement for visual dropdowns; never fail style authoring if fields cannot load.
+            }
+        }
+
+        _drafts.Clear();
+        foreach (var layer in _overrides.Layers)
+        {
+            _drafts[layer.LayerId] = CreateDraft(layer);
+        }
+
+        _loading = false;
+        if (OverridesLoaded.HasDelegate)
+        {
+            await OverridesLoaded.InvokeAsync(_overrides);
+        }
+
+        await NotifyCountsAsync();
+    }
+
+    private void SyncExternalMetadataIntoDrafts()
+    {
+        var effectiveGeometry = EffectiveGeometryType;
+        var effectiveFields = EffectiveFields;
+
+        foreach (var layer in _overrides.Layers)
+        {
+            if (!_drafts.TryGetValue(layer.LayerId, out var draft))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(effectiveGeometry))
+            {
+                draft.Drawing.GeometryKind = LayerStyleJsonCodec.ClassifyGeometry(effectiveGeometry);
+            }
+
+            if (effectiveFields.Count > 0)
+            {
+                var attrFields = effectiveFields.Where(LayerStyleJsonCodec.IsAttributeField).ToArray();
+                if (attrFields.Length > 0)
+                {
+                    if (string.IsNullOrWhiteSpace(draft.Drawing.UniqueValueField))
+                    {
+                        draft.Drawing.UniqueValueField = attrFields[0].Name;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(draft.Drawing.Labels.FieldName))
+                    {
+                        draft.Drawing.Labels.FieldName = attrFields[0].Name;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(draft.Drawing.ClassBreaksField))
+                    {
+                        var num = attrFields.FirstOrDefault(LayerStyleJsonCodec.IsNumericField);
+                        draft.Drawing.ClassBreaksField = (num ?? attrFields[0]).Name;
+                    }
+
+                    var hadExplicit = draft.Popup.FieldInfos.Count > 0;
+                    var seen = draft.Popup.FieldInfos
+                        .Select(f => f.FieldName)
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var field in attrFields)
+                    {
+                        if (seen.Contains(field.Name)) continue;
+                        draft.Popup.FieldInfos.Add(new LayerPopupFieldModel
+                        {
+                            FieldName = field.Name,
+                            Label = string.IsNullOrWhiteSpace(field.Alias) ? field.Name : field.Alias,
+                            Visible = hadExplicit ? false : !field.Hidden
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    private LayerStyleDraft CreateDraft(OperateLayerStyleOverride layer)
+    {
+        var rawPopup = layer.PopupInfoJson ?? string.Empty;
+        var rawDrawing = layer.DrawingInfoJson ?? string.Empty;
+        var drawingParsed = LayerStyleJsonCodec.ParseDrawingInfo(rawDrawing, EffectiveGeometryType, EffectiveFields);
+        var popupParsed = LayerStyleJsonCodec.ParsePopupInfo(rawPopup, EffectiveFields);
+
+        return new LayerStyleDraft
+        {
+            RawPopupJson = rawPopup,
+            RawDrawingJson = rawDrawing,
+            Drawing = drawingParsed.Model,
+            Popup = popupParsed.Model,
+            DrawingJsonError = drawingParsed.IsValidJson ? null : drawingParsed.ErrorMessage,
+            PopupJsonError = popupParsed.IsValidJson ? null : popupParsed.ErrorMessage
+        };
+    }
+
+    private LayerStyleDraft DraftFor(OperateLayerStyleOverride layer)
+    {
+        if (!_drafts.TryGetValue(layer.LayerId, out var draft))
+        {
+            draft = CreateDraft(layer);
+            _drafts[layer.LayerId] = draft;
+        }
+
+        return draft;
+    }
+
+    private string PopupValue(string layerId) =>
+        _drafts.TryGetValue(layerId, out var draft) ? draft.RawPopupJson : string.Empty;
+
+    private string DrawingValue(string layerId) =>
+        _drafts.TryGetValue(layerId, out var draft) ? draft.RawDrawingJson : string.Empty;
+
+    private Task SetRendererType(LayerStyleDraft draft, LayerRendererType rendererType)
+    {
+        draft.Drawing.RendererType = rendererType;
+        if (rendererType == LayerRendererType.UniqueValue && draft.Drawing.UniqueValues.Count == 0)
+        {
+            draft.Drawing.UniqueValues.Add(new LayerUniqueValueRow
+            {
+                Value = string.Empty,
+                Label = "Category 1",
+                Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(draft.Drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(0))
+            });
+        }
+        else if (rendererType == LayerRendererType.ClassBreaks && draft.Drawing.ClassBreaks.Count == 0)
+        {
+            draft.Drawing.ClassBreaks.Add(new LayerClassBreakRow
+            {
+                MinValue = 0,
+                MaxValue = 100,
+                Label = "0 – 100",
+                Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(draft.Drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(0))
+            });
+        }
+
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task SetTransparency(LayerStyleDraft draft, ChangeEventArgs e)
+    {
+        draft.Drawing.TransparencyPercent = ParseIntClamped(e.Value?.ToString(), draft.Drawing.TransparencyPercent, 0, 100);
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task UpdateSimpleSymbol(LayerStyleDraft draft, Action<LayerSymbolStyleModel> mutate)
+    {
+        mutate(draft.Drawing.SimpleSymbol);
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task UpdateDrawing(LayerStyleDraft draft, Action<LayerDrawingStyleModel> mutate)
+    {
+        mutate(draft.Drawing);
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task UpdateUniqueRow(LayerStyleDraft draft, int index, Action<LayerUniqueValueRow> mutate)
+    {
+        if (index >= 0 && index < draft.Drawing.UniqueValues.Count)
+        {
+            mutate(draft.Drawing.UniqueValues[index]);
+        }
+
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task AddUniqueRow(LayerStyleDraft draft)
+    {
+        var idx = draft.Drawing.UniqueValues.Count;
+        draft.Drawing.UniqueValues.Add(new LayerUniqueValueRow
+        {
+            Value = string.Empty,
+            Label = $"Category {idx + 1}",
+            Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(draft.Drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(idx))
+        });
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task RemoveUniqueRow(LayerStyleDraft draft, int index)
+    {
+        if (index >= 0 && index < draft.Drawing.UniqueValues.Count)
+        {
+            draft.Drawing.UniqueValues.RemoveAt(index);
+        }
+
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task UpdateBreakRow(LayerStyleDraft draft, int index, Action<LayerClassBreakRow> mutate)
+    {
+        if (index >= 0 && index < draft.Drawing.ClassBreaks.Count)
+        {
+            mutate(draft.Drawing.ClassBreaks[index]);
+        }
+
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task AddBreakRow(LayerStyleDraft draft)
+    {
+        var idx = draft.Drawing.ClassBreaks.Count;
+        var nextMin = idx > 0 ? draft.Drawing.ClassBreaks[idx - 1].MaxValue : 0;
+        var nextMax = nextMin + 100;
+        draft.Drawing.ClassBreaks.Add(new LayerClassBreakRow
+        {
+            MinValue = nextMin,
+            MaxValue = nextMax,
+            Label = string.Create(CultureInfo.InvariantCulture, $"{nextMin} – {nextMax}"),
+            Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(draft.Drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(idx))
+        });
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task RemoveBreakRow(LayerStyleDraft draft, int index)
+    {
+        if (index >= 0 && index < draft.Drawing.ClassBreaks.Count)
+        {
+            draft.Drawing.ClassBreaks.RemoveAt(index);
+        }
+
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task CommitDrawingVisualEditAsync(LayerStyleDraft draft)
+    {
+        draft.RawDrawingJson = LayerStyleJsonCodec.SerializeDrawingInfo(draft.Drawing);
+        draft.DrawingJsonError = null;
+        return NotifyCountsAsync();
+    }
+
+    private Task UpdatePopup(LayerStyleDraft draft, Action<LayerPopupStyleModel> mutate)
+    {
+        mutate(draft.Popup);
+        return CommitPopupVisualEditAsync(draft);
+    }
+
+    private Task InsertPopupFieldToken(LayerStyleDraft draft, string fieldName)
+    {
+        var token = $"{{{fieldName}}}";
+        var current = draft.Popup.TitleTemplate ?? string.Empty;
+        if (current.Length == 0 || char.IsWhiteSpace(current[^1]) || current[^1] is ':' or '-' or '(' or '[')
+        {
+            draft.Popup.TitleTemplate = current + token;
+        }
+        else
+        {
+            draft.Popup.TitleTemplate = current + " " + token;
+        }
+
+        return CommitPopupVisualEditAsync(draft);
+    }
+
+    private Task UpdatePopupField(LayerStyleDraft draft, int index, Action<LayerPopupFieldModel> mutate)
+    {
+        if (index >= 0 && index < draft.Popup.FieldInfos.Count)
+        {
+            mutate(draft.Popup.FieldInfos[index]);
+        }
+
+        return CommitPopupVisualEditAsync(draft);
+    }
+
+    private Task SetAllPopupFieldsVisible(LayerStyleDraft draft, bool visible)
+    {
+        foreach (var field in draft.Popup.FieldInfos)
+        {
+            field.Visible = visible;
+        }
+
+        return CommitPopupVisualEditAsync(draft);
+    }
+
+    private Task AddPopupField(LayerStyleDraft draft)
+    {
+        draft.Popup.FieldInfos.Add(new LayerPopupFieldModel
+        {
+            FieldName = string.Empty,
+            Label = string.Empty,
+            Visible = true
+        });
+        return CommitPopupVisualEditAsync(draft);
+    }
+
+    private Task CommitPopupVisualEditAsync(LayerStyleDraft draft)
+    {
+        draft.RawPopupJson = LayerStyleJsonCodec.SerializePopupInfo(draft.Popup);
+        draft.PopupJsonError = null;
+        return NotifyCountsAsync();
+    }
+
+    private Task SetRawPopup(OperateLayerStyleOverride layer, ChangeEventArgs e)
+    {
+        var draft = DraftFor(layer);
+        var raw = e.Value?.ToString() ?? string.Empty;
+        draft.RawPopupJson = raw;
+        var parsed = LayerStyleJsonCodec.ParsePopupInfo(raw, EffectiveFields);
+        if (parsed.IsValidJson)
+        {
+            draft.Popup = parsed.Model;
+            draft.PopupJsonError = null;
+        }
+        else
+        {
+            draft.PopupJsonError = parsed.ErrorMessage;
+        }
+
+        return NotifyCountsAsync();
+    }
+
+    private Task SetRawDrawing(OperateLayerStyleOverride layer, ChangeEventArgs e)
+    {
+        var draft = DraftFor(layer);
+        var raw = e.Value?.ToString() ?? string.Empty;
+        draft.RawDrawingJson = raw;
+        var parsed = LayerStyleJsonCodec.ParseDrawingInfo(raw, EffectiveGeometryType, EffectiveFields);
+        if (parsed.IsValidJson)
+        {
+            draft.Drawing = parsed.Model;
+            draft.DrawingJsonError = null;
+        }
+        else
+        {
+            draft.DrawingJsonError = parsed.ErrorMessage;
+        }
+
+        return NotifyCountsAsync();
+    }
+
+    private async Task SaveLayerAsync(OperateLayerStyleOverride layer)
+    {
+        var generation = _resourceGeneration;
+        var edit = new OperateLayerStyleOverrideEdit(
+            ResourceId,
+            layer.LayerId,
+            PopupInfoJson: PopupValue(layer.LayerId),
+            DrawingInfoJson: DrawingValue(layer.LayerId));
+        _saveResult = null;
+
+        await Notifications.RunGuardedAsync(
+            async () =>
+            {
+                var result = await OverrideData.SaveOverrideAsync(edit);
+                if (generation != _resourceGeneration) return;
+                _saveResult = result;
+                if (result.Succeeded)
+                {
+                    _overrides = _overrides with
+                    {
+                        Layers = _overrides.Layers.Select(current => current.LayerId == layer.LayerId
+                            ? current with { PopupInfoJson = edit.PopupInfoJson, DrawingInfoJson = edit.DrawingInfoJson }
+                            : current).ToArray()
+                    };
+                }
+            },
+            setBusy: busy =>
+            {
+                if (generation != _resourceGeneration) return;
+                _saving = busy;
+                EmitCountsSynchronously();
+                StateHasChanged();
+            },
+            failureMessage: "Couldn't save style override");
+
+        if (generation == _resourceGeneration)
+        {
+            await NotifyCountsAsync();
+        }
+    }
+
+    private void EmitCountsSynchronously()
+    {
+        var unsaved = ChangedFieldCount;
+        if (unsaved != _lastReportedUnsaved)
+        {
+            _lastReportedUnsaved = unsaved;
+            if (UnsavedCountChanged.HasDelegate)
+            {
+                _ = UnsavedCountChanged.InvokeAsync(unsaved);
+            }
+        }
+
+        var pending = PendingOperationCount;
+        if (pending != _lastReportedPending)
+        {
+            _lastReportedPending = pending;
+            if (PendingCountChanged.HasDelegate)
+            {
+                _ = PendingCountChanged.InvokeAsync(pending);
+            }
+        }
+    }
+
+    private async Task NotifyCountsAsync()
+    {
+        var unsaved = ChangedFieldCount;
+        if (unsaved != _lastReportedUnsaved)
+        {
+            _lastReportedUnsaved = unsaved;
+            if (UnsavedCountChanged.HasDelegate)
+            {
+                await UnsavedCountChanged.InvokeAsync(unsaved);
+            }
+        }
+
+        var pending = PendingOperationCount;
+        if (pending != _lastReportedPending)
+        {
+            _lastReportedPending = pending;
+            if (PendingCountChanged.HasDelegate)
+            {
+                await PendingCountChanged.InvokeAsync(pending);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _resourceGeneration++;
+        _loadGeneration++;
+    }
+
+    private static RenderFragment RenderSymbolPreviewSvg(
+        LayerGeometryKind geometryKind,
+        LayerSymbolStyleModel symbol,
+        int layerTransparencyPercent,
+        int boxSize) => builder =>
+    {
+        var layerOpacity = Math.Clamp((100 - layerTransparencyPercent) / 100.0, 0.0, 1.0);
+        var fillOpacity = Math.Clamp(symbol.OpacityPercent / 100.0, 0.0, 1.0);
+        var strokeWidth = Math.Clamp(symbol.OutlineWidth, 0, 12);
+        var sizeStr = boxSize.ToString(CultureInfo.InvariantCulture);
+
+        builder.OpenElement(0, "svg");
+        builder.AddAttribute(1, "class", "layer-style-preview-svg");
+        builder.AddAttribute(2, "width", sizeStr);
+        builder.AddAttribute(3, "height", sizeStr);
+        builder.AddAttribute(4, "viewBox", "0 0 80 80");
+        builder.AddAttribute(5, "aria-hidden", "true");
+        builder.AddAttribute(6, "data-style-preview-svg", geometryKind.ToString().ToLowerInvariant());
+
+        builder.OpenElement(7, "g");
+        builder.AddAttribute(8, "opacity", layerOpacity.ToString("0.##", CultureInfo.InvariantCulture));
+
+        switch (geometryKind)
+        {
+            case LayerGeometryKind.Point:
+                var radius = Math.Clamp(symbol.Size, 4, 28);
+                builder.OpenElement(9, "circle");
+                builder.AddAttribute(10, "cx", "40");
+                builder.AddAttribute(11, "cy", "40");
+                builder.AddAttribute(12, "r", radius.ToString("0.##", CultureInfo.InvariantCulture));
+                builder.AddAttribute(13, "fill", symbol.FillColor);
+                builder.AddAttribute(14, "fill-opacity", fillOpacity.ToString("0.##", CultureInfo.InvariantCulture));
+                builder.AddAttribute(15, "stroke", symbol.OutlineColor);
+                builder.AddAttribute(16, "stroke-width", strokeWidth.ToString("0.##", CultureInfo.InvariantCulture));
+                builder.CloseElement();
+                break;
+
+            case LayerGeometryKind.Line:
+                builder.OpenElement(17, "polyline");
+                builder.AddAttribute(18, "points", "10,60 32,34 50,46 70,18");
+                builder.AddAttribute(19, "fill", "none");
+                builder.AddAttribute(20, "stroke", symbol.FillColor);
+                builder.AddAttribute(21, "stroke-opacity", fillOpacity.ToString("0.##", CultureInfo.InvariantCulture));
+                builder.AddAttribute(22, "stroke-width", Math.Max(1.0, strokeWidth).ToString("0.##", CultureInfo.InvariantCulture));
+                builder.AddAttribute(23, "stroke-linecap", "round");
+                builder.AddAttribute(24, "stroke-linejoin", "round");
+                builder.CloseElement();
+                break;
+
+            default:
+                builder.OpenElement(25, "polygon");
+                builder.AddAttribute(26, "points", "14,22 52,14 68,36 58,66 18,58");
+                builder.AddAttribute(27, "fill", symbol.FillColor);
+                builder.AddAttribute(28, "fill-opacity", fillOpacity.ToString("0.##", CultureInfo.InvariantCulture));
+                builder.AddAttribute(29, "stroke", symbol.OutlineColor);
+                builder.AddAttribute(30, "stroke-width", strokeWidth.ToString("0.##", CultureInfo.InvariantCulture));
+                builder.AddAttribute(31, "stroke-linejoin", "round");
+                builder.CloseElement();
+                break;
+        }
+
+        builder.CloseElement();
+        builder.CloseElement();
+    };
+
+    private static string GeometryLabel(LayerGeometryKind kind) => kind switch
+    {
+        LayerGeometryKind.Point => "Point",
+        LayerGeometryKind.Line => "Line",
+        _ => "Polygon"
+    };
+
+    private static string FieldDisplay(ConsoleLayerField field) =>
+        string.IsNullOrWhiteSpace(field.Alias) || string.Equals(field.Alias, field.Name, StringComparison.Ordinal)
+            ? field.Name
+            : $"{field.Alias} ({field.Name})";
+
+    private static string NormalizeHex(string? raw, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return fallback;
+        var trimmed = raw.Trim();
+        if (!trimmed.StartsWith('#')) trimmed = "#" + trimmed;
+        return trimmed.Length is 4 or 7 ? trimmed.ToLowerInvariant() : fallback;
+    }
+
+    private static int ParseIntClamped(string? raw, int fallback, int min, int max) =>
+        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? Math.Clamp(parsed, min, max)
+            : fallback;
+
+    private static double ParseDouble(string? raw, double fallback) =>
+        double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed)
+            ? parsed
+            : fallback;
+
+    private static double ParseDoubleClamped(string? raw, double fallback, double min, double max) =>
+        Math.Clamp(ParseDouble(raw, fallback), min, max);
+
+    private static string FormatNum(double value) =>
+        value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string StateKind(string state) => state switch
+    {
+        OperateLayerStyleBindingState.Forbidden => "forbidden",
+        OperateLayerStyleBindingState.Unsupported => "unsupported",
+        OperateLayerStyleBindingState.Unavailable => "error",
+        _ => "missing"
+    };
+
+    // An unanswered save may still have been applied; saving the same documents again is safe.
+    private static string SaveStateTitle(string state) => state == OperateLayerStyleBindingState.Unavailable
+        ? "Override could not be confirmed; it may have been applied, so save again to confirm"
+        : "Override save is not bound";
+
+    private static string StateTitle(string state) => state == OperateLayerStyleBindingState.Unavailable
+        ? "Layer overrides could not be loaded"
+        : "Layer overrides are not available";
+
+    private sealed class LayerStyleDraft
+    {
+        public string RawPopupJson { get; set; } = string.Empty;
+        public string RawDrawingJson { get; set; } = string.Empty;
+        public LayerDrawingStyleModel Drawing { get; set; } = new();
+        public LayerPopupStyleModel Popup { get; set; } = new();
+        public string? DrawingJsonError { get; set; }
+        public string? PopupJsonError { get; set; }
+    }
+}

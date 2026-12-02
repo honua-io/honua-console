@@ -31,4 +31,15 @@ public sealed class UnsupportedConsoleLayerFieldsOperation : IConsoleLayerFields
         bool hidden,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleSetDomainResult.MissingBinding(BindingDetail));
+
+    public Task<ConsoleSetDomainResult> SetFieldsConfigurationAsync(
+        int layerId,
+        IReadOnlyList<ConsoleFieldConfigurationChange> changes,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleSetDomainResult.MissingBinding(BindingDetail));
+
+    public Task<ConsoleSyncSchemaResult> SyncSchemaAsync(
+        int layerId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleSyncSchemaResult.MissingBinding(BindingDetail));
 }

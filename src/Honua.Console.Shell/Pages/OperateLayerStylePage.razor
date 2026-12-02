@@ -1,10 +1,8 @@
 @page "/operate/layers/{ResourceId}/style"
-@implements IDisposable
 @using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
-@inject IOperateLayerStyleOverrideDataSource OverrideData
-@inject IStudioMapStyleCatalogDataSource StyleCatalog
-@inject IConsoleNotificationService Notifications
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
 
@@ -17,8 +15,6 @@
             <ChildContent><p>@Intro</p></ChildContent>
             <Actions><a class="console-button-link console-button-secondary" href="@LayerHref">Back to layer</a></Actions>
         </ConsolePageHeading>
-        <ConsolePanel Title="Base styles" HeadingId="layer-base-styles">@CatalogContent</ConsolePanel>
-        <ConsolePanel Title="Layer overrides" HeadingId="layer-overrides">@OverrideContent</ConsolePanel>
     }
     else
     {
@@ -28,266 +24,66 @@
             <p>@Intro</p>
             <p><a href="@LayerHref">Back to layer</a></p>
         </div>
-
-        <article class="console-panel">
-            <p class="console-kicker">Available base styles</p>
-            <h2>Server style list</h2>
-            @CatalogContent
-        </article>
-        <section class="console-section" aria-label="Layer style overrides">
-            <div class="console-page-heading">
-                <p class="console-kicker">Layer presentation</p>
-                <h2>Layer style overrides</h2>
-            </div>
-            @OverrideContent
-        </section>
     }
+
+    <LayerStyleBuilderPanel ResourceId="@ResourceId"
+                            StandalonePageChrome="true"
+                            UnsavedCountChanged="HandleUnsavedCountChanged"
+                            PendingCountChanged="HandlePendingCountChanged"
+                            OverridesLoaded="HandleOverridesLoaded" />
 </section>
 
 @code {
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private const string Intro = "Edit this layer's drawing and popup settings. Every service exposing the layer uses these shared settings. Author shared catalog Styles in Studio.";
+
+    [Parameter]
+    public string ResourceId { get; set; } = string.Empty;
+
+    private string? _lastResourceId;
+    private bool _loaded;
+    private int _unsavedCount;
+    private int _pendingCount = 1;
+    private OperateLayerStyleOverrideView _overrides = new(string.Empty, []);
+
     private string LayerRoute => ConsoleAgentRoutes.ForRequestedLayer(_overrides.CanonicalResourceId ?? ResourceId);
     private string LayerHref => Navigation.ToConsoleHref(LayerRoute);
-    private ConsoleAgentEntity? LayerEntity => !_loading && _overrides.BindingState is null && _overrides.LayerId is { } id && _overrides.CanonicalResourceId is { } resource
+    private ConsoleAgentEntity? LayerEntity => _loaded && _overrides.BindingState is null && _overrides.LayerId is { } id && _overrides.CanonicalResourceId is { } resource
         ? ConsoleAgentEntity.ForLayer(id, resource)
         : null;
+
     private ConsoleAgentPageContext AgentContext => new()
     {
         Route = $"{LayerRoute}/style",
         Entities = LayerEntity is { } entity ? [entity] : [],
         Unsaved = new()
         {
-            ChangedFieldCount = _overrides.Layers.Sum(layer =>
-                (PopupValue(layer.LayerId) != (layer.PopupInfoJson ?? string.Empty) ? 1 : 0) +
-                (DrawingValue(layer.LayerId) != (layer.DrawingInfoJson ?? string.Empty) ? 1 : 0)),
-            PendingOperationCount = (_loading ? 1 : 0) + (_saving ? 1 : 0)
+            ChangedFieldCount = _unsavedCount,
+            PendingOperationCount = _pendingCount
         }
     };
 
-    private RenderFragment CatalogContent => @<div data-layer-style-catalog>
-        @if (_catalog.Issue is { } catalogState)
-        {
-            <div class="console-panel console-state-warning" role="status" data-style-catalog-state>
-                <p class="console-kicker">@catalogState.State</p>
-                <p>@catalogState.Detail</p>
-            </div>
-        }
-        else if (_catalog.Styles.Count == 0)
-        {
-            <p class="console-muted">The connected server advertises no styles on /ogc/styles.</p>
-        }
-        else
-        {
-            <ul class="console-chip-row" data-style-catalog-list>
-                @foreach (var style in _catalog.Styles)
-                {
-                    <li><span class="console-status console-state-neutral">@style.Label</span></li>
-                }
-            </ul>
-        }
-    </div>;
-
-    private RenderFragment OverrideContent => @<text>
-        @if (_loading)
-        {
-            <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 2)" Kind="loading"
-                              Kicker="Layer presentation"
-                              Title="Loading layer overrides"
-                              Message="Reading layer style and popup overrides from honua-server." />
-        }
-        else if (_overrides.BindingState is { } binding)
-        {
-            <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 2)" Kind="@StateKind(binding.State)"
-                              Kicker="@binding.State"
-                              Title="@StateTitle(binding.State)"
-                              Message="@(binding.Detail + " (contract: " + binding.Contract + ")")" />
-            @if (binding.State == OperateLayerStyleBindingState.Unavailable)
-            {
-                <div class="console-action-row">
-                    <button class="console-button" type="button" @onclick="LoadAsync" data-layer-style-retry>Retry</button>
-                </div>
-            }
-        }
-        else if (_overrides.Layers.Count == 0)
-        {
-            <EmptyState Area="operate" Subject="layer overrides" />
-        }
-        else
-        {
-            @foreach (var layer in _overrides.Layers)
-            {
-                <article class="@(V4Enabled ? "console-section" : "console-panel")" data-layer-style="@layer.LayerId">
-                    <div class="console-panel-heading">
-                        <div>
-                            <p class="console-kicker">@layer.ServiceName</p>
-                            <h3>@layer.LayerName</h3>
-                        </div>
-                    </div>
-                    <div class="studio-field-grid">
-                        <label>
-                            <span>Popup info (GeoServices popupInfo JSON — e.g. <code>{"title":"{name}","fieldInfos":[…]}</code>)</span>
-                            <textarea class="console-input console-mono" rows="6" data-layer-style-popup
-                                      value="@PopupValue(layer.LayerId)"
-                                      @onchange="e => SetPopup(layer.LayerId, e)"></textarea>
-                        </label>
-                        <label>
-                            <span>Drawing info (renderer JSON — e.g. <code>{"renderer":{"type":"uniqueValue",…}}</code>)</span>
-                            <textarea class="console-input console-mono" rows="6" data-layer-style-drawing
-                                      value="@DrawingValue(layer.LayerId)"
-                                      @onchange="e => SetDrawing(layer.LayerId, e)"></textarea>
-                        </label>
-                    </div>
-                    <div class="console-action-row">
-                        <button class="console-button" type="button" disabled="@_saving"
-                                @onclick="() => SaveLayerAsync(layer)" data-layer-style-save>
-                            @(_saving ? "Saving..." : "Save override")
-                        </button>
-                    </div>
-                </article>
-            }
-
-            @if (_saveResult is { } result && result.BindingState is { } saveBinding)
-            {
-                <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 2)" Kind="@StateKind(saveBinding.State)"
-                                  Kicker="@saveBinding.State"
-                                  Title="@SaveStateTitle(saveBinding.State)"
-                                  Message="@(saveBinding.Detail + " (contract: " + saveBinding.Contract + ")")" />
-            }
-            else if (_saveResult is { Succeeded: true })
-            {
-                <div class="console-panel console-state-success" role="status" data-layer-style-saved>
-                    <p class="console-kicker">Saved</p>
-                    <p>The layer presentation override was saved in the environment.</p>
-                </div>
-            }
-        }
-    </text>;
-
-    [CascadingParameter] public ConsolePublicationLayerContext? PublicationContext { get; set; }
-
-    [Parameter]
-    public string ResourceId { get; set; } = string.Empty;
-
-    private bool _loading = true;
-    private bool _saving;
-    private string? _loadedResourceId;
-    private long _resourceGeneration;
-    private long _loadGeneration;
-    private StudioMapStyleCatalog _catalog = StudioMapStyleCatalog.Empty;
-    private OperateLayerStyleOverrideView _overrides = new(string.Empty, []);
-    private OperateLayerStyleOverrideSaveResult? _saveResult;
-
-    // Per-layer edit state, keyed by layer id, seeded from the loaded overrides. popupInfo + drawingInfo are
-    // authored as the raw GeoServices JSON documents that honua-server stores and emits back.
-    private readonly Dictionary<string, string> _popupEdits = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _drawingEdits = new(StringComparer.Ordinal);
-
-    protected override async Task OnParametersSetAsync()
+    protected override void OnParametersSet()
     {
-        if (string.Equals(_loadedResourceId, ResourceId, StringComparison.Ordinal)) return;
-        _loadedResourceId = ResourceId;
-        _resourceGeneration++;
+        if (string.Equals(_lastResourceId, ResourceId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastResourceId = ResourceId;
+        _loaded = false;
+        _unsavedCount = 0;
+        _pendingCount = 1;
         _overrides = new(ResourceId, []);
-        _catalog = StudioMapStyleCatalog.Empty;
-        _popupEdits.Clear();
-        _drawingEdits.Clear();
-        _saving = false;
-        _saveResult = null;
-        await LoadAsync();
     }
 
-    private async Task LoadAsync()
-    {
-        var generation = ++_loadGeneration;
-        var resourceId = ResourceId;
-        var publication = PublicationContext;
-        var attempt = publication?.BeginRead(resourceId);
-        _loading = true;
-        var catalog = await StyleCatalog.GetStyleCatalogAsync();
-        if (generation != _loadGeneration) return;
-        var overrides = await OverrideData.GetOverridesAsync(resourceId);
-        if (generation != _loadGeneration) return;
-        _catalog = catalog;
-        _overrides = overrides;
-        if (attempt is { } read) publication!.CompleteStyleRead(read, overrides);
-        _popupEdits.Clear();
-        _drawingEdits.Clear();
-        foreach (var layer in _overrides.Layers)
-        {
-            _popupEdits[layer.LayerId] = layer.PopupInfoJson ?? string.Empty;
-            _drawingEdits[layer.LayerId] = layer.DrawingInfoJson ?? string.Empty;
-        }
+    private void HandleUnsavedCountChanged(int count) => _unsavedCount = count;
 
-        _loading = false;
+    private void HandlePendingCountChanged(int count) => _pendingCount = count;
+
+    private void HandleOverridesLoaded(OperateLayerStyleOverrideView view)
+    {
+        _overrides = view;
+        _loaded = true;
     }
-
-    private string PopupValue(string layerId) =>
-        _popupEdits.TryGetValue(layerId, out var value) ? value : string.Empty;
-
-    private string DrawingValue(string layerId) =>
-        _drawingEdits.TryGetValue(layerId, out var value) ? value : string.Empty;
-
-    private void SetPopup(string layerId, ChangeEventArgs e) =>
-        _popupEdits[layerId] = e.Value?.ToString() ?? string.Empty;
-
-    private void SetDrawing(string layerId, ChangeEventArgs e) =>
-        _drawingEdits[layerId] = e.Value?.ToString() ?? string.Empty;
-
-    private Task SaveLayerAsync(OperateLayerStyleOverride layer)
-    {
-        var generation = _resourceGeneration;
-        var edit = new OperateLayerStyleOverrideEdit(
-            ResourceId,
-            layer.LayerId,
-            PopupInfoJson: PopupValue(layer.LayerId),
-            DrawingInfoJson: DrawingValue(layer.LayerId));
-        _saveResult = null;
-        return Notifications.RunGuardedAsync(
-            async () =>
-            {
-                var result = await OverrideData.SaveOverrideAsync(edit);
-                if (generation != _resourceGeneration) return;
-                _saveResult = result;
-                if (result.Succeeded)
-                {
-                    _overrides = _overrides with
-                    {
-                        Layers = _overrides.Layers.Select(current => current.LayerId == layer.LayerId
-                            ? current with { PopupInfoJson = edit.PopupInfoJson, DrawingInfoJson = edit.DrawingInfoJson }
-                            : current).ToArray()
-                    };
-                }
-            },
-            setBusy: busy =>
-            {
-                if (generation != _resourceGeneration) return;
-                _saving = busy;
-                StateHasChanged();
-            },
-            failureMessage: "Couldn't save style override");
-    }
-
-    public void Dispose()
-    {
-        _resourceGeneration++;
-        _loadGeneration++;
-    }
-
-    private static string StateKind(string state) => state switch
-    {
-        OperateLayerStyleBindingState.Forbidden => "forbidden",
-        OperateLayerStyleBindingState.Unsupported => "unsupported",
-        OperateLayerStyleBindingState.Unavailable => "error",
-        _ => "missing"
-    };
-
-    // An unanswered save may still have been applied; saving the same documents again is safe.
-    private static string SaveStateTitle(string state) => state == OperateLayerStyleBindingState.Unavailable
-        ? "Override could not be confirmed; it may have been applied, so save again to confirm"
-        : "Override save is not bound";
-
-    private static string StateTitle(string state) => state == OperateLayerStyleBindingState.Unavailable
-        ? "Layer overrides could not be loaded"
-        : "Layer overrides are not available";
 }

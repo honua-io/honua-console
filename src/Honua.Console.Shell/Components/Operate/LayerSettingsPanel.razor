@@ -1,0 +1,817 @@
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
+@inject IConsoleLayerMetadataOperation LayerMetadata
+@inject IConsoleNotificationService Notifications
+@inject IServiceProvider ServiceProvider
+
+<div class="layer-settings-panel" data-layer-settings-panel data-editing-panel>
+    @if (_loading)
+    {
+        <p class="console-muted" role="status" data-settings-loading>Loading layer settings…</p>
+    }
+    else if (Layer is not null)
+    {
+        <div class="layer-settings-grid">
+            <section class="layer-settings-section" data-settings-display-section>
+                <h3 class="layer-settings-section-title">Display &amp; Scale</h3>
+
+                <label class="console-field">
+                    <span>Min scale</span>
+                    <input class="console-input"
+                           type="number"
+                           min="0"
+                           step="any"
+                           placeholder="0 (no limit)"
+                           aria-label="Min scale"
+                           value="@FormatScale(_form.MinScale)"
+                           @onchange="OnMinScaleChangedAsync"
+                           data-settings-min-scale />
+                </label>
+
+                <label class="console-field">
+                    <span>Max scale</span>
+                    <input class="console-input"
+                           type="number"
+                           min="0"
+                           step="any"
+                           placeholder="0 (no limit)"
+                           aria-label="Max scale"
+                           value="@FormatScale(_form.MaxScale)"
+                           @onchange="OnMaxScaleChangedAsync"
+                           data-settings-max-scale />
+                </label>
+
+                <label class="console-field">
+                    <span>Display field</span>
+                    @if (_availableFields.Count > 0)
+                    {
+                        <select class="console-input"
+                                aria-label="Display field"
+                                value="@(_form.DisplayField ?? string.Empty)"
+                                @onchange="OnDisplayFieldChangedAsync"
+                                data-settings-display-field>
+                            <option value="">(default)</option>
+                            @foreach (var field in _availableFields)
+                            {
+                                <option value="@field.Name">@FormatFieldOption(field)</option>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_form.DisplayField)
+                                && !_availableFields.Any(f => string.Equals(f.Name, _form.DisplayField, StringComparison.Ordinal)))
+                            {
+                                <option value="@_form.DisplayField">@_form.DisplayField</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input class="console-input"
+                               aria-label="Display field"
+                               placeholder="(default)"
+                               value="@(_form.DisplayField ?? string.Empty)"
+                               @onchange="OnDisplayFieldChangedAsync"
+                               data-settings-display-field />
+                    }
+                </label>
+
+                <div class="layer-settings-time-row">
+                    <label class="layer-settings-checkbox">
+                        <input type="checkbox"
+                               checked="@_form.TimeAware"
+                               @onchange="OnTimeAwareChangedAsync"
+                               data-settings-time-aware />
+                        <span>Time-aware layer</span>
+                    </label>
+
+                    @if (_form.TimeAware)
+                    {
+                        var timeCandidates = TimeFieldCandidates;
+                        <label class="console-field">
+                            <span>Time field</span>
+                            @if (timeCandidates.Count > 0)
+                            {
+                                <select class="console-input"
+                                        aria-label="Time field"
+                                        value="@(_form.TimeField ?? string.Empty)"
+                                        @onchange="OnTimeFieldChangedAsync"
+                                        data-settings-time-field>
+                                    <option value="">Select time field…</option>
+                                    @foreach (var field in timeCandidates)
+                                    {
+                                        <option value="@field.Name">@FormatFieldOption(field)</option>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(_form.TimeField)
+                                        && !timeCandidates.Any(f => string.Equals(f.Name, _form.TimeField, StringComparison.Ordinal)))
+                                    {
+                                        <option value="@_form.TimeField">@_form.TimeField</option>
+                                    }
+                                </select>
+                                @if (!HasDateFields)
+                                {
+                                    <small class="console-muted">No date or timestamp columns detected; showing all layer fields.</small>
+                                }
+                            }
+                            else
+                            {
+                                <input class="console-input"
+                                       aria-label="Time field"
+                                       placeholder="e.g. recorded_at"
+                                       value="@(_form.TimeField ?? string.Empty)"
+                                       @onchange="OnTimeFieldChangedAsync"
+                                       data-settings-time-field />
+                            }
+                        </label>
+                    }
+                </div>
+            </section>
+
+            <section class="layer-settings-section" data-settings-editing-section>
+                <h3 class="layer-settings-section-title">FeatureServer Editing Policy</h3>
+
+                @if (_editableExposures.Count == 0)
+                {
+                    <div class="@(V4Enabled ? "console-state console-state-warning" : "console-panel console-state-warning")" role="status" data-editing-unavailable>
+                        <p>Editing policy applies to FeatureServer services, and no FeatureServer service exposes this layer.</p>
+                    </div>
+                }
+                else
+                {
+                    @if (_editableExposures.Count > 1)
+                    {
+                        <label class="console-field">
+                            <span>Service</span>
+                            <select class="console-input"
+                                    aria-label="Service"
+                                    value="@_form.ServiceName"
+                                    @onchange="OnServiceChangedAsync"
+                                    data-editing-service>
+                                @foreach (var exposure in _editableExposures)
+                                {
+                                    <option value="@exposure.Service.Name">@exposure.Service.DisplayName</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    else
+                    {
+                        <p class="layer-settings-service-meta console-muted" data-editing-service-readonly>
+                            FeatureServer service: <strong>@_editableExposures[0].Service.DisplayName</strong>
+                        </p>
+                    }
+
+                    <label class="console-field">
+                        <span>Global ID field</span>
+                        @if (_availableFields.Count > 0)
+                        {
+                            <select class="console-input"
+                                    aria-label="Global id field"
+                                    value="@GlobalIdSelectValue"
+                                    @onchange="OnGlobalIdSelectChangedAsync"
+                                    data-editing-globalid-select
+                                    data-editing-globalid="@(_globalIdCustomMode ? null : string.Empty)">
+                                <option value="">(none / unchanged)</option>
+                                @foreach (var field in _availableFields)
+                                {
+                                    <option value="@field.Name">@FormatFieldOption(field)</option>
+                                }
+                                <option value="@CustomOptionValue">Custom field name…</option>
+                            </select>
+                            @if (_globalIdCustomMode)
+                            {
+                                <input class="console-input layer-settings-custom-field"
+                                       aria-label="Custom global id field"
+                                       placeholder="globalid"
+                                       value="@(_form.GlobalIdField ?? string.Empty)"
+                                       @onchange="OnGlobalIdInputChangedAsync"
+                                       data-editing-globalid />
+                            }
+                        }
+                        else
+                        {
+                            <input class="console-input"
+                                   aria-label="Global id field"
+                                   placeholder="(unchanged)"
+                                   value="@(_form.GlobalIdField ?? string.Empty)"
+                                   @onchange="OnGlobalIdInputChangedAsync"
+                                   data-editing-globalid />
+                        }
+                    </label>
+
+                    @if (_snapshot.EditingHydrated)
+                    {
+                        <div class="layer-settings-checkbox-group" data-editing-hydrated>
+                            <label class="layer-settings-checkbox">
+                                <input type="checkbox"
+                                       checked="@(_form.AllowCreate == true)"
+                                       @onchange="OnAllowCreateCheckboxChangedAsync"
+                                       data-editing-create />
+                                <span>Allow create</span>
+                            </label>
+                            <label class="layer-settings-checkbox">
+                                <input type="checkbox"
+                                       checked="@(_form.AllowUpdate == true)"
+                                       @onchange="OnAllowUpdateCheckboxChangedAsync"
+                                       data-editing-update />
+                                <span>Allow update</span>
+                            </label>
+                            <label class="layer-settings-checkbox">
+                                <input type="checkbox"
+                                       checked="@(_form.AllowDelete == true)"
+                                       @onchange="OnAllowDeleteCheckboxChangedAsync"
+                                       data-editing-delete />
+                                <span>Allow delete</span>
+                            </label>
+                            <label class="layer-settings-checkbox">
+                                <input type="checkbox"
+                                       checked="@(_form.SupportsAttachments == true)"
+                                       @onchange="OnSupportsAttachmentsCheckboxChangedAsync"
+                                       data-editing-attachments />
+                                <span>Supports attachments</span>
+                            </label>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="console-field-grid" data-editing-fallback>
+                            <TriStateSelect Label="Supports attachments"
+                                            Value="_form.SupportsAttachments"
+                                            ValueChanged="OnSupportsAttachmentsChangedAsync"
+                                            data-editing-attachments />
+                            <TriStateSelect Label="Allow create"
+                                            Value="_form.AllowCreate"
+                                            ValueChanged="OnAllowCreateChangedAsync"
+                                            data-editing-create />
+                            <TriStateSelect Label="Allow update"
+                                            Value="_form.AllowUpdate"
+                                            ValueChanged="OnAllowUpdateChangedAsync"
+                                            data-editing-update />
+                            <TriStateSelect Label="Allow delete"
+                                            Value="_form.AllowDelete"
+                                            ValueChanged="OnAllowDeleteChangedAsync"
+                                            data-editing-delete />
+                        </div>
+                        <p class="console-muted" data-editing-fallback-note>
+                            Current server policy values could not be read; leave fields unchanged to keep stored values.
+                        </p>
+                    }
+                }
+            </section>
+        </div>
+
+        <div class="layer-settings-actions console-action-row">
+            @if (_editableExposures.Count > 0)
+            {
+                <button class="console-button"
+                        type="button"
+                        disabled="@_saving"
+                        @onclick="SaveAsync"
+                        data-editing-save
+                        data-settings-save>
+                    @(_saving ? "Saving…" : "Save settings")
+                </button>
+            }
+            else
+            {
+                <button class="console-button"
+                        type="button"
+                        disabled="@_saving"
+                        @onclick="SaveAsync"
+                        data-settings-save>
+                    @(_saving ? "Saving…" : "Save settings")
+                </button>
+            }
+            <button class="console-button console-button-secondary"
+                    type="button"
+                    disabled="@(_saving || ChangedFields == 0)"
+                    @onclick="ResetAsync"
+                    data-settings-reset>
+                Reset
+            </button>
+        </div>
+
+        @if (_result is { } result)
+        {
+            <div class="@(V4Enabled ? "console-state" : "console-panel") @(result.Succeeded ? "console-state-success" : "console-state-danger")"
+                 role="status"
+                 data-editing-result
+                 data-settings-result>
+                <p class="@(V4Enabled ? null : "console-kicker")">@result.State</p>
+                <p>@result.Detail</p>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private const string CustomOptionValue = "__custom__";
+
+    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<OperateLayerExposure> Exposures { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<ConsoleLayerField>? Fields { get; set; }
+
+    [Parameter]
+    public EventCallback<int> UnsavedCountChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<int> PendingCountChanged { get; set; }
+
+    private OperateServiceLayer? Layer => Exposures.Count > 0 ? Exposures[0].Layer : null;
+
+    private IReadOnlyList<OperateLayerExposure> _editableExposures = [];
+    private IReadOnlyList<ConsoleLayerField> _availableFields = [];
+    private ConsoleLayerSettingsSnapshot _snapshot = ConsoleLayerSettingsSnapshot.Unavailable();
+    private SettingsForm _form = new();
+    private SettingsForm _baseline = new();
+    private bool _globalIdCustomMode;
+    private string? _loadedLayerKey;
+    private long _generation;
+    private bool _loading;
+    private bool _saving;
+    private ConsoleSetLayerMetadataResult? _result;
+    private int _lastReportedUnsaved = -1;
+    private int _lastReportedPending = -1;
+
+    private bool HasDateFields => _availableFields.Any(IsDateField);
+
+    private IReadOnlyList<ConsoleLayerField> TimeFieldCandidates =>
+        HasDateFields
+            ? _availableFields.Where(IsDateField).ToArray()
+            : _availableFields;
+
+    private string GlobalIdSelectValue
+    {
+        get
+        {
+            if (_globalIdCustomMode) return CustomOptionValue;
+            if (string.IsNullOrWhiteSpace(_form.GlobalIdField)) return string.Empty;
+            return _availableFields.Any(f => string.Equals(f.Name, _form.GlobalIdField, StringComparison.Ordinal))
+                ? _form.GlobalIdField
+                : CustomOptionValue;
+        }
+    }
+
+    private int ChangedFields => CountChangedFields(_form, _baseline);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var layerKey = Layer?.CanonicalResourceId;
+        var nextEditable = Exposures
+            .Where(exposure => exposure.Service.Serves(PublishProtocolCatalog.Protocols.FeatureServer))
+            .ToArray();
+
+        if (Fields is { Count: > 0 })
+        {
+            _availableFields = Fields;
+            SyncGlobalIdCustomMode();
+        }
+
+        if (string.Equals(_loadedLayerKey, layerKey, StringComparison.Ordinal))
+        {
+            _editableExposures = nextEditable;
+            return;
+        }
+
+        _loadedLayerKey = layerKey;
+        var generation = ++_generation;
+        _editableExposures = nextEditable;
+        _result = null;
+        _saving = false;
+        _globalIdCustomMode = false;
+        _snapshot = ConsoleLayerSettingsSnapshot.Unavailable();
+
+        var defaultService = _editableExposures.FirstOrDefault()?.Service.Name ?? string.Empty;
+        _form = new SettingsForm { ServiceName = defaultService };
+        _baseline = _form.Clone();
+
+        if (Layer is null)
+        {
+            _availableFields = [];
+            _loading = false;
+            await ReportCountsAsync();
+            return;
+        }
+
+        _loading = true;
+        await ReportCountsAsync();
+
+        try
+        {
+            if (Fields is { Count: > 0 })
+            {
+                _availableFields = Fields;
+            }
+            else
+            {
+                _availableFields = [];
+                var fieldsOp = ServiceProvider.GetService<IConsoleLayerFieldsOperation>();
+                if (fieldsOp is not null)
+                {
+                    var fieldsResult = await fieldsOp.GetFieldsAsync(Layer.LayerId);
+                    if (generation != _generation) return;
+                    if (fieldsResult.Bound && fieldsResult.Fields.Count > 0)
+                    {
+                        _availableFields = fieldsResult.Fields;
+                    }
+                }
+            }
+
+            await HydrateForServiceAsync(defaultService, Layer.LayerId, generation);
+        }
+        finally
+        {
+            if (generation == _generation)
+            {
+                _loading = false;
+                await ReportCountsAsync();
+            }
+        }
+    }
+
+    private async Task HydrateForServiceAsync(string serviceName, int layerId, long generation)
+    {
+        var snapshot = await LayerMetadata.GetSettingsAsync(
+            string.IsNullOrWhiteSpace(serviceName) ? null : serviceName,
+            layerId);
+        if (generation != _generation) return;
+
+        _snapshot = snapshot;
+        _form = SettingsForm.FromSnapshot(serviceName, snapshot);
+        _baseline = _form.Clone();
+        SyncGlobalIdCustomMode();
+        await ReportCountsAsync();
+    }
+
+    private void SyncGlobalIdCustomMode()
+    {
+        if (!string.IsNullOrWhiteSpace(_form.GlobalIdField)
+            && _availableFields.Count > 0
+            && !_availableFields.Any(f => string.Equals(f.Name, _form.GlobalIdField, StringComparison.Ordinal)))
+        {
+            _globalIdCustomMode = true;
+        }
+    }
+
+    private async Task OnServiceChangedAsync(ChangeEventArgs e)
+    {
+        var nextService = e.Value?.ToString() ?? string.Empty;
+        if (string.Equals(_form.ServiceName, nextService, StringComparison.Ordinal)) return;
+
+        _form.ServiceName = nextService;
+        if (Layer is not null)
+        {
+            var generation = _generation;
+            var snapshot = await LayerMetadata.GetSettingsAsync(
+                string.IsNullOrWhiteSpace(nextService) ? null : nextService,
+                Layer.LayerId);
+            if (generation != _generation) return;
+
+            _snapshot = snapshot;
+            if (snapshot.Hydrated)
+            {
+                _form = SettingsForm.FromSnapshot(nextService, snapshot);
+                _baseline = _form.Clone();
+                SyncGlobalIdCustomMode();
+            }
+        }
+
+        await ReportCountsAsync();
+    }
+
+    private Task OnMinScaleChangedAsync(ChangeEventArgs e)
+    {
+        _form.MinScale = ParseNullableDouble(e.Value);
+        return ReportCountsAsync();
+    }
+
+    private Task OnMaxScaleChangedAsync(ChangeEventArgs e)
+    {
+        _form.MaxScale = ParseNullableDouble(e.Value);
+        return ReportCountsAsync();
+    }
+
+    private Task OnDisplayFieldChangedAsync(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        _form.DisplayField = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        return ReportCountsAsync();
+    }
+
+    private Task OnTimeAwareChangedAsync(ChangeEventArgs e)
+    {
+        var isChecked = e.Value is bool b ? b : string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        _form.TimeAware = isChecked;
+        if (!isChecked)
+        {
+            _form.TimeField = null;
+        }
+        else if (string.IsNullOrWhiteSpace(_form.TimeField) && TimeFieldCandidates.Count > 0)
+        {
+            _form.TimeField = TimeFieldCandidates[0].Name;
+        }
+
+        return ReportCountsAsync();
+    }
+
+    private Task OnTimeFieldChangedAsync(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        _form.TimeField = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        return ReportCountsAsync();
+    }
+
+    private Task OnGlobalIdSelectChangedAsync(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? string.Empty;
+        if (string.Equals(value, CustomOptionValue, StringComparison.Ordinal))
+        {
+            _globalIdCustomMode = true;
+        }
+        else
+        {
+            _globalIdCustomMode = false;
+            _form.GlobalIdField = string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+
+        return ReportCountsAsync();
+    }
+
+    private Task OnGlobalIdInputChangedAsync(ChangeEventArgs e)
+    {
+        _form.GlobalIdField = e.Value?.ToString();
+        return ReportCountsAsync();
+    }
+
+    private Task OnAllowCreateCheckboxChangedAsync(ChangeEventArgs e)
+    {
+        _form.AllowCreate = ParseBool(e.Value);
+        return ReportCountsAsync();
+    }
+
+    private Task OnAllowUpdateCheckboxChangedAsync(ChangeEventArgs e)
+    {
+        _form.AllowUpdate = ParseBool(e.Value);
+        return ReportCountsAsync();
+    }
+
+    private Task OnAllowDeleteCheckboxChangedAsync(ChangeEventArgs e)
+    {
+        _form.AllowDelete = ParseBool(e.Value);
+        return ReportCountsAsync();
+    }
+
+    private Task OnSupportsAttachmentsCheckboxChangedAsync(ChangeEventArgs e)
+    {
+        _form.SupportsAttachments = ParseBool(e.Value);
+        return ReportCountsAsync();
+    }
+
+    private Task OnAllowCreateChangedAsync(bool? value)
+    {
+        _form.AllowCreate = value;
+        return ReportCountsAsync();
+    }
+
+    private Task OnAllowUpdateChangedAsync(bool? value)
+    {
+        _form.AllowUpdate = value;
+        return ReportCountsAsync();
+    }
+
+    private Task OnAllowDeleteChangedAsync(bool? value)
+    {
+        _form.AllowDelete = value;
+        return ReportCountsAsync();
+    }
+
+    private Task OnSupportsAttachmentsChangedAsync(bool? value)
+    {
+        _form.SupportsAttachments = value;
+        return ReportCountsAsync();
+    }
+
+    private Task ResetAsync()
+    {
+        _form = _baseline.Clone();
+        _globalIdCustomMode = false;
+        SyncGlobalIdCustomMode();
+        _result = null;
+        return ReportCountsAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || Layer is null) return;
+        var generation = _generation;
+        var change = BuildChange(Layer.LayerId);
+        var submitted = _form.Clone();
+        _result = null;
+
+        await Notifications.RunGuardedAsync(
+            async () =>
+            {
+                var result = await LayerMetadata.SetEditingAsync(change);
+                if (generation == _generation)
+                {
+                    _result = result;
+                    if (result.Succeeded)
+                    {
+                        _baseline = submitted;
+                    }
+                    await ReportCountsAsync();
+                }
+            },
+            setBusy: busy =>
+            {
+                if (generation == _generation)
+                {
+                    _saving = busy;
+                    _ = ReportCountsAsync();
+                    StateHasChanged();
+                }
+            },
+            failureMessage: "Couldn't save layer settings");
+
+        if (generation == _generation)
+        {
+            await ReportCountsAsync();
+        }
+    }
+
+    private ConsoleLayerEditingChange BuildChange(int layerId)
+    {
+        var trimmedGlobalId = string.IsNullOrWhiteSpace(_form.GlobalIdField) ? null : _form.GlobalIdField.Trim();
+        var baselineGlobalId = string.IsNullOrWhiteSpace(_baseline.GlobalIdField) ? null : _baseline.GlobalIdField.Trim();
+        var globalIdToSend = _snapshot.EditingHydrated && trimmedGlobalId is null && baselineGlobalId is not null
+            ? string.Empty
+            : trimmedGlobalId;
+
+        double? minScale = null;
+        var clearMinScale = false;
+        if (_form.MinScale != _baseline.MinScale)
+        {
+            if (_form.MinScale.HasValue) minScale = _form.MinScale;
+            else if (_baseline.MinScale.HasValue) clearMinScale = true;
+        }
+
+        double? maxScale = null;
+        var clearMaxScale = false;
+        if (_form.MaxScale != _baseline.MaxScale)
+        {
+            if (_form.MaxScale.HasValue) maxScale = _form.MaxScale;
+            else if (_baseline.MaxScale.HasValue) clearMaxScale = true;
+        }
+
+        string? displayField = null;
+        var clearDisplayField = false;
+        var currentDisplay = NormalizeOptional(_form.DisplayField);
+        var baselineDisplay = NormalizeOptional(_baseline.DisplayField);
+        if (!string.Equals(currentDisplay, baselineDisplay, StringComparison.Ordinal))
+        {
+            if (currentDisplay is not null) displayField = currentDisplay;
+            else if (baselineDisplay is not null) clearDisplayField = true;
+        }
+
+        string? timeField = null;
+        var clearTimeField = false;
+        var currentTime = _form.TimeAware ? NormalizeOptional(_form.TimeField) : null;
+        var baselineTime = _baseline.TimeAware ? NormalizeOptional(_baseline.TimeField) : null;
+        if (!string.Equals(currentTime, baselineTime, StringComparison.Ordinal))
+        {
+            if (currentTime is not null) timeField = currentTime;
+            else if (baselineTime is not null) clearTimeField = true;
+        }
+
+        return new ConsoleLayerEditingChange
+        {
+            ServiceName = _editableExposures.Count > 0 ? _form.ServiceName : string.Empty,
+            LayerId = layerId,
+            GlobalIdField = _editableExposures.Count > 0 ? globalIdToSend : null,
+            SupportsAttachments = _editableExposures.Count > 0 ? _form.SupportsAttachments : null,
+            AllowCreate = _editableExposures.Count > 0 ? _form.AllowCreate : null,
+            AllowUpdate = _editableExposures.Count > 0 ? _form.AllowUpdate : null,
+            AllowDelete = _editableExposures.Count > 0 ? _form.AllowDelete : null,
+            MinScale = minScale,
+            MaxScale = maxScale,
+            ClearMinScale = clearMinScale,
+            ClearMaxScale = clearMaxScale,
+            DisplayField = displayField,
+            ClearDisplayField = clearDisplayField,
+            TimeField = timeField,
+            ClearTimeField = clearTimeField,
+        };
+    }
+
+    private async Task ReportCountsAsync()
+    {
+        var unsaved = Layer is null ? 0 : ChangedFields;
+        if (unsaved != _lastReportedUnsaved)
+        {
+            _lastReportedUnsaved = unsaved;
+            if (UnsavedCountChanged.HasDelegate)
+            {
+                await UnsavedCountChanged.InvokeAsync(unsaved);
+            }
+        }
+
+        var pending = (_loading || _saving) ? 1 : 0;
+        if (pending != _lastReportedPending)
+        {
+            _lastReportedPending = pending;
+            if (PendingCountChanged.HasDelegate)
+            {
+                await PendingCountChanged.InvokeAsync(pending);
+            }
+        }
+    }
+
+    private static int CountChangedFields(SettingsForm current, SettingsForm baseline) =>
+        (string.Equals(current.ServiceName, baseline.ServiceName, StringComparison.Ordinal) ? 0 : 1)
+        + (string.Equals(NormalizeOptional(current.GlobalIdField), NormalizeOptional(baseline.GlobalIdField), StringComparison.Ordinal) ? 0 : 1)
+        + (current.SupportsAttachments == baseline.SupportsAttachments ? 0 : 1)
+        + (current.AllowCreate == baseline.AllowCreate ? 0 : 1)
+        + (current.AllowUpdate == baseline.AllowUpdate ? 0 : 1)
+        + (current.AllowDelete == baseline.AllowDelete ? 0 : 1)
+        + (current.MinScale == baseline.MinScale ? 0 : 1)
+        + (current.MaxScale == baseline.MaxScale ? 0 : 1)
+        + (string.Equals(NormalizeOptional(current.DisplayField), NormalizeOptional(baseline.DisplayField), StringComparison.Ordinal) ? 0 : 1)
+        + (current.TimeAware == baseline.TimeAware && string.Equals(NormalizeOptional(current.TimeField), NormalizeOptional(baseline.TimeField), StringComparison.Ordinal) ? 0 : 1);
+
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static bool IsDateField(ConsoleLayerField field)
+    {
+        if (string.IsNullOrWhiteSpace(field.Type)) return false;
+        return field.Type.Contains("date", StringComparison.OrdinalIgnoreCase)
+            || field.Type.Contains("time", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string FormatFieldOption(ConsoleLayerField field) =>
+        !string.IsNullOrWhiteSpace(field.Alias) && !string.Equals(field.Alias, field.Name, StringComparison.Ordinal)
+            ? $"{field.Alias} ({field.Name})"
+            : field.Name;
+
+    private static string FormatScale(double? value) =>
+        value.HasValue ? value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+
+    private static double? ParseNullableDouble(object? value)
+    {
+        var text = value?.ToString();
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+    }
+
+    private static bool ParseBool(object? value) =>
+        value is bool b ? b : string.Equals(value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+
+    private sealed class SettingsForm
+    {
+        public string ServiceName { get; set; } = string.Empty;
+        public string? GlobalIdField { get; set; }
+        public bool? SupportsAttachments { get; set; }
+        public bool? AllowCreate { get; set; }
+        public bool? AllowUpdate { get; set; }
+        public bool? AllowDelete { get; set; }
+        public double? MinScale { get; set; }
+        public double? MaxScale { get; set; }
+        public string? DisplayField { get; set; }
+        public bool TimeAware { get; set; }
+        public string? TimeField { get; set; }
+
+        public static SettingsForm FromSnapshot(string serviceName, ConsoleLayerSettingsSnapshot snapshot) => new()
+        {
+            ServiceName = serviceName,
+            GlobalIdField = snapshot.EditingHydrated ? snapshot.GlobalIdField : null,
+            SupportsAttachments = snapshot.EditingHydrated ? (snapshot.SupportsAttachments ?? false) : null,
+            AllowCreate = snapshot.EditingHydrated ? (snapshot.AllowCreate ?? false) : null,
+            AllowUpdate = snapshot.EditingHydrated ? (snapshot.AllowUpdate ?? false) : null,
+            AllowDelete = snapshot.EditingHydrated ? (snapshot.AllowDelete ?? false) : null,
+            MinScale = snapshot.DisplayHydrated ? snapshot.MinScale : null,
+            MaxScale = snapshot.DisplayHydrated ? snapshot.MaxScale : null,
+            DisplayField = snapshot.DisplayHydrated ? snapshot.DisplayField : null,
+            TimeAware = !string.IsNullOrWhiteSpace(snapshot.TimeField),
+            TimeField = snapshot.TimeField,
+        };
+
+        public SettingsForm Clone() => new()
+        {
+            ServiceName = ServiceName,
+            GlobalIdField = GlobalIdField,
+            SupportsAttachments = SupportsAttachments,
+            AllowCreate = AllowCreate,
+            AllowUpdate = AllowUpdate,
+            AllowDelete = AllowDelete,
+            MinScale = MinScale,
+            MaxScale = MaxScale,
+            DisplayField = DisplayField,
+            TimeAware = TimeAware,
+            TimeField = TimeField,
+        };
+    }
+}

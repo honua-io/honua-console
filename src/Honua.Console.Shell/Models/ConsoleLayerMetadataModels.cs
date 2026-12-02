@@ -16,6 +16,73 @@ public sealed record ConsoleLayerEditingChange
     public bool? AllowUpdate { get; init; }
 
     public bool? AllowDelete { get; init; }
+
+    public double? MinScale { get; init; }
+
+    public double? MaxScale { get; init; }
+
+    public bool ClearMinScale { get; init; }
+
+    public bool ClearMaxScale { get; init; }
+
+    public string? DisplayField { get; init; }
+
+    public bool ClearDisplayField { get; init; }
+
+    public string? TimeField { get; init; }
+
+    public bool ClearTimeField { get; init; }
+
+    public bool HasDisplayChanges =>
+        MinScale.HasValue
+        || MaxScale.HasValue
+        || ClearMinScale
+        || ClearMaxScale
+        || DisplayField is not null
+        || ClearDisplayField;
+
+    public bool HasTimeChanges => TimeField is not null || ClearTimeField;
+}
+
+public sealed record ConsoleLayerSettingsSnapshot
+{
+    public bool Hydrated { get; init; }
+
+    public bool EditingHydrated { get; init; }
+
+    public bool DisplayHydrated { get; init; }
+
+    public string? Detail { get; init; }
+
+    public int LayerId { get; init; }
+
+    public string? ServiceName { get; init; }
+
+    public double? MinScale { get; init; }
+
+    public double? MaxScale { get; init; }
+
+    public string? DisplayField { get; init; }
+
+    public string? TimeField { get; init; }
+
+    public string? GlobalIdField { get; init; }
+
+    public bool? SupportsAttachments { get; init; }
+
+    public bool? AllowCreate { get; init; }
+
+    public bool? AllowUpdate { get; init; }
+
+    public bool? AllowDelete { get; init; }
+
+    public static ConsoleLayerSettingsSnapshot Unavailable(string? detail = null) => new()
+    {
+        Hydrated = false,
+        EditingHydrated = false,
+        DisplayHydrated = false,
+        Detail = detail,
+    };
 }
 
 public sealed record ConsoleSetLayerMetadataResult : ConsoleOperationResult<ConsoleSetLayerMetadataResult>;

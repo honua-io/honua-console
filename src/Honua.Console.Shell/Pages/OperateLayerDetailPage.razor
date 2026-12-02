@@ -38,17 +38,94 @@
     {
         @if (V4Enabled)
         {
-            <ConsolePageHeading Title="@_exposures[0].Layer.Name">
-                <LayerSummaryV4 Exposure="_exposures[0]" />
-            </ConsolePageHeading>
-            <ConsolePanel Title="Layer preview" HeadingId="layer-preview-heading">
-                <div data-layer-preview><p class="console-muted">Live map rendered by honua-server through the Console map proxy.</p>
-                        <LayerMapPreview Layer="_exposures[0].Layer" EnvironmentId="@_environmentId" /></div>
-            </ConsolePanel>
-            @LayerOverview
-            <ConsolePanel Title="Fields and domains" HeadingId="layer-fields-heading">
-                @Fields
-            </ConsolePanel>
+            <div class="layer-workbench" data-layer-workbench>
+                <ConsolePageHeading Title="@_exposures[0].Layer.Name">
+                    <ChildContent>
+                        <LayerSummaryV4 Exposure="_exposures[0]" />
+                    </ChildContent>
+                    <Actions>
+                        <a class="console-button-link console-button-secondary layer-workbench-action"
+                           href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForService(_exposures[0].Service.Name)))"
+                           data-layer-view-service-link>View service</a>
+                        <a class="console-button-link console-button-secondary layer-workbench-action"
+                           href="@Navigation.ToConsoleHref(ExportPresentation.NewExportRoute(_exposures[0].Service.Name, _exposures[0].Layer.LayerId, _exposures[0].Layer.Name))"
+                           data-layer-export-link>Export as files</a>
+                    </Actions>
+                </ConsolePageHeading>
+
+                <div class="layer-workbench-tabs-bar" data-layer-workbench-tabs>
+                    <ConsoleTabs Tabs="WorkbenchTabs" Label="Layer workbench" SelectedId="@_selectedTab" SelectedIdChanged="OnTabSelected" />
+                </div>
+
+                <section id="layer-overview-panel" class="layer-workbench-tabpanel" role="tabpanel"
+                         aria-labelledby="@OverviewTabId" hidden="@(_selectedTab != OverviewTabId)" tabindex="0"
+                         data-layer-tab-panel="overview">
+                    <ConsolePanel Title="Layer preview" HeadingId="layer-preview-heading">
+                        <div data-layer-preview>
+                            <p class="console-muted">Live map rendered by honua-server through the Console map proxy.</p>
+                            <LayerMapPreview Layer="_exposures[0].Layer" EnvironmentId="@_environmentId" />
+                        </div>
+                    </ConsolePanel>
+                    <LayerOverviewV4 Exposures="_exposures" ShowExportAction="false" />
+                    <DiscoveryMetadataEditor Address="@Honua.Console.Contracts.DiscoveryMetadataAddress.ForLayer(_exposures[0].Layer.LayerId)"
+                                             UnsavedChanged="@(summary => _metadataUnsaved = summary)" />
+                </section>
+
+                <section id="layer-fields-panel" class="layer-workbench-tabpanel" role="tabpanel"
+                         aria-labelledby="@FieldsTabId" hidden="@(_selectedTab != FieldsTabId)" tabindex="0"
+                         data-layer-tab-panel="fields">
+                    @if (_mountedTabs.Contains(FieldsTabId))
+                    {
+                        <LayerFieldsAndFilterPanel @key="_exposures[0].Layer.LayerId"
+                                                   LayerId="_exposures[0].Layer.LayerId"
+                                                   LayerName="@_exposures[0].Layer.Name"
+                                                   UnsavedCountChanged="@(count => _fieldsUnsaved = count)"
+                                                   PendingCountChanged="@(count => _fieldsPending = count)"
+                                                   FieldsLoaded="OnFieldsLoaded" />
+                    }
+                </section>
+
+                <section id="layer-style-panel" class="layer-workbench-tabpanel" role="tabpanel"
+                         aria-labelledby="@StyleTabId" hidden="@(_selectedTab != StyleTabId)" tabindex="0"
+                         data-layer-tab-panel="style">
+                    @if (_mountedTabs.Contains(StyleTabId))
+                    {
+                        <LayerStyleBuilderPanel @key="CanonicalResourceId"
+                                                ResourceId="@CanonicalResourceId"
+                                                GeometryType="@_exposures[0].Layer.Geometry"
+                                                Fields="_sharedFields"
+                                                UnsavedCountChanged="@(count => _styleUnsaved = count)"
+                                                PendingCountChanged="@(count => _stylePending = count)" />
+                    }
+                </section>
+
+                <section id="layer-settings-panel" class="layer-workbench-tabpanel" role="tabpanel"
+                         aria-labelledby="@SettingsTabId" hidden="@(_selectedTab != SettingsTabId)" tabindex="0"
+                         data-layer-tab-panel="settings">
+                    @if (_mountedTabs.Contains(SettingsTabId))
+                    {
+                        <LayerSettingsPanel @key="CanonicalResourceId"
+                                            Exposures="_exposures"
+                                            Fields="_sharedFields"
+                                            UnsavedCountChanged="@(count => _settingsUnsaved = count)"
+                                            PendingCountChanged="@(count => _settingsPending = count)" />
+                    }
+                </section>
+
+                <section id="layer-relationships-panel" class="layer-workbench-tabpanel" role="tabpanel"
+                         aria-labelledby="@RelationshipsTabId" hidden="@(_selectedTab != RelationshipsTabId)" tabindex="0"
+                         data-layer-tab-panel="relationships">
+                    @if (_mountedTabs.Contains(RelationshipsTabId))
+                    {
+                        <LayerRelationshipsPanel @key="_exposures[0].Layer.LayerId"
+                                                 Layer="_exposures[0].Layer"
+                                                 CatalogLayers="_catalogLayers"
+                                                 Fields="_sharedFields"
+                                                 UnsavedCountChanged="@(count => _relationshipsUnsaved = count)"
+                                                 PendingCountChanged="@(count => _relationshipsPending = count)" />
+                    }
+                </section>
+            </div>
         }
         else
         {
@@ -280,15 +357,41 @@
             }
         </section></text>;
 
-    private RenderFragment LayerOverview => @<text>
-        <LayerOverviewV4 Exposures="_exposures" Actions="LayerActions" />
-        <DiscoveryMetadataEditor Address="@Honua.Console.Contracts.DiscoveryMetadataAddress.ForLayer(_exposures[0].Layer.LayerId)"
-            UnsavedChanged="@(summary => _metadataUnsaved = summary)" />
-    </text>;
+    private const string OverviewTabId = "layer-overview-tab";
+    private const string FieldsTabId = "layer-fields-tab";
+    private const string StyleTabId = "layer-style-tab";
+    private const string SettingsTabId = "layer-settings-tab";
+    private const string RelationshipsTabId = "layer-relationships-tab";
 
+    private IReadOnlyList<ConsoleTab> WorkbenchTabs =>
+    [
+        new(OverviewTabId, "Overview & Preview", "layer-overview-panel"),
+        new(FieldsTabId, "Fields & Filter", "layer-fields-panel")
+        {
+            Count = _sharedFields is { Count: > 0 } ? _sharedFields.Count : null
+        },
+        new(StyleTabId, "Style & Popups", "layer-style-panel"),
+        new(SettingsTabId, "Settings & Editing", "layer-settings-panel"),
+        new(RelationshipsTabId, "Relationships", "layer-relationships-panel")
+    ];
 
     private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
     private ConsoleAgentUnsavedSummary _metadataUnsaved = new();
+    private int _fieldsUnsaved;
+    private int _styleUnsaved;
+    private int _settingsUnsaved;
+    private int _relationshipsUnsaved;
+    private int _fieldsPending;
+    private int _stylePending;
+    private int _settingsPending;
+    private int _relationshipsPending;
+
+    private string _selectedTab = OverviewTabId;
+    private readonly HashSet<string> _mountedTabs = new(StringComparer.Ordinal) { OverviewTabId };
+    private bool _tabInitialized;
+    private string? _lastAppliedTabQuery;
+    private bool _forceReload;
+
     private bool _loading = true;
     private object?[]? _savedDomainDraft;
     private object?[] DomainDraft => [_domainField, _domainKind, _domainName, _domainCodes, _domainRangeMin, _domainRangeMax,
@@ -301,11 +404,15 @@
         Selection = SelectedLayer is { } selected ? [selected] : [],
         Unsaved = new()
         {
-            ChangedFieldCount = _exposures.Count == 0 ? 0 : _metadataUnsaved.ChangedFieldCount +
-                _fields.Fields.Sum(layerField => _fieldEdits.TryGetValue(layerField.Name, out var edit)
-                    ? (edit.Alias != layerField.Alias ? 1 : 0) + (edit.Hidden != layerField.Hidden ? 1 : 0) : 0) +
-                (_savedDomainDraft is null ? 0 : DomainDraft.Zip(_savedDomainDraft).Count(pair => !Equals(pair.First, pair.Second))),
-            PendingOperationCount = _metadataUnsaved.PendingOperationCount + (_loading ? 1 : 0) + (_savingField ? 1 : 0) + (_savingDomain ? 1 : 0)
+            ChangedFieldCount = _exposures.Count == 0 ? 0 : V4Enabled
+                ? _metadataUnsaved.ChangedFieldCount + _fieldsUnsaved + _styleUnsaved + _settingsUnsaved + _relationshipsUnsaved
+                : _metadataUnsaved.ChangedFieldCount +
+                    _fields.Fields.Sum(layerField => _fieldEdits.TryGetValue(layerField.Name, out var edit)
+                        ? (edit.Alias != layerField.Alias ? 1 : 0) + (edit.Hidden != layerField.Hidden ? 1 : 0) : 0) +
+                    (_savedDomainDraft is null ? 0 : DomainDraft.Zip(_savedDomainDraft).Count(pair => !Equals(pair.First, pair.Second))),
+            PendingOperationCount = _metadataUnsaved.PendingOperationCount + (_loading ? 1 : 0) + (V4Enabled
+                ? _fieldsPending + _stylePending + _settingsPending + _relationshipsPending
+                : (_savingField ? 1 : 0) + (_savingDomain ? 1 : 0))
         }
     };
 
@@ -314,7 +421,12 @@
     [Parameter]
     public string ResourceId { get; set; } = string.Empty;
 
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
     private IReadOnlyList<OperateLayerExposure> _exposures = [];
+    private IReadOnlyList<OperateServiceLayer> _catalogLayers = [];
+    private IReadOnlyList<ConsoleLayerField>? _sharedFields;
     private IReadOnlyList<string> _ambiguousResourceIds = [];
     private string CanonicalResourceId => _exposures[0].Layer.CanonicalResourceId;
     private string _serviceSummary = string.Empty;
@@ -358,8 +470,17 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        ApplyTabFromQuery();
+
         var resourceId = ResourceId;
-        if (!string.Equals(_requestedResourceId, resourceId, StringComparison.Ordinal))
+        var resourceChanged = !string.Equals(_requestedResourceId, resourceId, StringComparison.Ordinal);
+        if (!resourceChanged && !_forceReload)
+        {
+            return;
+        }
+
+        _forceReload = false;
+        if (resourceChanged)
         {
             _requestedResourceId = resourceId;
             ++_layerGeneration;
@@ -375,13 +496,19 @@
         if (generation != _layerGeneration) return;
         _environmentId = environmentId;
         _exposures = view.FindExposures(resourceId);
+        _catalogLayers = view.Services
+            .SelectMany(service => service.Layers)
+            .GroupBy(layer => layer.LayerId)
+            .Select(group => group.First())
+            .OrderBy(layer => layer.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         _readFailure = _exposures.Count == 0 ? view.ReadFailure() : null;
         if (attempt is { } read) PublicationContext!.CompleteRead(read, _exposures);
         _ambiguousResourceIds = view.MatchingCanonicalResourceIds(resourceId);
         _serviceSummary = string.Join(", ", _exposures.Select(exposure => exposure.Service.DisplayName));
         _states = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Layers", "Services");
 
-        if (_exposures.Count > 0)
+        if (_exposures.Count > 0 && !V4Enabled)
         {
             await LoadFieldsAsync(generation);
             if (generation != _layerGeneration) return;
@@ -390,11 +517,66 @@
         _loading = false;
     }
 
-    private Task RetryAsync() => OnParametersSetAsync();
+    private Task RetryAsync()
+    {
+        _forceReload = true;
+        return OnParametersSetAsync();
+    }
+
+    private static string TabIdForSlug(string? slug) => slug?.Trim().ToLowerInvariant() switch
+    {
+        "fields" => FieldsTabId,
+        "style" => StyleTabId,
+        "settings" => SettingsTabId,
+        "relationships" => RelationshipsTabId,
+        _ => OverviewTabId
+    };
+
+    private static string SlugForTabId(string tabId) => tabId switch
+    {
+        FieldsTabId => "fields",
+        StyleTabId => "style",
+        SettingsTabId => "settings",
+        RelationshipsTabId => "relationships",
+        _ => "overview"
+    };
+
+    private void ApplyTabFromQuery()
+    {
+        if (!_tabInitialized || !string.Equals(_lastAppliedTabQuery, Tab, StringComparison.Ordinal))
+        {
+            _tabInitialized = true;
+            _lastAppliedTabQuery = Tab;
+            var targetTab = TabIdForSlug(Tab);
+            _selectedTab = targetTab;
+            _mountedTabs.Add(targetTab);
+        }
+    }
+
+    private void OnTabSelected(string tabId)
+    {
+        _selectedTab = tabId;
+        _mountedTabs.Add(tabId);
+        var slug = SlugForTabId(tabId);
+        var queryValue = slug == "overview" ? null : slug;
+        _lastAppliedTabQuery = queryValue;
+        var nextUri = Navigation.GetUriWithQueryParameter("tab", queryValue);
+        if (!string.Equals(Navigation.Uri, nextUri, StringComparison.Ordinal))
+        {
+            Navigation.NavigateTo(nextUri, replace: true);
+        }
+    }
+
+    private void OnFieldsLoaded(IReadOnlyList<ConsoleLayerField> fields)
+    {
+        _sharedFields = fields;
+    }
 
     private void ResetLayerEdits()
     {
         _exposures = [];
+        _catalogLayers = [];
+        _sharedFields = null;
         _readFailure = null;
         _ambiguousResourceIds = [];
         _states = [];
@@ -403,6 +585,10 @@
         _fields = ConsoleLayerFields.Unbound("Loading…");
         _fieldEdits.Clear();
         _metadataUnsaved = new();
+        _fieldsUnsaved = _styleUnsaved = _settingsUnsaved = _relationshipsUnsaved = 0;
+        _fieldsPending = _stylePending = _settingsPending = _relationshipsPending = 0;
+        _mountedTabs.Clear();
+        _mountedTabs.Add(_selectedTab);
         _savedDomainDraft = null;
         _domainField = _domainName = _domainCodes = string.Empty;
         _domainMergePolicy = _domainSplitPolicy = _defaultValueText = string.Empty;

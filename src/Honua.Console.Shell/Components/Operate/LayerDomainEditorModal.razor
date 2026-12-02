@@ -1,0 +1,590 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
+
+@if (Field is { } field)
+{
+    <div class="layer-domain-modal-backdrop"
+         data-domain-modal
+         @onclick="CancelAsync"
+         @onkeydown="HandleKeyDown">
+        <div class="layer-domain-modal"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="layer-domain-modal-title"
+             @onclick:stopPropagation="true">
+            <header class="layer-domain-modal-header">
+                <div>
+                    <h2 id="layer-domain-modal-title">Domain &amp; default value</h2>
+                    <p class="console-muted">
+                        <code class="console-mono">@field.Name</code>
+                        @if (!string.IsNullOrWhiteSpace(field.Type))
+                        {
+                            <span> · @FormatFieldType(field.Type)</span>
+                        }
+                    </p>
+                </div>
+                <button type="button"
+                        class="console-button console-button-secondary"
+                        aria-label="Close domain editor"
+                        disabled="@Saving"
+                        data-domain-close
+                        @onclick="CancelAsync">
+                    ×
+                </button>
+            </header>
+
+            <div class="layer-domain-modal-body">
+                <div class="layer-domain-form-grid">
+                    <label class="console-field">
+                        <span class="console-label">Domain type</span>
+                        <select class="console-input"
+                                aria-label="Domain type"
+                                value="@_domainKind"
+                                disabled="@Saving"
+                                data-domain-type
+                                @onchange="OnDomainKindChangedAsync">
+                            <option value="@ConsoleDomainKind.None">None</option>
+                            <option value="@ConsoleDomainKind.CodedValue">Coded value</option>
+                            <option value="@ConsoleDomainKind.Range">Range</option>
+                        </select>
+                    </label>
+
+                    @if (_domainKind != ConsoleDomainKind.None)
+                    {
+                        <label class="console-field">
+                            <span class="console-label">Domain name</span>
+                            <input class="console-input"
+                                   aria-label="Domain name"
+                                   value="@_domainName"
+                                   disabled="@Saving"
+                                   placeholder="@($"{field.Name}_domain")"
+                                   data-domain-name
+                                   @oninput="e => OnDomainNameChangedAsync(e.Value?.ToString())"
+                                   @onchange="e => OnDomainNameChangedAsync(e.Value?.ToString())" />
+                        </label>
+                    }
+                </div>
+
+                @if (_domainKind == ConsoleDomainKind.None)
+                {
+                    <p class="console-muted" data-domain-none-note>
+                        Saving with Domain type set to None removes any domain currently assigned to <code>@field.Name</code>.
+                    </p>
+                }
+                else if (_domainKind == ConsoleDomainKind.CodedValue)
+                {
+                    <div class="console-field">
+                        <div class="layer-domain-coded-header">
+                            <span class="console-label">Coded values</span>
+                            <button type="button"
+                                    class="console-button console-button-secondary"
+                                    disabled="@Saving"
+                                    data-coded-add
+                                    @onclick="AddCodedRowAsync">
+                                + Add row
+                            </button>
+                        </div>
+                        <table class="console-table layer-domain-coded-table" data-domain-coded-table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Label</th>
+                                    <th scope="col"><span class="console-sr-only">Remove</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var i = 0; i < _codedRows.Count; i++)
+                                {
+                                    var rowIndex = i;
+                                    var row = _codedRows[rowIndex];
+                                    <tr data-coded-row>
+                                        <td>
+                                            <input class="console-input console-mono"
+                                                   value="@row.Code"
+                                                   disabled="@Saving"
+                                                   placeholder="1"
+                                                   aria-label="@($"Code {rowIndex + 1}")"
+                                                   data-coded-code
+                                                   @oninput="e => UpdateCodedRowCodeAsync(rowIndex, e.Value?.ToString())"
+                                                   @onchange="e => UpdateCodedRowCodeAsync(rowIndex, e.Value?.ToString())" />
+                                        </td>
+                                        <td>
+                                            <input class="console-input"
+                                                   value="@row.Label"
+                                                   disabled="@Saving"
+                                                   placeholder="Active"
+                                                   aria-label="@($"Label {rowIndex + 1}")"
+                                                   data-coded-label
+                                                   @oninput="e => UpdateCodedRowLabelAsync(rowIndex, e.Value?.ToString())"
+                                                   @onchange="e => UpdateCodedRowLabelAsync(rowIndex, e.Value?.ToString())" />
+                                        </td>
+                                        <td>
+                                            <button type="button"
+                                                    class="console-button console-button-secondary"
+                                                    disabled="@Saving"
+                                                    aria-label="@($"Remove coded value row {rowIndex + 1}")"
+                                                    data-coded-remove
+                                                    @onclick="() => RemoveCodedRowAsync(rowIndex)">
+                                                Remove
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else if (_domainKind == ConsoleDomainKind.Range)
+                {
+                    <div class="layer-domain-form-grid">
+                        <label class="console-field">
+                            <span class="console-label">Minimum</span>
+                            <input class="console-input"
+                                   type="number"
+                                   step="any"
+                                   disabled="@Saving"
+                                   placeholder="0"
+                                   aria-label="Range minimum"
+                                   data-domain-range-min
+                                   @bind="_rangeMin"
+                                   @bind:after="OnDraftChangedAsync" />
+                        </label>
+                        <label class="console-field">
+                            <span class="console-label">Maximum</span>
+                            <input class="console-input"
+                                   type="number"
+                                   step="any"
+                                   disabled="@Saving"
+                                   placeholder="100"
+                                   aria-label="Range maximum"
+                                   data-domain-range-max
+                                   @bind="_rangeMax"
+                                   @bind:after="OnDraftChangedAsync" />
+                        </label>
+                    </div>
+                }
+
+                @if (_domainKind != ConsoleDomainKind.None)
+                {
+                    <div class="layer-domain-form-grid">
+                        <label class="console-field">
+                            <span class="console-label">Merge policy</span>
+                            <select class="console-input"
+                                    aria-label="Merge policy"
+                                    disabled="@Saving"
+                                    data-domain-merge-policy
+                                    @bind="_mergePolicy"
+                                    @bind:after="OnDraftChangedAsync">
+                                <option value="">Unchanged</option>
+                                <option value="esriMPTDefaultValue">Default value</option>
+                                <option value="esriMPTSumValues">Sum values</option>
+                                <option value="esriMPTAreaWeighted">Area weighted</option>
+                                @if (IsCustomMergePolicy(_mergePolicy))
+                                {
+                                    <option value="@_mergePolicy">@_mergePolicy</option>
+                                }
+                            </select>
+                        </label>
+
+                        <label class="console-field">
+                            <span class="console-label">Split policy</span>
+                            <select class="console-input"
+                                    aria-label="Split policy"
+                                    disabled="@Saving"
+                                    data-domain-split-policy
+                                    @bind="_splitPolicy"
+                                    @bind:after="OnDraftChangedAsync">
+                                <option value="">Unchanged</option>
+                                <option value="esriSPTDefaultValue">Default value</option>
+                                <option value="esriSPTDuplicate">Duplicate</option>
+                                <option value="esriSPTGeometryRatio">Geometry ratio</option>
+                                @if (IsCustomSplitPolicy(_splitPolicy))
+                                {
+                                    <option value="@_splitPolicy">@_splitPolicy</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                }
+
+                <div class="layer-domain-form-grid">
+                    <label class="console-field">
+                        <span class="console-label">Default value</span>
+                        <input class="console-input"
+                               aria-label="Default value"
+                               value="@_defaultValueText"
+                               disabled="@(Saving || _clearDefaultValue)"
+                               placeholder="Optional scalar, e.g. 1 or Active"
+                               data-domain-default-value
+                               @oninput="e => OnDefaultValueChangedAsync(e.Value?.ToString())"
+                               @onchange="e => OnDefaultValueChangedAsync(e.Value?.ToString())" />
+                    </label>
+                    <label class="console-checkbox-label">
+                        <input type="checkbox"
+                               checked="@_clearDefaultValue"
+                               disabled="@Saving"
+                               data-domain-default-clear
+                               @onchange="e => OnClearDefaultChangedAsync(e.Value is bool b && b)" />
+                        <span>Clear default value</span>
+                    </label>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(_validationError))
+                {
+                    <div class="console-state console-state-danger" role="alert" data-domain-validation-error>
+                        <p>@_validationError</p>
+                    </div>
+                }
+
+                @if (Result is { Succeeded: false } failedResult)
+                {
+                    <div class="console-state console-state-danger" role="status" data-domain-modal-result>
+                        <p class="console-kicker">@failedResult.State</p>
+                        <p>@failedResult.Detail</p>
+                    </div>
+                }
+            </div>
+
+            <footer class="layer-domain-modal-footer">
+                <button type="button"
+                        class="console-button console-button-secondary"
+                        disabled="@Saving"
+                        data-domain-cancel
+                        @onclick="CancelAsync">
+                    Cancel
+                </button>
+                <button type="button"
+                        class="console-button"
+                        disabled="@Saving"
+                        data-domain-save
+                        @onclick="SubmitAsync">
+                    @(Saving ? "Saving…" : "Save domain")
+                </button>
+            </footer>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public ConsoleLayerField? Field { get; set; }
+    [Parameter] public bool Saving { get; set; }
+    [Parameter] public ConsoleSetDomainResult? Result { get; set; }
+    [Parameter] public EventCallback<ConsoleDomainAuthoring> OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback<int> UnsavedCountChanged { get; set; }
+
+    private ConsoleLayerField? _seededField;
+    private ConsoleDomainKind _domainKind = ConsoleDomainKind.None;
+    private string _domainName = string.Empty;
+    private List<CodedValueRow> _codedRows = [];
+    private double? _rangeMin;
+    private double? _rangeMax;
+    private string _mergePolicy = string.Empty;
+    private string _splitPolicy = string.Empty;
+    private string _defaultValueText = string.Empty;
+    private string _initialDefaultValueText = string.Empty;
+    private bool _clearDefaultValue;
+    private string? _validationError;
+    private int _lastReportedUnsaved;
+
+    private sealed class CodedValueRow
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Field is null)
+        {
+            if (_seededField is not null)
+            {
+                _seededField = null;
+                _validationError = null;
+                await EmitUnsavedCountAsync(0);
+            }
+
+            return;
+        }
+
+        if (!ReferenceEquals(_seededField, Field))
+        {
+            _seededField = Field;
+            SeedFromField(Field);
+            await EmitUnsavedCountAsync(0);
+        }
+    }
+
+    private void SeedFromField(ConsoleLayerField field)
+    {
+        _domainKind = field.DomainKind;
+        _domainName = field.DomainName ?? string.Empty;
+        _codedRows = field.CodedValues
+            .Select(cv => new CodedValueRow { Code = cv.Code, Label = cv.Label })
+            .ToList();
+        if (_domainKind == ConsoleDomainKind.CodedValue && _codedRows.Count == 0)
+        {
+            _codedRows.Add(new CodedValueRow());
+        }
+
+        _rangeMin = field.RangeMin;
+        _rangeMax = field.RangeMax;
+        _mergePolicy = field.MergePolicy ?? string.Empty;
+        _splitPolicy = field.SplitPolicy ?? string.Empty;
+        _defaultValueText = _initialDefaultValueText = field.DefaultValueText ?? string.Empty;
+        _clearDefaultValue = false;
+        _validationError = null;
+    }
+
+    private Task OnDomainKindChangedAsync(ChangeEventArgs args)
+    {
+        if (Enum.TryParse<ConsoleDomainKind>(args.Value?.ToString(), ignoreCase: true, out var parsed))
+        {
+            _domainKind = parsed;
+            if (_domainKind == ConsoleDomainKind.CodedValue && _codedRows.Count == 0)
+            {
+                _codedRows.Add(new CodedValueRow());
+            }
+
+            _validationError = null;
+        }
+
+        return OnDraftChangedAsync();
+    }
+
+    private Task OnDomainNameChangedAsync(string? value)
+    {
+        _domainName = value ?? string.Empty;
+        return OnDraftChangedAsync();
+    }
+
+    private Task AddCodedRowAsync()
+    {
+        _codedRows.Add(new CodedValueRow());
+        _validationError = null;
+        return OnDraftChangedAsync();
+    }
+
+    private Task RemoveCodedRowAsync(int index)
+    {
+        if (index >= 0 && index < _codedRows.Count)
+        {
+            _codedRows.RemoveAt(index);
+        }
+
+        _validationError = null;
+        return OnDraftChangedAsync();
+    }
+
+    private Task UpdateCodedRowCodeAsync(int index, string? value)
+    {
+        if (index >= 0 && index < _codedRows.Count)
+        {
+            _codedRows[index].Code = value ?? string.Empty;
+            _validationError = null;
+        }
+
+        return OnDraftChangedAsync();
+    }
+
+    private Task UpdateCodedRowLabelAsync(int index, string? value)
+    {
+        if (index >= 0 && index < _codedRows.Count)
+        {
+            _codedRows[index].Label = value ?? string.Empty;
+            _validationError = null;
+        }
+
+        return OnDraftChangedAsync();
+    }
+
+    private Task OnDefaultValueChangedAsync(string? value)
+    {
+        _defaultValueText = value ?? string.Empty;
+        return OnDraftChangedAsync();
+    }
+
+    private Task OnClearDefaultChangedAsync(bool clear)
+    {
+        _clearDefaultValue = clear;
+        return OnDraftChangedAsync();
+    }
+
+    private Task OnDraftChangedAsync()
+    {
+        _validationError = null;
+        return EmitUnsavedCountAsync(ComputeDirtyCount());
+    }
+
+    private int ComputeDirtyCount()
+    {
+        if (_seededField is null)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        if (_domainKind != _seededField.DomainKind) count++;
+        if (!string.Equals(_domainName, _seededField.DomainName ?? string.Empty, StringComparison.Ordinal)) count++;
+        if (_rangeMin != _seededField.RangeMin) count++;
+        if (_rangeMax != _seededField.RangeMax) count++;
+        if (!string.Equals(_mergePolicy, _seededField.MergePolicy ?? string.Empty, StringComparison.Ordinal)) count++;
+        if (!string.Equals(_splitPolicy, _seededField.SplitPolicy ?? string.Empty, StringComparison.Ordinal)) count++;
+        if (!string.Equals(_defaultValueText, _initialDefaultValueText, StringComparison.Ordinal)) count++;
+        if (_clearDefaultValue) count++;
+
+        if (_domainKind == ConsoleDomainKind.CodedValue)
+        {
+            var currentCoded = _codedRows
+                .Where(r => !string.IsNullOrWhiteSpace(r.Code) || !string.IsNullOrWhiteSpace(r.Label))
+                .Select(r => new ConsoleCodedValue(r.Code.Trim(), r.Label.Trim()))
+                .ToArray();
+            if (!currentCoded.SequenceEqual(_seededField.CodedValues))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private Task EmitUnsavedCountAsync(int count)
+    {
+        if (count == _lastReportedUnsaved)
+        {
+            return Task.CompletedTask;
+        }
+
+        _lastReportedUnsaved = count;
+        return UnsavedCountChanged.InvokeAsync(count);
+    }
+
+    private Task HandleKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape" && !Saving)
+        {
+            return CancelAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task CancelAsync()
+    {
+        if (Saving)
+        {
+            return Task.CompletedTask;
+        }
+
+        return OnCancel.InvokeAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (Field is null || Saving)
+        {
+            return;
+        }
+
+        _validationError = null;
+        IReadOnlyList<ConsoleCodedValue> codedValues = [];
+
+        if (_domainKind == ConsoleDomainKind.CodedValue)
+        {
+            var populated = new List<ConsoleCodedValue>();
+            foreach (var row in _codedRows)
+            {
+                var code = (row.Code ?? string.Empty).Trim();
+                var label = (row.Label ?? string.Empty).Trim();
+                if (code.Length == 0 && label.Length == 0)
+                {
+                    continue;
+                }
+
+                if (code.Length == 0)
+                {
+                    _validationError = "Every coded value row must have a code.";
+                    return;
+                }
+
+                populated.Add(new ConsoleCodedValue(code, label.Length == 0 ? code : label));
+            }
+
+            if (populated.Count == 0)
+            {
+                _validationError = "Add at least one coded value row, or set Domain type to None to clear the domain.";
+                return;
+            }
+
+            codedValues = populated;
+        }
+        else if (_domainKind == ConsoleDomainKind.Range)
+        {
+            if (_rangeMin is null || _rangeMax is null)
+            {
+                _validationError = "Enter both a minimum and maximum value for the range domain.";
+                return;
+            }
+
+            if (_rangeMin > _rangeMax)
+            {
+                _validationError = "Range minimum must be less than or equal to maximum.";
+                return;
+            }
+        }
+
+        var trimmedDefault = _defaultValueText.Trim();
+        var initialTrimmed = _initialDefaultValueText.Trim();
+        var defaultIntent = _clearDefaultValue
+            ? ConsoleDefaultValueIntent.Clear
+            : string.Equals(trimmedDefault, initialTrimmed, StringComparison.Ordinal)
+                ? ConsoleDefaultValueIntent.Unchanged
+                : trimmedDefault.Length == 0
+                    ? ConsoleDefaultValueIntent.Clear
+                    : ConsoleDefaultValueIntent.Set;
+
+        var authoring = new ConsoleDomainAuthoring
+        {
+            FieldName = Field.Name,
+            DomainName = _domainKind == ConsoleDomainKind.None ? null : _domainName.Trim(),
+            Kind = _domainKind,
+            CodedValues = codedValues,
+            RangeMin = _domainKind == ConsoleDomainKind.Range ? _rangeMin : null,
+            RangeMax = _domainKind == ConsoleDomainKind.Range ? _rangeMax : null,
+            MergePolicy = _domainKind == ConsoleDomainKind.None || string.IsNullOrWhiteSpace(_mergePolicy) ? null : _mergePolicy,
+            SplitPolicy = _domainKind == ConsoleDomainKind.None || string.IsNullOrWhiteSpace(_splitPolicy) ? null : _splitPolicy,
+            DefaultValueIntent = defaultIntent,
+            DefaultValueText = defaultIntent == ConsoleDefaultValueIntent.Set ? trimmedDefault : null,
+        };
+
+        await OnSave.InvokeAsync(authoring);
+    }
+
+    private static bool IsCustomMergePolicy(string? policy) =>
+        !string.IsNullOrWhiteSpace(policy)
+        && policy is not ("esriMPTDefaultValue" or "esriMPTSumValues" or "esriMPTAreaWeighted");
+
+    private static bool IsCustomSplitPolicy(string? policy) =>
+        !string.IsNullOrWhiteSpace(policy)
+        && policy is not ("esriSPTDefaultValue" or "esriSPTDuplicate" or "esriSPTGeometryRatio");
+
+    private static string FormatFieldType(string fieldType) => fieldType switch
+    {
+        "esriFieldTypeString" => "String",
+        "esriFieldTypeInteger" => "Integer",
+        "esriFieldTypeSmallInteger" => "Small integer",
+        "esriFieldTypeBigInteger" => "Big integer",
+        "esriFieldTypeDouble" => "Double",
+        "esriFieldTypeSingle" => "Float",
+        "esriFieldTypeDate" => "Date",
+        "esriFieldTypeDateOnly" => "Date only",
+        "esriFieldTypeTimeOnly" => "Time only",
+        "esriFieldTypeTimestampOffset" => "Timestamp",
+        "esriFieldTypeOID" => "Object ID",
+        "esriFieldTypeGlobalID" => "Global ID",
+        "esriFieldTypeGUID" => "GUID",
+        "esriFieldTypeGeometry" => "Geometry",
+        "esriFieldTypeBlob" => "Binary",
+        _ => fieldType,
+    };
+}

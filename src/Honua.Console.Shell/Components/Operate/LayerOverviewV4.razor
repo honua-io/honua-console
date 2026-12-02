@@ -1,4 +1,5 @@
 @using System.Globalization
+@using Honua.Console.Shell.Models
 @inject NavigationManager Navigation
 <ConsolePanel Title="Web services for this layer" HeadingId="layer-web-services-heading" Class="console-layer-web-services">
     <Actions><span class="console-muted">Public URLs · copy or open</span></Actions>
@@ -19,7 +20,7 @@
                             <code>@url</code>
                             <span class="console-layer-endpoint-actions">
                                 <ConsoleCopyButton Text="@url" Label="@($"Copy {endpoint.Name} URL")" />
-                                <a class="console-button console-button-secondary console-button-small" href="@url" target="_blank" rel="noopener" aria-label="@OpenLabel(service, endpoint)">Open</a>
+                                <a class="console-button console-button-secondary console-button-small" href="@HonuaServedRoutes.BrowserHrefFor(endpoint.Name, url)" target="_blank" rel="noopener" aria-label="@OpenLabel(service, endpoint)">Open</a>
                             </span>
                         }
                         else
@@ -38,37 +39,51 @@
 </ConsolePanel>
 
 <ConsolePanel Title="Administration" HeadingId="layer-administration-heading" Class="console-service-administration">
-    @Actions
-    <dl class="console-service-kv" data-layer-administration>
-        <dt>@(Exposures.Count == 1 ? "Service" : "Services")</dt>
-        <dd>
-            @for (var i = 0; i < Exposures.Count; i++)
-            {
-                var service = Exposures[i].Service;
-                @if (i > 0) { <text>, </text> }
-                <a href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForService(service.Name)))">@service.DisplayName</a>
-            }
-        </dd>
-        <dt>Dataset</dt>
-        <dd>
-            <a href="@Navigation.ToConsoleHref($"/operate/resources/{Uri.EscapeDataString(Layer.CanonicalResourceId)}")">@Layer.CanonicalResourceName</a>
-            @if (Layer.ConnectionName is { } connection)
-            {
-                <text> on </text><code>@connection</code>
-            }
-        </dd>
-        <dt>Extent</dt>
-        <dd>@Extent</dd>
-        <dt>Enabled</dt>
-        <dd>@(Layer.Enabled ? "Enabled" : "Disabled")</dd>
-        <dt>Ownership</dt>
-        <dd>@Exposures[0].Service.MetadataOwnership</dd>
-    </dl>
+    <Actions>
+        @if (Actions is not null)
+        {
+            @Actions
+        }
+        else if (ShowExportAction)
+        {
+            <a class="console-button-link console-button-secondary console-button-small"
+               href="@Navigation.ToConsoleHref(ExportPresentation.NewExportRoute(Exposures[0].Service.Name, Layer.LayerId, Layer.Name))"
+               data-layer-admin-export-link>Export as files</a>
+        }
+    </Actions>
+    <ChildContent>
+        <dl class="console-service-kv" data-layer-administration>
+            <dt>@(Exposures.Count == 1 ? "Service" : "Services")</dt>
+            <dd>
+                @for (var i = 0; i < Exposures.Count; i++)
+                {
+                    var service = Exposures[i].Service;
+                    @if (i > 0) { <text>, </text> }
+                    <a href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForService(service.Name)))">@service.DisplayName</a>
+                }
+            </dd>
+            <dt>Dataset</dt>
+            <dd>
+                <a href="@Navigation.ToConsoleHref($"/operate/resources/{Uri.EscapeDataString(Layer.CanonicalResourceId)}")">@Layer.CanonicalResourceName</a>
+                @if (Layer.ConnectionName is { } connection)
+                {
+                    <text> on </text><code>@connection</code>
+                }
+            </dd>
+            <dt>Extent</dt>
+            <dd>@Extent</dd>
+            <dt>Enabled</dt>
+            <dd>@(Layer.Enabled ? "Enabled" : "Disabled")</dd>
+            <dt>Ownership</dt>
+            <dd>@Exposures[0].Service.MetadataOwnership</dd>
+        </dl>
+    </ChildContent>
 </ConsolePanel>
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<OperateLayerExposure> Exposures { get; set; } = [];
     [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public bool ShowExportAction { get; set; } = true;
 
     private OperateServiceLayer Layer => Exposures[0].Layer;
 

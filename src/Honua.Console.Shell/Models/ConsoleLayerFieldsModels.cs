@@ -38,6 +38,8 @@ public sealed record ConsoleLayerField
     public string? DefaultValueText { get; init; }
 
     public bool Hidden { get; init; }
+
+    public bool Removed { get; init; }
 }
 
 public enum ConsoleDomainKind
@@ -81,3 +83,26 @@ public enum ConsoleDefaultValueIntent
 }
 
 public sealed record ConsoleSetDomainResult : ConsoleOperationResult<ConsoleSetDomainResult>;
+
+public sealed record ConsoleFieldConfigurationChange(string FieldName, string? Alias, bool Hidden);
+
+public sealed record ConsoleSyncSchemaResult : ConsoleOperationResult<ConsoleSyncSchemaResult>
+{
+    public bool Unsupported { get; init; }
+
+    public IReadOnlyList<string> AddedFields { get; init; } = [];
+
+    public IReadOnlyList<string> RemovedFields { get; init; } = [];
+
+    public IReadOnlyList<string> UpdatedFields { get; init; } = [];
+
+    public int TotalFieldCount { get; init; }
+
+    public static ConsoleSyncSchemaResult NotSupported(string detail) => new()
+    {
+        Succeeded = false,
+        Unsupported = true,
+        State = "Unsupported",
+        Detail = detail,
+    };
+}

@@ -4,8 +4,6 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @inject IOperateTransitionDataSource OperateData
-@inject IConsoleLayerMetadataOperation LayerMetadata
-@inject IConsoleNotificationService Notifications
 @inject IServiceProvider ServiceProvider
 @inject NavigationManager Navigation
 
@@ -24,99 +22,47 @@
     {
         @if (V4Enabled)
         {
-            <ConsolePageHeading Title="@($"{Layer.Name} · editing")">
-                <ChildContent><p>Set the editing policy for this layer’s FeatureServer service.</p></ChildContent>
+            <ConsolePageHeading Title="@($"{Layer.Name} · settings & editing")">
+                <ChildContent><p>Configure display scale, time awareness, and FeatureServer editing policy for this layer.</p></ChildContent>
                 <Actions><LayerBackLink CanonicalResourceId="@Layer.CanonicalResourceId" /></Actions>
             </ConsolePageHeading>
+            <ConsolePanel Title="Layer settings & editing" HeadingId="layer-editing-heading" Class="console-section">
+                <LayerSettingsPanel Exposures="_exposures"
+                                    UnsavedCountChanged="OnUnsavedCountChanged"
+                                    PendingCountChanged="OnPendingCountChanged" />
+            </ConsolePanel>
         }
         else
         {
             <div class="console-page-heading">
                 <p class="console-kicker">Operate / Layers</p>
-                <h1>@Layer.Name · editing</h1>
-                <p>Set the editing policy of layer @Layer.LayerId in one of its FeatureServer services. Fields left unchanged keep their current server value.</p>
+                <h1>@Layer.Name · settings &amp; editing</h1>
+                <p>Configure display scale, time awareness, and the editing policy of layer @Layer.LayerId.</p>
                 <div class="console-detail-actions">
                     <LayerBackLink CanonicalResourceId="@Layer.CanonicalResourceId" />
                 </div>
             </div>
-        }
-
-        @if (_editableExposures.Count == 0)
-        {
-            <div class="@(V4Enabled ? "console-state console-state-warning" : "console-panel console-state-warning")" role="status" data-editing-unavailable>
-                <p>Editing policy applies to FeatureServer services, and no FeatureServer service exposes this layer.</p>
-            </div>
-        }
-        else
-        {
-            @if (V4Enabled)
-            {
-                <ConsolePanel Title="Editing policy" HeadingId="layer-editing-heading" Class="console-section">@EditingFields</ConsolePanel>
-            }
-            else
-            {
-                <section class="console-section">@EditingFields</section>
-            }
+            <section class="console-section">
+                <LayerSettingsPanel Exposures="_exposures"
+                                    UnsavedCountChanged="OnUnsavedCountChanged"
+                                    PendingCountChanged="OnPendingCountChanged" />
+            </section>
         }
     }
 </section>
 
 @code {
     private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-    private RenderFragment EditingFields => @<div data-editing-panel>
-        <div class="console-field-grid">
-            <label class="console-field">
-                <span>Service</span>
-                <select class="console-input" @bind="_edit.ServiceName" aria-label="Service" data-editing-service>
-                    @foreach (var exposure in _editableExposures)
-                    {
-                        <option value="@exposure.Service.Name">@exposure.Service.DisplayName</option>
-                    }
-                </select>
-            </label>
-            <label class="console-field">
-                <span>Global id field</span>
-                <input class="console-input" @bind="_edit.GlobalIdField" aria-label="Global id field" data-editing-globalid placeholder="(unchanged)" />
-            </label>
-            <TriStateSelect Label="Supports attachments" @bind-Value="_edit.SupportsAttachments" data-editing-attachments />
-            <TriStateSelect Label="Allow create" @bind-Value="_edit.AllowCreate" data-editing-create />
-            <TriStateSelect Label="Allow update" @bind-Value="_edit.AllowUpdate" data-editing-update />
-            <TriStateSelect Label="Allow delete" @bind-Value="_edit.AllowDelete" data-editing-delete />
-        </div>
-        <div class="console-action-row">
-            <button class="console-button" type="button" disabled="@_saving" @onclick="SaveEditingAsync" data-editing-save>
-                @(_saving ? "Saving…" : "Save editing policy")
-            </button>
-        </div>
-        @if (_result is { } result)
-        {
-            <div class="@(V4Enabled ? "console-state" : "console-panel") @(result.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-editing-result>
-                <p class="@(V4Enabled ? null : "console-kicker")">@result.State</p>
-                <p>@result.Detail</p>
-            </div>
-        }
-    </div>;
-
-    private ConsoleLayerEditingChange? _baseline;
     private long _generation;
     private bool _loading;
+    private int _changedFields;
+    private int _panelPending;
+
     private ConsoleAgentPageContext AgentContext =>
-        ConsoleAgentLayerTool.Context((_exposures.Count == 0 ? null : Layer), ConsoleAgentLayerTool.ToolRoute(ResourceId, ConsoleAgentLayerTool.Metadata),
-            new() { ChangedFieldCount = ChangedFields, PendingOperationCount = _loading || _saving ? 1 : 0 });
-    private int ChangedFields
-    {
-        get
-        {
-            if (_baseline is null || _exposures.Count == 0) return 0;
-            var current = _edit.ToChange(Layer.LayerId);
-            return (current.ServiceName == _baseline.ServiceName ? 0 : 1)
-                + (current.GlobalIdField == _baseline.GlobalIdField ? 0 : 1)
-                + (current.SupportsAttachments == _baseline.SupportsAttachments ? 0 : 1)
-                + (current.AllowCreate == _baseline.AllowCreate ? 0 : 1)
-                + (current.AllowUpdate == _baseline.AllowUpdate ? 0 : 1)
-                + (current.AllowDelete == _baseline.AllowDelete ? 0 : 1);
-        }
-    }
+        ConsoleAgentLayerTool.Context(
+            _exposures.Count == 0 ? null : Layer,
+            ConsoleAgentLayerTool.ToolRoute(ResourceId, ConsoleAgentLayerTool.Metadata),
+            new() { ChangedFieldCount = _changedFields, PendingOperationCount = (_loading ? 1 : 0) + _panelPending });
 
     [CascadingParameter] public ConsolePublicationLayerContext? PublicationContext { get; set; }
 
@@ -124,12 +70,8 @@
     public string ResourceId { get; set; } = string.Empty;
 
     private IReadOnlyList<OperateLayerExposure> _exposures = [];
-    private IReadOnlyList<OperateLayerExposure> _editableExposures = [];
     private string? _loadedResourceId;
     private OperateCapabilityState? _readFailure;
-    private EditingForm _edit = new();
-    private bool _saving;
-    private ConsoleSetLayerMetadataResult? _result;
 
     private OperateServiceLayer Layer => _exposures[0].Layer;
 
@@ -141,10 +83,8 @@
         var resourceId = ResourceId;
         _exposures = [];
         _readFailure = null;
-        _editableExposures = [];
-        _baseline = null;
-        _result = null;
-        _saving = false;
+        _changedFields = 0;
+        _panelPending = 0;
         _loading = true;
         var attempt = PublicationContext?.BeginRead(resourceId);
         try
@@ -154,11 +94,6 @@
             _exposures = view.FindExposures(resourceId);
             if (_exposures.Count == 0) _readFailure = view.ReadFailure();
             if (attempt is { } read) PublicationContext!.CompleteRead(read, _exposures);
-            _editableExposures = _exposures
-                .Where(exposure => exposure.Service.Serves(PublishProtocolCatalog.Protocols.FeatureServer))
-                .ToArray();
-            _edit = new EditingForm { ServiceName = _editableExposures.FirstOrDefault()?.Service.Name ?? string.Empty };
-            if (_exposures.Count > 0) _baseline = _edit.ToChange(Layer.LayerId);
         }
         finally
         {
@@ -172,44 +107,7 @@
         return OnParametersSetAsync();
     }
 
-    private Task SaveEditingAsync()
-    {
-        if (_saving || _exposures.Count == 0) return Task.CompletedTask;
-        var generation = _generation;
-        var change = _edit.ToChange(Layer.LayerId);
-        _result = null;
-        return Notifications.RunGuardedAsync(
-            async () =>
-            {
-                var result = await LayerMetadata.SetEditingAsync(change);
-                if (generation == _generation)
-                {
-                    _result = result;
-                    if (result.Succeeded) _baseline = change;
-                }
-            },
-            setBusy: busy => { if (generation == _generation) { _saving = busy; StateHasChanged(); } },
-            failureMessage: "Couldn't save the editing policy");
-    }
+    private void OnUnsavedCountChanged(int count) => _changedFields = count;
 
-    private sealed class EditingForm
-    {
-        public string ServiceName { get; set; } = string.Empty;
-        public string? GlobalIdField { get; set; }
-        public bool? SupportsAttachments { get; set; }
-        public bool? AllowCreate { get; set; }
-        public bool? AllowUpdate { get; set; }
-        public bool? AllowDelete { get; set; }
-
-        public ConsoleLayerEditingChange ToChange(int layerId) => new()
-        {
-            ServiceName = ServiceName,
-            LayerId = layerId,
-            GlobalIdField = string.IsNullOrWhiteSpace(GlobalIdField) ? null : GlobalIdField.Trim(),
-            SupportsAttachments = SupportsAttachments,
-            AllowCreate = AllowCreate,
-            AllowUpdate = AllowUpdate,
-            AllowDelete = AllowDelete,
-        };
-    }
+    private void OnPendingCountChanged(int count) => _panelPending = count;
 }
