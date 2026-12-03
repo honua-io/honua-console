@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createSessionDraftKeeper } from '../../src/Honua.Console.Web/wwwroot/js/console-session-draft.mjs';
+import { createSessionDraftKeeper, openStorage } from '../../src/Honua.Console.Web/wwwroot/js/console-session-draft.mjs';
 
-function field(tag, attributes = {}, value = '') {
+function field(tag, attributes = {}, value = '', label = null) {
     const attrs = Object.entries(attributes).map(([name, attrValue]) => ({ name, value: attrValue }));
+    const enclosing = label === null ? null : { querySelector: () => ({ textContent: ` ${label} ` }), textContent: label };
     return {
         tagName: tag.toUpperCase(),
         id: attributes.id ?? '',
@@ -12,7 +13,9 @@ function field(tag, attributes = {}, value = '') {
         readOnly: 'readonly' in attributes,
         attributes: attrs,
         getAttribute: name => attributes[name] ?? null,
-        closest: selector => (selector === '[data-draft-exclude]' && attributes['data-in-excluded']) ? {} : null,
+        closest: selector => selector === 'label'
+            ? enclosing
+            : (selector === '[data-draft-exclude]' && attributes['data-in-excluded']) ? {} : null,
     };
 }
 
@@ -262,4 +265,105 @@ test('a select whose options are still loading keeps its saved value for a later
     step();
     assert.equal(table.value, 'public.parcels');
     assert.equal(storage.size, 0);
+});
+
+test('a control repeated for several resources is never restored onto a different resource', () => {
+    const { keeper, page, storage, flush, step, navigate, advance } = harness();
+    const conflicts = () => [field('input', { type: 'checkbox' }), field('input', { type: 'checkbox' })];
+    keeper.noteSession(signedIn);
+    page.fields = [...conflicts(), field('input', { 'aria-label': 'Note' })];
+    page.fields[0].checked = true;
+    page.fields[2].value = 'keep theirs';
+    keeper.noteEdit();
+    flush();
+    keeper.noteSession(signedOut);
+
+    navigate('/console/auth/signin');
+    page.fields = [];
+    keeper.noteSession(signedIn);
+    navigate('/console/operate/connections/new');
+    page.fields = [field('input', { type: 'checkbox' }), field('input', { 'aria-label': 'Note' })];
+    step();
+    advance(60_000);
+    step();
+
+    assert.equal(page.fields[0].checked, false, 'the remaining conflict was never selected');
+    assert.equal(page.fields[1].value, 'keep theirs');
+    assert.equal(storage.size, 0);
+});
+
+test('a browser that blocks or fills session storage does not stop the Console', () => {
+    assert.equal(openStorage(() => { throw new Error('SecurityError'); }), null);
+    const keeper = createSessionDraftKeeper({
+        root: () => ({ querySelectorAll: () => [field('input', { 'aria-label': 'Name' }, 'Parcels')] }),
+        storage: { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {} },
+        currentRoute: () => '/console/x',
+        schedule: callback => callback(),
+        dispatch: () => {},
+    });
+    keeper.noteSession(signedIn);
+    assert.doesNotThrow(() => keeper.noteEdit());
+});
+
+// Mirrors the add-connection page: inputs inside a <label> whose first <span> names them.
+function addConnectionForm() {
+    return [
+        field('input', {}, '', 'Connection name'),
+        field('select', { 'aria-label': 'Credential source', 'data-credential-source': '' }, 'inline'),
+        field('input', {}, '', 'Host'),
+        field('input', {}, '', 'Username'),
+        field('input', { type: 'password' }, '', 'Password'),
+        field('input', { 'data-secret-reference': '' }, '', 'Secret reference'),
+        field('input', {}, '', 'Connection string'),
+        field('input', { 'data-in-excluded': 'true' }, '', 'Signing key note'),
+        field('select', {}, 'Require', 'SSL mode'),
+    ];
+}
+
+test('the add-connection form keeps its plain fields and never stores a secret', () => {
+    const { keeper, page, storage, flush } = harness();
+    keeper.noteSession(signedIn);
+    page.fields = addConnectionForm();
+    const typed = ['prod-postgis', 'inline', 'db.example', 'reader', 'hunter2-password', 'env:PROD_DB_DSN',
+        'Host=db;Username=reader', 'opted-out-value', 'VerifyFull'];
+    page.fields.forEach((element, index) => { element.value = typed[index]; });
+    keeper.noteEdit();
+    flush();
+
+    const stored = JSON.stringify([...storage.values()]);
+    for (const kept of ['prod-postgis', 'db.example', 'reader', 'VerifyFull']) assert.ok(stored.includes(kept), kept);
+    for (const secret of ['hunter2-password', 'env:PROD_DB_DSN', 'Host=db;Username=reader', 'opted-out-value', 'inline']) {
+        assert.ok(!stored.includes(secret), `${secret} must not be stored`);
+    }
+});
+
+test('a draft is dropped after a save the server accepted or an explicit sign-out', () => {
+    for (const settle of ['save', 'sign-out']) {
+        const { keeper, page, storage, flush, navigate } = harness();
+        keeper.noteSession(signedIn);
+        page.fields = addConnectionForm();
+        page.fields[0].value = 'prod-postgis';
+        keeper.noteEdit();
+        flush();
+        if (settle === 'save') {
+            keeper.forget();
+            page.fields[2].value = 'not-captured-yet';
+            keeper.noteEdit();
+            keeper.forget();
+            flush();
+        } else {
+            keeper.forget();
+        }
+        keeper.noteSession(signedOut);
+
+        navigate('/console/auth/signin');
+        page.fields = [];
+        keeper.noteSession(signedIn);
+        navigate('/console/operate/connections/new');
+        page.fields = addConnectionForm();
+        flush();
+
+        assert.equal(storage.size, 0, settle);
+        assert.equal(page.fields[0].value, '', `${settle}: nothing is restored`);
+    }
 });

@@ -55,6 +55,23 @@ public sealed class BrowserSignOutTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SigningOutSettlesTheOperatorsWorkSoNoDraftOutlivesIt(bool usesCookies)
+    {
+        using var fixture = new Fixture(usesCookies);
+        var settled = 0;
+        fixture.Session.WorkSettled += () => settled++;
+        var header = fixture.RenderHeader();
+        header.WaitForAssertion(() => Assert.Contains("Test operator", header.Markup));
+
+        await header.Find("[data-console-signout]").ClickAsync(new());
+
+        header.WaitForAssertion(() => Assert.False(fixture.Session.IsAuthenticated));
+        Assert.True(settled > 0);
+    }
+
+    [Theory]
     [InlineData("Test operator", "TO")]
     [InlineData("kai@alder-county.example", "KA")]
     [InlineData("operator", "OP")]
@@ -68,10 +85,13 @@ public sealed class BrowserSignOutTests
     {
         using var fixture = new Fixture();
         fixture.Handler.LogoutStatus = HttpStatusCode.ServiceUnavailable;
+        var settled = 0;
+        fixture.Session.WorkSettled += () => settled++;
         var header = fixture.RenderHeader();
         header.WaitForAssertion(() => Assert.Contains("Test operator", header.Markup));
         await header.Find("[data-console-signout]").ClickAsync(new());
         Assert.Contains("Sign-out could not finish", header.Find("[role=alert]").TextContent);
+        Assert.Equal(0, settled);
         Assert.True(fixture.Session.IsAuthenticated);
         Assert.NotNull(await fixture.Sessions.GetSessionAsync("configured-api"));
         Assert.DoesNotContain("/auth/signin", fixture.Navigation.Uri);

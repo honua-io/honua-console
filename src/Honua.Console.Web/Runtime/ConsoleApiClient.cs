@@ -255,6 +255,7 @@ public sealed class BrowserAuthenticationStateProvider : AuthenticationStateProv
             await PrepareCookieRequestAsync(cancellationToken);
             providerLogout = await api.SignOutCookieAsync(cancellationToken);
         }
+        session.SettleWork();
         await ClearAuthenticationAsync();
         return providerLogout;
     }
