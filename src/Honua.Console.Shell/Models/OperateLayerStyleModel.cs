@@ -49,6 +49,9 @@ public sealed record OperateLayerStyleOverrideSaveResult(
     bool Succeeded,
     OperateLayerStyleBindingState? BindingState = null)
 {
+    // Set when the save succeeded but the server's own map rendering will not draw the saved renderer.
+    public string? Warning { get; init; }
+
     public static OperateLayerStyleOverrideSaveResult Blocked(OperateLayerStyleBindingState state) =>
         new(Succeeded: false, state);
 }

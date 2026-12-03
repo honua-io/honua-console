@@ -113,7 +113,26 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
             return OperateLayerStyleOverrideSaveResult.Blocked(ToBindingState(DrawingContract, drawingIssue));
         }
 
-        return new OperateLayerStyleOverrideSaveResult(Succeeded: true);
+        return new OperateLayerStyleOverrideSaveResult(Succeeded: true) { Warning = UnrenderedWarning(drawingDoc) };
+    }
+
+    // honua-server converts only these renderer types, matched case-sensitively, for its own map images and
+    // legends; for any other saved renderer it stores a default style while clients still read the renderer.
+    private static readonly string[] ServerRenderedRendererTypes = ["simple", "uniqueValue", "classBreaks"];
+
+    private static string? UnrenderedWarning(JsonElement? drawingInfo)
+    {
+        if (drawingInfo is not { } document) return null;
+        var type = document.TryGetProperty("renderer", out var renderer)
+            && renderer.ValueKind == JsonValueKind.Object
+            && renderer.TryGetProperty("type", out var rendererType)
+            && rendererType.ValueKind == JsonValueKind.String
+                ? rendererType.GetString()
+                : null;
+        if (type is not null && ServerRenderedRendererTypes.Contains(type, StringComparer.Ordinal)) return null;
+        var described = type is null ? "has no renderer" : $"uses a '{type}' renderer";
+        return $"Saved, but this drawing info {described}. honua-server draws only simple, uniqueValue and classBreaks renderers, " +
+            "matching the type name exactly, so its map images and legends use a default style instead; clients that read the drawing info still receive it.";
     }
 
     private async Task<(IReadOnlyList<OperateLayerExposure> Exposures, OperateLayerStyleBindingState? NotFound)> ResolveLayerAsync(
