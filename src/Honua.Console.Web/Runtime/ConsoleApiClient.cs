@@ -177,6 +177,7 @@ public sealed class BrowserAuthenticationStateProvider : AuthenticationStateProv
 
     private Task<AuthenticationState>? _state;
     public bool SupportsPasswordSignIn => api.SupportsPasswordSignIn;
+    public DateTimeOffset? SessionExpiresAt => session.IsAuthenticated ? session.ExpiresAt : null;
 
     public async Task SignInAsync(string password, CancellationToken cancellationToken = default)
     {

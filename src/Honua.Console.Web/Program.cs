@@ -81,6 +81,9 @@ await transport.InvokeVoidAsync("initialize", sessionBridge, new
     ApiBaseUrl = apiBaseUri.AbsoluteUri,
     ApplicationBaseUrl = applicationBaseUri.AbsoluteUri
 });
+await using var sessionDraft = await host.Services.GetRequiredService<IJSRuntime>()
+    .InvokeAsync<IJSObjectReference>("import", "./js/console-session-draft.mjs");
+await sessionDraft.InvokeVoidAsync("install");
 session.Changed += snapshot => _ = transport.InvokeVoidAsync("publishSession", snapshot);
 await transport.InvokeVoidAsync("publishSession", session.Snapshot());
 await host.RunAsync();
