@@ -1,6 +1,7 @@
 @page "/operate/exports/{ExportId}"
 @inject IConsoleExportsClient Exports
 @inject NavigationManager Navigation
+@implements IDisposable
 
 <ConsoleAgentContext Context="@AgentContext" />
 
@@ -117,7 +118,12 @@
     private string? _notice;
     private bool _pending;
 
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _disposed;
+
     [Parameter] public string ExportId { get; set; } = string.Empty;
+
+    [Parameter] public TimeSpan RefreshInterval { get; set; } = TimeSpan.FromSeconds(5);
 
     private ConsoleAgentPageContext AgentContext => new()
     {
@@ -140,7 +146,40 @@
         if (exportId == ExportId)
         {
             _result = result;
+            if (IsRunning(result) && !_disposed) _ = RefreshWhileRunningAsync(exportId, _lifetime.Token);
         }
+    }
+
+    private static bool IsRunning(OperateSectionResult<ExportResponse> result) =>
+        result is { IsAllowed: true, Value.Status: "running" };
+
+    private static bool IsLasting(OperateSectionStatus status) =>
+        status is OperateSectionStatus.Missing or OperateSectionStatus.Forbidden or OperateSectionStatus.Unsupported;
+
+    private async Task RefreshWhileRunningAsync(string exportId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (exportId == ExportId && _result is { } shown && IsRunning(shown))
+            {
+                await Task.Delay(RefreshInterval, cancellationToken);
+                var result = await Exports.GetAsync(exportId, cancellationToken);
+                if (exportId != ExportId || _pending) continue;
+                // A transient failure keeps the last status and tries again; a lasting refusal replaces it and stops.
+                if (result.IsAllowed || IsLasting(result.Status)) _result = result;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
     }
 
     // The dialog invokes the handler from its own event, so route it through this page to re-render here.

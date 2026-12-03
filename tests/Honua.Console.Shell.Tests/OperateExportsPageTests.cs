@@ -110,6 +110,44 @@ public sealed class OperateExportsPageTests
     }
 
     [Fact]
+    public void RunningExportIsReReadUntilItFinishes()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        client.Detail = Allowed(Signed() with { Status = "running" });
+
+        var page = context.Render<OperateExportDetailPage>(parameters => parameters
+            .Add(p => p.ExportId, "parcels")
+            .Add(p => p.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+        Assert.Contains("Exporting", page.Find("[data-export-detail]").TextContent, StringComparison.Ordinal);
+
+        client.Detail = Allowed(Signed());
+
+        page.WaitForAssertion(() => Assert.Contains("Ready", page.Find("[data-export-detail]").TextContent, StringComparison.Ordinal));
+        var reads = client.GetCalls.Count;
+        Thread.Sleep(100);
+        Assert.Equal(reads, client.GetCalls.Count);
+    }
+
+    [Fact]
+    public void RunningExportThatDisappearsStopsBeingReRead()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        client.Detail = Allowed(Signed() with { Status = "running" });
+        var page = context.Render<OperateExportDetailPage>(parameters => parameters
+            .Add(p => p.ExportId, "parcels")
+            .Add(p => p.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+
+        client.Detail = OperateSectionResult<ExportResponse>.Denied(OperateSectionStatus.Missing, "No Export named parcels.");
+
+        page.WaitForAssertion(() => Assert.Contains("No Export named parcels.", page.Markup, StringComparison.Ordinal));
+        var reads = client.GetCalls.Count;
+        Thread.Sleep(100);
+        Assert.Equal(reads, client.GetCalls.Count);
+    }
+
+    [Fact]
     public void DetailOfMissingExportShowsNotFound()
     {
         using var fixture = new ExportsPageFixture();
