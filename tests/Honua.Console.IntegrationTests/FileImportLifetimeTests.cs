@@ -88,5 +88,8 @@ public sealed class FileImportLifetimeTests
 
         public Task<ConsoleFileImportResult> ImportAsync(ConsoleFileImportCommand command, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<ConsoleFileImportResult> ReadImportJobAsync(ConsoleFileImportResult pending, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 }

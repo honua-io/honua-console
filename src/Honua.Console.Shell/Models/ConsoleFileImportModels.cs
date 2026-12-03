@@ -48,9 +48,17 @@ public sealed record ConsoleFileImportResult : ConsoleOperationResult<ConsoleFil
     {
         State = QueuedState,
         TableName = tableName,
+        PendingJobId = jobId,
         Detail = $"honua-server is importing the file into table '{tableName}' in a background job ({jobId}). " +
-            $"Do not import the file again: table '{tableName}' appears in Publish a layer when the job finishes."
+            "Keep this page open to follow it. Do not import the file again."
     };
+
+    // Set while honua-server is still running the import as a background job.
+    public string? PendingJobId { get; init; }
+
+    public string? AuthorityBinding { get; init; }
+
+    public ConsoleFileImportExpectation? ExpectedCoordinates { get; init; }
 
     public int? SourceSrid { get; init; }
 
@@ -88,3 +96,23 @@ public sealed record ConsoleFileImportPreview : ConsoleOperationResult<ConsoleFi
 }
 
 public sealed record ConsoleFileImportCoordinates(int? SourceSrid, int? TargetSrid);
+
+public sealed record ConsoleFileImportReceiptCoordinates
+{
+    public int? SourceSrid { get; init; }
+
+    public int? StoredSrid { get; init; }
+
+    public bool? Reprojected { get; init; }
+}
+
+// The coordinate systems the operator chose; the server's receipt must report exactly these.
+public sealed record ConsoleFileImportExpectation(int SourceSrid, int StoredSrid)
+{
+    public bool Matches(ConsoleFileImportReceiptCoordinates reported) =>
+        reported.SourceSrid == SourceSrid && reported.StoredSrid == StoredSrid && reported.Reprojected == (StoredSrid != SourceSrid);
+
+    public string MismatchDetail(ConsoleFileImportReceiptCoordinates reported) =>
+        $"The server reported source EPSG:{reported.SourceSrid}, stored EPSG:{reported.StoredSrid} and reprojected={reported.Reprojected}; " +
+        $"expected source EPSG:{SourceSrid} and stored EPSG:{StoredSrid}. Read the original environment to check the imported table before making another change.";
+}
