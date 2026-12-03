@@ -712,7 +712,8 @@ public sealed partial class PublishWizardWorkspaceRenderTests
             {
                 Succeeded = true,
                 State = "Published",
-                LayerId = 3,
+                LayerId = 7,
+                ServiceLayerIndex = new ServiceLayerIndex(3),
                 LayerName = command.LayerName,
                 ServiceName = command.ServiceName
             });

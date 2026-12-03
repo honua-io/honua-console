@@ -77,7 +77,7 @@ public interface IHonuaAdminLayerMetadataClient
 
 public interface IHonuaAdminLayerPublishingClient
 {
-    Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> PublishLayerBoundAsync(
+    Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerBoundAsync(
         string connectionId, PublishLayerRequest request, string authorityBinding, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Authority-bound publishing is unavailable.");
     Task<HonuaAdminEndpointResult<HonuaAdminLayerPage>> ListConnectionLayersAsync(
@@ -85,9 +85,14 @@ public interface IHonuaAdminLayerPublishingClient
         HonuaAdminLayerListRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> PublishLayerAsync(
+    Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerAsync(
         string connectionId,
         PublishLayerRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishJob>> GetLayerPublishJobAsync(
+        string connectionId,
+        string jobId,
         CancellationToken cancellationToken = default);
 
     Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> SetLayerEnabledAsync(

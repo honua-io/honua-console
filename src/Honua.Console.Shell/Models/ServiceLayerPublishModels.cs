@@ -1,3 +1,4 @@
+using Honua.Console.Contracts;
 using Honua.Sdk.Admin.Models;
 
 namespace Honua.Console.Shell.Models;
@@ -42,6 +43,8 @@ public sealed record ServiceLayerPublishResult
 
     public int? LayerId { get; init; }
 
+    public ServiceLayerIndex? ServiceLayerIndex { get; init; }
+
     public string? LayerName { get; init; }
 
     public string? ServiceName { get; init; }
@@ -53,6 +56,9 @@ public sealed record ServiceLayerPublishResult
     public bool? Enabled { get; init; }
 
     public IReadOnlyList<ServiceLayerPublishFieldError> FieldErrors { get; init; } = [];
+
+    // Set while the server is still publishing in a background job.
+    public ServiceLayerPublishJob? PendingJob { get; init; }
 
     public static ServiceLayerPublishResult MissingBinding(string detail) => new()
     {
@@ -87,3 +93,5 @@ public sealed record ServiceLayerPublishTable
 
     public string QualifiedName => string.IsNullOrWhiteSpace(Schema) ? Table : $"{Schema}.{Table}";
 }
+
+public sealed record ServiceLayerPublishJob(string ConnectionId, string JobId, string ServiceName);
