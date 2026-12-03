@@ -21,6 +21,7 @@ internal sealed partial class DiscoveryMetadataDraft
     public string ContactEmail { get; set; } = string.Empty;
     public string ContactUrl { get; set; } = string.Empty;
     public string ContactPhone { get; set; } = string.Empty;
+    public Dictionary<string, string> CustomValues { get; private init; } = new(StringComparer.Ordinal);
 
     public static DiscoveryMetadataDraft FromResponse(DiscoveryMetadataResponse? response) => new()
     {
@@ -36,6 +37,7 @@ internal sealed partial class DiscoveryMetadataDraft
         ContactEmail = response?.ContactPoint?.Email ?? string.Empty,
         ContactUrl = response?.ContactPoint?.Url ?? string.Empty,
         ContactPhone = response?.ContactPoint?.Phone ?? string.Empty,
+        CustomValues = DiscoveryCustomFieldValues.FromResponse(response),
     };
 
     public int CountChanges(DiscoveryMetadataResponse? saved)
@@ -54,11 +56,16 @@ internal sealed partial class DiscoveryMetadataDraft
         if (ContactEmail != (saved.ContactPoint?.Email ?? string.Empty)) count++;
         if (ContactUrl != (saved.ContactPoint?.Url ?? string.Empty)) count++;
         if (ContactPhone != (saved.ContactPoint?.Phone ?? string.Empty)) count++;
+        var savedCustom = DiscoveryCustomFieldValues.FromResponse(saved);
+        count += CustomValues.Count(pair => pair.Value != savedCustom.GetValueOrDefault(pair.Key, string.Empty));
         return count;
     }
 
-    public string? Validate()
+    public string? Validate(DiscoveryMetadataResponse saved)
     {
+        if (DiscoveryCustomFieldValues.Validate(CustomValues, saved.CustomFieldSchemas) is { } customError)
+            return customError;
+
         var email = ContactEmail.Trim();
         if (email.Length > 0 && !HasValidEmailShape(email))
             return "Contact email must include a local part and domain separated by @ without spaces.";
@@ -88,6 +95,7 @@ internal sealed partial class DiscoveryMetadataDraft
         Fees = EditedOptionalField(Fees, saved.Fees),
         AccessConstraints = EditedOptionalField(AccessConstraints, saved.AccessConstraints),
         ContactPoint = EditedContactPoint(saved.ContactPoint),
+        CustomFields = DiscoveryCustomFieldValues.Edited(CustomValues, saved),
     };
 
     private DiscoveryContactPoint? EditedContactPoint(DiscoveryContactPoint? saved)

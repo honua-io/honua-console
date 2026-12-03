@@ -1,0 +1,57 @@
+@using Honua.Console.Contracts
+@using Honua.Console.Shell.Models
+
+<label class="console-field" data-discovery-custom-field="@Schema.Name">
+    <span>@DiscoveryCustomFieldValues.Label(Schema)@(Schema.Required ? " (required)" : string.Empty)</span>
+    @switch (Schema.Type)
+    {
+        case "enum":
+            <select class="console-input" value="@Value" @onchange="ChangeAsync" data-discovery-custom="@Schema.Name">
+                <option value="">Not set</option>
+                @foreach (var allowed in Schema.AllowedValues)
+                {
+                    <option value="@allowed">@allowed</option>
+                }
+            </select>
+            break;
+        case "boolean":
+            <select class="console-input" value="@Value" @onchange="ChangeAsync" data-discovery-custom="@Schema.Name">
+                <option value="">Not set</option>
+                <option value="true">Yes</option>
+                <option value="false">No</option>
+            </select>
+            break;
+        case DiscoveryCustomFieldValues.ListType:
+            <textarea class="console-input" rows="3" value="@Value" @onchange="ChangeAsync" data-discovery-custom="@Schema.Name"></textarea>
+            <small>One value per line.</small>
+            break;
+        default:
+            <input class="console-input" type="@InputType" value="@Value" @onchange="ChangeAsync" data-discovery-custom="@Schema.Name" />
+            break;
+    }
+    @if (!string.IsNullOrWhiteSpace(Schema.Description))
+    {
+        <small>@Schema.Description</small>
+    }
+</label>
+
+@code {
+    [Parameter, EditorRequired] public required DiscoveryCustomFieldSchema Schema { get; set; }
+    [Parameter, EditorRequired] public required Dictionary<string, string> Values { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private string Value => Values.GetValueOrDefault(Schema.Name, string.Empty);
+
+    private string InputType => Schema.Type switch
+    {
+        "number" => "number",
+        "date" => "date",
+        _ => "text"
+    };
+
+    private Task ChangeAsync(ChangeEventArgs change)
+    {
+        Values[Schema.Name] = change.Value?.ToString() ?? string.Empty;
+        return Changed.InvokeAsync();
+    }
+}

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Honua.Console.Contracts;
@@ -62,6 +63,21 @@ public sealed record DiscoveryMetadataUpdateRequest
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AccessConstraints { get; init; }
+
+    // Replaces every stored custom value when sent; left out, the stored values are kept.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, JsonElement>? CustomFields { get; init; }
+}
+
+// A field the environment declares for metadata. Type is string, number, boolean, date, enum or stringList.
+public sealed record DiscoveryCustomFieldSchema
+{
+    public string Name { get; init; } = string.Empty;
+    public string? Title { get; init; }
+    public string? Description { get; init; }
+    public string Type { get; init; } = "string";
+    public bool Required { get; init; }
+    public IReadOnlyList<string> AllowedValues { get; init; } = [];
 }
 
 public sealed record DiscoveryMetadataResponse
@@ -78,6 +94,8 @@ public sealed record DiscoveryMetadataResponse
     public string? Fees { get; init; }
     public string? AccessConstraints { get; init; }
     public IReadOnlyList<DiscoveryPublicationImpact> AffectedPublications { get; init; } = [];
+    public IReadOnlyDictionary<string, JsonElement> CustomFields { get; init; } = new Dictionary<string, JsonElement>();
+    public IReadOnlyList<DiscoveryCustomFieldSchema> CustomFieldSchemas { get; init; } = [];
 }
 
 public sealed record DiscoveryPublicationImpact(string PublicationId, string ServiceName, string Identifier)
