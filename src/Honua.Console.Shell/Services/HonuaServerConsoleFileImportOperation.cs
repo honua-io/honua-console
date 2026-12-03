@@ -111,8 +111,10 @@ public sealed class HonuaServerConsoleFileImportOperation(
                 command.TargetSchema, command.SourceSrid, command.TargetSrid,
                 string.IsNullOrWhiteSpace(command.SourceLayer) ? null : command.SourceLayer.Trim()), command.AuthorityBinding, cancellationToken),
             () => bindingValidator.IsCurrentAsync(command.AuthorityBinding, CancellationToken.None)).ConfigureAwait(false);
-        if (result.Issue is { State: ConsoleWriteOutcome.UnverifiedState } issue)
-            return new() { State = issue.State, Detail = issue.Detail };
+        if (result.Issue is { State: ConsoleWriteOutcome.UnverifiedState } or { StatusCode: 502 or 504 })
+            return ConsoleFileImportResult.Unverified(command.TableName);
+        if (result.Data is { JobId.Length: > 0 } queued)
+            return ConsoleFileImportResult.Queued(command.TableName, queued.JobId);
         if (reportsCoordinates && result.Data is { Success: true } imported && (imported.SourceSrid is not > 0 || imported.StoredSrid is not > 0 || imported.Reprojected is null))
             return new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail };
         // The endpoint returns HTTP 200 with success=false on a failed import; surface its reason.
