@@ -140,7 +140,6 @@ function restoreWhenBack(draft, { root, currentRoute, now, schedule, dispatch, i
 }
 
 function capture(keeper, principalId) {
-    keeper.captureTimer = null;
     const draft = captureDraft(keeper.root(), { principalId, route: keeper.currentRoute(), now: keeper.now() });
     keeper.write(Object.keys(draft.values).length ? draft : null);
 }
@@ -169,12 +168,19 @@ export function createSessionDraftKeeper({ root, storage, currentRoute, now = ()
             if (!keeper.session?.authenticated || keeper.captureTimer !== null) return;
             const principalId = keeper.session.principalId;
             const ticket = (keeper.captureTimer = {});
-            schedule(() => keeper.captureTimer === ticket && capture(keeper, principalId), CAPTURE_DELAY_MS);
+            schedule(() => {
+                if (keeper.captureTimer !== ticket) return;
+                keeper.captureTimer = null;
+                capture(keeper, principalId);
+            }, CAPTURE_DELAY_MS);
         },
         noteSession(next) {
             const previous = keeper.session;
             keeper.session = next;
-            if (previous?.authenticated && !next?.authenticated) markPending(keeper, previous.principalId);
+            if (previous?.authenticated && !next?.authenticated) {
+                markPending(keeper, previous.principalId);
+                keeper.captureTimer = null;
+            }
             else if (next?.authenticated && !previous?.authenticated) restore(keeper, next.principalId);
         },
         forget() {

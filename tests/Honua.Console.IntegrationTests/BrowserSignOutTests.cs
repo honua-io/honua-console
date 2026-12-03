@@ -54,12 +54,15 @@ public sealed class BrowserSignOutTests
         Assert.False(fixture.Session.IsAuthenticated);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task SigningOutSettlesTheOperatorsWorkSoNoDraftOutlivesIt(bool usesCookies)
+    [Fact]
+    public Task SigningOutOfACookieSessionSettlesTheOperatorsWork() => AssertSigningOutSettlesWork(new Fixture(usesCookies: true));
+
+    [Fact]
+    public Task SigningOutOfABearerSessionSettlesTheOperatorsWork() => AssertSigningOutSettlesWork(new Fixture(usesCookies: false));
+
+    private static async Task AssertSigningOutSettlesWork(Fixture created)
     {
-        using var fixture = new Fixture(usesCookies);
+        using var fixture = created;
         var settled = 0;
         fixture.Session.WorkSettled += () => settled++;
         var header = fixture.RenderHeader();

@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSessionDraftKeeper, openStorage } from '../../src/Honua.Console.Web/wwwroot/js/console-session-draft.mjs';
 
-function field(tag, attributes = {}, value = '', label = null) {
+function field(tag, attributes = {}, value = '') {
     const attrs = Object.entries(attributes).map(([name, attrValue]) => ({ name, value: attrValue }));
-    const enclosing = label === null ? null : { querySelector: () => ({ textContent: ` ${label} ` }), textContent: label };
     return {
         tagName: tag.toUpperCase(),
         id: attributes.id ?? '',
@@ -13,9 +12,7 @@ function field(tag, attributes = {}, value = '', label = null) {
         readOnly: 'readonly' in attributes,
         attributes: attrs,
         getAttribute: name => attributes[name] ?? null,
-        closest: selector => selector === 'label'
-            ? enclosing
-            : (selector === '[data-draft-exclude]' && attributes['data-in-excluded']) ? {} : null,
+        closest: selector => (selector === '[data-draft-exclude]' && attributes['data-in-excluded']) ? {} : null,
     };
 }
 
@@ -305,18 +302,25 @@ test('a browser that blocks or fills session storage does not stop the Console',
     assert.doesNotThrow(() => keeper.noteEdit());
 });
 
-// Mirrors the add-connection page: inputs inside a <label> whose first <span> names them.
+// An input inside a <label> whose first <span> names it, as on the add-connection page.
+function labelled(tag, label, attributes = {}) {
+    const element = field(tag, attributes);
+    const enclosing = { querySelector: () => ({ textContent: ` ${label} ` }), textContent: label };
+    const ownClosest = element.closest;
+    return { ...element, closest: selector => selector === 'label' ? enclosing : ownClosest(selector) };
+}
+
 function addConnectionForm() {
     return [
-        field('input', {}, '', 'Connection name'),
+        labelled('input', 'Connection name'),
         field('select', { 'aria-label': 'Credential source', 'data-credential-source': '' }, 'inline'),
-        field('input', {}, '', 'Host'),
-        field('input', {}, '', 'Username'),
-        field('input', { type: 'password' }, '', 'Password'),
-        field('input', { 'data-secret-reference': '' }, '', 'Secret reference'),
-        field('input', {}, '', 'Connection string'),
-        field('input', { 'data-in-excluded': 'true' }, '', 'Signing key note'),
-        field('select', {}, 'Require', 'SSL mode'),
+        labelled('input', 'Host'),
+        labelled('input', 'Username'),
+        labelled('input', 'Password', { type: 'password' }),
+        labelled('input', 'Secret reference', { 'data-secret-reference': '' }),
+        labelled('input', 'Connection string'),
+        labelled('input', 'Signing key note', { 'data-in-excluded': 'true' }),
+        labelled('select', 'SSL mode'),
     ];
 }
 
@@ -326,7 +330,7 @@ test('the add-connection form keeps its plain fields and never stores a secret',
     page.fields = addConnectionForm();
     const typed = ['prod-postgis', 'inline', 'db.example', 'reader', 'hunter2-password', 'env:PROD_DB_DSN',
         'Host=db;Username=reader', 'opted-out-value', 'VerifyFull'];
-    page.fields.forEach((element, index) => { element.value = typed[index]; });
+    page.fields = page.fields.map((element, index) => ({ ...element, value: typed[index] }));
     keeper.noteEdit();
     flush();
 
