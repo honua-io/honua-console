@@ -107,8 +107,7 @@
     {
         get
         {
-            if (_baseline is null || _exposures.Count == 0) return 0;
-            var current = _edit.ToChange(Layer.LayerId);
+            if (_baseline is null || CurrentChange() is not { } current) return 0;
             return (current.ServiceName == _baseline.ServiceName ? 0 : 1)
                 + (current.GlobalIdField == _baseline.GlobalIdField ? 0 : 1)
                 + (current.SupportsAttachments == _baseline.SupportsAttachments ? 0 : 1)
@@ -155,10 +154,11 @@
             if (_exposures.Count == 0) _readFailure = view.ReadFailure();
             if (attempt is { } read) PublicationContext!.CompleteRead(read, _exposures);
             _editableExposures = _exposures
-                .Where(exposure => exposure.Service.Serves(PublishProtocolCatalog.Protocols.FeatureServer))
+                .Where(exposure => exposure.Service.Serves(PublishProtocolCatalog.Protocols.FeatureServer)
+                    && exposure.Layer.ServiceLayerIndex is not null)
                 .ToArray();
             _edit = new EditingForm { ServiceName = _editableExposures.FirstOrDefault()?.Service.Name ?? string.Empty };
-            if (_exposures.Count > 0) _baseline = _edit.ToChange(Layer.LayerId);
+            _baseline = CurrentChange();
         }
         finally
         {
@@ -174,9 +174,8 @@
 
     private Task SaveEditingAsync()
     {
-        if (_saving || _exposures.Count == 0) return Task.CompletedTask;
+        if (_saving || CurrentChange() is not { } change) return Task.CompletedTask;
         var generation = _generation;
-        var change = _edit.ToChange(Layer.LayerId);
         _result = null;
         return Notifications.RunGuardedAsync(
             async () =>
@@ -192,6 +191,12 @@
             failureMessage: "Couldn't save the editing policy");
     }
 
+    // The services route addresses the layer by its index in the chosen service, not by its storage id.
+    private ConsoleLayerEditingChange? CurrentChange() =>
+        _editableExposures.FirstOrDefault(exposure => exposure.Service.Name == _edit.ServiceName)?.Layer.ServiceLayerIndex is { } index
+            ? _edit.ToChange(index)
+            : null;
+
     private sealed class EditingForm
     {
         public string ServiceName { get; set; } = string.Empty;
@@ -201,10 +206,10 @@
         public bool? AllowUpdate { get; set; }
         public bool? AllowDelete { get; set; }
 
-        public ConsoleLayerEditingChange ToChange(int layerId) => new()
+        public ConsoleLayerEditingChange ToChange(ServiceLayerIndex index) => new()
         {
             ServiceName = ServiceName,
-            LayerId = layerId,
+            ServiceLayerIndex = index,
             GlobalIdField = string.IsNullOrWhiteSpace(GlobalIdField) ? null : GlobalIdField.Trim(),
             SupportsAttachments = SupportsAttachments,
             AllowCreate = AllowCreate,

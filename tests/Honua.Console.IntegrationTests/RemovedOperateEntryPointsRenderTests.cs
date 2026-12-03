@@ -9,7 +9,7 @@ namespace Honua.Console.IntegrationTests;
 public sealed class RemovedOperateEntryPointsRenderTests
 {
     private static readonly OperateServiceLayer Parcels =
-        new(1, "Parcels", "Polygon", "conn-1-layer-1", "parcels");
+        new(1, "Parcels", "Polygon", "conn-1-layer-1", "parcels") { ServiceLayerIndex = new Honua.Console.Contracts.ServiceLayerIndex(0) };
 
     private static readonly OperateServiceDetail Cadastre =
         new("cadastre", "Cadastre", "FeatureServer", "Running", "honua-server", [Parcels],
@@ -30,7 +30,7 @@ public sealed class RemovedOperateEntryPointsRenderTests
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-layer-style-link]")));
         var hrefs = page.FindAll(".console-detail-actions a").Select(link => link.GetAttribute("href")).ToArray();
         Assert.DoesNotContain(hrefs, href => href!.EndsWith("/extrusion") || href.EndsWith("/subtypes") || href.EndsWith("/discovery"));
-        Assert.Equal("/console/operate/exports/new?serviceId=cadastre&layerId=1&name=Parcels",
+        Assert.Equal("/console/operate/exports/new?serviceId=cadastre&layerId=0&name=Parcels",
             page.Find("[data-layer-export-link]").GetAttribute("href"));
         if (enabled) CatalogAdminPreview.Capture("data-layer-detail-unbound", page.Markup);
     }

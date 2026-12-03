@@ -175,7 +175,7 @@ public sealed class OperateExportsPageTests
         using var fixture = new ExportsPageFixture();
         var (context, client) = (fixture.Context, fixture.Client);
         context.Services.GetRequiredService<BunitNavigationManager>().NavigateTo(
-            ExportPresentation.NewExportRoute("county", 3, "Parcels").TrimStart('/'));
+            ExportPresentation.NewExportRoute("county", new ServiceLayerIndex(3), "Parcels").TrimStart('/'));
         var page = context.Render<OperateExportNewPage>();
 
         page.Find("[data-export-id]").Input("Parcels 2026");
@@ -193,7 +193,7 @@ public sealed class OperateExportsPageTests
         client.Create = OperateSectionResult<ExportResponse>.Allowed(
             new ExportResponse { Id = "parcels-2026", Status = "running" }, message: "Export started; job job-7.");
         context.Services.GetRequiredService<BunitNavigationManager>().NavigateTo(
-            ExportPresentation.NewExportRoute("county", 3, "Parcels").TrimStart('/'));
+            ExportPresentation.NewExportRoute("county", new ServiceLayerIndex(3), "Parcels").TrimStart('/'));
         var page = context.Render<OperateExportNewPage>();
 
         Assert.Contains("Parcels", page.Find("[data-export-source]").TextContent, StringComparison.Ordinal);
@@ -215,7 +215,7 @@ public sealed class OperateExportsPageTests
         var (context, client) = (fixture.Context, fixture.Client);
         client.Create = OperateSectionResult<ExportResponse>.Denied(OperateSectionStatus.Forbidden, "Sign in again to export.");
         context.Services.GetRequiredService<BunitNavigationManager>().NavigateTo(
-            ExportPresentation.NewExportRoute("county", 3, null).TrimStart('/'));
+            ExportPresentation.NewExportRoute("county", new ServiceLayerIndex(3), null).TrimStart('/'));
         var page = context.Render<OperateExportNewPage>();
 
         page.Find("[data-export-create]").Click();

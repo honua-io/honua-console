@@ -428,6 +428,7 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
                         normalizedLayer.Enabled ?? true)
                     {
                         ServiceName = normalizedLayer.ServiceName,
+                        ServiceLayerIndex = ServiceLayerIndex.From(normalizedLayer.ServiceLayerIndex),
                         Srid = normalizedLayer.Srid,
                         ConnectionId = connection.Id,
                         ConnectionName = connection.Name,

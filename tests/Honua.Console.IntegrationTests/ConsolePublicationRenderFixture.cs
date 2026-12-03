@@ -41,10 +41,11 @@ internal static class ConsolePublicationRenderFixture
             source.LayerPageReads++;
             var read = await (source.PendingLayers?.Task ?? Task.FromResult(source.LayerResult));
             var name = source.ServiceSummaries?.LastOrDefault(service => service.LayerCount > 0)?.ServiceName ?? "service-000";
-            var layers = read.IsAllowed ? read.Value!.Select(layer => new OperateServiceLayer(
-                7, layer.Name, layer.GeometryType, layer.ResourceId, layer.Name)).ToArray() : [];
+            var layers = read.IsAllowed ? read.Value!.Select(ToServiceLayer).ToArray() : [];
             return new([], [], [new(name!, name!, "FeatureServer", "Running", "server", layers, [], [])], [], []);
         }
+        private static OperateServiceLayer ToServiceLayer(ConsolePublicationLayer layer, int index) =>
+            new(7, layer.Name, layer.GeometryType, layer.ResourceId, layer.Name) { ServiceLayerIndex = new(index) };
         public Task<OperateConnectionSummary?> FindConnectionAsync(string id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
         public Task<OperateResourceEditPreview?> FindResourceEditAsync(string id, CancellationToken cancellationToken = default) =>
