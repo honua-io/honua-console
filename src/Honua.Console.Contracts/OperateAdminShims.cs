@@ -202,38 +202,6 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
         return await _transport.SendAsync(call, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerAsync(
-        string connectionId,
-        PublishLayerRequest request,
-        CancellationToken cancellationToken = default) => PublishLayerCoreAsync(connectionId, request, null, cancellationToken);
-
-    public Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerBoundAsync(
-        string connectionId, PublishLayerRequest request, string authorityBinding, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(authorityBinding);
-        return PublishLayerCoreAsync(connectionId, request, authorityBinding, cancellationToken);
-    }
-
-    private Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerCoreAsync(
-        string connectionId, PublishLayerRequest request, string? authorityBinding, CancellationToken cancellationToken)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
-        ArgumentNullException.ThrowIfNull(request);
-
-        return _transport.SendAsync(
-            new AdminEndpointCall<HonuaAdminLayerPublishOutcome>(
-                () =>
-                {
-                    var message = Request(HttpMethod.Post, $"/api/v1/admin/connections/{Uri.EscapeDataString(connectionId)}/layers/",
-                        JsonContent.Create(request, options: PublishingJsonOptions));
-                    if (authorityBinding is not null) message.Options.Set(ConsoleAuthorityRequestOptions.Expected, authorityBinding);
-                    return message;
-                },
-                "POST /api/v1/admin/connections/{id}/layers",
-                new(AdminFailureMappings.ServerMessageAndFieldErrors, PublishOutcome())),
-            cancellationToken);
-    }
-
     public Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> SetLayerEnabledAsync(
         string connectionId,
         int layerId,
