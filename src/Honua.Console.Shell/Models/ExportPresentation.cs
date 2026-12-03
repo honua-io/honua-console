@@ -79,8 +79,8 @@ public static partial class ExportPresentation
     public static string When(DateTimeOffset? value) =>
         value?.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) ?? "—";
 
-    public static string NewExportRoute(string serviceId, int layerId, string? layerName) =>
-        $"/operate/exports/new?serviceId={Uri.EscapeDataString(serviceId)}&layerId={layerId.ToString(CultureInfo.InvariantCulture)}" +
+    public static string NewExportRoute(string serviceId, ServiceLayerIndex layer, string? layerName) =>
+        $"/operate/exports/new?serviceId={Uri.EscapeDataString(serviceId)}&layerId={layer}" +
         (string.IsNullOrWhiteSpace(layerName) ? string.Empty : $"&name={Uri.EscapeDataString(layerName)}");
 
     // Same rule the server applies to Export ids: 3-64 lowercase letters, digits or hyphens.

@@ -43,9 +43,13 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
     private static readonly AdminBodyFormat WriteEnvelope = ReadEnvelope with { Read = AdminBodyRead.Buffered };
 
     private readonly HttpClient _httpClient;
+    private readonly HttpClient? _uploadHttpClient;
     private readonly AdminEndpointTransport _transport;
+    private readonly AdminEndpointTransport _uploadTransport;
 
-    public HonuaAdminOperateHttpClient(HttpClient httpClient, HonuaAdminOperateClientOptions options)
+    // File uploads, whose server work happens inside the request, go through uploadHttpClient so they
+    // get a timeout sized for uploading and importing a large file rather than the read timeout.
+    public HonuaAdminOperateHttpClient(HttpClient httpClient, HonuaAdminOperateClientOptions options, HttpClient? uploadHttpClient = null)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentNullException.ThrowIfNull(options);
@@ -53,11 +57,14 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
         BaseUri = options.BaseUri;
         _httpClient = httpClient;
         _httpClient.BaseAddress ??= BaseUri;
-        _transport = new AdminEndpointTransport(
-            httpClient,
-            options.ApiKey,
-            AdminTransportFailure.UnreachableOrCancelled("The Honua server endpoint"));
+        _transport = CreateTransport(httpClient, options.ApiKey);
+        _uploadHttpClient = uploadHttpClient;
+        if (_uploadHttpClient is not null) _uploadHttpClient.BaseAddress ??= BaseUri;
+        _uploadTransport = _uploadHttpClient is null ? _transport : CreateTransport(_uploadHttpClient, options.ApiKey);
     }
+
+    private static AdminEndpointTransport CreateTransport(HttpClient httpClient, string? apiKey) =>
+        new(httpClient, apiKey, AdminTransportFailure.UnreachableOrCancelled("The Honua server endpoint"));
 
     public Uri BaseUri { get; }
 
@@ -195,33 +202,35 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
         return await _transport.SendAsync(call, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> PublishLayerAsync(
+    public Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerAsync(
         string connectionId,
         PublishLayerRequest request,
         CancellationToken cancellationToken = default) => PublishLayerCoreAsync(connectionId, request, null, cancellationToken);
 
-    public Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> PublishLayerBoundAsync(
+    public Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerBoundAsync(
         string connectionId, PublishLayerRequest request, string authorityBinding, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(authorityBinding);
         return PublishLayerCoreAsync(connectionId, request, authorityBinding, cancellationToken);
     }
 
-    private Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> PublishLayerCoreAsync(
+    private Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerCoreAsync(
         string connectionId, PublishLayerRequest request, string? authorityBinding, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
         ArgumentNullException.ThrowIfNull(request);
 
-        return SendEnvelopeAsync<HonuaAdminPublishedLayerSummary>(
-            () =>
-            {
-                var message = Request(HttpMethod.Post, $"/api/v1/admin/connections/{Uri.EscapeDataString(connectionId)}/layers/",
-                    JsonContent.Create(request, options: PublishingJsonOptions));
-                if (authorityBinding is not null) message.Options.Set(ConsoleAuthorityRequestOptions.Expected, authorityBinding);
-                return message;
-            },
-            "POST /api/v1/admin/connections/{id}/layers",
+        return _transport.SendAsync(
+            new AdminEndpointCall<HonuaAdminLayerPublishOutcome>(
+                () =>
+                {
+                    var message = Request(HttpMethod.Post, $"/api/v1/admin/connections/{Uri.EscapeDataString(connectionId)}/layers/",
+                        JsonContent.Create(request, options: PublishingJsonOptions));
+                    if (authorityBinding is not null) message.Options.Set(ConsoleAuthorityRequestOptions.Expected, authorityBinding);
+                    return message;
+                },
+                "POST /api/v1/admin/connections/{id}/layers",
+                new(AdminFailureMappings.ServerMessageAndFieldErrors, PublishOutcome())),
             cancellationToken);
     }
 
@@ -324,10 +333,10 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
         ArgumentNullException.ThrowIfNull(request);
 
         var path =
-            $"/api/v1/admin/services/{Uri.EscapeDataString(layer.ServiceName)}/layers/{layer.LayerId.ToString(CultureInfo.InvariantCulture)}/metadata";
+            $"/api/v1/admin/services/{Uri.EscapeDataString(layer.ServiceName)}/layers/{layer.Index}/metadata";
         return SendEnvelopeAsync<HonuaAdminLayerMetadataResponse>(
             () => JsonRequest(HttpMethod.Put, path, request),
-            "PUT /api/v1/admin/services/{serviceName}/layers/{layerId}/metadata",
+            "PUT /api/v1/admin/services/{serviceName}/layers/{serviceLayerIndex}/metadata",
             cancellationToken);
     }
 
@@ -429,7 +438,11 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
             "GET /api/v1/admin/oidc/providers",
             cancellationToken);
 
-    public void Dispose() => _httpClient.Dispose();
+    public void Dispose()
+    {
+        _httpClient.Dispose();
+        _uploadHttpClient?.Dispose();
+    }
 
     private static AdminBodyFormat BareBody(AdminBodyRead read, string shape) =>
         new(JsonOptions, read, $"The Honua server response did not match the expected {shape} shape");
@@ -732,27 +745,6 @@ public sealed record HonuaAdminLayerFieldUpdate
     public JsonElement? DefaultValue { get; init; }
 }
 
-public sealed record HonuaAdminLayerFilter
-{
-    public int LayerId { get; init; }
-
-    public HonuaAdminPermanentFilter? PermanentFilter { get; init; }
-}
-
-// Language is arcgis-sql, cql2-text, or cql2-json, and the expression is capped at 4096 characters.
-public sealed record HonuaAdminPermanentFilter
-{
-    public string Expression { get; init; } = string.Empty;
-
-    public string? Language { get; init; }
-}
-
-// Null is serialized on purpose so the server clears the saved filter.
-public sealed record HonuaAdminLayerFilterUpdate
-{
-    public HonuaAdminPermanentFilter? PermanentFilter { get; init; }
-}
-
 public sealed record HonuaAdminUpdateLayerMetadataRequest
 {
     public HonuaAdminLayerEditingPatch? Editing { get; init; }
@@ -772,7 +764,7 @@ public sealed record HonuaAdminLayerEditingPatch
     public bool? Delete { get; init; }
 }
 
-public sealed record HonuaAdminServiceLayer(string ServiceName, int LayerId);
+public sealed record HonuaAdminServiceLayer(string ServiceName, ServiceLayerIndex Index);
 
 public sealed record HonuaAdminLayerMetadataResponse
 {

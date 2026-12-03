@@ -1,4 +1,5 @@
 using Bunit;
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
@@ -12,7 +13,7 @@ public sealed class LayerMetadataPageRenderTests
     private const string ResourceId = "conn-1-layer-1";
 
     private static readonly OperateServiceLayer Parcels =
-        new(1, "Parcels", "polygon", ResourceId, "parcels");
+        new(1, "Parcels", "polygon", ResourceId, "parcels") { ServiceLayerIndex = new ServiceLayerIndex(0) };
 
     [Fact]
     public void Page_OffersOnlyTheEditingPolicy()
@@ -40,7 +41,7 @@ public sealed class LayerMetadataPageRenderTests
         Assert.Equal(new ConsoleLayerEditingChange
         {
             ServiceName = "zoning",
-            LayerId = 1,
+            ServiceLayerIndex = new ServiceLayerIndex(0),
             GlobalIdField = "globalid",
             AllowDelete = false,
         }, change);
@@ -87,7 +88,7 @@ public sealed class LayerMetadataPageRenderTests
     public void NavigatingToAnotherLayer_StartsFromAnUnchangedForm()
     {
         var metadata = new RecordingMetadata();
-        var roads = new OperateServiceLayer(2, "Roads", "LineString", "conn-1-layer-2", "roads");
+        var roads = new OperateServiceLayer(2, "Roads", "LineString", "conn-1-layer-2", "roads") { ServiceLayerIndex = new ServiceLayerIndex(1) };
         using var ctx = CreateContext(metadata,
             new OperateServiceDetail("cadastre", "cadastre", "FeatureServer", "Running", "honua-server", [Parcels, roads], [], []));
         var page = ctx.Render<OperateLayerMetadataPage>(p => p.Add(x => x.ResourceId, ResourceId));
@@ -102,7 +103,7 @@ public sealed class LayerMetadataPageRenderTests
         page.Find("[data-editing-save]").Click();
 
         page.WaitForAssertion(() => Assert.Equal(2, metadata.Changes.Count));
-        Assert.Equal(new ConsoleLayerEditingChange { ServiceName = "cadastre", LayerId = 2 }, metadata.Changes[1]);
+        Assert.Equal(new ConsoleLayerEditingChange { ServiceName = "cadastre", ServiceLayerIndex = new ServiceLayerIndex(1) }, metadata.Changes[1]);
     }
 
     [Theory]

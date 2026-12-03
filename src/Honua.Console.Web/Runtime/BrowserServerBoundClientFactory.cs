@@ -59,8 +59,12 @@ internal sealed class BrowserApiHandler(
             return new HttpResponseMessage(System.Net.HttpStatusCode.Conflict);
         }
         if (binding is not null) request.Options.Set(ConsoleAuthorityRequestOptions.Resolved, binding);
+        if (response.IsSuccessStatusCode && IsWrite(request.Method)) session.SettleWork();
         return response;
     }
+
+    private static bool IsWrite(HttpMethod method) =>
+        method != HttpMethod.Get && method != HttpMethod.Head && method != HttpMethod.Options;
 
     private void PrepareRequest(HttpRequestMessage request)
     {

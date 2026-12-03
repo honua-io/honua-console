@@ -33,11 +33,10 @@ public sealed class PublishedLayerWireContractTests
             new HttpClient(handler), new HonuaAdminOperateClientOptions(new Uri("https://server.example")));
 
         var result = operation == "publish"
-            ? await client.PublishLayerAsync("connection", new() { Schema = "honua_data", Table = "qa_points", LayerName = "QA points" })
-            : await client.SetLayerEnabledAsync("connection", 5, true, "qa");
+            ? (await client.PublishLayerAsync("connection", new() { Schema = "honua_data", Table = "qa_points", LayerName = "QA points" })).Data?.Layer
+            : (await client.SetLayerEnabledAsync("connection", 5, true, "qa")).Data;
 
-        Assert.Null(result.Issue);
-        var layer = Assert.IsType<HonuaAdminPublishedLayerSummary>(result.Data);
+        var layer = Assert.IsType<HonuaAdminPublishedLayerSummary>(result);
         Assert.Equal(5, layer.LayerId);
         Assert.Equal("qa", layer.ServiceName);
         Assert.Equal(4326, layer.Srid);

@@ -28,23 +28,7 @@ public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPubli
             (_authority is null || !await _authority.IsCurrentAsync(reviewedBinding, cancellationToken)))
             return new() { State = "Target changed", Detail = "Your user or environment changed. Review the original publishing target." };
 
-        var request = new PublishLayerRequest
-        {
-            FolderId = command.FolderId,
-            PublicName = command.PublicName,
-            Schema = command.Schema,
-            Table = command.Table,
-            LayerName = command.LayerName,
-            Description = command.Description,
-            GeometryColumn = command.GeometryColumn,
-            GeometryType = command.GeometryType,
-            Srid = command.Srid,
-            PrimaryKey = command.PrimaryKey,
-            Fields = command.Fields,
-            ServiceName = command.ServiceName,
-            Enabled = command.Enabled
-        };
-
+        var request = ToRequest(command);
         var result = await ConsoleBoundWrite.SendAsync(
             () => command.AuthorityBinding is { } binding
                 ? _client.PublishLayerBoundAsync(command.ConnectionId, request, binding, cancellationToken)
@@ -53,38 +37,67 @@ public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPubli
                 ? () => bindingValidator.IsCurrentAsync(sentBinding, CancellationToken.None) : null).ConfigureAwait(false);
         if (result.Issue is { State: ConsoleWriteOutcome.UnverifiedState } unverified)
             return new() { State = unverified.State, Detail = unverified.Detail };
-
-        if (result.Data is { } layer)
+        if (result.Data?.Layer is { } layer)
+            return Published(layer, command.ServiceName);
+        if (result.Data?.Queued is { } queued)
         {
-            return new ServiceLayerPublishResult
+            return ServiceLayerPublishProgress.Queued(
+                new ServiceLayerPublishJob(command.ConnectionId, queued.JobId, command.ServiceName), queued.RowsTotal) with
             {
-                Succeeded = true,
-                State = layer.Enabled == false ? "Disabled" : "Published",
-                Detail = "The layer is live on honua-server and queryable through its FeatureServer endpoint.",
-                LayerId = layer.LayerId,
-                LayerName = layer.LayerName,
-                ServiceName = layer.ServiceName ?? command.ServiceName,
-                GeometryType = layer.GeometryType,
-                Srid = layer.Srid,
-                Enabled = layer.Enabled
+                LayerName = command.LayerName
             };
         }
+        return Rejected(result.Issue);
+    }
 
-        var issue = result.Issue;
-        return new ServiceLayerPublishResult
-        {
-            Succeeded = false,
-            State = issue?.State ?? "Unavailable",
-            Detail = issue?.Detail ?? "The Honua server did not accept the layer-publish request.",
-            FieldErrors = (issue?.FieldErrors ?? [])
-                .Select(error => new ServiceLayerPublishFieldError(
-                    error.Code,
-                    error.Message,
-                    error.Path,
-                    error.FieldId,
-                    error.Severity))
-                .ToArray()
-        };
+    private static PublishLayerRequest ToRequest(ServiceLayerPublishCommand command) => new()
+    {
+        FolderId = command.FolderId,
+        PublicName = command.PublicName,
+        Schema = command.Schema,
+        Table = command.Table,
+        LayerName = command.LayerName,
+        Description = command.Description,
+        GeometryColumn = command.GeometryColumn,
+        GeometryType = command.GeometryType,
+        Srid = command.Srid,
+        PrimaryKey = command.PrimaryKey,
+        Fields = command.Fields,
+        ServiceName = command.ServiceName,
+        Enabled = command.Enabled
+    };
+
+    private static ServiceLayerPublishResult Published(HonuaAdminPublishedLayerSummary layer, string requestedService) => new()
+    {
+        Succeeded = true,
+        State = layer.Enabled == false ? "Disabled" : "Published",
+        Detail = "The layer is live on honua-server and queryable through its FeatureServer endpoint.",
+        LayerId = layer.LayerId,
+        ServiceLayerIndex = ServiceLayerIndex.From(layer.ServiceLayerIndex),
+        LayerName = layer.LayerName,
+        ServiceName = layer.ServiceName ?? requestedService,
+        GeometryType = layer.GeometryType,
+        Srid = layer.Srid,
+        Enabled = layer.Enabled
+    };
+
+    private static ServiceLayerPublishResult Rejected(HonuaAdminEndpointIssue? issue) => new()
+    {
+        Succeeded = false,
+        State = issue?.State ?? "Unavailable",
+        Detail = issue?.Detail ?? "The Honua server did not accept the layer-publish request.",
+        FieldErrors = (issue?.FieldErrors ?? [])
+            .Select(error => new ServiceLayerPublishFieldError(error.Code, error.Message, error.Path, error.FieldId, error.Severity))
+            .ToArray()
+    };
+
+    public async Task<ServiceLayerPublishResult> ReadPublishJobAsync(
+        ServiceLayerPublishJob job,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        var result = await _client.GetLayerPublishJobAsync(job.ConnectionId, job.JobId, cancellationToken).ConfigureAwait(false);
+        return ServiceLayerPublishProgress.From(job, result);
     }
 
     public async Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(

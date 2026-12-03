@@ -24,6 +24,9 @@ public sealed record HonuaAdminPublishedLayerSummary
         init => _legacyLayerId = value;
     }
 
+    [JsonPropertyName("serviceLayerIndex")]
+    public int? ServiceLayerIndex { get; init; }
+
     public string? LayerName { get; init; }
 
     public string? Schema { get; init; }

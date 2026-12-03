@@ -191,6 +191,7 @@ public sealed record OperateServiceLayer(
     bool Enabled = true)
 {
     public string? ServiceName { get; init; }
+    public ServiceLayerIndex? ServiceLayerIndex { get; init; }
     public int? Srid { get; init; }
     public string? ConnectionId { get; init; }
     public string? ConnectionName { get; init; }

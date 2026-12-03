@@ -199,7 +199,7 @@ public sealed class FileImportCoordinateSystemTests
         var result = await new HonuaServerConsoleFileImportOperation(client, new Authority()).ImportAsync(Command(null, null));
         Assert.False(result.Succeeded);
         Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
-        Assert.Contains("original", result.Detail);
+        Assert.Contains("Do not import the file again yet", result.Detail);
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public sealed class FileImportCoordinateSystemTests
         var result = await new HonuaServerConsoleFileImportOperation(client, new Authority()).ImportAsync(Command(null, null));
         Assert.False(result.Succeeded);
         Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
-        Assert.Contains("original", result.Detail);
+        Assert.Contains("Do not import the file again yet", result.Detail);
     }
 
     [Theory]

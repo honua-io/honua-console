@@ -22,7 +22,7 @@
         <ConsolePanel Title="Source" HeadingId="export-source-heading">
             <dl class="console-definition-list" data-export-source>
                 <dt>Layer</dt>
-                <dd>@(string.IsNullOrWhiteSpace(Name) ? $"Layer {LayerId}" : Name)</dd>
+                <dd>@(string.IsNullOrWhiteSpace(Name) ? $"Layer {ServiceLayerIndex}" : Name)</dd>
                 <dt>Service</dt>
                 <dd><code>@ServiceId</code></dd>
             </dl>
@@ -83,7 +83,7 @@
     private OperateSectionResult<ExportResponse>? _result;
 
     [SupplyParameterFromQuery(Name = "serviceId")] public string? ServiceId { get; set; }
-    [SupplyParameterFromQuery(Name = "layerId")] public int? LayerId { get; set; }
+    [SupplyParameterFromQuery(Name = "layerId")] public int? ServiceLayerIndex { get; set; }
     [SupplyParameterFromQuery(Name = "name")] public string? Name { get; set; }
 
     private string? _sourceKey;
@@ -91,7 +91,7 @@
     // A result belongs to the Layer it was started for; opening another Layer clears it.
     protected override void OnParametersSet()
     {
-        var sourceKey = $"{ServiceId}/{LayerId}";
+        var sourceKey = $"{ServiceId}/{ServiceLayerIndex}";
         if (sourceKey != _sourceKey)
         {
             _sourceKey = sourceKey;
@@ -99,7 +99,7 @@
         }
     }
 
-    private bool HasLayerSource => !string.IsNullOrWhiteSpace(ServiceId) && LayerId is not null;
+    private bool HasLayerSource => !string.IsNullOrWhiteSpace(ServiceId) && ServiceLayerIndex is >= 0;
 
     private string? ExportIdError =>
         string.IsNullOrWhiteSpace(_exportId) || ExportPresentation.IsValidExportId(_exportId.Trim())
@@ -128,7 +128,7 @@
         {
             _result = await Exports.CreateAsync(new ExportCreateRequest
             {
-                Source = new ExportSourceDescriptor { Kind = "layer", ServiceId = ServiceId!.Trim(), LayerId = LayerId, Name = Name },
+                Source = new ExportSourceDescriptor { Kind = "layer", ServiceId = ServiceId!.Trim(), LayerId = ServiceLayerIndex, Name = Name },
                 ExportId = string.IsNullOrWhiteSpace(_exportId) ? null : _exportId.Trim()
             });
         }
