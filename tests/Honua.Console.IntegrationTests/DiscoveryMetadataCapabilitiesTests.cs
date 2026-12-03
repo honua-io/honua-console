@@ -120,6 +120,7 @@ public sealed class DiscoveryMetadataCapabilitiesTests
     [InlineData("[data-discovery-contact-email]", "not-an-email")]
     [InlineData("[data-discovery-contact-url]", "javascript:alert(1)")]
     [InlineData("[data-discovery-contact-url]", "https://user:pass@example.com")]
+    [InlineData("[data-discovery-contact-url]", "https://example.com\\contact")]
     [InlineData("[data-discovery-contact-phone]", "call me maybe")]
     public void SaveServiceDiscovery_InvalidContactInput_BlocksSaveAndPreservesForm(string selector, string invalidValue)
     {

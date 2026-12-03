@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Security;
 
 namespace Honua.Console.Shell.Models;
 
@@ -65,7 +66,7 @@ internal sealed partial class DiscoveryMetadataDraft
         var url = ContactUrl.Trim();
         if (url.Length > MaxContactUrlLength)
             return $"Contact URL must not exceed {MaxContactUrlLength} characters.";
-        if (url.Length > 0 && !IsSafeHttpUrl(url))
+        if (url.Length > 0 && ConsoleSafeUrl.NormalizeHttpUrl(url) is null)
             return "Contact URL must be an absolute HTTP or HTTPS URL without embedded credentials.";
 
         var phone = ContactPhone.Trim();
@@ -128,13 +129,6 @@ internal sealed partial class DiscoveryMetadataDraft
             && !string.IsNullOrWhiteSpace(value[(separator + 1)..])
             && value.All(character => !char.IsWhiteSpace(character) && !char.IsControl(character));
     }
-
-    private static bool IsSafeHttpUrl(string value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out var uri)
-        && (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-        && !string.IsNullOrWhiteSpace(uri.Host)
-        && string.IsNullOrEmpty(uri.UserInfo);
 
     [GeneratedRegex(@"^\+?[0-9(][0-9 ()./-]*[0-9](?: ?(?:x|ext\.?) ?[0-9]+)?\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex PhonePattern();
