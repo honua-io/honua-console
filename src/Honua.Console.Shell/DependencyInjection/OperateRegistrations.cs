@@ -42,6 +42,10 @@ internal static class OperateRegistrations
                 HonuaServerClientFactory.Create(serviceProvider, baseUri),
                 new HonuaAdminOperateClientOptions(baseUri, server.AdminApiKey),
                 HonuaServerClientFactory.Create(serviceProvider, baseUri, ShellHttpClients.LongRequestTimeout)));
+        services.TryAddSingleton<IHonuaImportReportClient>(serviceProvider =>
+            new HonuaImportReportHttpClient(
+                HonuaServerClientFactory.Create(serviceProvider, baseUri),
+                new HonuaAdminOperateClientOptions(baseUri, server.AdminApiKey)));
     }
 
     private static void AddAdminOperations(IServiceCollection services, HonuaServerBinding server)

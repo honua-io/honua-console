@@ -1,0 +1,101 @@
+@inject IServiceProvider Services
+
+@if (_rows.Count > 0)
+{
+    <ConsoleTableRegion Label="Rows the import rejected or repaired">
+        <table class="console-table" data-import-rows>
+            <thead>
+                <tr>
+                    <th scope="col">Source row</th>
+                    <th scope="col">Feature</th>
+                    <th scope="col">Result</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Field</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _rows)
+                {
+                    <tr data-import-row>
+                        <td>@ImportReportPresentation.Count(row.SourceRow)</td>
+                        <td>@(row.FeatureId ?? "—")</td>
+                        <td>
+                            <span class="@(row.Action == "rejected" ? "console-status console-status-danger" : "console-status console-status-warning")">@ImportReportPresentation.Category(row.Action)</span>
+                        </td>
+                        <td>@(row.Reason ?? ImportReportPresentation.Category(row.Category))</td>
+                        <td>@(row.Field ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </ConsoleTableRegion>
+    <p class="console-muted" data-import-rows-shown>
+        Showing @ImportReportPresentation.Count(_rows.Count) of @ImportReportPresentation.Count(_total) listed rows.
+    </p>
+    @if (_rows.Count < _total)
+    {
+        <button type="button" class="console-button console-button-secondary" disabled="@_loading"
+                @onclick="LoadMoreAsync" data-import-rows-more>
+            Show more rows
+        </button>
+    }
+}
+@if (RowListTruncated)
+{
+    <p class="console-muted" data-import-rows-truncated>
+        More rows had problems than the report lists. The counts above are complete.
+    </p>
+}
+@if (_message is not null)
+{
+    <p class="console-muted" role="status">@_message</p>
+}
+
+@code {
+    private const int PageSize = 100;
+
+    [Parameter, EditorRequired] public string ReportId { get; set; } = string.Empty;
+
+    [Parameter] public bool RowListTruncated { get; set; }
+
+    private readonly List<HonuaImportReportRow> _rows = [];
+    private long _total;
+    private bool _loading;
+    private string? _message;
+    private string? _loadedReportId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedReportId == ReportId) return;
+        _loadedReportId = ReportId;
+        _rows.Clear();
+        _total = 0;
+        _message = null;
+        await LoadMoreAsync();
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        if (Services.GetService<IHonuaImportReportClient>() is not { } client) return;
+        var reportId = ReportId;
+        _loading = true;
+        try
+        {
+            var result = await client.ListRowsAsync(new() { ReportId = reportId, Offset = _rows.Count, Limit = PageSize });
+            if (reportId != ReportId) return;
+            if (result.Data is { } page)
+            {
+                _rows.AddRange(page.Rows);
+                _total = page.Total;
+            }
+            else
+            {
+                _message = result.Issue?.Detail ?? "The rows of this import could not be read.";
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

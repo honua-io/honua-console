@@ -1,0 +1,60 @@
+@page "/operate/data/imports/{ReportId}"
+@using Honua.Console.Shell.Components.Operate
+@inject IServiceProvider Services
+
+<section class="console-page" data-import-report-page>
+    @if (_loading)
+    {
+        <p role="status">Reading the import report…</p>
+    }
+    else if (_report is { } report)
+    {
+        <div class="console-page-heading">
+            <p class="console-kicker">Operate / Datasets</p>
+            <h1>Import into @ImportReportPresentation.DatasetName(report.Dataset)</h1>
+        </div>
+        <ConsolePanel Title="Import report" HeadingId="import-report-heading">
+            <ImportReportView Report="report" />
+        </ConsolePanel>
+    }
+    else if (ImportReportPresentation.IsMissingRoute(_issue))
+    {
+        <MissingItemView Kind="import report" AreaLabel="Operate / Datasets" />
+    }
+    else
+    {
+        <OperateSectionStatusPanel Heading="Operate / Datasets" HeadingLevel="1"
+                                   Status="@(ImportReportPresentation.IsForbidden(_issue) ? OperateSectionStatus.Forbidden : OperateSectionStatus.Unavailable)"
+                                   Message="@(_issue?.Detail ?? "This Console is not connected to a Honua server.")" />
+    }
+</section>
+
+@code {
+    [Parameter] public string ReportId { get; set; } = string.Empty;
+
+    private HonuaImportReport? _report;
+    private HonuaAdminEndpointIssue? _issue;
+    private bool _loading;
+    private string? _loadedReportId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedReportId == ReportId) return;
+        var reportId = _loadedReportId = ReportId;
+        _report = null;
+        _issue = null;
+        if (Services.GetService<IHonuaImportReportClient>() is not { } client) return;
+        _loading = true;
+        try
+        {
+            var result = await client.GetReportAsync(reportId);
+            if (reportId != ReportId) return;
+            _report = result.Data;
+            _issue = result.Issue;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

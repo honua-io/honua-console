@@ -68,6 +68,10 @@
         </div>
         }
 
+        @if (!string.IsNullOrWhiteSpace(_resource.TableName))
+        {
+            <DatasetImportReports Table="@_resource.TableName" Schema="@_resource.SchemaName" />
+        }
     }
 
     <OperateCapabilityStateList States="@_states" />

@@ -723,7 +723,11 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
                     "Live publication metadata is available, but draft validation and downstream blast-radius details are not projected by honua-server yet.",
                     "Keep edits blocked in Console until the resource edit validation contract lands.")
             ],
-            ["Overview", "Source", "Fields", "Validation"]);
+            ["Overview", "Source", "Fields", "Validation"])
+        {
+            TableName = layer.Table,
+            SchemaName = layer.Schema
+        };
     }
 
     private static string FormatTarget(HonuaAdminConnectionSummary connection)
