@@ -10,6 +10,8 @@ namespace Honua.Console.Web;
 // Same-origin operator transport. Browser credentials and upstream cookies are not forwarded.
 internal static partial class AgentWorkspaceBff
 {
+    private const string ProblemJsonMediaType = "application/problem+json";
+
     public static void MapAgentWorkspaceBff(this WebApplication app)
     {
         app.MapGet("/api/agent-workspace/session", async (HttpContext context,
@@ -323,10 +325,10 @@ internal static partial class AgentWorkspaceBff
                 using var buffer = new MemoryStream();
                 try { await limited.CopyToAsync(buffer, cancellationToken); }
                 catch (DatasetImportBodyTooLargeException) { return Results.StatusCode(502); }
-                return Results.Content(System.Text.Encoding.UTF8.GetString(buffer.ToArray()), "application/json", statusCode: (int)response.StatusCode);
+                return Results.Content(System.Text.Encoding.UTF8.GetString(buffer.ToArray()), JsonMediaType(response), statusCode: (int)response.StatusCode);
             }
             var body = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-            return Results.Content(System.Text.Encoding.UTF8.GetString(body), "application/json", statusCode: (int)response.StatusCode);
+            return Results.Content(System.Text.Encoding.UTF8.GetString(body), JsonMediaType(response), statusCode: (int)response.StatusCode);
         }
         catch (Exception exception) when (datasetRoute is not null && IsDatasetBodyTooLarge(exception)) { return Results.StatusCode(413); }
         catch (InvalidDataException) when (isTargetIdentity) { return Results.StatusCode(502); }
@@ -360,6 +362,12 @@ internal static partial class AgentWorkspaceBff
         upstream = path;
         return true;
     }
+
+    // Problem responses keep their media type so callers can tell an RFC 7807 refusal from a result.
+    private static string JsonMediaType(HttpResponseMessage response) =>
+        string.Equals(response.Content.Headers.ContentType?.MediaType, ProblemJsonMediaType, StringComparison.OrdinalIgnoreCase)
+            ? ProblemJsonMediaType
+            : "application/json";
 
     internal static bool AllowsProcessMethod(string path, string method)
     {

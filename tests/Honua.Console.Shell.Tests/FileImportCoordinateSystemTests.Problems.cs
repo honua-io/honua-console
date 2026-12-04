@@ -1,0 +1,55 @@
+using System.Net;
+using Honua.Console.Contracts;
+using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Services;
+
+namespace Honua.Console.Shell.Tests;
+
+public sealed partial class FileImportCoordinateSystemTests
+{
+    private const string RowProblem = """
+        {"type":"https://honua.io/problems/admin","title":"Unprocessable Entity","status":422,
+         "detail":"Every row failed validation.","code":"import.all_rows_failed","errors":[
+         {"code":"import.geometry_missing","severity":"error","path":"/features/3","message":"Feature has no geometry.","fieldId":"geometry"},
+         {"code":"import.warning","severity":"warning","message":"2 records were skipped."}]}
+        """;
+
+    [Fact]
+    public async Task ImportProblemKeepsItsReasonRowsAndWarnings()
+    {
+        var result = await ImportAnswering(HttpStatusCode.UnprocessableEntity, RowProblem);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("Rejected", result.State);
+        Assert.Equal("Every row failed validation.", result.Detail);
+        var error = Assert.Single(result.ValidationErrors);
+        Assert.Equal("Feature index 3, geometry — import.geometry_missing: Feature has no geometry.", error);
+        Assert.Equal("2 records were skipped.", Assert.Single(result.Warnings));
+        Assert.False(result.RequiresReconciliation);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, "Conflict", "The target table is owned by another dataset.")]
+    [InlineData(HttpStatusCode.RequestEntityTooLarge, "Rejected", "GeoJSON files are limited to 1,000 bytes.")]
+    [InlineData(HttpStatusCode.InternalServerError, "Unavailable", "The import failed on the server.")]
+    public async Task ImportProblemIsADefiniteOutcomeWithTheServerReason(HttpStatusCode status, string state, string detail)
+    {
+        var problem = $$"""{"title":"Refused","status":{{(int)status}},"detail":"{{detail}}","code":"import.refused"}""";
+
+        var result = await ImportAnswering(status, problem);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(state, result.State);
+        Assert.Equal(detail, result.Detail);
+        Assert.NotEqual(ConsoleWriteOutcome.UnverifiedState, result.State);
+        Assert.Empty(result.ValidationErrors);
+    }
+
+    private static async Task<ConsoleFileImportResult> ImportAnswering(HttpStatusCode status, string problem)
+    {
+        using var handler = new ImportHandler { Status = status, RawResponse = problem, MediaType = "application/problem+json" };
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+        return await new HonuaServerConsoleFileImportOperation(client, new Authority()).ImportAsync(Command(null, null));
+    }
+}
