@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 
@@ -6,6 +8,9 @@ namespace Honua.Console.Shell.Services;
 public sealed class HonuaServerConsoleFileImportOperation(
     IHonuaAdminOperateClient client, IConsoleAuthorityBindingValidator? authority = null) : IConsoleFileImportOperation
 {
+    private const string RejectedState = "Rejected";
+    private const string ImportWarningCode = "import.warning";
+    private const string FeaturePathPrefix = "/features/";
     private const string ReviewFile = "Your user or environment changed. Choose the file again in the intended environment.";
 
     public async Task<IReadOnlyList<string>> GetSupportedExtensionsAsync(CancellationToken cancellationToken = default)
@@ -117,7 +122,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
             return ConsoleFileImportResult.Queued(command.TableName, queued.JobId) with { AuthorityBinding = command.AuthorityBinding, ExpectedCoordinates = expected };
         if (reportsCoordinates && result.Data is { Success: true } imported && (imported.SourceSrid is not > 0 || imported.StoredSrid is not > 0 || imported.Reprojected is null))
             return new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail };
-        // The endpoint returns HTTP 200 with success=false on a failed import; surface its reason.
+        // A 200 answer may still report a failed import with success=false.
         if (result.Data is { } data)
         {
             var reported = new ConsoleFileImportReceiptCoordinates { SourceSrid = data.SourceSrid, StoredSrid = data.StoredSrid, Reprojected = data.Reprojected };
@@ -125,7 +130,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
             return new()
             {
                 Succeeded = data.Success && !mismatch,
-                State = mismatch ? ConsoleFileImportResult.CoordinateSystemMismatchState : data.Success ? "Imported" : "Rejected",
+                State = mismatch ? ConsoleFileImportResult.CoordinateSystemMismatchState : data.Success ? "Imported" : RejectedState,
                 Detail = mismatch ? expected!.MismatchDetail(reported)
                     : data.Success ? $"Imported {data.FeatureCount} feature(s) into the new table. Publish it to make it a live layer."
                     : ConsoleFileImportLayerChoice.DescribeFailure(data.ErrorMessage),
@@ -140,11 +145,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
                 Warnings = data.Warnings ?? []
             };
         }
-        return new()
-        {
-            State = result.Issue?.State ?? "Unavailable",
-            Detail = ConsoleFileImportLayerChoice.DescribeFailure(result.Issue?.Detail ?? "The server did not accept the file-import request.")
-        };
+        return Refused(result.Issue);
     }
 
     // The job is read only under the user and environment that queued it; after a switch the table is checked instead.
@@ -160,15 +161,38 @@ public sealed class HonuaServerConsoleFileImportOperation(
             : ConsoleFileImportResult.Unverified(pending.TableName ?? string.Empty);
     }
 
-    private static string DescribeValidationIssue(HonuaAdminImportValidationIssue issue)
+    // A refused import is an RFC 7807 problem whose errors list holds the per-row issues and the import's warnings.
+    private static ConsoleFileImportResult Refused(HonuaAdminEndpointIssue? issue)
     {
-        var location = string.Join(", ", new[]
+        var errors = issue?.FieldErrors ?? [];
+        return new()
         {
-            issue.FeatureIndex is { } index ? $"Feature index {index}" : null,
-            issue.Field
-        }.Where(value => !string.IsNullOrWhiteSpace(value)));
-        return string.IsNullOrEmpty(location) ? $"{issue.Code}: {issue.Message}" : $"{location} — {issue.Code}: {issue.Message}";
+            State = issue?.StatusCode == (int)HttpStatusCode.RequestEntityTooLarge ? RejectedState : issue?.State ?? "Unavailable",
+            Detail = ConsoleFileImportLayerChoice.DescribeFailure(issue?.Detail ?? "The server did not accept the file-import request."),
+            ValidationErrors = errors.Where(error => error.Code != ImportWarningCode).Select(DescribeFieldError).ToArray(),
+            Warnings = errors.Where(error => error.Code == ImportWarningCode).Select(error => error.Message).ToArray()
+        };
     }
+
+    private static string DescribeValidationIssue(HonuaAdminImportValidationIssue issue) => DescribeRowIssue(
+        Locate(issue.FeatureIndex is { } index ? FeatureLabel(index) : null, issue.Field), $"{issue.Code}: {issue.Message}");
+
+    private static string DescribeFieldError(HonuaFieldValidationError error) =>
+        DescribeRowIssue(Locate(FeatureLocation(error.Path), error.FieldId), $"{error.Code}: {error.Message}");
+
+    private static string DescribeRowIssue(string location, string reason) =>
+        location.Length == 0 ? reason : $"{location} — {reason}";
+
+    private static string Locate(string? feature, string? field) =>
+        string.Join(", ", new[] { feature, field }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    private static string? FeatureLocation(string? path) =>
+        path is not null && path.StartsWith(FeaturePathPrefix, StringComparison.Ordinal)
+            && int.TryParse(path.AsSpan(FeaturePathPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+            ? FeatureLabel(index)
+            : path;
+
+    private static string FeatureLabel(int index) => $"Feature index {index.ToString(CultureInfo.InvariantCulture)}";
 
     private static bool IsPreviewTooLarge(HonuaAdminEndpointIssue? issue)
     {

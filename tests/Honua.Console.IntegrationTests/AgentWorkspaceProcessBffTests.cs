@@ -94,6 +94,23 @@ public sealed class AgentWorkspaceProcessBffTests
         Assert.Equal(calls, host.Wire.Calls);
     }
 
+    [Fact]
+    public async Task RefusedUploadPassesTheImportProblemThroughIntact()
+    {
+        const string problem = """{"status":422,"detail":"Every row failed validation.","errors":[{"code":"import.geometry_missing","path":"/features/3","message":"Feature has no geometry."}]}""";
+        await using var host = await Host.Start();
+        host.Wire.Answer = () => new(HttpStatusCode.UnprocessableEntity)
+        {
+            Content = new StringContent(problem, System.Text.Encoding.UTF8, "application/problem+json")
+        };
+
+        using var response = await host.Client.PostAsync("/api/processes/admin/import/upload", Upload(Guid.NewGuid().ToString()));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(problem, await response.Content.ReadAsStringAsync());
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("../other")]
@@ -334,6 +351,7 @@ public sealed class AgentWorkspaceProcessBffTests
         public bool HumanOnly { get; private set; }
         public bool IdempotencyKey { get; private set; }
         public int Calls { get; private set; }
+        public Func<HttpResponseMessage>? Answer { get; set; }
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -354,7 +372,7 @@ public sealed class AgentWorkspaceProcessBffTests
             HumanOnly = request.Headers.Authorization?.Scheme == "Bearer" && request.Headers.Authorization.Parameter == "human-bearer"
                 && !request.Headers.Contains("X-API-Key") && !request.Headers.Contains("Cookie");
             IdempotencyKey = request.Headers.Contains("Idempotency-Key");
-            return new(HttpStatusCode.OK) { Content = new StringContent("{}") };
+            return Answer?.Invoke() ?? new(HttpStatusCode.OK) { Content = new StringContent("{}") };
         }
     }
     private sealed class Bearer : IConsoleOperatorBearerProvider
