@@ -82,6 +82,33 @@ public sealed class OperateLayerStyleOverrideServerTests
         Assert.Contains("\"type\":\"uniqueValue\"", drawingBody, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""{"renderer":{"type":"heatmap","field":"weight"}}""")]
+    [InlineData("""{"transparency":20}""")]
+    [InlineData("""{"renderer":{"type":"Simple","symbol":{"type":"esriSFS"}}}""")]
+    public async Task SaveOverride_WarnsWhenServerRenderingFallsBackToADefaultStyle(string drawingInfo)
+    {
+        var result = await SaveDrawingInfoAsync(drawingInfo);
+
+        Assert.True(result.Succeeded);
+        Assert.Contains("default style", result.Warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveOverride_ARendererTheServerDrawsSavesWithoutAWarning()
+    {
+        var result = await SaveDrawingInfoAsync("""{"renderer":{"type":"classBreaks","field":"area","classBreakInfos":[]}}""");
+
+        Assert.True(result.Succeeded);
+        Assert.Null(result.Warning);
+    }
+
+    private static Task<OperateLayerStyleOverrideSaveResult> SaveDrawingInfoAsync(string drawingInfo) =>
+        new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source"),
+            CreateClient(_ => OkDocument(1, null)))
+        .SaveOverrideAsync(new OperateLayerStyleOverrideEdit(ResourceId, LayerId: "1", PopupInfoJson: null, DrawingInfoJson: drawingInfo));
+
     [Fact]
     public async Task SaveOverride_BlankEdit_ClearsDocumentsWithNullBody()
     {

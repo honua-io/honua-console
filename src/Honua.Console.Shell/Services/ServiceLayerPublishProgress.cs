@@ -79,23 +79,10 @@ public sealed class ServiceLayerPublishFollow(IServiceLayerPublishOperation oper
 {
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(2);
 
-    // Leaving the page cancels the follow, not the job; the last status read is returned.
-    public async Task<ServiceLayerPublishResult> RunAsync(ServiceLayerPublishResult started, CancellationToken cancellationToken)
-    {
-        var current = started;
-        try
-        {
-            while (current.PendingJob is { } job)
-            {
-                await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false);
-                current = await operation.ReadPublishJobAsync(job, cancellationToken).ConfigureAwait(false);
-                await onProgress(current).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-
-        return current;
-    }
+    public Task<ServiceLayerPublishResult> RunAsync(ServiceLayerPublishResult started, CancellationToken cancellationToken) =>
+        new PendingJobFollow<ServiceLayerPublishResult>(
+            (current, token) => operation.ReadPublishJobAsync(current.PendingJob!, token),
+            current => current.PendingJob is not null,
+            onProgress)
+        { PollInterval = PollInterval }.RunAsync(started, cancellationToken);
 }

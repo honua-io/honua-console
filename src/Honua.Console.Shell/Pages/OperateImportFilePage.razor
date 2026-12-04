@@ -426,11 +426,29 @@
             if (_disposed) return;
             _result = result;
             _reconcileOutcome = _result.RequiresReconciliation;
+            if (result.PendingJobId is not null) _ = FollowImportJobAsync(result);
         }
         finally
         {
             _busy = false;
         }
+    }
+
+    [Parameter] public TimeSpan ImportJobPollInterval { get; set; } = TimeSpan.FromSeconds(2);
+
+    private Task FollowImportJobAsync(ConsoleFileImportResult queued) =>
+        new PendingJobFollow<ConsoleFileImportResult>(
+            FileImport.ReadImportJobAsync,
+            current => current.PendingJobId is not null,
+            ShowImportProgressAsync)
+        { PollInterval = ImportJobPollInterval }.RunAsync(queued, _lifetime.Token);
+
+    private Task ShowImportProgressAsync(ConsoleFileImportResult current)
+    {
+        if (_disposed) return Task.CompletedTask;
+        _result = current;
+        _reconcileOutcome = current.RequiresReconciliation;
+        return InvokeAsync(StateHasChanged);
     }
 
     private async Task RefreshElapsedAsync()

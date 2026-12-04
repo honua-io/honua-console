@@ -26,9 +26,10 @@ public sealed record ConsoleConnectionCreateCommand
 
     public string Provider { get; init; } = "postgis";
 
-    public bool SslRequired { get; init; }
+    // honua-server treats only the encrypting modes as satisfying "SSL required" and refuses any other pairing.
+    public bool SslRequired => ConsoleSslModes.Encrypts(SslMode);
 
-    public string SslMode { get; init; } = "Disable";
+    public string SslMode { get; init; } = ConsoleSslModes.Default;
 
     public bool UsesSecretReference =>
         string.Equals(CredentialSource, "secret", StringComparison.OrdinalIgnoreCase);
@@ -69,4 +70,13 @@ public sealed record ConsoleConnectionTestOutcome
         State = "Missing binding",
         Detail = detail
     };
+}
+
+public static class ConsoleSslModes
+{
+    public const string Default = "Require";
+
+    private static readonly string[] EncryptingModes = ["Require", "VerifyCa", "VerifyFull"];
+
+    public static bool Encrypts(string? mode) => EncryptingModes.Contains(mode, StringComparer.OrdinalIgnoreCase);
 }

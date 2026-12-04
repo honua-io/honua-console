@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests;
 
-public sealed class AdminLongRunningWriteTests
+public sealed partial class AdminLongRunningWriteTests
 {
     private static readonly Uri BaseAddress = new("https://honua.test");
 

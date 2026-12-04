@@ -93,6 +93,14 @@
                     <span>Contact phone</span>
                     <input class="console-input" type="tel" maxlength="64" placeholder="+1 555-0100" @bind="_draft.ContactPhone" @bind:after="OnFieldChangedAsync" data-discovery-contact-phone />
                 </label>
+                @if (_loaded.CustomFieldSchemas.Count > 0)
+                {
+                    <h3>Custom fields</h3>
+                    @foreach (var schema in _loaded.CustomFieldSchemas)
+                    {
+                        <DiscoveryCustomFieldInput Schema="schema" Values="_draft.CustomValues" Changed="OnFieldChangedAsync" />
+                    }
+                }
                 <div class="console-action-row">
                     <button class="console-button" type="button" @onclick="SaveAsync" data-discovery-save>
                         @(_saving ? "Saving…" : "Save metadata")
@@ -185,7 +193,7 @@
     private async Task SaveAsync()
     {
         if (_disposed || _saving || _loaded is null || Client is not { } client) return;
-        _validationError = _draft.Validate();
+        _validationError = _draft.Validate(_loaded);
         if (_validationError is not null)
         {
             _saved = false;

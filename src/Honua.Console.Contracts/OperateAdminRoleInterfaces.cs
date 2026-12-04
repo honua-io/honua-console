@@ -42,6 +42,9 @@ public interface IHonuaAdminImportClient
     Task<HonuaAdminEndpointResult<HonuaAdminImportResult>> ImportFileBoundAsync(
         HonuaAdminFileImportRequest request, string authorityBinding, CancellationToken cancellationToken = default);
 
+    Task<HonuaAdminEndpointResult<HonuaAdminImportJob>> GetImportJobAsync(
+        string jobId, string authorityBinding, CancellationToken cancellationToken = default);
+
     // The body is the format list itself, not the admin response envelope.
     Task<HonuaAdminEndpointResult<HonuaAdminImportFormats>> GetImportFormatsAsync(
         CancellationToken cancellationToken = default);

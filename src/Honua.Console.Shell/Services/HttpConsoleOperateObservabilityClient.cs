@@ -456,25 +456,23 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
         await Task.WhenAll(logsTask, artifactsTask).ConfigureAwait(false);
 
         var logsFetch = await logsTask.ConfigureAwait(false);
-        var artifactsFetch = await artifactsTask.ConfigureAwait(false);
+        var artifactsRead = await artifactsTask.ConfigureAwait(false);
 
         var logs = logsFetch.Ok
             ? OperateObservabilityMapper.MapJobLogs(logsFetch.Value!)
             : [];
-        var artifacts = artifactsFetch.Ok
-            ? OperateObservabilityMapper.MapJobArtifacts(artifactsFetch.Value!)
-            : [];
+        var artifacts = await ArtifactsWithDownloadAsync(detailFetch.Value!, artifactsRead, cancellationToken).ConfigureAwait(false);
 
         return OperateSectionResult<OperateJobRun>.Allowed(
             OperateObservabilityMapper.MapJobDetail(
                 detailFetch.Value!,
                 logs,
-                artifacts,
+                artifacts.Items,
                 detailFetch.Profile!,
                 logsFetch.Status,
                 logsFetch.Message,
-                artifactsFetch.Status,
-                artifactsFetch.Message));
+                artifacts.Status,
+                artifacts.Message));
     }
 
     public async Task<OperateSectionResult<OperateJobStepsView>> GetJobStepsAsync(

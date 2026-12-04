@@ -154,6 +154,13 @@
                                   Title="@SaveStateTitle(saveBinding.State)"
                                   Message="@(saveBinding.Detail + " (contract: " + saveBinding.Contract + ")")" />
             }
+            else if (_saveResult is { Succeeded: true, Warning: { } warning })
+            {
+                <div class="console-panel console-state-warning" role="alert" data-layer-style-saved data-layer-style-warning>
+                    <p class="console-kicker">Saved with a warning</p>
+                    <p>@warning</p>
+                </div>
+            }
             else if (_saveResult is { Succeeded: true })
             {
                 <div class="console-panel console-state-success" role="status" data-layer-style-saved>
