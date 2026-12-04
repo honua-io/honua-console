@@ -47,7 +47,8 @@ public static class ConsoleFileImportJobProgress
     private static ConsoleFileImportResult Verified(ConsoleFileImportResult completed, ConsoleFileImportExpectation? expected) => expected switch
     {
         null => completed,
-        _ when completed.SourceSrid is not > 0 || completed.StoredSrid is not > 0 => ConsoleFileImportResult.Unverified(completed.TableName ?? string.Empty),
+        _ when completed.SourceSrid is not > 0 || completed.StoredSrid is not > 0 || completed.Reprojected is null =>
+            ConsoleFileImportResult.Unverified(completed.TableName ?? string.Empty),
         _ when !expected.Matches(Reported(completed)) => completed with
         {
             Succeeded = false,

@@ -32,7 +32,7 @@ public sealed record HonuaAdminImportJob
 
     public int? StoredSrid { get; init; }
 
-    public bool Reprojected { get; init; }
+    public bool? Reprojected { get; init; }
 
     public string? ErrorMessage { get; init; }
 

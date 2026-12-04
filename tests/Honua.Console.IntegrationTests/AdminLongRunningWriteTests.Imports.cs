@@ -61,6 +61,17 @@ public sealed partial class AdminLongRunningWriteTests
     }
 
     [Fact]
+    public async Task QueuedImportWhoseReceiptOmitsTheReprojectionFlag_IsUnverified()
+    {
+        var result = await ReadJobAsync(_ => Json(HttpStatusCode.OK, """
+            {"jobId":"import-9","status":2,"featuresProcessed":10,"tableName":"parcels","sourceSrid":2193,"storedSrid":2193}
+            """), new ConsoleFileImportExpectation(2193, 2193));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
+    }
+
+    [Fact]
     public async Task ImportJobIsNotReadAfterTheUserOrEnvironmentChanged()
     {
         var reads = 0;
