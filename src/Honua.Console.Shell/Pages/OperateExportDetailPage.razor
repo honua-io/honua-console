@@ -117,6 +117,7 @@
     private string? _loadedExportId;
     private string? _notice;
     private bool _pending;
+    private int _writeCount;
 
     private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
@@ -163,8 +164,10 @@
             while (exportId == ExportId && _result is { } shown && IsRunning(shown))
             {
                 await Task.Delay(RefreshInterval, cancellationToken);
+                var writesBeforeRead = _writeCount;
                 var result = await Exports.GetAsync(exportId, cancellationToken);
-                if (exportId != ExportId || _pending) continue;
+                // A read that overlapped an unpublish may predate it, so the unpublish reply stays shown.
+                if (exportId != ExportId || _pending || writesBeforeRead != _writeCount) continue;
                 // A transient failure keeps the last status and tries again; a lasting refusal replaces it and stops.
                 if (result.IsAllowed || IsLasting(result.Status)) _result = result;
                 await InvokeAsync(StateHasChanged);
@@ -202,6 +205,7 @@
         }
 
         _pending = true;
+        _writeCount++;
         try
         {
             var result = await Exports.UnpublishAsync(exportId);

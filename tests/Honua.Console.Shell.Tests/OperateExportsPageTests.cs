@@ -148,6 +148,51 @@ public sealed class OperateExportsPageTests
     }
 
     [Fact]
+    public async Task ARefreshThatStartedBeforeUnpublishDoesNotUndoIt()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        client.Detail = Allowed(Signed() with { Status = "running" });
+        client.Unpublish = Allowed(Signed() with { Status = "unpublished" });
+        var page = context.Render<OperateExportDetailPage>(parameters => parameters
+            .Add(p => p.ExportId, "parcels")
+            .Add(p => p.RefreshInterval, TimeSpan.FromMilliseconds(200)));
+        var staleRead = new TaskCompletionSource<OperateSectionResult<ExportResponse>>();
+        client.PendingDetail = staleRead.Task;
+        Assert.True(SpinWait.SpinUntil(() => client.GetCalls.Count == 2, TimeSpan.FromSeconds(5)));
+
+        page.Find("[data-export-unpublish='parcels']").Click();
+        await page.Find("[data-console-confirm-accept]").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        page.WaitForAssertion(() => Assert.True(page.Find("[data-export-unpublish='parcels']").HasAttribute("disabled")));
+        staleRead.SetResult(Allowed(Signed() with { Status = "running" }));
+        Thread.Sleep(100);
+
+        Assert.True(page.Find("[data-export-unpublish='parcels']").HasAttribute("disabled"));
+        Assert.Contains("Unpublished", page.Find("h1").ParentElement!.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExportStillRunningWhenThePageClosesIsNotPolled()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        var firstRead = new TaskCompletionSource<OperateSectionResult<ExportResponse>>();
+        client.PendingDetail = firstRead.Task;
+        context.Render<OperateExportDetailPage>(parameters => parameters
+            .Add(p => p.ExportId, "parcels")
+            .Add(p => p.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+
+        await context.DisposeComponentsAsync();
+        client.PendingDetail = null;
+        client.Detail = Allowed(Signed() with { Status = "running" });
+        firstRead.SetResult(client.Detail);
+        Thread.Sleep(100);
+
+        Assert.Single(client.GetCalls);
+        Assert.False(context.Renderer.UnhandledException.IsCompleted);
+    }
+
+    [Fact]
     public void DetailOfMissingExportShowsNotFound()
     {
         using var fixture = new ExportsPageFixture();
