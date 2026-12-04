@@ -122,7 +122,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
             return ConsoleFileImportResult.Queued(command.TableName, queued.JobId) with { AuthorityBinding = command.AuthorityBinding, ExpectedCoordinates = expected };
         if (reportsCoordinates && result.Data is { Success: true } imported && (imported.SourceSrid is not > 0 || imported.StoredSrid is not > 0 || imported.Reprojected is null))
             return new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail };
-        // Servers before the problem response answer a failed import with HTTP 200 and success=false.
+        // A 200 answer may still report a failed import with success=false.
         if (result.Data is { } data)
         {
             var reported = new ConsoleFileImportReceiptCoordinates { SourceSrid = data.SourceSrid, StoredSrid = data.StoredSrid, Reprojected = data.Reprojected };
