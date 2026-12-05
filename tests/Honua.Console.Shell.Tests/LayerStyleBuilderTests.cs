@@ -309,7 +309,8 @@ public sealed class LayerStyleBuilderTests
         View = new OperateLayerStyleOverrideView(resourceId,
         [
             new OperateLayerStyleOverride(layerId.ToString(System.Globalization.CultureInfo.InvariantCulture), "maui", layerName)
-        ]) { LayerId = layerId, CanonicalResourceId = resourceId },
+        ])
+        { LayerId = layerId, CanonicalResourceId = resourceId },
         SaveResult = new OperateLayerStyleOverrideSaveResult(true)
     };
 
