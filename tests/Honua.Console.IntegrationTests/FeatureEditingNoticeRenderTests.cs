@@ -53,16 +53,21 @@ public sealed class FeatureEditingNoticeRenderTests
         Assert.Contains("Settings & Editing", state);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DatasetPageSaysWhereFeaturesAreEditedWithoutHoldWording(bool enabled)
+    [Fact]
+    public void DatasetPageSaysWhereFeaturesAreEditedWithoutHoldWording() =>
+        AssertDatasetPageSaysWhereFeaturesAreEdited(new ConsoleV4Options { Enabled = false });
+
+    [Fact]
+    public void V4DatasetPageSaysWhereFeaturesAreEditedWithoutHoldWording() =>
+        AssertDatasetPageSaysWhereFeaturesAreEdited(new ConsoleV4Options { Enabled = true });
+
+    private static void AssertDatasetPageSaysWhereFeaturesAreEdited(ConsoleV4Options layout)
     {
         using var context = new BunitContext();
         context.AddConsoleNotifications();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(new ConsoleAgentContextRegistry());
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        context.Services.AddSingleton(layout);
         context.Services.AddSingleton<NavigationManager>(new MountedNavigationManager("/console/", "operate/data"));
         context.Services.AddSingleton<IOperateTransitionDataSource>(new DatasetDataSource());
 

@@ -37,23 +37,34 @@ public sealed class ServiceAccessAndSignInTests
         Assert.Contains("editor", saved.AllowedWriteRoles);
     }
 
-    [Theory]
-    [InlineData(true, ConsoleNotificationLevel.Success, "Copied!")]
-    [InlineData(false, ConsoleNotificationLevel.Warning, "Copy URL")]
-    public void ServiceDetailPage_ReportsCopiedOnlyWhenTheClipboardAccepted(bool accepted, ConsoleNotificationLevel level, string label)
+    [Fact]
+    public void ServiceDetailPage_ReportsCopiedWhenTheClipboardAccepted() =>
+        AssertCopyOutcome(new(ConsoleNotificationLevel.Success, "Copied!"));
+
+    [Fact]
+    public void ServiceDetailPage_WarnsWhenTheClipboardRefused() =>
+        AssertCopyOutcome(new(ConsoleNotificationLevel.Warning, "Copy URL"));
+
+    // A successful copy is announced as success; a refused one as a warning.
+    private sealed record CopyOutcome(ConsoleNotificationLevel Level, string Label)
+    {
+        public bool ClipboardAccepts => Level == ConsoleNotificationLevel.Success;
+    }
+
+    private static void AssertCopyOutcome(CopyOutcome expected)
     {
         var (ctx, _) = CreateServiceDetailContext();
         using var _ = ctx;
         ctx.JSInterop.SetupModule(Honua.Console.Shell.Services.ConsoleClipboard.ModulePath)
-            .Setup<bool>("copyText", "https://honua.test/rest/services/maui/FeatureServer").SetResult(accepted);
+            .Setup<bool>("copyText", "https://honua.test/rest/services/maui/FeatureServer").SetResult(expected.ClipboardAccepts);
         var cut = ctx.Render<OperateServiceDetailPage>(p => p.Add(x => x.ServiceName, "maui"));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-copy-endpoint-url='FeatureServer']")));
 
         cut.Find("[data-copy-endpoint-url='FeatureServer']").Click();
 
         var notifications = ctx.Services.GetRequiredService<IConsoleNotificationService>().Notifications;
-        Assert.Equal(level, Assert.Single(notifications, notification => notification.Message.Contains("FeatureServer", StringComparison.Ordinal)).Level);
-        cut.WaitForAssertion(() => Assert.Equal(label, cut.Find("[data-copy-endpoint-url='FeatureServer']").TextContent.Trim()));
+        Assert.Equal(expected.Level, Assert.Single(notifications, notification => notification.Message.Contains("FeatureServer", StringComparison.Ordinal)).Level);
+        cut.WaitForAssertion(() => Assert.Equal(expected.Label, cut.Find("[data-copy-endpoint-url='FeatureServer']").TextContent.Trim()));
     }
 
     [Fact]

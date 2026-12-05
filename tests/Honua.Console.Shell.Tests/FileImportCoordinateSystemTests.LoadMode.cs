@@ -60,18 +60,24 @@ public sealed partial class FileImportCoordinateSystemTests
         Assert.Equal("Added 2 features to the existing table. It had 3 rows and now has 5 rows.", result.Detail);
     }
 
-    [Theory]
-    [InlineData(null, false, 0L, 0L, "Imported 4 features. Publish it to make it a live layer.")]
-    [InlineData("CreateOnly", false, 0L, 4L, "Created a new table with 4 features. Publish it to make it a live layer.")]
-    [InlineData("Append", true, 1L, 5L, "Added 4 features to the existing table. It had 1 row and now has 5 rows.")]
-    [InlineData("Replace", true, 10L, 4L, "Replaced the table's 10 rows with 4 features.")]
-    public void OutcomeSaysWhatHappenedToTheTable(string? loadMode, bool existed, long before, long after, string expected)
-    {
-        var change = loadMode is null ? null : new HonuaAdminImportTargetChange
-        { LoadMode = loadMode, TargetExisted = existed, RowsBefore = before, RowsAfter = after };
+    [Fact]
+    public void OutcomeWithoutATargetChangeSaysFeaturesWereImported() =>
+        Assert.Equal("Imported 4 features. Publish it to make it a live layer.", ConsoleFileImportOutcomeText.Describe(4, null));
 
-        Assert.Equal(expected, ConsoleFileImportOutcomeText.Describe(4, change));
-    }
+    [Fact]
+    public void OutcomeForANewTableSaysItWasCreated() =>
+        Assert.Equal("Created a new table with 4 features. Publish it to make it a live layer.",
+            ConsoleFileImportOutcomeText.Describe(4, new HonuaAdminImportTargetChange { LoadMode = "CreateOnly", RowsAfter = 4 }));
+
+    [Fact]
+    public void OutcomeForAnAppendGivesTheRowCountsBeforeAndAfter() =>
+        Assert.Equal("Added 4 features to the existing table. It had 1 row and now has 5 rows.",
+            ConsoleFileImportOutcomeText.Describe(4, new HonuaAdminImportTargetChange { LoadMode = "Append", TargetExisted = true, RowsBefore = 1, RowsAfter = 5 }));
+
+    [Fact]
+    public void OutcomeForAReplaceSaysHowManyRowsWereReplaced() =>
+        Assert.Equal("Replaced the table's 10 rows with 4 features.",
+            ConsoleFileImportOutcomeText.Describe(4, new HonuaAdminImportTargetChange { LoadMode = "Replace", TargetExisted = true, RowsBefore = 10, RowsAfter = 4 }));
 
     [Theory]
     [InlineData("/api/v1/admin/import/reports/rpt-7", "rpt-7")]
