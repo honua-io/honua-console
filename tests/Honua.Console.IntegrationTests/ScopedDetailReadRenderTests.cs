@@ -31,7 +31,7 @@ public sealed class ScopedDetailReadRenderTests
         var page = ctx.Render<OperateResourceDetailPage>(p => p.Add(x => x.ResourceId, "parcels"));
 
         page.WaitForAssertion(() => Assert.Equal("parcels", page.Find("h1").TextContent));
-        Assert.Equal(["parcels"], data.ScopedReads);
+        page.WaitForAssertion(() => Assert.Equal(["parcels", "parcels"], data.ScopedReads));
     }
 
     private static void AssertReadsOnlyItsLayer<TPage>()

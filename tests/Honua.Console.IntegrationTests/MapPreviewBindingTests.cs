@@ -29,6 +29,19 @@ public sealed class MapPreviewBindingTests
         Assert.Equal(1, module.Disposals);
     }
 
+    [Fact]
+    public void MapPreview_LiveStyleStartsFromAPlainBackgroundNotSampleParcels()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var live = ctx.Render<MapPreview>(parameters => parameters.Add(p => p.StyleUrl, "/style.json"));
+        var placeholder = ctx.Render<MapPreview>();
+
+        Assert.Empty(live.FindAll("[data-map-placeholder-parcel]"));
+        Assert.NotEmpty(placeholder.FindAll("[data-map-placeholder-parcel]"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(" ")]

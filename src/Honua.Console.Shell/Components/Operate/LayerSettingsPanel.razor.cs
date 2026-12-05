@@ -321,7 +321,17 @@ public partial class LayerSettingsPanel
         if (generation != _generation) return;
 
         _result = result;
-        if (result.Succeeded) _baseline = submitted;
+        if (result.Succeeded)
+        {
+            _baseline = submitted;
+            _snapshot = _snapshot with
+            {
+                AllowCreate = submitted.AllowCreate,
+                AllowUpdate = submitted.AllowUpdate,
+                AllowDelete = submitted.AllowDelete
+            };
+        }
+
         await ReportCountsAsync();
     }
 

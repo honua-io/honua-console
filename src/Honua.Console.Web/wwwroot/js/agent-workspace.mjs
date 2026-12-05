@@ -3,7 +3,6 @@ import {consoleHref} from './console-links.mjs';
 import {attachConsolePageContext, promptWithConsolePageContext} from './console-agent-context.mjs';
 import {hasOperatorShell} from './console-shell-context.mjs';
 import {mountWorkspacePreferences} from './operator-preferences.mjs';
-import {mountRecentVisits} from './operator-recent-visits.mjs';
 import {StudioConversation} from './studio-conversation.mjs';
 import {sameCookieAuthority} from './cookie-workspace-transport.mjs';
 import {GaSpecReview, reviewSummary, reviewDetails} from './ga-spec-review.mjs';
@@ -657,7 +656,6 @@ export function mountWorkspace() {
         workspace.contextGeneration++;
         notify(workspace);
     }, {signal:lifetime.signal});
-    mountRecentVisits(lifetime.signal);
     const syncPreferences = mountWorkspacePreferences(workspace, host, lifetime.signal);
     workspace.notify = state => { notify(state); syncPreferences(); void refreshDeployTargets(state); };
     workspace.notify(workspace);

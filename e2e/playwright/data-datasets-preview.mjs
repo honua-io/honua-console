@@ -4,7 +4,7 @@ import { runV4PagePresentation } from "./console-presentation.mjs";
 
 const previews = path.resolve(process.env.HONUA_CATALOG_PREVIEW_DIR ?? "artifacts/data-datasets");
 for (const { names, heading, scope } of [
-  { names: ["datasets", "datasets-focused", "datasets-paged"], heading: "Layer preview", scope: "[data-operate-data]" },
+  { names: ["datasets", "datasets-focused", "datasets-paged"], heading: "Datasets", scope: "[data-operate-data]" },
   { names: ["dataset-detail", "dataset-missing"], heading: name => name.endsWith("missing") ? "Dataset Not Found" : "parcels", scope: "[data-resource-detail]" },
   { names: ["conflicts-pending", "conflicts-resolved", "conflicts-clean", "conflicts-posted", "conflicts-missing"], heading: "Conflict resolution", scope: "[data-version-conflicts]" },
 ]) {

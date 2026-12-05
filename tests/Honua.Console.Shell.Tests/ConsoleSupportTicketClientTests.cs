@@ -112,6 +112,35 @@ public sealed class ConsoleSupportTicketClientTests
     }
 
     [Fact]
+    public async Task ContextBuilderListsEachRoleOnce()
+    {
+        var profile = SampleProfile();
+        var profiles = new InMemoryConsoleEnvironmentProfileStore([profile], activeProfileId: profile.Id);
+        var sessions = new InMemoryConsoleAccountSessionStore();
+        await sessions.SaveSessionAsync(new ConsoleAccountSession
+        {
+            ProfileId = profile.Id,
+            AccountId = "operator.live",
+            RoleIds = ["admin", "Admin", "admin"],
+            AccessToken = "live-token"
+        });
+        var builder = new ConsoleSupportContextBuilder(profiles, sessions, new StubObservabilityClient([]));
+
+        var context = await builder.CaptureAsync("/support");
+
+        Assert.Contains("Roles: admin" + Environment.NewLine, context.ToSymptomContext());
+    }
+
+    [Theory]
+    [InlineData(null, "1.2.3+abc123", "abc123")]
+    [InlineData("", "1.2.3+0123456789abcdef0123", "0123456789ab")]
+    [InlineData("fedcba987654321", "1.2.3+abc123", "fedcba987654")]
+    [InlineData(null, "1.2.3", "unknown")]
+    [InlineData(null, null, "unknown")]
+    public void CommitComesFromTheBuildStampWhenTheEnvironmentHasNone(string? environmentSha, string? informationalVersion, string expected) =>
+        Assert.Equal(expected, ConsoleSupportContextBuilder.FormatCommit(environmentSha, informationalVersion));
+
+    [Fact]
     public void ToContextRequestProjectsStructuredSupportContextV1()
     {
         var context = new ConsoleSupportContext

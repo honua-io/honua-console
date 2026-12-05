@@ -4,7 +4,7 @@
     <legend>Coordinate system</legend>
     @if (CoordinateSystem.DetectedSrid is { } detected)
     {
-        <p data-import-detected-system>Detected: EPSG:@detected
+        <p data-import-detected-system>@(IsAssumed ? "Assumed" : "Detected"): EPSG:@detected
             @if (CoordinateSystem.DetectedCrs is { } crs) { <span> — @crs.Name</span> }
         </p>
     }
@@ -16,9 +16,13 @@
     {
         <p class="console-muted">The file format defines this coordinate system.</p>
     }
-    @if (CoordinateSystem.RequiresSourceOverride)
+    @if (IsAssumed)
     {
-        <CoordinateSystemPicker Label="Source coordinate system" AuthorityBinding="@AuthorityBinding"
+        <p class="console-muted" data-import-assumed-system>Nothing in the file names a coordinate system and every coordinate fits longitude and latitude, so WGS 84 is used. Choose another source coordinate system only if that is wrong.</p>
+    }
+    @if (CoordinateSystem.RequiresSourceOverride || IsAssumed)
+    {
+        <CoordinateSystemPicker Label="@(IsAssumed ? "Source coordinate system (optional)" : "Source coordinate system")" AuthorityBinding="@AuthorityBinding"
                                 Selected="_source" SelectedChanged="SourceChanged" Disabled="Disabled" />
     }
     <div class="console-action-row">
@@ -38,6 +42,7 @@
     [Parameter] public EventCallback<ConsoleFileImportCoordinates?> Changed { get; set; }
     [Parameter] public bool Disabled { get; set; }
 
+    private bool IsAssumed => CoordinateSystem.DetectionMethod == "assumed" && !CoordinateSystem.RequiresSourceOverride;
     private readonly string _radioName = $"coordinate-mode-{Guid.NewGuid():N}";
     private HonuaAdminCoordinateSystem? _source;
     private HonuaAdminCoordinateSystem? _target;
