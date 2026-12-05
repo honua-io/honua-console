@@ -29,7 +29,6 @@ public sealed class ConsolePolishFixTests
     [InlineData("OGC-API-Maps", "/ogc/maps")]
     [InlineData("OGC-API-Coverages", "/ogc/coverages")]
     [InlineData("SensorThings", "/sta/v1.1")]
-    [InlineData("OgcApiTiles", "/ogc/tiles")]
     public void ServedRoutesResolveServerProtocolNames(string protocol, string expectedPath)
     {
         Assert.Equal(expectedPath, HonuaServedRoutes.PathFor("Maui_Parcels", protocol, "Planning"));

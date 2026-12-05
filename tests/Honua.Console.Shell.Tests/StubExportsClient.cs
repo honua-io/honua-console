@@ -17,6 +17,9 @@ internal sealed class StubExportsClient : IConsoleExportsClient
     public OperateSectionResult<ObjectStorageConnectionResponse> Connection { get; set; } = NotScripted<ObjectStorageConnectionResponse>();
     public OperateSectionResult<ObjectStorageBrowseResponse> Listing { get; set; } = NotScripted<ObjectStorageBrowseResponse>();
 
+    // When set, a detail read replies with this task instead of Detail, so a test can hold the reply.
+    public Task<OperateSectionResult<ExportResponse>>? PendingDetail { get; set; }
+
     // When set, setup replies with this task instead of Setup, so a test can hold the reply.
     public Task<OperateSectionResult<ObjectStorageSetupResponse>>? PendingSetup { get; set; }
 
@@ -41,7 +44,7 @@ internal sealed class StubExportsClient : IConsoleExportsClient
     public Task<OperateSectionResult<ExportResponse>> GetAsync(string exportId, CancellationToken cancellationToken = default)
     {
         GetCalls.Add(exportId);
-        return Task.FromResult(Detail);
+        return PendingDetail ?? Task.FromResult(Detail);
     }
 
     public Task<OperateSectionResult<ExportResponse>> CreateAsync(ExportCreateRequest request, CancellationToken cancellationToken = default)

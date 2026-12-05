@@ -1,0 +1,66 @@
+@namespace Honua.Console.Shell.Components
+@using System.Globalization
+@implements IDisposable
+@inject IServiceProvider Services
+
+@if (_remaining is { } remaining && _expiresAt is { } expiresAt)
+{
+    <aside class="console-panel console-state-warning" role="alert" aria-atomic="true" data-session-expiry-warning>
+        <strong>Your sign-in ends at @expiresAt.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) (in @MinutesText(remaining)).</strong>
+        <p>It cannot be extended. Save your work before then. If it ends first, sign in again: you come back to this page with what you typed, except passwords and chosen files.</p>
+    </aside>
+}
+
+@code {
+    public static readonly TimeSpan WarningLead = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(15);
+
+    private readonly CancellationTokenSource _stopping = new();
+    private TimeProvider _clock = TimeProvider.System;
+    private IConsoleBrowserAuthentication? _authentication;
+    private DateTimeOffset? _expiresAt;
+    private TimeSpan? _remaining;
+
+    protected override void OnInitialized()
+    {
+        _clock = Services.GetService<TimeProvider>() ?? TimeProvider.System;
+        _authentication = Services.GetService<IConsoleBrowserAuthentication>();
+        Refresh();
+        if (_authentication is not null) _ = RefreshPeriodicallyAsync(_stopping.Token);
+    }
+
+    private void Refresh()
+    {
+        _expiresAt = _authentication?.SessionExpiresAt;
+        var remaining = _expiresAt - _clock.GetUtcNow();
+        _remaining = remaining > TimeSpan.Zero && remaining <= WarningLead ? remaining : null;
+    }
+
+    private async Task RefreshPeriodicallyAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(RefreshInterval, _clock);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                Refresh();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private static string MinutesText(TimeSpan remaining)
+    {
+        var minutes = (int)Math.Ceiling(remaining.TotalMinutes);
+        return minutes == 1 ? "1 minute" : $"{minutes} minutes";
+    }
+
+    public void Dispose()
+    {
+        _stopping.Cancel();
+        _stopping.Dispose();
+    }
+}

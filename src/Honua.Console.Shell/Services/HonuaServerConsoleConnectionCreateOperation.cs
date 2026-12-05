@@ -111,7 +111,10 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
             .TestDraftConnectionAsync(ToRequest(command), cancellationToken)
             .ConfigureAwait(false);
 
-        return MapTestOutcome(result);
+        var outcome = MapTestOutcome(result);
+        return outcome is { Tested: true, IsHealthy: false } && !command.SslRequired
+            ? outcome with { Detail = $"{outcome.Detail} SSL mode is {command.SslMode}: many managed PostgreSQL services refuse unencrypted connections, so try Require." }
+            : outcome;
     }
 
     public async Task<ConsoleConnectionTestOutcome> TestExistingAsync(
@@ -255,7 +258,7 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
             Port = usesSecret ? null : command.Port,
             Username = usesSecret ? null : command.Username,
             Password = usesSecret ? null : command.Password,
-            SslRequired = ConsoleConnectionCreateCommand.RequiresEncryptedTransport(command.SslMode),
+            SslRequired = ConsoleSslModes.Encrypts(command.SslMode),
             SslMode = command.SslMode,
             SecretReference = usesSecret ? command.SecretReference : null,
             SecretType = usesSecret ? command.SecretType : null

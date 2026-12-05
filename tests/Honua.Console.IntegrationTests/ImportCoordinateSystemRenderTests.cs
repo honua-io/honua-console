@@ -146,6 +146,25 @@ public sealed class ImportCoordinateSystemRenderTests
     }
 
     [Fact]
+    public void QueuedImportIsFollowedUntilTheServerReportsItsOutcome()
+    {
+        using var context = new BunitContext();
+        var import = Register(context);
+        import.Outcome = ConsoleFileImportResult.Queued("projected", "import-9");
+        import.JobReads.Enqueue(import.Outcome with { Detail = "Still importing: 2,500 feature(s) so far." });
+        import.JobReads.Enqueue(new() { Succeeded = true, State = "Imported", TableName = "projected", FeatureCount = 5000, Detail = "Imported 5,000 feature(s)." });
+        var page = context.Render<OperateImportFilePage>(parameters => parameters.Add(p => p.ImportJobPollInterval, TimeSpan.FromMilliseconds(10)));
+        page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("projected", "projected.gpkg"));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-import-coordinate-system]")));
+
+        page.Find("button.console-button").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Imported", page.Find("[data-import-result-state]").GetAttribute("data-import-result-state")));
+        Assert.Equal("projected", page.Find("[data-imported-table]").TextContent);
+        Assert.Empty(import.JobReads);
+    }
+
+    [Fact]
     public void RejectedImportShowsValidationAndOffersNoPublishAction()
     {
         using var context = new BunitContext();
@@ -467,5 +486,8 @@ public sealed class ImportCoordinateSystemRenderTests
             Search ?? Task.FromResult(Results);
         public Task<ConsoleFileImportResult> ImportAsync(ConsoleFileImportCommand command, CancellationToken cancellationToken = default)
         { Command = command; return Task.FromResult(Outcome); }
+        public Queue<ConsoleFileImportResult> JobReads { get; } = new();
+        public Task<ConsoleFileImportResult> ReadImportJobAsync(ConsoleFileImportResult pending, CancellationToken cancellationToken = default) =>
+            Task.FromResult(JobReads.Count > 0 ? JobReads.Dequeue() : pending);
     }
 }

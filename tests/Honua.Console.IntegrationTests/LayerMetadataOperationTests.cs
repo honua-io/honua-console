@@ -14,7 +14,7 @@ public sealed class LayerMetadataOperationTests
     private static readonly ConsoleLayerEditingChange Change = new()
     {
         ServiceName = "parcels service",
-        LayerId = 7,
+        ServiceLayerIndex = new ServiceLayerIndex(7),
         GlobalIdField = "globalid",
         AllowDelete = false,
     };

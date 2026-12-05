@@ -306,7 +306,7 @@ public sealed class HonuaServerTemporalCapabilityClient : ITemporalCapabilityCli
             Status: handle.Status,
             RequestedBy: null,
             ApprovedBy: null,
-            ResultCheckpointId: $"gen-{handle.TargetCheckpoint.Generation.ToString(CultureInfo.InvariantCulture)}",
+            ResultCheckpointId: null,
             AuditEventIds: [$"temporal.rollback.execute:{handle.JobId}"],
             FailureReason: null);
     }

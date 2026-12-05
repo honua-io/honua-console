@@ -28,6 +28,11 @@ public sealed class ConsoleBrowserSession
 
     public event Action<ConsoleBrowserSessionSnapshot>? Changed;
 
+    // The operator's form work is finished: the server accepted a write, or they signed out. Any kept draft is stale.
+    public event Action? WorkSettled;
+
+    internal void SettleWork() => WorkSettled?.Invoke();
+
     private bool liveAnnouncement;
 
     public ConsoleBrowserSessionSnapshot Snapshot()

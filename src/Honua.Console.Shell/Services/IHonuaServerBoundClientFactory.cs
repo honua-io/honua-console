@@ -9,5 +9,7 @@ public interface IHonuaServerBoundClientFactory
 
     HttpClient CreateManagerBoundClient(Uri baseUri, TimeSpan? timeout = null) => CreateServerBoundClient(baseUri, timeout);
 
+    HttpClient CreateSupportPortalClient(Uri baseUri, TimeSpan? timeout = null) => CreateServerBoundClient(baseUri, timeout);
+
     HttpClient CreatePublicClient(Uri baseUri, TimeSpan? timeout = null);
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Security;
 
 namespace Honua.Console.Shell.Services;
 
@@ -49,7 +50,7 @@ public static class OperateObservabilityMapper
             : links.Select(link => new OperateEvidenceLink(
                 Kind: link.Provider,
                 Label: link.Label,
-                Href: link.Url,
+                Href: ConsoleSafeUrl.NormalizeHttpOrRelativeUrl(link.Url) ?? string.Empty,
                 Detail: string.Empty)).ToArray();
 
     private static IReadOnlyList<OperateRelatedObject> MapEventRelated(
@@ -431,7 +432,7 @@ public static class OperateObservabilityMapper
         (page.Items ?? []).Select(artifact => new OperateEvidenceLink(
             Kind: artifact.Kind ?? "artifact",
             Label: artifact.Label ?? artifact.ArtifactId,
-            Href: artifact.ProviderLink ?? string.Empty,
+            Href: ConsoleSafeUrl.NormalizeHttpOrRelativeUrl(artifact.ProviderLink) ?? string.Empty,
             Detail: string.IsNullOrWhiteSpace(artifact.Message)
                 ? $"{artifact.Availability} artifact"
                 : artifact.Message!,
@@ -621,14 +622,16 @@ public static class OperateObservabilityMapper
     private static IReadOnlyList<OperateRelatedObject> BuildJobRelated(ConsoleJobSummary summary)
     {
         var related = new List<OperateRelatedObject>();
-        if (summary.Links is { EventsByJob: { } byJob } && !string.IsNullOrWhiteSpace(byJob))
+        if (summary.Links is { EventsByJob: { } byJob }
+            && ConsoleSafeUrl.NormalizeHttpOrRelativeUrl(byJob) is { } safeByJob)
         {
-            related.Add(new("events", "Events for this job", byJob));
+            related.Add(new("events", "Events for this job", safeByJob));
         }
 
-        if (summary.Links is { EventsByCorrelation: { } byCorrelation } && !string.IsNullOrWhiteSpace(byCorrelation))
+        if (summary.Links is { EventsByCorrelation: { } byCorrelation }
+            && ConsoleSafeUrl.NormalizeHttpOrRelativeUrl(byCorrelation) is { } safeByCorrelation)
         {
-            related.Add(new("events", "Correlated events", byCorrelation));
+            related.Add(new("events", "Correlated events", safeByCorrelation));
         }
 
         if (!string.IsNullOrWhiteSpace(summary.CorrelationId))

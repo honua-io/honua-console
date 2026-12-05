@@ -40,7 +40,7 @@ public sealed class ConnectionsAndPublishOverhaulTests
     [InlineData("VerifyFull", true)]
     public void SslModeCompatibility_MatchesServerEncryptionRule(string sslMode, bool expectedRequired)
     {
-        Assert.Equal(expectedRequired, ConsoleConnectionCreateCommand.RequiresEncryptedTransport(sslMode));
+        Assert.Equal(expectedRequired, ConsoleSslModes.Encrypts(sslMode));
     }
 
     [Fact]

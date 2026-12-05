@@ -79,11 +79,9 @@ public sealed partial class HonuaAdminOperateHttpClient
         ArgumentException.ThrowIfNullOrWhiteSpace(request.TableName);
         var readOutcome = AdminResponseBodies.Json<JsonElement, HonuaAdminImportResult>(
             BareBody(AdminBodyRead.Buffered, "import outcome"),
-            (body, context) => body.ValueKind == JsonValueKind.Object
-                && body.TryGetProperty("success", out var success)
-                && success.ValueKind is JsonValueKind.True or JsonValueKind.False
-                    ? HonuaAdminEndpointResult<HonuaAdminImportResult>.FromData(body.Deserialize<HonuaAdminImportResult>(JsonOptions)!)
-                    : context.Unsupported<HonuaAdminImportResult>("The server did not confirm the import outcome."));
+            (body, context) => ReportsImportOutcome(body, context)
+                ? HonuaAdminEndpointResult<HonuaAdminImportResult>.FromData(body.Deserialize<HonuaAdminImportResult>(JsonOptions)!)
+                : context.Unsupported<HonuaAdminImportResult>("The server did not confirm the import outcome."));
         return SendImportAsync(new ImportSend<HonuaAdminImportResult>(HttpMethod.Post, "/api/v1/admin/import/upload", () =>
         {
             var form = ImportUploadForm(new(request.FileContent, request.FileName, request.TableName, request.TargetSchema));
@@ -94,6 +92,11 @@ public sealed partial class HonuaAdminOperateHttpClient
         }, readOutcome), authorityBinding, cancellationToken);
     }
 
+    private static bool ReportsImportOutcome(JsonElement body, AdminBodyContext context) =>
+        body.ValueKind == JsonValueKind.Object
+        && ((body.TryGetProperty("success", out var success) && success.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            || (context.StatusCode == 202 && body.TryGetProperty("jobId", out var jobId) && jobId.ValueKind == JsonValueKind.String));
+
     private sealed record ImportSend<T>(HttpMethod Method, string Path, Func<HttpContent?> Content, AdminResponseReader<T>? ReadBody = null)
         where T : class;
 
@@ -102,7 +105,8 @@ public sealed partial class HonuaAdminOperateHttpClient
     {
         ArgumentNullException.ThrowIfNull(send);
         ArgumentException.ThrowIfNullOrWhiteSpace(authorityBinding);
-        return _transport.SendAsync(new AdminEndpointCall<T>(() =>
+        var transport = send.Method == HttpMethod.Get ? _transport : _uploadTransport;
+        return transport.SendAsync(new AdminEndpointCall<T>(() =>
         {
             var message = Request(send.Method, send.Path, send.Content());
             message.Options.Set(ConsoleAuthorityRequestOptions.Expected, authorityBinding);

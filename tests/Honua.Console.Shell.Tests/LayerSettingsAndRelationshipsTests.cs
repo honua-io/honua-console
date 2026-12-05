@@ -16,7 +16,9 @@ public sealed class LayerSettingsAndRelationshipsTests
     private static readonly Uri PrefixedBaseAddress = new("https://honua.test/honua/");
 
     private static readonly OperateServiceLayer ParcelsLayer =
-        new(5, "Maui Parcels", "Polygon", "conn-1-layer-5", "parcels");
+        new(41, "Maui Parcels", "Polygon", "conn-1-layer-5", "parcels") { ServiceLayerIndex = new ServiceLayerIndex(5) };
+
+    private static readonly ConsoleLayerSettingsAddress MauiParcelsAddress = new(41, "maui_service", new ServiceLayerIndex(5));
 
     private static readonly ConsoleLayerField[] SampleFields =
     [
@@ -58,7 +60,7 @@ public sealed class LayerSettingsAndRelationshipsTests
         });
 
         var operation = new HonuaServerConsoleLayerMetadataOperation(CreateOperateClient(), httpClient);
-        var snapshot = await operation.GetSettingsAsync("maui_service", 5);
+        var snapshot = await operation.GetSettingsAsync(MauiParcelsAddress);
 
         Assert.Equal(["/honua/api/v1/admin/services/maui_service/layers/5/metadata"], paths);
         Assert.True(snapshot.Hydrated && snapshot.EditingHydrated && snapshot.DisplayHydrated);
@@ -87,10 +89,10 @@ public sealed class LayerSettingsAndRelationshipsTests
         });
 
         var operation = new HonuaServerConsoleLayerMetadataOperation(CreateOperateClient(), httpClient);
-        var snapshot = await operation.GetSettingsAsync("maui_service", 5);
+        var snapshot = await operation.GetSettingsAsync(MauiParcelsAddress);
 
         Assert.Equal(2, paths.Count);
-        Assert.Equal("/api/v1/admin/metadata/layers/5/display", paths[1]);
+        Assert.Equal("/api/v1/admin/metadata/layers/41/display", paths[1]);
         Assert.True(snapshot.Hydrated && snapshot.DisplayHydrated);
         Assert.False(snapshot.EditingHydrated);
         Assert.Equal(100000d, snapshot.MinScale);
@@ -104,7 +106,7 @@ public sealed class LayerSettingsAndRelationshipsTests
         var httpClient = CreateHttpClient(BaseAddress, _ => JsonResponse(HttpStatusCode.NotFound, """{"title":"Not Found"}"""));
         var operation = new HonuaServerConsoleLayerMetadataOperation(CreateOperateClient(), httpClient);
 
-        var snapshot = await operation.GetSettingsAsync("maui_service", 5);
+        var snapshot = await operation.GetSettingsAsync(MauiParcelsAddress);
 
         Assert.False(snapshot.Hydrated);
         Assert.False(snapshot.EditingHydrated);
@@ -148,14 +150,14 @@ public sealed class LayerSettingsAndRelationshipsTests
         var result = await operation.SetEditingAsync(new ConsoleLayerEditingChange
         {
             ServiceName = string.Empty,
-            LayerId = 5,
+            StorageLayerId = 41,
             MinScale = 12000,
             ClearTimeField = true,
         });
 
         Assert.True(result.Succeeded, result.Detail);
         Assert.Equal(HttpMethod.Put, captured!.Method);
-        Assert.Equal("/api/v1/admin/metadata/layers/5/display", captured.RequestUri!.AbsolutePath);
+        Assert.Equal("/api/v1/admin/metadata/layers/41/display", captured.RequestUri!.AbsolutePath);
         using var doc = JsonDocument.Parse(body!);
         Assert.Equal(12000d, doc.RootElement.GetProperty("minScale").GetDouble());
         Assert.Equal(string.Empty, doc.RootElement.GetProperty("timeInfo").GetProperty("startTimeField").GetString());
@@ -196,7 +198,7 @@ public sealed class LayerSettingsAndRelationshipsTests
     private static ConsoleLayerEditingChange CreateCombinedChange() => new()
     {
         ServiceName = "maui_service",
-        LayerId = 5,
+        ServiceLayerIndex = new ServiceLayerIndex(5),
         GlobalIdField = "globalid",
         AllowCreate = true,
         AllowUpdate = true,
@@ -241,6 +243,8 @@ public sealed class LayerSettingsAndRelationshipsTests
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-editing-result]")));
         var saved = Assert.Single(metadata.SavedChanges);
         Assert.Equal("maui", saved.ServiceName);
+        Assert.Equal(new ServiceLayerIndex(5), saved.ServiceLayerIndex);
+        Assert.Null(saved.StorageLayerId);
         Assert.True(saved.AllowDelete);
         Assert.Equal(25000d, saved.MinScale);
         Assert.Equal(0, unsavedCounts.Last());
@@ -251,7 +255,7 @@ public sealed class LayerSettingsAndRelationshipsTests
         Hydrated = true,
         EditingHydrated = true,
         DisplayHydrated = true,
-        LayerId = 5,
+        LayerId = 41,
         ServiceName = "maui",
         MinScale = 50000,
         MaxScale = 500,
@@ -310,7 +314,7 @@ public sealed class LayerSettingsAndRelationshipsTests
         public ConsoleLayerSettingsSnapshot Snapshot { get; init; } = ConsoleLayerSettingsSnapshot.Unavailable();
         public List<ConsoleLayerEditingChange> SavedChanges { get; } = [];
 
-        public Task<ConsoleLayerSettingsSnapshot> GetSettingsAsync(string? serviceName, int layerId, CancellationToken cancellationToken = default) =>
+        public Task<ConsoleLayerSettingsSnapshot> GetSettingsAsync(ConsoleLayerSettingsAddress address, CancellationToken cancellationToken = default) =>
             Task.FromResult(Snapshot);
 
         public Task<ConsoleSetLayerMetadataResult> SetEditingAsync(ConsoleLayerEditingChange change, CancellationToken cancellationToken = default)

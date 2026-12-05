@@ -34,7 +34,7 @@ public sealed class OperateConnectionPendingCreateTests
             new("input[placeholder='honua_geo']", "newer-database"),
             new("input[placeholder='honua_reader']", "newer-user"),
             new("input[type=password]", "newer-password"),
-            new(".studio-field-grid > label:nth-last-child(2) select", "Require", DraftEvent.Change),
+            new(".studio-field-grid > label:nth-last-child(2) select", "VerifyFull", DraftEvent.Change),
             new("input[placeholder='Production PostGIS for parcels and hazards']", "newer-description")
         ];
         foreach (var enabled in new[] { false, true })

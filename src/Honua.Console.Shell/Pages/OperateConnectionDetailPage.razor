@@ -589,7 +589,7 @@
                 DatabaseName = string.IsNullOrWhiteSpace(_editDatabase) ? null : _editDatabase.Trim(),
                 Username = string.IsNullOrWhiteSpace(_editUsername) ? null : _editUsername.Trim(),
                 Password = string.IsNullOrWhiteSpace(_editPassword) ? null : _editPassword,
-                SslRequired = ConsoleConnectionCreateCommand.RequiresEncryptedTransport(_editSslMode),
+                SslRequired = ConsoleSslModes.Encrypts(_editSslMode),
                 SslMode = _editSslMode,
                 Description = _editDescription.Trim(),
                 IsActive = _editIsActive

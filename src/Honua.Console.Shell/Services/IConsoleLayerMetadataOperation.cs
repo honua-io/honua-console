@@ -5,8 +5,7 @@ namespace Honua.Console.Shell.Services;
 public interface IConsoleLayerMetadataOperation
 {
     Task<ConsoleLayerSettingsSnapshot> GetSettingsAsync(
-        string? serviceName,
-        int layerId,
+        ConsoleLayerSettingsAddress address,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleLayerSettingsSnapshot.Unavailable());
 

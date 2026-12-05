@@ -26,4 +26,7 @@ public sealed record HonuaAdminImportResult
     public IReadOnlyList<HonuaAdminImportValidationIssue> ValidationErrors { get; init; } = [];
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    // Set instead of the outcome when the server queued the import as a background job (HTTP 202).
+    public string? JobId { get; init; }
 }

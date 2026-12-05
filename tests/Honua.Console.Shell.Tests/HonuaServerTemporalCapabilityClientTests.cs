@@ -460,7 +460,7 @@ public sealed class HonuaServerTemporalCapabilityClientTests
         Assert.Equal("job-7", operation.RollbackOperationId);
         Assert.Equal("job-7", operation.JobRunId);
         Assert.Equal("queued", operation.Status);
-        Assert.Equal("gen-40", operation.ResultCheckpointId);
+        Assert.Null(operation.ResultCheckpointId);
         Assert.Equal("temporal.rollback.execute:job-7", Assert.Single(operation.AuditEventIds));
         // The execute call is routed to the decoded source/layer with the approved flag set.
         Assert.Equal(ServiceId, fake.LastExecuteCall!.Value.ServiceId);

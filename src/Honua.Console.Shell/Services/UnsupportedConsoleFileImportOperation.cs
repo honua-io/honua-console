@@ -21,4 +21,7 @@ public sealed class UnsupportedConsoleFileImportOperation : IConsoleFileImportOp
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleFileImportResult.MissingBinding(
             "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL so the console can import files to honua-server."));
+
+    public Task<ConsoleFileImportResult> ReadImportJobAsync(ConsoleFileImportResult pending, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleFileImportResult.MissingBinding("Connect to a server before following an import."));
 }

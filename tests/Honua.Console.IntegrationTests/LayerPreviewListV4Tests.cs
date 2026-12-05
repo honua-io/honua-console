@@ -11,7 +11,8 @@ public sealed class LayerPreviewListV4Tests
         new("emergency", "Emergency management", "FeatureServer", "Configured", "honua-server", [], [], []) { FolderId = "f1", FolderName = "public-safety" };
 
     private static readonly IReadOnlyList<(OperateServiceDetail Service, OperateServiceLayer Layer)> Rows =
-        Enumerable.Range(1, 28).Select(i => (Emergency, new OperateServiceLayer(i, $"layer-{i:00}", i % 2 == 0 ? "Point" : "MultiPolygon", $"conn-1-layer-{i}", $"Dataset {i}")))
+        Enumerable.Range(1, 28).Select(i => (Emergency, new OperateServiceLayer(i, $"layer-{i:00}", i % 2 == 0 ? "Point" : "MultiPolygon", $"conn-1-layer-{i}", $"Dataset {i}")
+        { ServiceLayerIndex = new Honua.Console.Contracts.ServiceLayerIndex(i - 1) }))
             .ToArray();
 
     [Fact]
@@ -25,7 +26,7 @@ public sealed class LayerPreviewListV4Tests
         Assert.Equal("public-safety/emergency/layer-01", rows[0].QuerySelector(".console-service-layer-path")!.TextContent);
         Assert.Equal("polygon", rows[0].QuerySelector("[data-icon]")!.GetAttribute("data-icon"));
         Assert.Equal("/console/operate/layers/conn-1-layer-1", rows[0].QuerySelector("a[aria-label='Map of layer-01']")!.GetAttribute("href"));
-        Assert.Equal("/console/operate/exports/new?serviceId=emergency&layerId=1&name=layer-01",
+        Assert.Equal("/console/operate/exports/new?serviceId=emergency&layerId=0&name=layer-01",
             rows[0].QuerySelector("a[aria-label='Export layer-01']")!.GetAttribute("href"));
 
         list.Find("[aria-label='Next page']").Click();

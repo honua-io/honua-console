@@ -6,7 +6,7 @@ using Honua.Console.Shell.Services;
 
 namespace Honua.Console.Shell.Tests;
 
-public sealed class FileImportCoordinateSystemTests
+public sealed partial class FileImportCoordinateSystemTests
 {
     [Theory]
     [InlineData(true)]
@@ -199,7 +199,7 @@ public sealed class FileImportCoordinateSystemTests
         var result = await new HonuaServerConsoleFileImportOperation(client, new Authority()).ImportAsync(Command(null, null));
         Assert.False(result.Succeeded);
         Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
-        Assert.Contains("original", result.Detail);
+        Assert.Contains("Do not import the file again yet", result.Detail);
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public sealed class FileImportCoordinateSystemTests
         var result = await new HonuaServerConsoleFileImportOperation(client, new Authority()).ImportAsync(Command(null, null));
         Assert.False(result.Succeeded);
         Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
-        Assert.Contains("original", result.Detail);
+        Assert.Contains("Do not import the file again yet", result.Detail);
     }
 
     [Theory]
@@ -437,6 +437,7 @@ public sealed class FileImportCoordinateSystemTests
     private sealed class ImportHandler : HttpMessageHandler
     {
         public string? RawResponse { get; init; }
+        public string MediaType { get; init; } = "application/json";
         public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
         public bool HasCoordinateSystem { get; init; } = true;
         public bool OmitStoredCoordinates { get; init; }
@@ -456,7 +457,7 @@ public sealed class FileImportCoordinateSystemTests
             OnSend?.Invoke();
             if (LoseResponse) throw new HttpRequestException("response lost");
             if (Status != HttpStatusCode.OK)
-                return new(Status) { Content = new StringContent(RawResponse ?? """{"message":"registry unavailable"}""", System.Text.Encoding.UTF8, "application/json") };
+                return new(Status) { Content = new StringContent(RawResponse ?? """{"message":"registry unavailable"}""", System.Text.Encoding.UTF8, MediaType) };
             if (RawResponse is { } raw) return new(HttpStatusCode.OK) { Content = new StringContent(raw) };
             if (Path.Contains("coordinate-systems", StringComparison.Ordinal))
                 return Json(new { items = new[] { Crs }, hasMore = false });

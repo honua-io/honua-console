@@ -188,9 +188,9 @@
 
         @if (_result is { } r)
         {
-            <div class="console-panel @(r.Succeeded ? "console-state-success" : "console-state-danger")" role="@(r.Succeeded ? "status" : "alert")">
+            <div class="console-panel @PublishResultClass(r)" role="@(r.Succeeded || r.PendingJob is not null ? "status" : "alert")" data-publish-result-state="@r.State">
                 <p class="console-kicker">@r.State</p>
-                <OperateSectionHeading Text="@(r.Succeeded ? "Layer published" : r.State == ConsoleWriteOutcome.UnverifiedState ? "Publication outcome unverified" : "Layer not published")" />
+                <OperateSectionHeading Text="@PublishResultHeading(r)" />
                 <p>@r.Detail</p>
                 @if (r.Succeeded)
                 {
@@ -204,9 +204,9 @@
                         <dt>Geometry / SRID</dt>
                         <dd>@r.GeometryType / @r.Srid</dd>
                     </dl>
-                    @if (r.LayerId is { } publishedLayerId)
+                    @if (r.ServiceLayerIndex is { } publishedLayer)
                     {
-                        <p><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref(ExportPresentation.NewExportRoute(r.ServiceName ?? _serviceName, publishedLayerId, r.LayerName))" data-published-export-link>Also export as files</a></p>
+                        <p><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref(ExportPresentation.NewExportRoute(r.ServiceName ?? _serviceName, publishedLayer, r.LayerName))" data-published-export-link>Also export as files</a></p>
                     }
                 }
                 @if (r.FieldErrors.Count > 0)
@@ -253,6 +253,7 @@
     private bool _interactive;
     private bool _busy;
     private bool _disposed;
+    private readonly CancellationTokenSource _lifetime = new();
     private bool _requiresCatalogRead;
     private ServiceLayerPublishCommand? _unverifiedCommand;
     private int _publishAttempt;
@@ -393,6 +394,9 @@
                 command = command with { AuthorityBinding = target.Binding };
                 _result = await PublishOperation.PublishAsync(command);
                 if (_disposed) return;
+                if (_result.PendingJob is not null)
+                    _result = await new ServiceLayerPublishFollow(PublishOperation, ShowPublishProgressAsync).RunAsync(_result, _lifetime.Token);
+                if (_disposed) return;
                 _requiresCatalogRead = _result.State == ConsoleWriteOutcome.UnverifiedState;
                 _unverifiedCommand = _requiresCatalogRead ? command : null;
             },
@@ -400,7 +404,27 @@
             failureMessage: "Couldn't publish layer");
     }
 
-    public void Dispose() => _disposed = true;
+    private static string PublishResultClass(ServiceLayerPublishResult result) =>
+        result.Succeeded ? "console-state-success" : result.PendingJob is not null ? "console-state-info" : "console-state-danger";
+
+    private static string PublishResultHeading(ServiceLayerPublishResult result) =>
+        result.Succeeded ? "Layer published"
+        : result.PendingJob is not null ? "Publishing in the background"
+        : result.State == ConsoleWriteOutcome.UnverifiedState ? "Publication outcome unverified"
+        : "Layer not published";
+
+    private Task ShowPublishProgressAsync(ServiceLayerPublishResult progress)
+    {
+        _result = progress;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
 
     private string? Validate()
     {

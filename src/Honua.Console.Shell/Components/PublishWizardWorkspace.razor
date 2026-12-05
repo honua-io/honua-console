@@ -91,6 +91,7 @@ else
     private string _layerName = string.Empty;
 
     private bool _published;
+    private readonly CancellationTokenSource _lifetime = new();
     private bool _publishing;
     private bool _requiresCatalogRead;
     private ServiceLayerPublishCommand? _unverifiedCommand;
@@ -226,6 +227,7 @@ else
         }
 
         if (_requiresCatalogRead) return;
+        var lifetime = _lifetime.Token;
         var folderSelection = _createNewService ? _folderId : default;
         var target = await ConsolePublishAuthority.CaptureAsync(Services, folderSelection, _folderAuthority);
         if (target.Error is { } error)
@@ -233,51 +235,61 @@ else
             _publishResult = new() { State = "Target changed", Detail = error };
             return;
         }
-        var authority = target.Validator;
-        var binding = target.Binding;
-        var command = new ServiceLayerPublishCommand
-        {
-            ConnectionId = _connectionId,
-            Schema = table.Schema,
-            Table = table.Table,
-            LayerName = string.IsNullOrWhiteSpace(_layerName) ? table.Table : _layerName.Trim(),
-            ServiceName = EffectiveServiceName,
-            FolderId = folderSelection,
-            PublicName = _createNewService && !string.IsNullOrWhiteSpace(_publicName) ? _publicName.Trim() : null,
-            AuthorityBinding = binding,
-            GeometryColumn = table.GeometryColumn,
-            GeometryType = table.GeometryType,
-            Srid = table.Srid,
-            Enabled = true
-        };
+        var command = PublishCommand(table, folderSelection, target.Binding);
 
         _unverifiedCommand = null;
         _publishAttempt++;
         _publishResult = await PublishOperation.PublishAsync(command);
+        if (_publishResult.PendingJob is not null)
+            _publishResult = await new ServiceLayerPublishFollow(PublishOperation, ShowPublishProgressAsync).RunAsync(_publishResult, lifetime);
         _published = _publishResult.Succeeded;
         _requiresCatalogRead = _publishResult.State == Honua.Console.Contracts.ConsoleWriteOutcome.UnverifiedState;
         _unverifiedCommand = _requiresCatalogRead ? command : null;
 
         if (_publishResult.Succeeded)
-        {
-            _publishedServiceUrl = null;
-            Services.GetService<ConsoleFolderChanges>()?.Notify();
-            var currentServices = binding is not null && authority is not null && await authority.IsCurrentAsync(binding)
-                ? await ConsoleReadBudget.RunAsync(async token =>
-                OperateSectionResult<OperateServicesView>.Allowed(await OperateData.GetServiceDirectoryViewAsync(token)),
-                ConsoleReadBudget.Default, "Service endpoints could not be refreshed.")
-                : null;
-            if (binding is not null && authority is not null && await authority.IsCurrentAsync(binding))
-                _publishedServiceUrl = currentServices?.Value?.Services
-                    .SingleOrDefault(service => service.Name == _publishResult.ServiceName)?.Endpoints
-                    .FirstOrDefault(slot => slot.Name == "FeatureServer")?.Url;
-            Notifications.Success(
-                $"Published {_publishResult.LayerName ?? command.LayerName} into {_publishResult.ServiceName ?? command.ServiceName}.");
-        }
+            await AnnouncePublishedAsync(command, target.Validator);
         else
-        {
             Notifications.Warning(_publishResult.Detail ?? "The publish did not complete.");
-        }
+    }
+
+    private ServiceLayerPublishCommand PublishCommand(ServiceLayerPublishTable table, OptionalString folderSelection, string? binding) => new()
+    {
+        ConnectionId = _connectionId!,
+        Schema = table.Schema,
+        Table = table.Table,
+        LayerName = string.IsNullOrWhiteSpace(_layerName) ? table.Table : _layerName.Trim(),
+        ServiceName = EffectiveServiceName,
+        FolderId = folderSelection,
+        PublicName = _createNewService && !string.IsNullOrWhiteSpace(_publicName) ? _publicName.Trim() : null,
+        AuthorityBinding = binding,
+        GeometryColumn = table.GeometryColumn,
+        GeometryType = table.GeometryType,
+        Srid = table.Srid,
+        Enabled = true
+    };
+
+    private async Task AnnouncePublishedAsync(ServiceLayerPublishCommand command, IConsoleAuthorityBindingValidator? authority)
+    {
+        _publishedServiceUrl = null;
+        Services.GetService<ConsoleFolderChanges>()?.Notify();
+        var binding = command.AuthorityBinding;
+        var currentServices = binding is not null && authority is not null && await authority.IsCurrentAsync(binding)
+            ? await ConsoleReadBudget.RunAsync(async token =>
+            OperateSectionResult<OperateServicesView>.Allowed(await OperateData.GetServiceDirectoryViewAsync(token)),
+            ConsoleReadBudget.Default, "Service endpoints could not be refreshed.")
+            : null;
+        if (binding is not null && authority is not null && await authority.IsCurrentAsync(binding))
+            _publishedServiceUrl = currentServices?.Value?.Services
+                .SingleOrDefault(service => service.Name == _publishResult!.ServiceName)?.Endpoints
+                .FirstOrDefault(slot => slot.Name == "FeatureServer")?.Url;
+        Notifications.Success(
+            $"Published {_publishResult!.LayerName ?? command.LayerName} into {_publishResult.ServiceName ?? command.ServiceName}.");
+    }
+
+    private Task ShowPublishProgressAsync(ServiceLayerPublishResult progress)
+    {
+        _publishResult = progress;
+        return InvokeAsync(StateHasChanged);
     }
 
     private static string Unknown(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
@@ -565,7 +577,7 @@ else
         }
         else
         {
-            <p class="publish-callout publish-callout-warning" data-publish-result data-publish-state="@_publishResult.State.ToLowerInvariant().Replace(' ', '-')">
+            <p class="publish-callout @(_publishResult.PendingJob is null ? "publish-callout-warning" : "publish-callout-info")" data-publish-result data-publish-state="@_publishResult.State.ToLowerInvariant().Replace(' ', '-')">
                 @_publishResult.Detail
             </p>
             @if (_publishResult.FieldErrors.Count > 0)
@@ -618,6 +630,8 @@ else
 
     public async ValueTask DisposeAsync()
     {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
         if (_clipboardModule is not null)
         {
             try

@@ -41,7 +41,7 @@ async function expandNavigation(page: Page): Promise<boolean> {
 
 const menus = [
   {name:'Data', paths:['/operate/data','/operate/services','/operate/layers','/operate/connections','/operate/exports','/operate/data/new','/operate/catalogs']},
-  {name:'Operate', paths:['/operate','/inbox','/operate/health','/operate/copilot','/operate/geoprocessing','/operate/observability','/operate/metrics','/operate/deploy','/operate/releases']},
+  {name:'Operate', paths:['/operate','/inbox','/operate/health','/operate/copilot','/operate/geoprocessing','/operate/observability','/operate/metrics','/operate/deploy','/operate/releases','/operate/support']},
   {name:'Access', paths:['/operate/access/members','/operate/access']},
   {name:'Settings', paths:['/operate/settings','/operate/settings/api-keys']},
 ];

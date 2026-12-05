@@ -49,19 +49,9 @@ internal static class AgentSessionBff
         return string.Equals(partition[0], AgentGatewayBinding.OperatorPartition(operatorKey, profileId, serverBase), StringComparison.Ordinal);
     }
 
-    internal static async Task<string> ReadBoundedJsonAsync(HttpContent content, CancellationToken cancellationToken)
-    {
-        await using var input = await content.ReadAsStreamAsync(cancellationToken);
-        using var output = new MemoryStream();
-        var bytes = new byte[8192];
-        int count;
-        while ((count = await input.ReadAsync(bytes, cancellationToken)) != 0)
-        {
-            if (output.Length + count > 256 * 1024) throw new InvalidDataException("Native capability response too large.");
-            output.Write(bytes, 0, count);
-        }
-        return System.Text.Encoding.UTF8.GetString(output.ToArray());
-    }
+    internal static async Task<string> ReadBoundedJsonAsync(HttpContent content, CancellationToken cancellationToken) =>
+        await BoundedStreamReader.ReadUtf8OrNullAsync(content, 256 * 1024, cancellationToken)
+        ?? throw new InvalidDataException("Native capability response too large.");
 
     public static void MapAgentSessionBff(this WebApplication app)
     {

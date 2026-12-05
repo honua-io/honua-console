@@ -26,18 +26,13 @@ public sealed record ConsoleConnectionCreateCommand
 
     public string Provider { get; init; } = "postgis";
 
-    public bool SslRequired { get; init; }
+    // honua-server treats only the encrypting modes as satisfying "SSL required" and refuses any other pairing.
+    public bool SslRequired => ConsoleSslModes.Encrypts(SslMode);
 
-    public string SslMode { get; init; } = "Prefer";
+    public string SslMode { get; init; } = ConsoleSslModes.Default;
 
     public bool UsesSecretReference =>
         string.Equals(CredentialSource, "secret", StringComparison.OrdinalIgnoreCase);
-
-    public static bool RequiresEncryptedTransport(string? sslMode) =>
-        !string.IsNullOrWhiteSpace(sslMode)
-        && (string.Equals(sslMode.Trim(), "Require", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(sslMode.Trim(), "VerifyCa", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(sslMode.Trim(), "VerifyFull", StringComparison.OrdinalIgnoreCase));
 }
 
 public sealed record ConsoleConnectionDetail
@@ -183,11 +178,15 @@ public sealed record ConsoleConnectionTestOutcome
     };
 }
 
-/// <summary>
-/// Builds and parses structured secret references (e.g. env:PROD_DB_DSN,
-/// aws:secretsmanager:prod-db-creds, azure:keyvault:vault:secret) so operators
-/// pick a secret store from a dropdown instead of memorizing prefix syntax.
-/// </summary>
+public static class ConsoleSslModes
+{
+    public const string Default = "Require";
+
+    private static readonly string[] EncryptingModes = ["Require", "VerifyCa", "VerifyFull"];
+
+    public static bool Encrypts(string? mode) => EncryptingModes.Contains(mode, StringComparer.OrdinalIgnoreCase);
+}
+
 public static class SecretReferenceCodec
 {
     public const string EnvStore = "env";

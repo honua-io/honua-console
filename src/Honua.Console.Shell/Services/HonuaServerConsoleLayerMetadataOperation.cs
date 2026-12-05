@@ -47,8 +47,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
     }
 
     public async Task<ConsoleLayerSettingsSnapshot> GetSettingsAsync(
-        string? serviceName,
-        int layerId,
+        ConsoleLayerSettingsAddress address,
         CancellationToken cancellationToken = default)
     {
         if (_httpClient is null)
@@ -57,8 +56,9 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
                 "Current settings cannot be read without a bound server HTTP client.");
         }
 
-        var builder = new SettingsSnapshotBuilder(serviceName, layerId);
-        if (!string.IsNullOrWhiteSpace(serviceName))
+        ArgumentNullException.ThrowIfNull(address);
+        var builder = new SettingsSnapshotBuilder(address);
+        if (address.HasService)
         {
             await HydrateFromServiceMetadataAsync(builder, cancellationToken).ConfigureAwait(false);
         }
@@ -77,12 +77,22 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
     {
         ArgumentNullException.ThrowIfNull(change);
 
-        var hasService = !string.IsNullOrWhiteSpace(change.ServiceName);
+        var hasService = change.HasService;
         var hasExtendedSettings = change.HasDisplayChanges || change.HasTimeChanges;
 
         if (hasService && (!hasExtendedSettings || _httpClient is null))
         {
             return SetLegacyEditingAsync(change, cancellationToken);
+        }
+
+        if (!hasService && change.StorageLayerId is null)
+        {
+            return Task.FromResult(new ConsoleSetLayerMetadataResult
+            {
+                Succeeded = false,
+                State = "Rejected",
+                Detail = "This layer has neither a position in a FeatureServer service nor a storage id to save settings against.",
+            });
         }
 
         if (_httpClient is null)
@@ -113,7 +123,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
     private async Task HydrateFromServiceMetadataAsync(SettingsSnapshotBuilder builder, CancellationToken cancellationToken)
     {
         var path =
-            $"/api/v1/admin/services/{Uri.EscapeDataString(builder.ServiceName!)}/layers/{builder.LayerId.ToString(CultureInfo.InvariantCulture)}/metadata";
+            $"/api/v1/admin/services/{Uri.EscapeDataString(builder.Address.ServiceName!)}/layers/{builder.Address.ServiceLayerIndex}/metadata";
         using var doc = await TryGetJsonDataAsync(path, cancellationToken).ConfigureAwait(false);
         if (doc is null) return;
 
@@ -136,7 +146,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
 
     private async Task HydrateFromStorageDisplayAsync(SettingsSnapshotBuilder builder, CancellationToken cancellationToken)
     {
-        var path = $"/api/v1/admin/metadata/layers/{builder.LayerId.ToString(CultureInfo.InvariantCulture)}/display";
+        var path = $"/api/v1/admin/metadata/layers/{builder.Address.StorageLayerId.ToString(CultureInfo.InvariantCulture)}/display";
         using var doc = await TryGetJsonDataAsync(path, cancellationToken).ConfigureAwait(false);
         if (doc is null) return;
 
@@ -166,7 +176,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             },
         };
         var result = await _client
-            .UpdateServiceLayerMetadataAsync(new HonuaAdminServiceLayer(change.ServiceName, change.LayerId), request, cancellationToken)
+            .UpdateServiceLayerMetadataAsync(new HonuaAdminServiceLayer(change.ServiceName, change.ServiceLayerIndex!.Value), request, cancellationToken)
             .ConfigureAwait(false);
 
         return result.Data is not null
@@ -187,7 +197,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
     private static LayerPutCommand BuildServiceLayerPutCommand(ConsoleLayerEditingChange change)
     {
         var path =
-            $"/api/v1/admin/services/{Uri.EscapeDataString(change.ServiceName)}/layers/{change.LayerId.ToString(CultureInfo.InvariantCulture)}/metadata";
+            $"/api/v1/admin/services/{Uri.EscapeDataString(change.ServiceName)}/layers/{change.ServiceLayerIndex}/metadata";
         var payload = new ExtendedLayerMetadataPutRequest
         {
             Editing = new EditingPatchDto
@@ -206,7 +216,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
 
     private static LayerPutCommand BuildStorageDisplayPutCommand(ConsoleLayerEditingChange change)
     {
-        var path = $"/api/v1/admin/metadata/layers/{change.LayerId.ToString(CultureInfo.InvariantCulture)}/display";
+        var path = $"/api/v1/admin/metadata/layers/{change.StorageLayerId?.ToString(CultureInfo.InvariantCulture)}/display";
         var payload = new StorageLayerDisplayPutRequest
         {
             MinScale = change.ClearMinScale ? null : change.MinScale,
@@ -375,10 +385,9 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
 
     private sealed record LayerPutCommand(string Path, object Payload, string SuccessDetail);
 
-    private sealed class SettingsSnapshotBuilder(string? serviceName, int layerId)
+    private sealed class SettingsSnapshotBuilder(ConsoleLayerSettingsAddress address)
     {
-        public string? ServiceName { get; } = serviceName;
-        public int LayerId { get; } = layerId;
+        public ConsoleLayerSettingsAddress Address { get; } = address;
         public bool EditingHydrated { get; private set; }
         public bool DisplayHydrated { get; private set; }
         public double? MinScale { get; private set; }
@@ -423,8 +432,8 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
                     Hydrated = true,
                     EditingHydrated = EditingHydrated,
                     DisplayHydrated = DisplayHydrated,
-                    LayerId = LayerId,
-                    ServiceName = ServiceName,
+                    LayerId = Address.StorageLayerId,
+                    ServiceName = Address.ServiceName,
                     MinScale = MinScale,
                     MaxScale = MaxScale,
                     DisplayField = DisplayField,

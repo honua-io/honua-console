@@ -15,4 +15,6 @@ public interface IConsoleFileImportOperation
     Task<ConsoleFileImportResult> ImportAsync(
         ConsoleFileImportCommand command,
         CancellationToken cancellationToken = default);
+
+    Task<ConsoleFileImportResult> ReadImportJobAsync(ConsoleFileImportResult pending, CancellationToken cancellationToken = default);
 }

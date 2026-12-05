@@ -81,7 +81,7 @@
     private const int ProviderField = 1;
     private const int PortField = 4;
     private string[] DraftValues => [_name, _provider, _credentialSource, _host, _port.ToString(System.Globalization.CultureInfo.InvariantCulture), _database, _username, _password, _secretReference, _sslMode, _description];
-    private string[] _baseline = [string.Empty, "postgis", "password", string.Empty, "5432", string.Empty, string.Empty, string.Empty, string.Empty, "Prefer", string.Empty];
+    private string[] _baseline = [string.Empty, "postgis", "password", string.Empty, "5432", string.Empty, string.Empty, string.Empty, string.Empty, ConsoleSslModes.Default, string.Empty];
     private bool _loading = true;
     private ConsoleAgentPageContext AgentContext => new()
     {
@@ -222,12 +222,12 @@
             <label>
                 <span>SSL mode</span>
                 <select class="console-input" @bind="_sslMode" @bind:after="OnEdit" data-ssl-mode>
-                    <option value="Prefer">Prefer (use TLS if available)</option>
-                    <option value="Require">Require (encrypted transport)</option>
-                    <option value="VerifyCa">Verify CA</option>
-                    <option value="VerifyFull">Verify full</option>
-                    <option value="Allow">Allow</option>
-                    <option value="Disable">Disable</option>
+                    <option value="Require">Require (encrypted)</option>
+                    <option value="VerifyCa">Verify CA (encrypted, checks the certificate authority)</option>
+                    <option value="VerifyFull">Verify full (encrypted, checks the certificate and host name)</option>
+                    <option value="Prefer">Prefer (encrypted only when the database offers it)</option>
+                    <option value="Allow">Allow (unencrypted unless the database insists)</option>
+                    <option value="Disable">Disable (unencrypted: credentials and data cross the network in clear text)</option>
                 </select>
             </label>
             <label>
@@ -331,7 +331,7 @@
     private string _secretStore = SecretReferenceCodec.EnvStore;
     private string _secretPath = string.Empty;
     private string _secretReference = string.Empty;
-    private string _sslMode = "Prefer";
+    private string _sslMode = ConsoleSslModes.Default;
     private string _description = string.Empty;
     private ConsoleConnectionProviderAvailability? _providerAvailability;
     private IReadOnlyList<string> _discoveredDatabases = [];
@@ -526,7 +526,6 @@
         SecretReference = string.IsNullOrWhiteSpace(_secretReference) ? null : _secretReference.Trim(),
         SecretType = UsesSecret ? SecretTypeFromReference : null,
         Provider = _provider,
-        SslRequired = ConsoleConnectionCreateCommand.RequiresEncryptedTransport(_sslMode),
         SslMode = _sslMode
     };
 

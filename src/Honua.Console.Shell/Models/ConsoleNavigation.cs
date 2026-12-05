@@ -46,7 +46,8 @@ public static class ConsoleNavigation
             new("/approvals", "Approvals"),
             Health,
             new("/operate/geoprocessing", "Geoprocessing"),
-            new("/operate/deploy", "Deploy & Releases")
+            new("/operate/deploy", "Deploy & Releases"),
+            new("/operate/support", "Support & Advisories") { FullModeOnly = true }
         ]),
         new("Security & Access", [
             new("/operate/access/members", "Users") { FullModeOnly = true },

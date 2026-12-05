@@ -31,6 +31,11 @@ internal static class ShellHttpClients
 
     public static HttpClient ServerBoundUpload(IServiceProvider services) => ServerBound(services, LongRequestTimeout);
 
+    public static HttpClient SupportPortalBound(IServiceProvider services, Uri baseUri) =>
+        services.GetService<IHonuaServerBoundClientFactory>() is { } factory
+            ? factory.CreateSupportPortalClient(baseUri, ReadTimeout)
+            : Standalone(ReadTimeout);
+
     public static HttpClient Standalone(TimeSpan timeout) => new(CreateBoundedLifetimeHandler()) { Timeout = timeout };
 
     private static HttpClient ServerBound(IServiceProvider services, TimeSpan timeout) =>

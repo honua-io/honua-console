@@ -239,7 +239,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         {
             Succeeded = false,
             State = issue?.State ?? "Unavailable",
-            Detail = issue?.Detail ?? "The Honua server did not accept the field-domain update.",
+            Detail = DomainIssueDetail(issue, fieldName),
         };
     }
 
@@ -291,7 +291,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         {
             Succeeded = false,
             State = issue?.State ?? "Unavailable",
-            Detail = issue?.Detail ?? "The Honua server did not accept the field configuration update.",
+            Detail = ConfigurationIssueDetail(issue, fieldName),
         };
     }
 
@@ -635,9 +635,30 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         return ParseJsonScalar(JsonSerializer.Serialize(code))!.Value;
     }
 
-    private static bool IsNumericField(string? fieldType) => fieldType is
-        "esriFieldTypeSmallInteger" or "esriFieldTypeInteger" or "esriFieldTypeSingle" or
-        "esriFieldTypeDouble" or "esriFieldTypeOID";
+    // The admin fields endpoint reports honua-server's own type names; GeoServices names come from imported metadata.
+    private static readonly string[] NumericFieldTypes =
+    [
+        "Integer", "BigInteger", "Double", "Float", "Decimal",
+        "esriFieldTypeSmallInteger", "esriFieldTypeInteger", "esriFieldTypeBigInteger", "esriFieldTypeSingle",
+        "esriFieldTypeDouble", "esriFieldTypeOID"
+    ];
+
+    private static bool IsNumericField(string? fieldType) =>
+        NumericFieldTypes.Contains(fieldType, StringComparer.OrdinalIgnoreCase);
+
+    // Until honua-server accepts range domains on this endpoint it refuses them with this text.
+    private const string RangeRefusalText = "must use type 'codedValue'";
+
+    private static bool IsRangeRefusal(HonuaAdminEndpointIssue? issue) =>
+        issue?.Detail?.Contains(RangeRefusalText, StringComparison.Ordinal) == true;
+
+    private static string DomainIssueDetail(HonuaAdminEndpointIssue? issue, string fieldName) => IsRangeRefusal(issue)
+        ? $"This honua-server does not accept range domains from the Console yet, so the range on '{fieldName}' was not saved. Use a coded-value domain, or keep the range set by import."
+        : issue?.Detail ?? "The Honua server did not accept the field-domain update.";
+
+    private static string ConfigurationIssueDetail(HonuaAdminEndpointIssue? issue, string fieldName) => IsRangeRefusal(issue)
+        ? $"The alias and Hidden change on '{fieldName}' was not saved: this honua-server re-checks the field's stored range domain on every change and does not accept range domains from the Console yet. The field is unchanged."
+        : issue?.Detail ?? "The Honua server did not accept the field configuration update.";
 
     private static ConsoleDomainKind MapDomainKind(HonuaAdminFieldDomain? domain) =>
         domain?.Type switch

@@ -570,12 +570,12 @@ public sealed partial class OperateTransitionDataSourceTests
         // WFS is a single server endpoint; OGC API + OData + STAC have their own roots.
         Assert.Equal("https://server.example/wfs", publications.ProtocolUrl(svc, "Wfs20"));
         Assert.Equal("https://server.example/ogc/features", publications.ProtocolUrl(svc, "OgcFeatures"));
-        Assert.Equal("https://server.example/ogc/tiles", publications.ProtocolUrl(svc, "OgcApiTiles"));
+        Assert.Equal("https://server.example/ogc/tiles", publications.ProtocolUrl(svc, "OGC-API-Tiles"));
         Assert.Equal("https://server.example/odata", publications.ProtocolUrl(svc, "OData"));
         Assert.Equal("https://server.example/stac", publications.ProtocolUrl(svc, "Stac"));
 
         // Global protocol endpoints do not use a Service path.
-        foreach (var protocol in new[] { "Wfs20", "OData", "OgcFeatures", "OgcApiTiles", "OgcApiMaps", "Stac" })
+        foreach (var protocol in new[] { "Wfs20", "OData", "OgcFeatures", "OGC-API-Tiles", "OGC-API-Maps", "Stac" })
         {
             var url = publications.ProtocolUrl(svc, protocol);
             Assert.NotNull(url);

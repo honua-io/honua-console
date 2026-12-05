@@ -28,7 +28,7 @@
             {
                 <dl class="console-definition-list" data-export-source>
                     <dt>Layer</dt>
-                    <dd>@(string.IsNullOrWhiteSpace(Name) ? $"Layer {LayerId}" : Name)</dd>
+                    <dd>@(string.IsNullOrWhiteSpace(Name) ? $"Layer {ServiceLayerIndex}" : Name)</dd>
                     <dt>Service</dt>
                     <dd><code>@ServiceId</code></dd>
                 </dl>
@@ -52,11 +52,11 @@
                     </label>
                     <label>
                         <span>Layer</span>
-                        <select class="console-input" aria-label="Export layer" value="@_selectedLayerIdText" disabled="@(SelectedServiceLayers.Count == 0)" data-export-layer-select @onchange="OnLayerSelected">
+                        <select class="console-input" aria-label="Export layer" value="@_selectedLayerIndexText" disabled="@(SelectedServiceLayers.Count == 0)" data-export-layer-select @onchange="OnLayerSelected">
                             <option value="">@(SelectedServiceLayers.Count == 0 ? "Select a service first…" : "Select a layer…")</option>
                             @foreach (var layer in SelectedServiceLayers)
                             {
-                                <option value="@layer.LayerId.ToString(CultureInfo.InvariantCulture)">@layer.Name (#@layer.LayerId)</option>
+                                <option value="@layer.ServiceLayerIndex">@layer.Name (#@layer.ServiceLayerIndex)</option>
                             }
                         </select>
                     </label>
@@ -122,34 +122,36 @@
     private OperateSectionResult<ExportResponse>? _result;
     private IReadOnlyList<OperateServiceDetail> _catalogServices = [];
     private string _selectedServiceName = string.Empty;
-    private string _selectedLayerIdText = string.Empty;
+    private string _selectedLayerIndexText = string.Empty;
     private string? _selectedLayerName;
 
     [SupplyParameterFromQuery(Name = "serviceId")] public string? ServiceId { get; set; }
-    [SupplyParameterFromQuery(Name = "layerId")] public int? LayerId { get; set; }
+    [SupplyParameterFromQuery(Name = "layerId")] public int? ServiceLayerIndex { get; set; }
     [SupplyParameterFromQuery(Name = "name")] public string? Name { get; set; }
 
     private string? _sourceKey;
     private bool _catalogLoaded;
 
-    private bool HasQuerySource => !string.IsNullOrWhiteSpace(ServiceId) && LayerId is not null;
+    private bool HasQuerySource => !string.IsNullOrWhiteSpace(ServiceId) && ServiceLayerIndex is >= 0;
 
     private string? EffectiveServiceId => HasQuerySource ? ServiceId!.Trim() : string.IsNullOrWhiteSpace(_selectedServiceName) ? null : _selectedServiceName.Trim();
 
-    private int? EffectiveLayerId => HasQuerySource
-        ? LayerId
-        : int.TryParse(_selectedLayerIdText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+    private int? EffectiveServiceLayerIndex => HasQuerySource
+        ? ServiceLayerIndex
+        : int.TryParse(_selectedLayerIndexText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
 
     private string? EffectiveLayerName => HasQuerySource ? Name : _selectedLayerName;
 
-    private bool HasEffectiveSource => !string.IsNullOrWhiteSpace(EffectiveServiceId) && EffectiveLayerId is not null;
+    private bool HasEffectiveSource => !string.IsNullOrWhiteSpace(EffectiveServiceId) && EffectiveServiceLayerIndex is not null;
 
     private IReadOnlyList<OperateServiceLayer> SelectedServiceLayers =>
-        _catalogServices.FirstOrDefault(s => string.Equals(s.Name, _selectedServiceName, StringComparison.OrdinalIgnoreCase))?.Layers ?? [];
+        _catalogServices.FirstOrDefault(s => string.Equals(s.Name, _selectedServiceName, StringComparison.OrdinalIgnoreCase))?.Layers
+            .Where(layer => layer.ServiceLayerIndex is not null)
+            .ToArray() ?? [];
 
     protected override async Task OnParametersSetAsync()
     {
-        var sourceKey = $"{ServiceId}/{LayerId}";
+        var sourceKey = $"{ServiceId}/{ServiceLayerIndex}";
         if (sourceKey != _sourceKey)
         {
             _sourceKey = sourceKey;
@@ -171,9 +173,7 @@
                 if (_catalogServices.Count > 0 && string.IsNullOrWhiteSpace(_selectedServiceName))
                 {
                     _selectedServiceName = _catalogServices[0].Name;
-                    var firstLayer = _catalogServices[0].Layers[0];
-                    _selectedLayerIdText = firstLayer.LayerId.ToString(CultureInfo.InvariantCulture);
-                    _selectedLayerName = firstLayer.Name;
+                    SelectFirstLayer();
                 }
             }
             catch
@@ -191,25 +191,22 @@
     {
         _selectedServiceName = e.Value?.ToString() ?? string.Empty;
         _result = null;
-        var layers = SelectedServiceLayers;
-        if (layers.Count > 0)
-        {
-            _selectedLayerIdText = layers[0].LayerId.ToString(CultureInfo.InvariantCulture);
-            _selectedLayerName = layers[0].Name;
-        }
-        else
-        {
-            _selectedLayerIdText = string.Empty;
-            _selectedLayerName = null;
-        }
+        SelectFirstLayer();
+    }
+
+    private void SelectFirstLayer()
+    {
+        var firstLayer = SelectedServiceLayers.FirstOrDefault();
+        _selectedLayerIndexText = firstLayer?.ServiceLayerIndex?.ToString() ?? string.Empty;
+        _selectedLayerName = firstLayer?.Name;
     }
 
     private void OnLayerSelected(ChangeEventArgs e)
     {
-        _selectedLayerIdText = e.Value?.ToString() ?? string.Empty;
+        _selectedLayerIndexText = e.Value?.ToString() ?? string.Empty;
         _result = null;
-        var layer = SelectedServiceLayers.FirstOrDefault(l =>
-            string.Equals(l.LayerId.ToString(CultureInfo.InvariantCulture), _selectedLayerIdText, StringComparison.Ordinal));
+        var layer = SelectedServiceLayers.FirstOrDefault(candidate =>
+            string.Equals(candidate.ServiceLayerIndex?.ToString(), _selectedLayerIndexText, StringComparison.Ordinal));
         _selectedLayerName = layer?.Name;
     }
 
@@ -244,7 +241,7 @@
                 {
                     Kind = "layer",
                     ServiceId = EffectiveServiceId!,
-                    LayerId = EffectiveLayerId,
+                    LayerId = EffectiveServiceLayerIndex,
                     Name = EffectiveLayerName
                 },
                 ExportId = string.IsNullOrWhiteSpace(_exportId) ? null : _exportId.Trim()

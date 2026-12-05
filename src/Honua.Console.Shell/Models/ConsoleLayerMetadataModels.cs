@@ -1,11 +1,22 @@
+using Honua.Console.Contracts;
+
 namespace Honua.Console.Shell.Models;
 
+// Per-service routes take the layer's index in that service; the storage display route takes the storage layer id.
+public sealed record ConsoleLayerSettingsAddress(int StorageLayerId, string? ServiceName, ServiceLayerIndex? ServiceLayerIndex)
+{
+    public bool HasService => !string.IsNullOrWhiteSpace(ServiceName) && ServiceLayerIndex is not null;
+}
+
 // A null member keeps the stored value, and an empty GlobalIdField clears the binding.
+// A change names either a service and its layer index, or (without a FeatureServer) the storage layer id.
 public sealed record ConsoleLayerEditingChange
 {
     public required string ServiceName { get; init; }
 
-    public required int LayerId { get; init; }
+    public ServiceLayerIndex? ServiceLayerIndex { get; init; }
+
+    public int? StorageLayerId { get; init; }
 
     public string? GlobalIdField { get; init; }
 
@@ -42,6 +53,8 @@ public sealed record ConsoleLayerEditingChange
         || ClearDisplayField;
 
     public bool HasTimeChanges => TimeField is not null || ClearTimeField;
+
+    public bool HasService => !string.IsNullOrWhiteSpace(ServiceName) && ServiceLayerIndex is not null;
 }
 
 public sealed record ConsoleLayerSettingsSnapshot

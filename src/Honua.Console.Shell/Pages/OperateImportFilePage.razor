@@ -36,6 +36,30 @@
             : $"{route}?schema={Uri.EscapeDataString(result.Schema)}&table={Uri.EscapeDataString(result.PhysicalTableName)}");
     }
 
+    private static bool IsPendingOutcome(ConsoleFileImportResult result) =>
+        result.State is ConsoleWriteOutcome.UnverifiedState or ConsoleFileImportResult.QueuedState;
+
+    private static string ResultClass(ConsoleFileImportResult result) =>
+        result.Succeeded ? "console-state-success" : IsPendingOutcome(result) ? "console-state-warning" : "console-state-danger";
+
+    private static string ResultHeading(ConsoleFileImportResult result) => result switch
+    {
+        { Succeeded: true } => "File imported",
+        { State: ConsoleFileImportResult.CoordinateSystemMismatchState } => "Check the imported coordinate system",
+        { State: ConsoleWriteOutcome.UnverifiedState } => "Import outcome unverified",
+        { State: ConsoleFileImportResult.QueuedState } => "Importing in the background",
+        _ => "Import failed"
+    };
+
+    private string ElapsedText
+    {
+        get
+        {
+            var elapsed = DateTimeOffset.UtcNow - _importStarted;
+            return $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:00} elapsed.";
+        }
+    }
+
     private const string Intro = "Upload a geospatial file to import it into a new PostGIS table. Supported formats are read live from honua-server; the table can then be published as a service layer.";
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private RenderFragment ImportForm => @<text>
@@ -123,18 +147,23 @@
                 }
                 else
                 {
-                    <OperateSectionHeading Text="@(_phase == ImportPhase.Previewing ? "Checking coordinate system…" : "Importing into PostgreSQL…")" />
+                    <OperateSectionHeading Text="@(_phase == ImportPhase.Previewing ? "Checking coordinate system…" : "Uploading and importing into PostgreSQL…")" />
                     <progress data-upload-progress></progress>
+                    <p class="console-muted" data-import-elapsed>@ElapsedText Large files can take several minutes; keep this page open.</p>
                 }
             </div>
         }
 
         @if (_result is { } r)
         {
-            <div class="console-panel @(r.Succeeded ? "console-state-success" : "console-state-danger")" role="@(r.Succeeded ? "status" : "alert")">
+            <div class="console-panel @ResultClass(r)" role="@(r.Succeeded ? "status" : "alert")" data-import-result-state="@r.State">
                 <p class="console-kicker">@r.State</p>
-                <OperateSectionHeading Text="@(r.Succeeded ? "File imported" : r.State == ConsoleFileImportResult.CoordinateSystemMismatchState ? "Check the imported coordinate system" : "Import failed")" />
-                <p>@(r.Succeeded ? r.Detail : ConsoleFileImportLayerChoice.DescribeFailure(r.Detail))</p>
+                <OperateSectionHeading Text="@ResultHeading(r)" />
+                <p>@(r.Succeeded || IsPendingOutcome(r) ? r.Detail : ConsoleFileImportLayerChoice.DescribeFailure(r.Detail))</p>
+                @if (IsPendingOutcome(r))
+                {
+                    <a class="console-button" href="@Nav.ToConsoleHref(ConsoleFileImportResult.TableCheckRoute)" data-import-check-tables>Open Publish a layer</a>
+                }
                 @if (r.Succeeded || r.State == ConsoleFileImportResult.CoordinateSystemMismatchState)
                 {
                     <dl class="console-definition-list">
@@ -227,6 +256,7 @@
 
     private bool _busy;
     private ImportPhase _phase;
+    private DateTimeOffset _importStarted;
     private int _uploadPercent;
     private string? _formatError;
     private string? _clientError;
@@ -376,6 +406,8 @@
 
         _busy = true;
         _phase = ImportPhase.Importing;
+        _importStarted = DateTimeOffset.UtcNow;
+        _ = RefreshElapsedAsync();
         try
         {
             var system = ActiveSystem;
@@ -394,10 +426,42 @@
             if (_disposed) return;
             _result = result;
             _reconcileOutcome = _result.RequiresReconciliation;
+            if (result.PendingJobId is not null) _ = FollowImportJobAsync(result);
         }
         finally
         {
             _busy = false;
+        }
+    }
+
+    [Parameter] public TimeSpan ImportJobPollInterval { get; set; } = TimeSpan.FromSeconds(2);
+
+    private Task FollowImportJobAsync(ConsoleFileImportResult queued) =>
+        new PendingJobFollow<ConsoleFileImportResult>(
+            FileImport.ReadImportJobAsync,
+            current => current.PendingJobId is not null,
+            ShowImportProgressAsync)
+        { PollInterval = ImportJobPollInterval }.RunAsync(queued, _lifetime.Token);
+
+    private Task ShowImportProgressAsync(ConsoleFileImportResult current)
+    {
+        if (_disposed) return Task.CompletedTask;
+        _result = current;
+        _reconcileOutcome = current.RequiresReconciliation;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RefreshElapsedAsync()
+    {
+        var token = _lifetime.Token;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (_busy && _phase == ImportPhase.Importing && await timer.WaitForNextTickAsync(token))
+                await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
         }
     }
 

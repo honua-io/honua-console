@@ -110,6 +110,89 @@ public sealed class OperateExportsPageTests
     }
 
     [Fact]
+    public void RunningExportIsReReadUntilItFinishes()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        client.Detail = Allowed(Signed() with { Status = "running" });
+
+        var page = context.Render<OperateExportDetailPage>(parameters => parameters
+            .Add(p => p.ExportId, "parcels")
+            .Add(p => p.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+        Assert.Contains("Exporting", page.Find("[data-export-detail]").TextContent, StringComparison.Ordinal);
+
+        client.Detail = Allowed(Signed());
+
+        page.WaitForAssertion(() => Assert.Contains("Ready", page.Find("[data-export-detail]").TextContent, StringComparison.Ordinal));
+        var reads = client.GetCalls.Count;
+        Thread.Sleep(100);
+        Assert.Equal(reads, client.GetCalls.Count);
+    }
+
+    [Fact]
+    public void RunningExportThatDisappearsStopsBeingReRead()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        client.Detail = Allowed(Signed() with { Status = "running" });
+        var page = context.Render<OperateExportDetailPage>(parameters => parameters
+            .Add(p => p.ExportId, "parcels")
+            .Add(p => p.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+
+        client.Detail = OperateSectionResult<ExportResponse>.Denied(OperateSectionStatus.Missing, "No Export named parcels.");
+
+        page.WaitForAssertion(() => Assert.Contains("No Export named parcels.", page.Markup, StringComparison.Ordinal));
+        var reads = client.GetCalls.Count;
+        Thread.Sleep(100);
+        Assert.Equal(reads, client.GetCalls.Count);
+    }
+
+    [Fact]
+    public async Task ARefreshThatStartedBeforeUnpublishDoesNotUndoIt()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        client.Detail = Allowed(Signed() with { Status = "running" });
+        client.Unpublish = Allowed(Signed() with { Status = "unpublished" });
+        var page = context.Render<OperateExportDetailPage>(parameters => parameters
+            .Add(p => p.ExportId, "parcels")
+            .Add(p => p.RefreshInterval, TimeSpan.FromMilliseconds(200)));
+        var staleRead = new TaskCompletionSource<OperateSectionResult<ExportResponse>>();
+        client.PendingDetail = staleRead.Task;
+        Assert.True(SpinWait.SpinUntil(() => client.GetCalls.Count == 2, TimeSpan.FromSeconds(5)));
+
+        page.Find("[data-export-unpublish='parcels']").Click();
+        await page.Find("[data-console-confirm-accept]").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        page.WaitForAssertion(() => Assert.True(page.Find("[data-export-unpublish='parcels']").HasAttribute("disabled")));
+        staleRead.SetResult(Allowed(Signed() with { Status = "running" }));
+        Thread.Sleep(100);
+
+        Assert.True(page.Find("[data-export-unpublish='parcels']").HasAttribute("disabled"));
+        Assert.Contains("Unpublished", page.Find("h1").ParentElement!.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExportStillRunningWhenThePageClosesIsNotPolled()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        var firstRead = new TaskCompletionSource<OperateSectionResult<ExportResponse>>();
+        client.PendingDetail = firstRead.Task;
+        context.Render<OperateExportDetailPage>(parameters => parameters
+            .Add(p => p.ExportId, "parcels")
+            .Add(p => p.RefreshInterval, TimeSpan.FromMilliseconds(10)));
+
+        await context.DisposeComponentsAsync();
+        client.PendingDetail = null;
+        client.Detail = Allowed(Signed() with { Status = "running" });
+        firstRead.SetResult(client.Detail);
+        Thread.Sleep(100);
+
+        Assert.Single(client.GetCalls);
+        Assert.False(context.Renderer.UnhandledException.IsCompleted);
+    }
+
+    [Fact]
     public void DetailOfMissingExportShowsNotFound()
     {
         using var fixture = new ExportsPageFixture();
@@ -175,7 +258,7 @@ public sealed class OperateExportsPageTests
         using var fixture = new ExportsPageFixture();
         var (context, client) = (fixture.Context, fixture.Client);
         context.Services.GetRequiredService<BunitNavigationManager>().NavigateTo(
-            ExportPresentation.NewExportRoute("county", 3, "Parcels").TrimStart('/'));
+            ExportPresentation.NewExportRoute("county", new ServiceLayerIndex(3), "Parcels").TrimStart('/'));
         var page = context.Render<OperateExportNewPage>();
 
         page.Find("[data-export-id]").Input("Parcels 2026");
@@ -193,7 +276,7 @@ public sealed class OperateExportsPageTests
         client.Create = OperateSectionResult<ExportResponse>.Allowed(
             new ExportResponse { Id = "parcels-2026", Status = "running" }, message: "Export started; job job-7.");
         context.Services.GetRequiredService<BunitNavigationManager>().NavigateTo(
-            ExportPresentation.NewExportRoute("county", 3, "Parcels").TrimStart('/'));
+            ExportPresentation.NewExportRoute("county", new ServiceLayerIndex(3), "Parcels").TrimStart('/'));
         var page = context.Render<OperateExportNewPage>();
 
         Assert.Contains("Parcels", page.Find("[data-export-source]").TextContent, StringComparison.Ordinal);
@@ -215,7 +298,7 @@ public sealed class OperateExportsPageTests
         var (context, client) = (fixture.Context, fixture.Client);
         client.Create = OperateSectionResult<ExportResponse>.Denied(OperateSectionStatus.Forbidden, "Sign in again to export.");
         context.Services.GetRequiredService<BunitNavigationManager>().NavigateTo(
-            ExportPresentation.NewExportRoute("county", 3, null).TrimStart('/'));
+            ExportPresentation.NewExportRoute("county", new ServiceLayerIndex(3), null).TrimStart('/'));
         var page = context.Render<OperateExportNewPage>();
 
         page.Find("[data-export-create]").Click();

@@ -19,7 +19,7 @@ public sealed class OperateLayersPageTests
         context.Services.AddSingleton<Microsoft.AspNetCore.Components.NavigationManager>(new MountedNavigationManager(mount));
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         context.Services.AddSingleton<ConsoleAgentContextRegistry>();
-        var layer = new OperateServiceLayer(42, "Parcels", "Polygon", "connection-1-layer-42", "Parcels dataset");
+        var layer = new OperateServiceLayer(42, "Parcels", "Polygon", "connection-1-layer-42", "Parcels dataset") { ServiceLayerIndex = new(0) };
         var service = new OperateServiceDetail("cadastre", "Cadastre", "FeatureServer", "Ready", "honua-server", [layer], [], []);
         context.Services.AddSingleton<IOperateTransitionDataSource>(new FixedServicesDataSource(service));
         var page = context.Render<OperateLayersPage>();
@@ -40,6 +40,7 @@ public sealed class OperateLayersPageTests
             Assert.Equal("connection-1-layer-42", entity.ResourceId);
             Assert.Equal("/operate/layers/connection-1-layer-42", ConsoleAgentRoutes.ForEntity(entity));
             Assert.Equal(2, row.QuerySelectorAll($"a[href='{mount}operate/layers/connection-1-layer-42']").Length);
+            Assert.NotNull(row.QuerySelector("a[aria-label='Export Parcels']"));
             Assert.Equal("1 layer across 1 service. Open a layer as a map, or export its data.", page.Find("[data-layers-summary]").TextContent);
             if (mount == "/console/") CatalogAdminPreview.Capture("data-layers", page.Markup);
         }

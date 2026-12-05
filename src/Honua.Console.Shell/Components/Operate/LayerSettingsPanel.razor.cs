@@ -63,7 +63,8 @@ public partial class LayerSettingsPanel
     {
         var layerKey = Layer?.CanonicalResourceId;
         var nextEditable = Exposures
-            .Where(exposure => exposure.Service.Serves(PublishProtocolCatalog.Protocols.FeatureServer))
+            .Where(exposure => exposure.Service.Serves(PublishProtocolCatalog.Protocols.FeatureServer)
+                && exposure.Layer.ServiceLayerIndex is not null)
             .ToArray();
 
         if (Fields is { Count: > 0 })
@@ -105,16 +106,21 @@ public partial class LayerSettingsPanel
 
         _loading = true;
         await ReportCountsAsync();
-        await LoadLayerFieldsAndSettingsAsync(defaultService, Layer.LayerId, generation);
+        await LoadLayerFieldsAndSettingsAsync(defaultService, generation);
     }
 
-    private async Task LoadLayerFieldsAndSettingsAsync(string serviceName, int layerId, long generation)
+    private ConsoleLayerSettingsAddress AddressFor(string serviceName) => new(
+        Layer!.LayerId,
+        string.IsNullOrWhiteSpace(serviceName) ? null : serviceName,
+        _editableExposures.FirstOrDefault(exposure => exposure.Service.Name == serviceName)?.Layer.ServiceLayerIndex);
+
+    private async Task LoadLayerFieldsAndSettingsAsync(string serviceName, long generation)
     {
         try
         {
-            await LoadAvailableFieldsAsync(layerId, generation);
+            await LoadAvailableFieldsAsync(Layer!.LayerId, generation);
             if (generation != _generation) return;
-            await HydrateForServiceAsync(serviceName, layerId, generation);
+            await HydrateForServiceAsync(serviceName, generation);
         }
         finally
         {
@@ -145,11 +151,9 @@ public partial class LayerSettingsPanel
         }
     }
 
-    private async Task HydrateForServiceAsync(string serviceName, int layerId, long generation)
+    private async Task HydrateForServiceAsync(string serviceName, long generation)
     {
-        var snapshot = await LayerMetadata.GetSettingsAsync(
-            string.IsNullOrWhiteSpace(serviceName) ? null : serviceName,
-            layerId);
+        var snapshot = await LayerMetadata.GetSettingsAsync(AddressFor(serviceName));
         if (generation != _generation) return;
 
         _snapshot = snapshot;
@@ -178,9 +182,7 @@ public partial class LayerSettingsPanel
         if (Layer is not null)
         {
             var generation = _generation;
-            var snapshot = await LayerMetadata.GetSettingsAsync(
-                string.IsNullOrWhiteSpace(nextService) ? null : nextService,
-                Layer.LayerId);
+            var snapshot = await LayerMetadata.GetSettingsAsync(AddressFor(nextService));
             if (generation != _generation) return;
 
             _snapshot = snapshot;
@@ -279,7 +281,7 @@ public partial class LayerSettingsPanel
         var generation = _generation;
         var context = new LayerSettingsChangeContext
         {
-            LayerId = Layer.LayerId,
+            Address = AddressFor(_form.ServiceName),
             Baseline = _baseline,
             HasFeatureServer = _editableExposures.Count > 0,
             EditingHydrated = _snapshot.EditingHydrated,

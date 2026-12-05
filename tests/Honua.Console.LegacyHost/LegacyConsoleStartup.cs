@@ -1,6 +1,8 @@
 using Honua.Console.Shell.DependencyInjection;
+using Honua.Console.Shell.Services;
 using Honua.Console.Web.Auth;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Honua.Console.Web;
 
@@ -29,11 +31,14 @@ internal static class LegacyConsoleStartup
             new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddHttpClient("honua-studio-audience").ConfigurePrimaryHttpMessageHandler(() =>
             new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        builder.Services.AddHttpClient(SupportPortalBff.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
+            new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-Token");
 
         builder.Services.AddHonuaConsoleShell(ConsoleShellConfiguration.ReadOptions(builder.Configuration));
 
         builder.AddConsoleAuthentication();
+        builder.Services.Replace(ServiceDescriptor.Singleton<IConsoleSupportPortalClient, LegacySupportPortalClient>());
         builder.AddConsoleServerSessionBff();
         builder.Services.Configure<ForwardedHeadersOptions>(ConsoleForwardedHeaders.Apply);
     }

@@ -76,12 +76,12 @@ public sealed class ExportsDraftGuardTests
         using var fixture = new ExportsPageFixture();
         fixture.Client.Create = OperateSectionResult<ExportResponse>.Allowed(new ExportResponse { Id = "parcels", Status = "running" });
         var navigation = fixture.Context.Services.GetRequiredService<BunitNavigationManager>();
-        navigation.NavigateTo(ExportPresentation.NewExportRoute("cadastre", 1, "Parcels").TrimStart('/'));
+        navigation.NavigateTo(ExportPresentation.NewExportRoute("cadastre", new ServiceLayerIndex(1), "Parcels").TrimStart('/'));
         var page = fixture.Context.Render<OperateExportNewPage>();
         page.Find("[data-export-create]").Click();
         Assert.NotNull(page.Find("[data-export-started]"));
 
-        navigation.NavigateTo(ExportPresentation.NewExportRoute("cadastre", 2, "Roads").TrimStart('/'));
+        navigation.NavigateTo(ExportPresentation.NewExportRoute("cadastre", new ServiceLayerIndex(2), "Roads").TrimStart('/'));
 
         page.WaitForAssertion(() => Assert.Contains("Roads", page.Find("[data-export-source]").TextContent, StringComparison.Ordinal));
         Assert.Empty(page.FindAll("[data-export-started]"));

@@ -70,7 +70,8 @@ internal sealed class LayerSettingsFormState
         return new ConsoleLayerEditingChange
         {
             ServiceName = context.HasFeatureServer ? ServiceName : string.Empty,
-            LayerId = context.LayerId,
+            ServiceLayerIndex = context.HasFeatureServer ? context.Address.ServiceLayerIndex : null,
+            StorageLayerId = context.HasFeatureServer ? null : context.Address.StorageLayerId,
             GlobalIdField = context.HasFeatureServer ? ResolveGlobalId(context) : null,
             SupportsAttachments = context.HasFeatureServer ? SupportsAttachments : null,
             AllowCreate = context.HasFeatureServer ? AllowCreate : null,
@@ -114,7 +115,7 @@ internal sealed class LayerSettingsFormState
 
 internal sealed record LayerSettingsChangeContext
 {
-    public required int LayerId { get; init; }
+    public required ConsoleLayerSettingsAddress Address { get; init; }
     public required LayerSettingsFormState Baseline { get; init; }
     public required bool HasFeatureServer { get; init; }
     public required bool EditingHydrated { get; init; }

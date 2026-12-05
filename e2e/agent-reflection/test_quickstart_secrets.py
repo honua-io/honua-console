@@ -24,7 +24,7 @@ class QuickstartSecretsTests(unittest.TestCase):
         for key, value in values.items():
             path = self.install / 'secrets' / key.lower()
             path.write_text(value + ('\n' if newline else ''))
-            os.chmod(path, 0o640)
+            os.chmod(path, 0o600)
 
     def test_files_layout_from_honua_server_6888(self):
         (self.install / '.env').write_text(PORTS)

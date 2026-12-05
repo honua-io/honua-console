@@ -42,6 +42,9 @@ public interface IHonuaAdminImportClient
     Task<HonuaAdminEndpointResult<HonuaAdminImportResult>> ImportFileBoundAsync(
         HonuaAdminFileImportRequest request, string authorityBinding, CancellationToken cancellationToken = default);
 
+    Task<HonuaAdminEndpointResult<HonuaAdminImportJob>> GetImportJobAsync(
+        string jobId, string authorityBinding, CancellationToken cancellationToken = default);
+
     // The body is the format list itself, not the admin response envelope.
     Task<HonuaAdminEndpointResult<HonuaAdminImportFormats>> GetImportFormatsAsync(
         CancellationToken cancellationToken = default);
@@ -77,7 +80,7 @@ public interface IHonuaAdminLayerMetadataClient
 
 public interface IHonuaAdminLayerPublishingClient
 {
-    Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> PublishLayerBoundAsync(
+    Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerBoundAsync(
         string connectionId, PublishLayerRequest request, string authorityBinding, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Authority-bound publishing is unavailable.");
     Task<HonuaAdminEndpointResult<HonuaAdminLayerPage>> ListConnectionLayersAsync(
@@ -85,9 +88,14 @@ public interface IHonuaAdminLayerPublishingClient
         HonuaAdminLayerListRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> PublishLayerAsync(
+    Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishOutcome>> PublishLayerAsync(
         string connectionId,
         PublishLayerRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<HonuaAdminEndpointResult<HonuaAdminLayerPublishJob>> GetLayerPublishJobAsync(
+        string connectionId,
+        string jobId,
         CancellationToken cancellationToken = default);
 
     Task<HonuaAdminEndpointResult<HonuaAdminPublishedLayerSummary>> SetLayerEnabledAsync(

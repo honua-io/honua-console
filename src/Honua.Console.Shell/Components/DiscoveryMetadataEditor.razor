@@ -1,4 +1,5 @@
 @using Honua.Console.Contracts
+@using Honua.Console.Shell.Models
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider Services
 @implements IAsyncDisposable
@@ -42,17 +43,64 @@
                 <legend class="console-visually-hidden">@Heading</legend>
                 <label class="console-field">
                     <span>Title</span>
-                    <input class="console-input" maxlength="512" @bind="_title" @bind:after="ReportUnsavedAsync" data-discovery-title />
+                    <input class="console-input" maxlength="512" @bind="_draft.Title" @bind:after="OnFieldChangedAsync" data-discovery-title />
                 </label>
                 <label class="console-field">
                     <span>Description</span>
-                    <textarea class="console-input" rows="4" maxlength="16384" @bind="_description" @bind:after="ReportUnsavedAsync" data-discovery-description></textarea>
+                    <textarea class="console-input" rows="4" maxlength="16384" @bind="_draft.Description" @bind:after="OnFieldChangedAsync" data-discovery-description></textarea>
                 </label>
                 <label class="console-field">
                     <span>Keywords</span>
-                    <textarea class="console-input" rows="3" @bind="_keywords" @bind:after="ReportUnsavedAsync" data-discovery-keywords></textarea>
+                    <textarea class="console-input" rows="3" @bind="_draft.Keywords" @bind:after="OnFieldChangedAsync" data-discovery-keywords></textarea>
                     <small>One keyword per line. Use up to 100 keywords, each at most 256 characters.</small>
                 </label>
+                <h3>Governance and capabilities statements</h3>
+                <label class="console-field">
+                    <span>License</span>
+                    <input class="console-input" maxlength="256" placeholder="e.g. CC-BY-4.0, MIT, or proprietary" @bind="_draft.License" @bind:after="OnFieldChangedAsync" data-discovery-license />
+                    <small>SPDX license expression or <code>proprietary</code>. Leave blank to clear.</small>
+                </label>
+                <label class="console-field">
+                    <span>Attribution</span>
+                    <input class="console-input" maxlength="512" @bind="_draft.Attribution" @bind:after="OnFieldChangedAsync" data-discovery-attribution />
+                </label>
+                <label class="console-field">
+                    <span>Publisher</span>
+                    <input class="console-input" maxlength="256" @bind="_draft.Publisher" @bind:after="OnFieldChangedAsync" data-discovery-publisher />
+                </label>
+                <label class="console-field">
+                    <span>Fees</span>
+                    <textarea class="console-input" rows="2" maxlength="4096" @bind="_draft.Fees" @bind:after="OnFieldChangedAsync" data-discovery-fees></textarea>
+                </label>
+                <label class="console-field">
+                    <span>Access constraints</span>
+                    <textarea class="console-input" rows="2" maxlength="4096" @bind="_draft.AccessConstraints" @bind:after="OnFieldChangedAsync" data-discovery-access-constraints></textarea>
+                </label>
+                <h3>Capabilities contact</h3>
+                <label class="console-field">
+                    <span>Contact name</span>
+                    <input class="console-input" maxlength="256" @bind="_draft.ContactName" @bind:after="OnFieldChangedAsync" data-discovery-contact-name />
+                </label>
+                <label class="console-field">
+                    <span>Contact email</span>
+                    <input class="console-input" type="email" @bind="_draft.ContactEmail" @bind:after="OnFieldChangedAsync" data-discovery-contact-email />
+                </label>
+                <label class="console-field">
+                    <span>Contact URL</span>
+                    <input class="console-input" type="url" maxlength="2048" placeholder="https://example.org/contact" @bind="_draft.ContactUrl" @bind:after="OnFieldChangedAsync" data-discovery-contact-url />
+                </label>
+                <label class="console-field">
+                    <span>Contact phone</span>
+                    <input class="console-input" type="tel" maxlength="64" placeholder="+1 555-0100" @bind="_draft.ContactPhone" @bind:after="OnFieldChangedAsync" data-discovery-contact-phone />
+                </label>
+                @if (_loaded.CustomFieldSchemas.Count > 0)
+                {
+                    <h3>Custom fields</h3>
+                    @foreach (var schema in _loaded.CustomFieldSchemas)
+                    {
+                        <DiscoveryCustomFieldInput Schema="schema" Values="_draft.CustomValues" Changed="OnFieldChangedAsync" />
+                    }
+                }
                 <div class="console-action-row">
                     <button class="console-button" type="button" @onclick="SaveAsync" data-discovery-save>
                         @(_saving ? "Saving…" : "Save metadata")
@@ -62,7 +110,11 @@
                     </button>
                 </div>
             </fieldset>
-            @if (_issue is not null)
+            @if (_validationError is not null)
+            {
+                <p class="console-state-danger" role="alert" data-discovery-validation-error>@_validationError</p>
+            }
+            else if (_issue is not null)
             {
                 <HonuaState Kind="denied" Title="@_issue.State" Message="@_issue.Detail" HeadingLevel="3" />
             }
@@ -77,22 +129,13 @@
 @code {
     [Parameter, EditorRequired] public required DiscoveryMetadataAddress Address { get; set; }
     [Parameter] public EventCallback<ConsoleAgentUnsavedSummary> UnsavedChanged { get; set; }
-    private bool _disposed;
-    private Task ReportUnsavedAsync() => UnsavedChanged.InvokeAsync(new()
-    {
-        ChangedFieldCount = _loaded is null ? 0 :
-            (_title != (_loaded.Title ?? string.Empty) ? 1 : 0)
-            + (_description != (_loaded.Description ?? string.Empty) ? 1 : 0)
-            + (_keywords != string.Join('\n', _loaded.Keywords) ? 1 : 0),
-        PendingOperationCount = (_loading ? 1 : 0) + (_saving ? 1 : 0)
-    });
 
+    private bool _disposed;
     private DiscoveryMetadataAddress? _loadedAddress;
     private DiscoveryMetadataResponse? _loaded;
     private HonuaAdminEndpointIssue? _issue;
-    private string _title = string.Empty;
-    private string _description = string.Empty;
-    private string _keywords = string.Empty;
+    private string? _validationError;
+    private DiscoveryMetadataDraft _draft = new();
     private bool _loading;
     private bool _saving;
     private bool _saved;
@@ -103,9 +146,21 @@
     private string Heading => Address.Kind == DiscoveryMetadataTargetKind.Resource ? "Dataset metadata" : "Service metadata";
     private string ScopeMessage => Address.Kind == DiscoveryMetadataTargetKind.Resource
         ? "This edits shared dataset metadata used by the layers below. Existing layer overrides remain in effect."
-        : "This edits the service discovery metadata for its published endpoints.";
+        : "This edits the service discovery, governance, and contact text published in capabilities documents.";
 
     protected override Task OnParametersSetAsync() => _loadedAddress == Address ? Task.CompletedTask : ReloadAsync();
+
+    private Task OnFieldChangedAsync()
+    {
+        _validationError = null;
+        return ReportUnsavedAsync();
+    }
+
+    private Task ReportUnsavedAsync() => UnsavedChanged.InvokeAsync(new()
+    {
+        ChangedFieldCount = _draft.CountChanges(_loaded),
+        PendingOperationCount = (_loading ? 1 : 0) + (_saving ? 1 : 0)
+    });
 
     private async Task ReloadAsync()
     {
@@ -114,6 +169,7 @@
         _loadedAddress = address;
         _loaded = null;
         _issue = null;
+        _validationError = null;
         _saved = false;
         _loading = true;
         _saving = false;
@@ -125,7 +181,7 @@
             if (!IsCurrentView(address, revision)) return;
             _loaded = result.Data;
             _issue = result.Issue;
-            PopulateFields();
+            _draft = DiscoveryMetadataDraft.FromResponse(_loaded);
         }
         if (IsCurrentView(address, revision))
         {
@@ -137,13 +193,17 @@
     private async Task SaveAsync()
     {
         if (_disposed || _saving || _loaded is null || Client is not { } client) return;
+        _validationError = _draft.Validate(_loaded);
+        if (_validationError is not null)
+        {
+            _saved = false;
+            _issue = null;
+            return;
+        }
+
         var address = Address;
         var revision = _viewRevision;
-        var request = new DiscoveryMetadataUpdateRequest
-        {
-            Etag = _loaded.Etag, Title = EditedText(_title, _loaded.Title), Description = EditedText(_description, _loaded.Description),
-            Keywords = EditedKeywords(_keywords, _loaded.Keywords)
-        };
+        var request = _draft.ToUpdateRequest(_loaded);
         _saving = true;
         _saved = false;
         try
@@ -155,7 +215,7 @@
             _issue = result.Issue;
             if (result.Data is null) return;
             _loaded = result.Data;
-            PopulateFields();
+            _draft = DiscoveryMetadataDraft.FromResponse(_loaded);
             _saved = true;
         }
         finally
@@ -171,23 +231,10 @@
     private bool IsCurrentView(DiscoveryMetadataAddress address, long revision) =>
         !_disposed && revision == _viewRevision && Address == address;
 
-    private static string? EditedText(string current, string? saved) => current == (saved ?? string.Empty)
-        ? saved : string.IsNullOrWhiteSpace(current) ? null : current;
-
-    private static string[] EditedKeywords(string current, IReadOnlyList<string> saved) => current == string.Join('\n', saved)
-        ? saved.ToArray() : current.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
         _viewRevision++;
         await UnsavedChanged.InvokeAsync(new());
-    }
-
-    private void PopulateFields()
-    {
-        _title = _loaded?.Title ?? string.Empty;
-        _description = _loaded?.Description ?? string.Empty;
-        _keywords = string.Join('\n', _loaded?.Keywords ?? []);
     }
 }
