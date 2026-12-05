@@ -25,6 +25,9 @@ public sealed class StudioFormEditorState
 
     public List<StudioFormFieldEditor> Fields { get; } = [];
 
+    // Optional section descriptions keyed by section label (merged onto HonuaFormSectionDefinition.Description).
+    public Dictionary<string, string> SectionDescriptions { get; } = new(StringComparer.Ordinal);
+
     public bool AllowCreate { get; set; } = true;
 
     public bool AllowUpdate { get; set; }
@@ -105,7 +108,25 @@ public sealed class StudioFormFieldEditor
 
     public bool Required { get; set; }
 
+    public bool ReadOnly { get; set; }
+
+    public bool Hidden { get; set; }
+
     public bool Private { get; set; }
+
+    public string Hint { get; set; } = string.Empty;
+
+    public string Placeholder { get; set; } = string.Empty;
+
+    public string DefaultValue { get; set; } = string.Empty;
+
+    // Optional visual appearance / capture preset hint (e.g. dropdown, radio, checkboxes, toggle, multiline, photo, signature, barcode, gps, decimal, datetime, calculated, info).
+    public string Appearance { get; set; } = string.Empty;
+
+    // Optional Mergin/QGIS-style constraint enforcement ("hard" blocks submit, "soft" warns only) and photo filename pattern.
+    public string ConstraintEnforcement { get; set; } = "hard";
+
+    public string PhotoNamingPattern { get; set; } = string.Empty;
 
     public string DomainKind { get; set; } = "none"; // none | coded | range
 
@@ -144,7 +165,7 @@ public static class StudioFormFieldTypes
 public static class StudioFormVisibilityOperators
 {
     public static IReadOnlyList<string> All { get; } =
-        ["equals", "notEquals", "gt", "gte", "lt", "lte", "isEmpty", "isNotEmpty", "in"];
+        ["equals", "notEquals", "contains", "gt", "gte", "lt", "lte", "isEmpty", "isNotEmpty", "in"];
 }
 
 public static class StudioFormConflictModes

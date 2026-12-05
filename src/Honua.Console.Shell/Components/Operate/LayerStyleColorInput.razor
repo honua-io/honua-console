@@ -1,0 +1,20 @@
+@using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
+
+<span class="layer-style-color-inputs">
+    <input type="color" value="@Value" aria-label="@AriaLabel" @attributes="DataAttributes"
+           @onchange="e => OnChange.InvokeAsync(NormalizeHex(e.Value?.ToString(), Value))" />
+    <input class="console-input console-mono" type="text" value="@Value" aria-label="@($"{AriaLabel} hex")"
+           @onchange="e => OnChange.InvokeAsync(NormalizeHex(e.Value?.ToString(), Value))" />
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Value { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string AriaLabel { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string DataAttribute { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback<string> OnChange { get; set; }
+
+    private Dictionary<string, object> DataAttributes => new() { [DataAttribute] = true };
+}

@@ -1,0 +1,286 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+
+<div class="layer-fields-panel" data-fields-filter-panel>
+    @if (ShowFilter && LayerFilter is not null)
+    {
+        <section class="console-panel layer-filter-card" aria-labelledby="layer-permanent-filter-heading" data-filter-panel>
+            <div class="console-panel-heading">
+                <h2 id="layer-permanent-filter-heading">Permanent filter</h2>
+                @if (_filter.Bound)
+                {
+                    <div class="console-panel-actions" data-filter-current>
+                        @if (_filter.HasFilter)
+                        {
+                            <span class="console-status console-status-ok">Active · <code>@_filter.Language</code></span>
+                        }
+                        else
+                        {
+                            <span class="console-muted" data-filter-none>Unconstrained</span>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (!_filter.Bound)
+            {
+                <div class="console-state console-state-warning" role="status" data-filter-unbound>
+                    <p>@_filter.Detail</p>
+                </div>
+            }
+            else
+            {
+                <div class="layer-filter-grid">
+                    <div class="console-field">
+                        <label class="console-label" for="filter-language">Language</label>
+                        <select id="filter-language"
+                                class="console-input"
+                                value="@_editFilterLanguage"
+                                disabled="@_savingFilter"
+                                aria-label="Filter language"
+                                data-filter-language
+                                @onchange="OnFilterLanguageChangedAsync">
+                            <option value="arcgis-sql">arcgis-sql</option>
+                            <option value="cql2-text">cql2-text</option>
+                            <option value="cql2-json">cql2-json</option>
+                        </select>
+                    </div>
+
+                    <div class="console-field">
+                        <label class="console-label" for="filter-expression">Filter expression</label>
+                        @if (_fields.Bound && _fields.Fields.Count > 0)
+                        {
+                            <div class="layer-field-chips" data-filter-field-chips role="group" aria-label="Insert field name">
+                                <span class="console-muted">Fields:</span>
+                                @foreach (var chipField in _fields.Fields)
+                                {
+                                    @if (!chipField.Removed)
+                                    {
+                                        <button type="button"
+                                                class="layer-field-chip"
+                                                data-filter-field-chip="@chipField.Name"
+                                                title="@ChipTooltip(chipField)"
+                                                disabled="@_savingFilter"
+                                                @onclick="() => InsertFieldChipAsync(chipField.Name)">
+                                            @chipField.Name
+                                        </button>
+                                    }
+                                }
+                            </div>
+                        }
+                        <textarea id="filter-expression"
+                                  class="console-input console-textarea console-mono"
+                                  rows="3"
+                                  value="@_editFilterExpression"
+                                  disabled="@_savingFilter"
+                                  aria-label="Filter expression"
+                                  data-filter-expression
+                                  placeholder="status = 'active'"
+                                  @oninput="OnFilterExpressionChangedAsync"
+                                  @onchange="OnFilterExpressionChangedAsync"></textarea>
+                        <p class="console-muted">Enforced server-side on every read of this layer (max 4096 characters). Click any field chip above to insert its name.</p>
+                    </div>
+                </div>
+
+                <div class="console-action-row">
+                    <button class="console-button"
+                            type="button"
+                            disabled="@_savingFilter"
+                            data-filter-save
+                            @onclick="SaveFilterAsync">
+                        @(_savingFilter ? "Saving…" : "Save filter")
+                    </button>
+                    <button class="console-button console-button-secondary"
+                            type="button"
+                            disabled="@(_savingFilter || !_filter.HasFilter)"
+                            data-filter-clear
+                            @onclick="ConfirmClearFilter">
+                        Clear filter
+                    </button>
+                </div>
+
+                @if (_filterResult is { } fr)
+                {
+                    <div class="console-state @(fr.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-filter-result>
+                        <p class="console-kicker">@fr.State</p>
+                        <p>@fr.Detail</p>
+                    </div>
+                }
+            }
+        </section>
+    }
+
+    @if (ShowFields)
+    {
+        <section class="console-panel" aria-labelledby="layer-fields-table-heading" data-fields-panel>
+            <div class="console-panel-heading">
+                <h2 id="layer-fields-table-heading">Fields &amp; domains</h2>
+            </div>
+
+            @if (LayerFields is null || !_fields.Bound)
+            {
+                <div class="console-state console-state-neutral" role="status" data-fields-unbound>
+                    <p>@(_fields.Detail ?? "Field metadata is not available for this connection.")</p>
+                </div>
+            }
+            else
+            {
+                <div class="layer-fields-toolbar" data-fields-toolbar>
+                    <div class="layer-fields-toolbar-left">
+                        <button type="button"
+                                class="console-button"
+                                disabled="@(_savingFields || _syncingSchema || DirtyFieldRowCount == 0)"
+                                data-fields-save-all
+                                @onclick="SaveAllFieldsAsync">
+                            @(_savingFields
+                                ? "Saving…"
+                                : DirtyFieldRowCount > 0
+                                    ? $"Save field changes ({DirtyFieldRowCount})"
+                                    : "Save field changes")
+                        </button>
+                        <button type="button"
+                                class="console-button console-button-secondary"
+                                disabled="@(_savingFields || _syncingSchema || DirtyFieldRowCount == 0)"
+                                data-fields-reset
+                                @onclick="ResetFieldEditsAsync">
+                            Reset
+                        </button>
+                        @if (DirtyFieldRowCount > 0)
+                        {
+                            <span class="console-muted" data-fields-dirty-summary>
+                                @DirtyFieldChangeCount unsaved change(s) in @DirtyFieldRowCount field(s)
+                            </span>
+                        }
+                    </div>
+                    <div class="layer-fields-toolbar-right">
+                        <button type="button"
+                                class="console-button console-button-secondary"
+                                disabled="@(_syncingSchema || _savingFields)"
+                                data-fields-sync
+                                @onclick="SyncSchemaAsync">
+                            @(_syncingSchema ? "Syncing…" : "Sync table schema")
+                        </button>
+                    </div>
+                </div>
+
+                @if (_fieldResult is { } fieldResult)
+                {
+                    <div class="console-state @(fieldResult.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-field-result>
+                        <p class="console-kicker">@fieldResult.State</p>
+                        <p>@fieldResult.Detail</p>
+                    </div>
+                }
+
+                @if (_syncResult is { } syncResult)
+                {
+                    <div class="console-state @(syncResult.Succeeded ? "console-state-success" : syncResult.Unsupported ? "console-state-warning" : "console-state-danger")"
+                         role="status"
+                         data-fields-sync-result>
+                        <p class="console-kicker">@syncResult.State</p>
+                        <p>@syncResult.Detail</p>
+                    </div>
+                }
+
+                @if (_domainResult is { } domainResult)
+                {
+                    <div class="console-state @(domainResult.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-domain-result>
+                        <p class="console-kicker">@domainResult.State</p>
+                        <p>@domainResult.Detail</p>
+                    </div>
+                }
+
+                @if (_fields.Fields.Count == 0)
+                {
+                    <p class="console-muted" data-fields-empty>No attribute fields were returned for this layer.</p>
+                }
+                else
+                {
+                    <ConsoleTableRegion Class="console-table-wrap" Label="Layer fields">
+                        <table class="console-table layer-fields-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Field</th>
+                                    <th scope="col">Type</th>
+                                    <th scope="col">Alias</th>
+                                    <th scope="col">Visible</th>
+                                    <th scope="col">Domain</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var layerField in _fields.Fields)
+                                {
+                                    var edit = EditFor(layerField.Name);
+                                    var dirty = IsFieldDirty(layerField, edit);
+                                    <tr class="@(dirty ? "layer-field-row--dirty" : null)"
+                                        data-field-row
+                                        data-field-name="@layerField.Name"
+                                        data-field-dirty="@(dirty ? "true" : null)">
+                                        <td>
+                                            <span class="console-mono">@layerField.Name</span>
+                                            @if (dirty)
+                                            {
+                                                <span class="layer-field-dirty-dot"
+                                                      title="Unsaved changes"
+                                                      aria-label="Unsaved changes"
+                                                      data-field-dirty-indicator></span>
+                                            }
+                                            @if (layerField.Removed)
+                                            {
+                                                <span class="console-status console-status-warn" data-field-removed>Removed</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <span title="@layerField.Type">@ConsoleLayerFieldTypeFormatter.Format(layerField.Type)</span>
+                                        </td>
+                                        <td>
+                                            <input class="console-input"
+                                                   value="@edit.Alias"
+                                                   disabled="@_savingFields"
+                                                   data-field-alias
+                                                   aria-label="@($"Alias for {layerField.Name}")"
+                                                   placeholder="@layerField.Name"
+                                                   @oninput="e => UpdateAliasAsync(layerField.Name, e.Value?.ToString())"
+                                                   @onchange="e => UpdateAliasAsync(layerField.Name, e.Value?.ToString())" />
+                                        </td>
+                                        <td class="layer-field-visible-toggle">
+                                            <input type="checkbox"
+                                                   checked="@(!edit.Hidden)"
+                                                   disabled="@_savingFields"
+                                                   data-field-visible
+                                                   data-field-hidden="@(edit.Hidden ? "true" : "false")"
+                                                   aria-label="@($"Visible for {layerField.Name}")"
+                                                   @onchange="e => UpdateVisibleAsync(layerField.Name, e)" />
+                                        </td>
+                                        <td data-field-domain>
+                                            <button type="button"
+                                                    class="layer-domain-pill @(layerField.DomainKind == ConsoleDomainKind.None ? "layer-domain-pill--empty" : "layer-domain-pill--configured")"
+                                                    data-field-domain-edit="@layerField.Name"
+                                                    title="@DomainTooltip(layerField)"
+                                                    @onclick="() => OpenDomainModal(layerField)">
+                                                @FormatDomainPill(layerField)
+                                            </button>
+                                            @if (layerField.DefaultValueText is { } dv)
+                                            {
+                                                <div class="console-muted" data-field-default>Default: @dv</div>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </ConsoleTableRegion>
+                }
+            }
+        </section>
+
+        <LayerDomainEditorModal Field="_editingDomainField"
+                                Saving="_savingDomain"
+                                Result="_domainModalResult"
+                                OnSave="SaveDomainAsync"
+                                OnCancel="CloseDomainModalAsync"
+                                UnsavedCountChanged="OnDomainModalUnsavedChangedAsync" />
+    }
+
+    <ConsoleConfirmDialog @ref="_confirmDialog" />
+</div>

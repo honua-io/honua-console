@@ -6,7 +6,6 @@ using Honua.Console.Shell.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
-using Org.BouncyCastle.Security;
 
 namespace Honua.Console.IntegrationTests;
 
@@ -22,10 +21,10 @@ public sealed class LicenseExpiryBannerIntegrationTests
             LiveServerIntegrationOptions.GetSkipReason());
 
         // Both the signing key and license are generated for this test only.
-        var privateKey = new Ed25519PrivateKeyParameters(new SecureRandom());
+        var privateKey = MLDsaPrivateKeyParameters.FromSeed(MLDsaParameters.ml_dsa_65, RandomNumberGenerator.GetBytes(32));
         var payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            schema = "honua.license/v1",
+            schema = "honua.license/v2",
             licenseId = "synthetic-console-banner",
             licensedTo = "Synthetic Test",
             edition = "Pro",
@@ -33,12 +32,13 @@ public sealed class LicenseExpiryBannerIntegrationTests
             expiresAt = DateTimeOffset.UtcNow.AddDays(14).AddMinutes(-1),
             entitlements = Array.Empty<string>()
         });
-        var signer = new Ed25519Signer();
+        var signer = new MLDsaSigner(MLDsaParameters.ml_dsa_65, deterministic: false);
         signer.Init(true, privateKey);
         signer.BlockUpdate(payload, 0, payload.Length);
         var envelope = JsonSerializer.Serialize(new
         {
-            version = 1,
+            version = 2,
+            signatureAlgorithm = "ML-DSA-65",
             keyId = "synthetic",
             payload = Base64Url(payload),
             signature = Base64Url(signer.GenerateSignature())
@@ -62,7 +62,7 @@ public sealed class LicenseExpiryBannerIntegrationTests
                 "Licensing__DevGrantEdition=",
                 "Licensing__Edition=Pro",
                 "Licensing__LicenseContent=" + envelope,
-                "Licensing__TrustedKeys__synthetic=base64url:" + Base64Url(privateKey.GeneratePublicKey().GetEncoded()))
+                "Licensing__TrustedKeys__synthetic=base64url:" + Base64Url(privateKey.GetPublicKey().GetEncoded()))
         };
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));

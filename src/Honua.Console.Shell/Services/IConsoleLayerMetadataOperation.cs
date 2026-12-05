@@ -4,6 +4,11 @@ namespace Honua.Console.Shell.Services;
 
 public interface IConsoleLayerMetadataOperation
 {
+    Task<ConsoleLayerSettingsSnapshot> GetSettingsAsync(
+        ConsoleLayerSettingsAddress address,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleLayerSettingsSnapshot.Unavailable());
+
     Task<ConsoleSetLayerMetadataResult> SetEditingAsync(
         ConsoleLayerEditingChange change,
         CancellationToken cancellationToken = default);

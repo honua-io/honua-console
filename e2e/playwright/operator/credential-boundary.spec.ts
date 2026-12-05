@@ -108,7 +108,7 @@ test('configured presentation is visible without changing the identity boundary'
   await page.setExtraHTTPHeaders(edge('presentation-operator', 'alice-valid'));
   await page.goto('/studio');
   await expect(page.locator('[data-console-mode]')).toHaveAttribute('data-console-mode', testInfo.project.name);
-  await expect(page.locator('[data-focused-preview]')).toContainText('Preview');
+  await expect(page.locator('[data-focused-preview]')).toHaveCount(0);
   const navigationToggle = page.getByRole('button', { name: 'Toggle navigation', includeHidden: true });
   await expect(navigationToggle).toBeAttached();
   await page.waitForFunction(() => Array.from(

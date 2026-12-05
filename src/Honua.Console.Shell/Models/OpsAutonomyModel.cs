@@ -41,7 +41,7 @@ public sealed record OpsAutonomyAuditEntry(
         Message: $"{Outcome.Label}: {OutcomeEvidence}",
         Timestamp: OccurredAt == default
             ? "unknown"
-            : OccurredAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture),
+            : Services.ConsoleTimestampFormatter.FormatDateTimeWithSeconds(OccurredAt),
         CorrelationId: CorrelationId,
         EventId: EventId,
         OperationId: IsPolicyChange

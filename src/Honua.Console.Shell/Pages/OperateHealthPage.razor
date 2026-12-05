@@ -1,3 +1,4 @@
+@using Honua.Console.Shell.Components.Operate
 @inject NavigationManager ConsoleNavigation
 @page "/operate/health"
 @inject IOpsHealthDataSource HealthData
@@ -16,23 +17,25 @@
     {
         <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
         <ConsolePageHeading Title="Operational health">
-            <p>Overall status, serving latency, job and alert queues, deploy readiness and database vitals from the connected server.</p>
+            <p>Service availability, protocol response times, job queues, and database vitals.</p>
         </ConsolePageHeading>
     }
     else
     {
         <div class="console-page-heading operate-heading">
-            <p class="console-kicker">Operator workflow</p>
+            <p class="console-kicker">Monitoring</p>
             <h1>Ops Health</h1>
             <p>
-                The consolidated operational-health snapshot at a glance: overall status, per-protocol
-                serving latency, the geoprocessing queue, alert-dispatch backlog, coordinated-deploy
-                readiness and platform-release skew, and database vitals. Bound to the connected
-                honua-server admin observability API; renders an honest missing-binding state when
-                unavailable.
+                Operational snapshot of service availability, protocol latency, geoprocessing queues,
+                alert delivery, deployment readiness, and database vitals.
             </p>
         </div>
     }
+
+    <nav class="console-chip-row operate-monitoring-tabs" aria-label="Monitoring views" data-monitoring-tabs>
+        <a class="console-chip is-selected" href="@ConsoleNavigation.ToConsoleHref("/operate/health")" aria-current="page" data-monitoring-tab="health">Operational health</a>
+        <a class="console-chip" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")" aria-current="false" data-monitoring-tab="metrics">Server metrics</a>
+    </nav>
 
     <div class="approval-inbox-toolbar" role="group" aria-label="Ops health controls">
         @if (_loaded && _view is not null)
@@ -56,6 +59,8 @@
     }
     else
     {
+        <OperateHealthKpiStrip View="_view" />
+
         <nav class="operate-section-nav" aria-label="Ops health sections">
             <a href="#serving-latency">Serving latency</a>
             <a href="#geoprocessing">Geoprocessing</a>
@@ -252,7 +257,9 @@
                             <p class="console-muted">@_view.Deploy.PlatformRelease.ReleaseLabel</p>
                         </div>
                         <span class="console-status @_view.Deploy.PlatformRelease.CoVersionStatus.CssClass">
-                            @(_view.Deploy.PlatformRelease.IsCoVersioned ? "co-versioned" : "skewed")
+                            @(_view.Deploy.PlatformRelease.ReleaseDeclared
+                                ? (_view.Deploy.PlatformRelease.IsCoVersioned ? "co-versioned" : "skewed")
+                                : "not declared")
                         </span>
                     </div>
                     <p class="console-muted">@_view.Deploy.PlatformRelease.CoVersionStatus.Description</p>
@@ -436,8 +443,8 @@
                 @if (_trendResult.Status == OperateSectionStatus.Unsupported)
                 {
                     <OperateSectionStatusPanel Heading="Trend charts" Status="OperateSectionStatus.Unsupported"
-                        Message="Trend charts aren't available on this server version yet; the at-a-glance snapshot above stays live."
-                        Detail="The connected server does not expose the ops-health history route (GET /api/v1/admin/observability/ops-health/history)." />
+                        Message="Trend charts aren't available on this server version yet; the live snapshot above stays active."
+                        Detail="Server does not expose the ops-health/history endpoint yet. Upgrade to a newer Honua server version to enable historical latency and queue charts." />
                 }
                 else
                 {

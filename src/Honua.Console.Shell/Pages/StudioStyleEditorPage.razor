@@ -1,6 +1,9 @@
 @inject NavigationManager ConsoleNavigation
 @page "/studio/styles"
 @page "/studio/styles/{StyleId}"
+@using System.Globalization
+@using System.Text.Json
+@using System.Text.Json.Nodes
 @using Honua.Console.Contracts
 @using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Services
@@ -22,7 +25,7 @@
         else
         {
             <ConsolePageHeading Title="Styles">
-                <p>Edit a shared catalog style as MapLibre JSON or as a GeoServices renderer. The server converts between them (ADR-0002), so both views stay one style.</p>
+                <p>Edit a shared map style using visual controls or directly in MapLibre JSON and GeoServices renderer formats. The server keeps both encodings in sync.</p>
             </ConsolePageHeading>
         }
         <p class="console-state console-state-info" role="note" data-shared-style-scope>Shared catalog scope: saving updates this catalog style everywhere it is used. Use the map draft editor for a change that applies only to one map.</p>
@@ -33,7 +36,7 @@
         <div class="console-page-heading">
             <p class="console-kicker">Studio / Styles</p>
             <h1>Shared catalog style editor</h1>
-            <p>Author a style in either MapLibre (canonical) or GeoServices renderer mode over one canonical style. Switching modes re-fetches the style in the target encoding — the server converts (ADR-0002), so the two views never diverge.</p>
+            <p>Author a shared map style visually or in MapLibre JSON and GeoServices renderer formats. Switching formats converts automatically on the server so both views stay in sync.</p>
         </div>
 
         <article class="console-panel" role="note" data-shared-style-scope>
@@ -79,9 +82,53 @@
             {
                 <p role="status" data-style-readback-pending>The update was accepted, but canonical readback is unavailable. Your candidate is retained below. Review the accepted update before editing or saving again.</p>
             }
+            <div class="style-visual-controls" data-style-visual-controls>
+                <div class="console-chip-row" role="group" aria-label="Quick style presets">
+                    <span class="console-muted">Quick presets:</span>
+                    @foreach (var preset in StylePresets)
+                    {
+                        <button type="button" class="console-chip" data-style-preset="@preset.Id"
+                                disabled="@(_saving || _loading || !CanEditShared)"
+                                @onclick="() => ApplyPreset(preset)">
+                            <span class="style-preset-swatch" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:@preset.Fill;border:1px solid @preset.Stroke;margin-inline-end:6px;" aria-hidden="true"></span>
+                            @preset.Label
+                        </button>
+                    }
+                </div>
+                <div class="studio-field-grid">
+                    <label>
+                        <span>Fill color</span>
+                        <input class="console-input" type="color" value="@_visualFill" data-style-visual-fill
+                               disabled="@(_saving || _loading || !CanEditShared)"
+                               @onchange="OnVisualFillChanged" />
+                    </label>
+                    <label>
+                        <span>Stroke color</span>
+                        <input class="console-input" type="color" value="@_visualStroke" data-style-visual-stroke
+                               disabled="@(_saving || _loading || !CanEditShared)"
+                               @onchange="OnVisualStrokeChanged" />
+                    </label>
+                    <label>
+                        <span>Opacity (@((int)Math.Round(_visualOpacity * 100))%)</span>
+                        <input class="console-input" type="range" min="0.1" max="1" step="0.05"
+                               value="@_visualOpacity.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                               data-style-visual-opacity
+                               disabled="@(_saving || _loading || !CanEditShared)"
+                               @onchange="OnVisualOpacityChanged" />
+                    </label>
+                    <label>
+                        <span>Stroke width (px)</span>
+                        <input class="console-input" type="number" min="0.5" max="8" step="0.5"
+                               value="@_visualStrokeWidth.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"
+                               data-style-visual-width
+                               disabled="@(_saving || _loading || !CanEditShared)"
+                               @onchange="OnVisualStrokeWidthChanged" />
+                    </label>
+                </div>
+            </div>
             <label>
                 <span>@(_mode == HonuaOgcStyleEncoding.Esri ? "GeoServices drawingInfo (JSON)" : "MapLibre style (JSON)")</span>
-                <textarea class="console-input console-mono" rows="18" @bind="_content" @bind:event="oninput" @bind:after="MarkDirty"
+                <textarea class="console-input console-mono" rows="18" @bind="_content" @bind:event="oninput" @bind:after="OnRawContentEdited"
                           disabled="@(_saving || _loading)" readonly="@(!CanEditShared)" spellcheck="false" data-style-content></textarea>
             </label>
 
@@ -175,6 +222,262 @@
     private string _modeValue = "MapLibre";
     private HonuaOgcStyleEncoding _mode = HonuaOgcStyleEncoding.MapLibre;
     private string _content = string.Empty;
+    private string _visualFill = "#0f766e";
+    private string _visualStroke = "#134e4a";
+    private double _visualOpacity = 0.75;
+    private double _visualStrokeWidth = 1.5;
+
+    private sealed record StylePreset(string Id, string Label, string Fill, string Stroke, double Opacity, double StrokeWidth);
+
+    private static readonly StylePreset[] StylePresets =
+    [
+        new("ocean", "Ocean Blue", "#2563eb", "#1e3a8a", 0.65, 1.5),
+        new("forest", "Forest Green", "#0f766e", "#134e4a", 0.70, 1.5),
+        new("amber", "Amber Highlight", "#d97706", "#78350f", 0.75, 2.0),
+        new("slate", "Slate Neutral", "#475569", "#1e293b", 0.60, 1.0),
+        new("coral", "Coral Alert", "#dc2626", "#7f1d1d", 0.75, 2.0)
+    ];
+
+    private void OnRawContentEdited()
+    {
+        MarkDirty();
+        SyncVisualFromContent();
+    }
+
+    private void ApplyPreset(StylePreset preset)
+    {
+        _visualFill = preset.Fill;
+        _visualStroke = preset.Stroke;
+        _visualOpacity = preset.Opacity;
+        _visualStrokeWidth = preset.StrokeWidth;
+        ApplyVisualToContent();
+    }
+
+    private void OnVisualFillChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            _visualFill = value.Trim();
+            ApplyVisualToContent();
+        }
+    }
+
+    private void OnVisualStrokeChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            _visualStroke = value.Trim();
+            ApplyVisualToContent();
+        }
+    }
+
+    private void OnVisualOpacityChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+        {
+            _visualOpacity = Math.Clamp(parsed, 0.05, 1.0);
+            ApplyVisualToContent();
+        }
+    }
+
+    private void OnVisualStrokeWidthChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+        {
+            _visualStrokeWidth = Math.Clamp(parsed, 0.5, 12.0);
+            ApplyVisualToContent();
+        }
+    }
+
+    private void SyncVisualFromContent()
+    {
+        if (string.IsNullOrWhiteSpace(_content)) return;
+        try
+        {
+            var root = JsonNode.Parse(_content) as JsonObject;
+            if (root is null) return;
+
+            if (_mode == HonuaOgcStyleEncoding.Esri)
+            {
+                var symbol = root["renderer"]?["symbol"] as JsonObject ?? root["drawingInfo"]?["renderer"]?["symbol"] as JsonObject;
+                if (symbol is null) return;
+                if (TryParseEsriRgba(symbol["color"] as JsonArray, out var fillHex, out var alpha))
+                {
+                    _visualFill = fillHex;
+                    _visualOpacity = alpha;
+                }
+                if (symbol["outline"] is JsonObject outline)
+                {
+                    if (TryParseEsriRgba(outline["color"] as JsonArray, out var strokeHex, out _))
+                    {
+                        _visualStroke = strokeHex;
+                    }
+                    if (outline["width"] is JsonValue widthVal && widthVal.TryGetValue<double>(out var w))
+                    {
+                        _visualStrokeWidth = Math.Clamp(w, 0.5, 12.0);
+                    }
+                }
+                return;
+            }
+
+            if (root["layers"] is JsonArray layers)
+            {
+                foreach (var node in layers)
+                {
+                    if (node is not JsonObject layer || layer["paint"] is not JsonObject paint) continue;
+                    var fill = paint["fill-color"]?.GetValue<string>()
+                        ?? paint["circle-color"]?.GetValue<string>()
+                        ?? paint["line-color"]?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(fill) && fill.StartsWith('#') && fill.Length == 7)
+                    {
+                        _visualFill = fill;
+                    }
+                    var stroke = paint["fill-outline-color"]?.GetValue<string>()
+                        ?? paint["circle-stroke-color"]?.GetValue<string>()
+                        ?? paint["line-color"]?.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(stroke) && stroke.StartsWith('#') && stroke.Length == 7)
+                    {
+                        _visualStroke = stroke;
+                    }
+                    var opacityNode = paint["fill-opacity"] ?? paint["circle-opacity"] ?? paint["line-opacity"];
+                    if (opacityNode is JsonValue opVal && opVal.TryGetValue<double>(out var op))
+                    {
+                        _visualOpacity = Math.Clamp(op, 0.05, 1.0);
+                    }
+                    var widthNode = paint["line-width"] ?? paint["circle-stroke-width"];
+                    if (widthNode is JsonValue wVal && wVal.TryGetValue<double>(out var sw))
+                    {
+                        _visualStrokeWidth = Math.Clamp(sw, 0.5, 12.0);
+                    }
+                    break;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Keep last valid visual state while the user edits raw JSON.
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private void ApplyVisualToContent()
+    {
+        try
+        {
+            JsonObject root;
+            try
+            {
+                root = JsonNode.Parse(string.IsNullOrWhiteSpace(_content) ? "{}" : _content) as JsonObject ?? new JsonObject();
+            }
+            catch (JsonException)
+            {
+                root = new JsonObject();
+            }
+
+            if (_mode == HonuaOgcStyleEncoding.Esri)
+            {
+                var container = root["drawingInfo"] as JsonObject ?? root;
+                var renderer = container["renderer"] as JsonObject ?? new JsonObject { ["type"] = "simple" };
+                container["renderer"] = renderer;
+                var symbol = renderer["symbol"] as JsonObject ?? new JsonObject { ["type"] = "esriSFS", ["style"] = "esriSFSSolid" };
+                renderer["symbol"] = symbol;
+                symbol["color"] = ToEsriRgba(_visualFill, _visualOpacity);
+                var outline = symbol["outline"] as JsonObject ?? new JsonObject { ["type"] = "esriSLS", ["style"] = "esriSLSSolid" };
+                outline["color"] = ToEsriRgba(_visualStroke, 1.0);
+                outline["width"] = Math.Round(_visualStrokeWidth, 2);
+                symbol["outline"] = outline;
+            }
+            else
+            {
+                if (root["version"] is null) root["version"] = 8;
+                var layers = root["layers"] as JsonArray;
+                if (layers is null || layers.Count == 0)
+                {
+                    layers = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["id"] = "default-fill",
+                            ["type"] = "fill",
+                            ["paint"] = new JsonObject()
+                        }
+                    };
+                    root["layers"] = layers;
+                }
+
+                foreach (var node in layers)
+                {
+                    if (node is not JsonObject layer) continue;
+                    var type = layer["type"]?.GetValue<string>() ?? "fill";
+                    var paint = layer["paint"] as JsonObject ?? new JsonObject();
+                    layer["paint"] = paint;
+                    switch (type)
+                    {
+                        case "line":
+                            paint["line-color"] = _visualStroke;
+                            paint["line-width"] = Math.Round(_visualStrokeWidth, 2);
+                            paint["line-opacity"] = Math.Round(_visualOpacity, 2);
+                            break;
+                        case "circle":
+                            paint["circle-color"] = _visualFill;
+                            paint["circle-stroke-color"] = _visualStroke;
+                            paint["circle-stroke-width"] = Math.Round(_visualStrokeWidth, 2);
+                            paint["circle-opacity"] = Math.Round(_visualOpacity, 2);
+                            break;
+                        case "fill":
+                        default:
+                            paint["fill-color"] = _visualFill;
+                            paint["fill-outline-color"] = _visualStroke;
+                            paint["fill-opacity"] = Math.Round(_visualOpacity, 2);
+                            break;
+                    }
+                    break;
+                }
+            }
+
+            _content = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            MarkDirty();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private static bool TryParseEsriRgba(JsonArray? arr, out string hex, out double alpha)
+    {
+        hex = "#0f766e";
+        alpha = 0.75;
+        if (arr is null || arr.Count < 3) return false;
+        if (arr[0] is not JsonValue rVal || !rVal.TryGetValue<int>(out var r)
+            || arr[1] is not JsonValue gVal || !gVal.TryGetValue<int>(out var g)
+            || arr[2] is not JsonValue bVal || !bVal.TryGetValue<int>(out var b))
+        {
+            return false;
+        }
+        var a = arr.Count >= 4 && arr[3] is JsonValue aVal && aVal.TryGetValue<int>(out var parsedA) ? parsedA : 255;
+        hex = $"#{Math.Clamp(r, 0, 255):x2}{Math.Clamp(g, 0, 255):x2}{Math.Clamp(b, 0, 255):x2}";
+        alpha = Math.Clamp(a / 255.0, 0.05, 1.0);
+        return true;
+    }
+
+    private static JsonArray ToEsriRgba(string hex, double opacity)
+    {
+        var clean = hex.Trim().TrimStart('#');
+        int r = 15, g = 118, b = 110;
+        if (clean.Length == 6
+            && int.TryParse(clean[0..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var pr)
+            && int.TryParse(clean[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var pg)
+            && int.TryParse(clean[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var pb))
+        {
+            r = pr; g = pg; b = pb;
+        }
+        var a = (int)Math.Round(Math.Clamp(opacity, 0.0, 1.0) * 255.0);
+        return new JsonArray(r, g, b, a);
+    }
     private HonuaSharedStyleImpact? _impact;
     private bool CanEditShared => _fresh && !_writeAcceptedAwaitingReadback && !_unknownWriteOutcome && !string.IsNullOrWhiteSpace(_authorityBinding) && _impact is { CanEdit: true, ImpactComplete: true };
     private string? _impactIssue;
@@ -306,6 +609,7 @@
                 return false;
             }
             _content = sheet.Content;
+            SyncVisualFromContent();
             _entityTag = sheet.EntityTag;
             _loadedStyleId = styleId;
             _loadedMode = mode;

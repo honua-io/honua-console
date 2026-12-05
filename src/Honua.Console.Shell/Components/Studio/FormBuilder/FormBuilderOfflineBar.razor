@@ -1,0 +1,67 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+<section class="sfb-governance-bar" aria-labelledby="form-offline-heading" data-sfb-offline-bar>
+    <div class="sfb-governance-header">
+        <div>
+            <h3 id="form-offline-heading" class="sfb-governance-title">Offline policy</h3>
+            <p class="sfb-governance-sub">@OfflinePolicySummary</p>
+        </div>
+        <button type="button"
+                class="sfb-btn sfb-btn-secondary sfb-btn-sm"
+                disabled="@Disabled"
+                data-sfb-open-form-settings
+                @onclick="() => OnOpenFormPolicySettings.InvokeAsync()">
+            <FormBuilderIcon Name="sliders" Size="14" />
+            <span>Form &amp; Policy Settings</span>
+        </button>
+    </div>
+
+    <label class="sfb-offline-review-check">
+        <input type="checkbox"
+               @bind="Editor.OfflinePolicyReviewed"
+               @bind:after="NotifyEdited"
+               disabled="@Disabled" />
+        <span>I reviewed the offline/sync policy for this form (required before publish).</span>
+    </label>
+
+    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.OfflineTransports" State="Validation" />
+    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.SubmitOps" State="Validation" />
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public StudioFormEditorState Editor { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public ValidationState Validation { get; set; } = new();
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public EventCallback OnEdited { get; set; }
+
+    [Parameter]
+    public EventCallback OnOpenFormPolicySettings { get; set; }
+
+    private Task NotifyEdited() => OnEdited.InvokeAsync();
+
+    private string OfflinePolicySummary
+    {
+        get
+        {
+            if (!Editor.OfflineEnabled)
+            {
+                return "Online submission only (offline capture disabled).";
+            }
+
+            var transports = new List<string>();
+            if (Editor.ReplicaTransportEnabled) transports.Add("FeatureServer replica");
+            if (Editor.FieldCollectionTransportEnabled) transports.Add("FieldCollection sync");
+            return transports.Count > 0
+                ? $"Offline capture enabled via {string.Join(" + ", transports)} · conflict mode: {Editor.ConflictReviewMode}"
+                : "Offline capture enabled — select at least one sync transport.";
+        }
+    }
+}

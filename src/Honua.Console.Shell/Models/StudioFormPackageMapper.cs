@@ -77,7 +77,7 @@ public static class StudioFormPackageMapper
                 ServiceId = NullIfBlank(state.ServiceId),
                 LayerId = state.LayerId
             },
-            Sections = BuildSections(state.Fields, sections),
+            Sections = BuildSections(state.Fields, sections, state.SectionDescriptions),
             Fields = BuildFields(state.Fields, baseDocument.Fields, sections),
             SubmitPolicy = baseDocument.SubmitPolicy with
             {
@@ -124,7 +124,8 @@ public static class StudioFormPackageMapper
                     Source = ProvenanceSource,
                     SourceVersion = "1"
                 }
-                : baseDocument.Provenance
+                : baseDocument.Provenance,
+            Metadata = FormBuilderMetadataCodec.MergeFieldUiMetadata(baseDocument.Metadata, state.Fields)
         };
     }
 
@@ -187,10 +188,12 @@ public static class StudioFormPackageMapper
             LastValidation = ToValidationView(version.Validation)
         };
 
+        FormBuilderMetadataCodec.HydrateSectionDescriptions(document.Sections, state.SectionDescriptions);
         foreach (var field in document.Fields ?? [])
         {
             state.Fields.Add(ToFieldEditor(field, privateIds, attachmentByField, sectionLabels));
         }
+        FormBuilderMetadataCodec.HydrateFieldUiMetadata(document.Metadata, state.Fields);
 
         // Keep the loaded server document so a later ToDocument merges modeled edits onto it instead of
         // dropping server-owned fields the authoring UI never models. Set before the signature is computed
@@ -270,11 +273,16 @@ public static class StudioFormPackageMapper
         {
             FieldId = fieldId,
             Label = NullIfBlank(field.Label),
+            Hint = NullIfBlank(field.Hint),
             Type = NullIfBlank(field.Type) ?? "text",
             TargetField = field.IsAttachment ? null : NullIfBlank(field.TargetField),
             SectionId = ResolveSectionId(field, sections),
             Required = field.Required,
+            ReadOnly = field.ReadOnly,
             Private = field.Private,
+            DefaultValue = !string.IsNullOrWhiteSpace(field.DefaultValue)
+                ? ParseValueElement(field.DefaultValue, original?.DefaultValue)
+                : null,
             Domain = ToDomain(field, original?.Domain),
             Validation = ToValidationRules(field, original?.Validation ?? []),
             Visibility = ToVisibility(field, original?.Visibility)
@@ -291,12 +299,15 @@ public static class StudioFormPackageMapper
         {
             FieldId = field.FieldId ?? string.Empty,
             Label = field.Label ?? string.Empty,
+            Hint = field.Hint ?? string.Empty,
             Type = field.Type ?? "text",
             TargetField = field.TargetField ?? string.Empty,
             Group = ResolveGroup(field.SectionId, sectionLabels),
             OriginalSectionId = field.SectionId ?? string.Empty,
             Required = field.Required,
-            Private = field.Private || (field.FieldId is not null && privateIds.Contains(field.FieldId))
+            ReadOnly = field.ReadOnly,
+            Private = field.Private || (field.FieldId is not null && privateIds.Contains(field.FieldId)),
+            DefaultValue = field.DefaultValue is { } defaultValue ? JsonElementToString(defaultValue) : string.Empty
         };
 
         if (field.Domain is { } domain)
@@ -462,7 +473,8 @@ public static class StudioFormPackageMapper
 
     private static HonuaFormSectionDefinition[] BuildSections(
         IReadOnlyList<StudioFormFieldEditor> fields,
-        SectionLookup sections)
+        SectionLookup sections,
+        IReadOnlyDictionary<string, string>? sectionDescriptions = null)
     {
         var assignments = fields
             .Select(field => new
@@ -493,16 +505,12 @@ public static class StudioFormPackageMapper
 
             if (assignments.Remove(original.SectionId, out var assignment))
             {
-                merged.Add(original with
-                {
-                    Label = assignment.Label,
-                    FieldIds = assignment.FieldIds
-                });
+                var isUnique = sections.UniqueByGroup.TryGetValue(assignment.Label, out var u) && u.SectionId == original.SectionId;
+                var description = isUnique ? FormBuilderMetadataCodec.ResolveSectionDescription(assignment.Label, original.Description, sectionDescriptions) : original.Description;
+                merged.Add(original with { Label = assignment.Label, Description = description, FieldIds = assignment.FieldIds });
             }
             else
             {
-                // The editor has no section-delete affordance. Preserve original sections even when they have
-                // no currently modeled fields, but keep the field list consistent with the saved Fields array.
                 merged.Add(original with { FieldIds = [] });
             }
         }
@@ -511,6 +519,7 @@ public static class StudioFormPackageMapper
         {
             SectionId = assignment.SectionId,
             Label = assignment.Label,
+            Description = FormBuilderMetadataCodec.ResolveSectionDescription(assignment.Label, null, sectionDescriptions),
             FieldIds = assignment.FieldIds
         }));
 

@@ -1,0 +1,305 @@
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
+@inject IConsoleLayerMetadataOperation LayerMetadata
+@inject IConsoleNotificationService Notifications
+@inject IServiceProvider ServiceProvider
+
+<div class="layer-settings-panel" data-layer-settings-panel data-editing-panel>
+    @if (_loading)
+    {
+        <p class="console-muted" role="status" data-settings-loading>Loading layer settings…</p>
+    }
+    else if (Layer is not null)
+    {
+        <div class="layer-settings-grid">
+            <section class="layer-settings-section" data-settings-display-section>
+                <h3 class="layer-settings-section-title">Display &amp; Scale</h3>
+
+                <label class="console-field">
+                    <span>Min scale</span>
+                    <input class="console-input"
+                           type="number"
+                           min="0"
+                           step="any"
+                           placeholder="0 (no limit)"
+                           aria-label="Min scale"
+                           value="@FormatScale(_form.MinScale)"
+                           @onchange="OnMinScaleChangedAsync"
+                           data-settings-min-scale />
+                </label>
+
+                <label class="console-field">
+                    <span>Max scale</span>
+                    <input class="console-input"
+                           type="number"
+                           min="0"
+                           step="any"
+                           placeholder="0 (no limit)"
+                           aria-label="Max scale"
+                           value="@FormatScale(_form.MaxScale)"
+                           @onchange="OnMaxScaleChangedAsync"
+                           data-settings-max-scale />
+                </label>
+
+                <label class="console-field">
+                    <span>Display field</span>
+                    @if (_availableFields.Count > 0)
+                    {
+                        <select class="console-input"
+                                aria-label="Display field"
+                                value="@(_form.DisplayField ?? string.Empty)"
+                                @onchange="OnDisplayFieldChangedAsync"
+                                data-settings-display-field>
+                            <option value="">(default)</option>
+                            @foreach (var field in _availableFields)
+                            {
+                                <option value="@field.Name">@FormatFieldOption(field)</option>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_form.DisplayField)
+                                && !_availableFields.Any(f => string.Equals(f.Name, _form.DisplayField, StringComparison.Ordinal)))
+                            {
+                                <option value="@_form.DisplayField">@_form.DisplayField</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input class="console-input"
+                               aria-label="Display field"
+                               placeholder="(default)"
+                               value="@(_form.DisplayField ?? string.Empty)"
+                               @onchange="OnDisplayFieldChangedAsync"
+                               data-settings-display-field />
+                    }
+                </label>
+
+                <div class="layer-settings-time-row">
+                    <label class="layer-settings-checkbox">
+                        <input type="checkbox"
+                               checked="@_form.TimeAware"
+                               @onchange="OnTimeAwareChangedAsync"
+                               data-settings-time-aware />
+                        <span>Time-aware layer</span>
+                    </label>
+
+                    @if (_form.TimeAware)
+                    {
+                        var timeCandidates = TimeFieldCandidates;
+                        <label class="console-field">
+                            <span>Time field</span>
+                            @if (timeCandidates.Count > 0)
+                            {
+                                <select class="console-input"
+                                        aria-label="Time field"
+                                        value="@(_form.TimeField ?? string.Empty)"
+                                        @onchange="OnTimeFieldChangedAsync"
+                                        data-settings-time-field>
+                                    <option value="">Select time field…</option>
+                                    @foreach (var field in timeCandidates)
+                                    {
+                                        <option value="@field.Name">@FormatFieldOption(field)</option>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(_form.TimeField)
+                                        && !timeCandidates.Any(f => string.Equals(f.Name, _form.TimeField, StringComparison.Ordinal)))
+                                    {
+                                        <option value="@_form.TimeField">@_form.TimeField</option>
+                                    }
+                                </select>
+                                @if (!HasDateFields)
+                                {
+                                    <small class="console-muted">No date or timestamp columns detected; showing all layer fields.</small>
+                                }
+                            }
+                            else
+                            {
+                                <input class="console-input"
+                                       aria-label="Time field"
+                                       placeholder="e.g. recorded_at"
+                                       value="@(_form.TimeField ?? string.Empty)"
+                                       @onchange="OnTimeFieldChangedAsync"
+                                       data-settings-time-field />
+                            }
+                        </label>
+                    }
+                </div>
+            </section>
+
+            <FeatureEditingNotice Exposures="Exposures" Settings="_snapshot" />
+
+            <section class="layer-settings-section" data-settings-editing-section>
+                <h3 class="layer-settings-section-title">FeatureServer Editing Policy</h3>
+
+                @if (_editableExposures.Count == 0)
+                {
+                    <div class="@(V4Enabled ? "console-state console-state-warning" : "console-panel console-state-warning")" role="status" data-editing-unavailable>
+                        <p>Editing policy applies to FeatureServer services, and no FeatureServer service exposes this layer.</p>
+                    </div>
+                }
+                else
+                {
+                    @if (_editableExposures.Count > 1)
+                    {
+                        <label class="console-field">
+                            <span>Service</span>
+                            <select class="console-input"
+                                    aria-label="Service"
+                                    value="@_form.ServiceName"
+                                    @onchange="OnServiceChangedAsync"
+                                    data-editing-service>
+                                @foreach (var exposure in _editableExposures)
+                                {
+                                    <option value="@exposure.Service.Name">@exposure.Service.DisplayName</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                    else
+                    {
+                        <p class="layer-settings-service-meta console-muted" data-editing-service-readonly>
+                            FeatureServer service: <strong>@_editableExposures[0].Service.DisplayName</strong>
+                        </p>
+                    }
+
+                    <label class="console-field">
+                        <span>Global ID field</span>
+                        @if (_availableFields.Count > 0)
+                        {
+                            <select class="console-input"
+                                    aria-label="Global id field"
+                                    value="@GlobalIdSelectValue"
+                                    @onchange="OnGlobalIdSelectChangedAsync"
+                                    data-editing-globalid-select
+                                    data-editing-globalid="@(_globalIdCustomMode ? null : string.Empty)">
+                                <option value="">(none / unchanged)</option>
+                                @foreach (var field in _availableFields)
+                                {
+                                    <option value="@field.Name">@FormatFieldOption(field)</option>
+                                }
+                                <option value="@CustomOptionValue">Custom field name…</option>
+                            </select>
+                            @if (_globalIdCustomMode)
+                            {
+                                <input class="console-input layer-settings-custom-field"
+                                       aria-label="Custom global id field"
+                                       placeholder="globalid"
+                                       value="@(_form.GlobalIdField ?? string.Empty)"
+                                       @onchange="OnGlobalIdInputChangedAsync"
+                                       data-editing-globalid />
+                            }
+                        }
+                        else
+                        {
+                            <input class="console-input"
+                                   aria-label="Global id field"
+                                   placeholder="(unchanged)"
+                                   value="@(_form.GlobalIdField ?? string.Empty)"
+                                   @onchange="OnGlobalIdInputChangedAsync"
+                                   data-editing-globalid />
+                        }
+                    </label>
+
+                    @if (_snapshot.EditingHydrated)
+                    {
+                        <div class="layer-settings-checkbox-group" data-editing-hydrated>
+                            <label class="layer-settings-checkbox">
+                                <input type="checkbox"
+                                       checked="@(_form.AllowCreate == true)"
+                                       @onchange="OnAllowCreateCheckboxChangedAsync"
+                                       data-editing-create />
+                                <span>Allow create</span>
+                            </label>
+                            <label class="layer-settings-checkbox">
+                                <input type="checkbox"
+                                       checked="@(_form.AllowUpdate == true)"
+                                       @onchange="OnAllowUpdateCheckboxChangedAsync"
+                                       data-editing-update />
+                                <span>Allow update</span>
+                            </label>
+                            <label class="layer-settings-checkbox">
+                                <input type="checkbox"
+                                       checked="@(_form.AllowDelete == true)"
+                                       @onchange="OnAllowDeleteCheckboxChangedAsync"
+                                       data-editing-delete />
+                                <span>Allow delete</span>
+                            </label>
+                            <label class="layer-settings-checkbox">
+                                <input type="checkbox"
+                                       checked="@(_form.SupportsAttachments == true)"
+                                       @onchange="OnSupportsAttachmentsCheckboxChangedAsync"
+                                       data-editing-attachments />
+                                <span>Supports attachments</span>
+                            </label>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="console-field-grid" data-editing-fallback>
+                            <TriStateSelect Label="Supports attachments"
+                                            @bind-Value="_form.SupportsAttachments"
+                                            @bind-Value:after="ReportCountsAsync"
+                                            data-editing-attachments />
+                            <TriStateSelect Label="Allow create"
+                                            @bind-Value="_form.AllowCreate"
+                                            @bind-Value:after="ReportCountsAsync"
+                                            data-editing-create />
+                            <TriStateSelect Label="Allow update"
+                                            @bind-Value="_form.AllowUpdate"
+                                            @bind-Value:after="ReportCountsAsync"
+                                            data-editing-update />
+                            <TriStateSelect Label="Allow delete"
+                                            @bind-Value="_form.AllowDelete"
+                                            @bind-Value:after="ReportCountsAsync"
+                                            data-editing-delete />
+                        </div>
+                        <p class="console-muted" data-editing-fallback-note>
+                            Current server policy values could not be read; leave fields unchanged to keep stored values.
+                        </p>
+                    }
+                }
+            </section>
+        </div>
+
+        <div class="layer-settings-actions console-action-row">
+            @if (_editableExposures.Count > 0)
+            {
+                <button class="console-button"
+                        type="button"
+                        disabled="@_saving"
+                        @onclick="SaveAsync"
+                        data-editing-save
+                        data-settings-save>
+                    @(_saving ? "Saving…" : "Save settings")
+                </button>
+            }
+            else
+            {
+                <button class="console-button"
+                        type="button"
+                        disabled="@_saving"
+                        @onclick="SaveAsync"
+                        data-settings-save>
+                    @(_saving ? "Saving…" : "Save settings")
+                </button>
+            }
+            <button class="console-button console-button-secondary"
+                    type="button"
+                    disabled="@(_saving || ChangedFields == 0)"
+                    @onclick="ResetAsync"
+                    data-settings-reset>
+                Reset
+            </button>
+        </div>
+
+        @if (_result is { } result)
+        {
+            <div class="@(V4Enabled ? "console-state" : "console-panel") @(result.Succeeded ? "console-state-success" : "console-state-danger")"
+                 role="status"
+                 data-editing-result
+                 data-settings-result>
+                <p class="@(V4Enabled ? null : "console-kicker")">@result.State</p>
+                <p>@result.Detail</p>
+            </div>
+        }
+    }
+</div>

@@ -1,0 +1,155 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+<aside class="sfb-pane sfb-inspector" aria-label="Properties inspector" data-sfb-inspector>
+    <div class="sfb-inspector-context">
+        <button type="button"
+                class="sfb-context-pill @(Selection.Kind == FormBuilderSelectionKind.Form ? "is-active" : null)"
+                data-sfb-context="form"
+                @onclick="() => OnSelect.InvokeAsync(FormBuilderSelection.ForForm())">
+            Form
+        </button>
+        @if (Selection.Kind == FormBuilderSelectionKind.Section && !string.IsNullOrWhiteSpace(Selection.SectionName))
+        {
+            <span class="sfb-context-sep" aria-hidden="true">/</span>
+            <span class="sfb-context-pill is-active">Section</span>
+        }
+        else if (SelectedField is not null)
+        {
+            <span class="sfb-context-sep" aria-hidden="true">/</span>
+            <span class="sfb-context-pill is-active">@FormBuilderDesignerCatalog.DisplayTypeLabel(SelectedField)</span>
+        }
+    </div>
+
+    @if (Editor.IsExistingPackage && !string.IsNullOrWhiteSpace(Editor.FormId) && Selection.Kind != FormBuilderSelectionKind.Form)
+    {
+        <div class="sfb-inspector-system-strip">
+            <FieldStateRow State="FieldState.System" Label="Form id" Value="@Editor.FormId" Hint="@($"v{Editor.Version}")" />
+        </div>
+    }
+
+    @if (Selection.Kind == FormBuilderSelectionKind.Field && SelectedField is { } field)
+    {
+        <FormBuilderFieldInspector Field="field"
+                                   FieldIndex="Selection.FieldIndex"
+                                   AllFields="Editor.Fields"
+                                   Validation="Validation"
+                                   FieldTab="FieldTab"
+                                   FieldTabChanged="FieldTabChanged"
+                                   LayerFields="LayerFields"
+                                   AllSectionNames="AllSectionNames"
+                                   Disabled="Disabled"
+                                   ReadOnly="ReadOnly"
+                                   OnEdited="OnEdited" />
+    }
+    else if (Selection.Kind == FormBuilderSelectionKind.Section && !string.IsNullOrWhiteSpace(Selection.SectionName))
+    {
+        <FormBuilderSectionInspector Editor="Editor"
+                                     SectionName="@Selection.SectionName"
+                                     SectionMetadata="SectionMetadata"
+                                     Disabled="Disabled"
+                                     ReadOnly="ReadOnly"
+                                     OnRenameSection="OnRenameSection"
+                                     OnUpdateSectionDescription="OnUpdateSectionDescription"
+                                     OnUpdateSectionMeta="OnUpdateSectionMeta"
+                                     OnUpdateSectionVisibility="OnUpdateSectionVisibility"
+                                     OnDeleteSection="OnDeleteSection" />
+    }
+    else
+    {
+        <FormBuilderFormInspector Editor="Editor"
+                                  Validation="Validation"
+                                  FormTab="FormTab"
+                                  FormTabChanged="FormTabChanged"
+                                  AvailableServices="AvailableServices"
+                                  CanLoadLayerSchema="CanLoadLayerSchema"
+                                  LayerFieldsLoading="LayerFieldsLoading"
+                                  Disabled="Disabled"
+                                  ReadOnly="ReadOnly"
+                                  OnEdited="OnEdited"
+                                  OnTargetChanged="OnTargetChanged"
+                                  OnRefreshLayerFields="OnRefreshLayerFields" />
+    }
+</aside>
+
+@code {
+    [Parameter, EditorRequired]
+    public StudioFormEditorState Editor { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public FormBuilderSelection Selection { get; set; } = FormBuilderSelection.ForForm();
+
+    [Parameter, EditorRequired]
+    public ValidationState Validation { get; set; } = new();
+
+    [Parameter]
+    public FormBuilderInspectorTab FieldTab { get; set; } = FormBuilderInspectorTab.Basics;
+
+    [Parameter]
+    public EventCallback<FormBuilderInspectorTab> FieldTabChanged { get; set; }
+
+    [Parameter]
+    public FormBuilderFormSettingsTab FormTab { get; set; } = FormBuilderFormSettingsTab.General;
+
+    [Parameter]
+    public EventCallback<FormBuilderFormSettingsTab> FormTabChanged { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<ConsoleLayerField> LayerFields { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<string> AvailableServices { get; set; } = [];
+
+    [Parameter]
+    public bool CanLoadLayerSchema { get; set; }
+
+    [Parameter]
+    public bool LayerFieldsLoading { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<string> AllSectionNames { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyDictionary<string, FormBuilderSectionMeta> SectionMetadata { get; set; } =
+        new Dictionary<string, FormBuilderSectionMeta>(StringComparer.Ordinal);
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public EventCallback<FormBuilderSelection> OnSelect { get; set; }
+
+    [Parameter]
+    public EventCallback OnEdited { get; set; }
+
+    [Parameter]
+    public EventCallback OnTargetChanged { get; set; }
+
+    [Parameter]
+    public EventCallback OnRefreshLayerFields { get; set; }
+
+    [Parameter]
+    public EventCallback<(string OldName, string NewName)> OnRenameSection { get; set; }
+
+    [Parameter]
+    public EventCallback<(string SectionName, string Description)> OnUpdateSectionDescription { get; set; }
+
+    [Parameter]
+    public EventCallback<FormBuilderSectionMeta> OnUpdateSectionMeta { get; set; }
+
+    [Parameter]
+    public EventCallback<(string SectionName, string DependsOn, string Operator, string Value)> OnUpdateSectionVisibility { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnDeleteSection { get; set; }
+
+    private StudioFormFieldEditor? SelectedField =>
+        Selection.Kind == FormBuilderSelectionKind.Field
+        && Selection.FieldIndex >= 0
+        && Selection.FieldIndex < Editor.Fields.Count
+            ? Editor.Fields[Selection.FieldIndex]
+            : null;
+}

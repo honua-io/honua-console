@@ -1,0 +1,14 @@
+services:
+  kms:
+    image: localstack/localstack:3.6.0
+    environment:
+      SERVICES: kms
+      AWS_DEFAULT_REGION: us-east-1
+    env_file: environment
+    volumes:
+      - ./init.sh:/etc/localstack/init/ready.d/10-honua-kms.sh:ro
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/honua-kms-ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 40

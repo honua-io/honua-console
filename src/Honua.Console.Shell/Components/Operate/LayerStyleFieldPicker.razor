@@ -1,0 +1,38 @@
+@using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
+
+@if (Fields.Count > 0)
+{
+    <select class="console-input" aria-label="@AriaLabel" value="@Value" @attributes="DataAttributes"
+            @onchange="e => OnChange.InvokeAsync(e.Value?.ToString() ?? string.Empty)">
+        @if (!string.IsNullOrWhiteSpace(Value) && !Fields.Any(f => string.Equals(f.Name, Value, StringComparison.OrdinalIgnoreCase)))
+        {
+            <option value="@Value">@Value</option>
+        }
+        @foreach (var layerField in Fields)
+        {
+            <option value="@layerField.Name">@FieldDisplay(layerField)</option>
+        }
+    </select>
+}
+else
+{
+    <input class="console-input" type="text" value="@Value" placeholder="@Placeholder" aria-label="@AriaLabel"
+           @attributes="DataAttributes"
+           @onchange="e => OnChange.InvokeAsync(e.Value?.ToString()?.Trim() ?? string.Empty)" />
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ConsoleLayerField> Fields { get; set; } = [];
+
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter, EditorRequired] public string AriaLabel { get; set; } = string.Empty;
+
+    [Parameter] public string? Placeholder { get; set; }
+
+    [Parameter, EditorRequired] public string DataAttribute { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback<string> OnChange { get; set; }
+
+    private Dictionary<string, object> DataAttributes => new() { [DataAttribute] = true };
+}

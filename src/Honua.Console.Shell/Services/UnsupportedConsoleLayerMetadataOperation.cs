@@ -7,6 +7,11 @@ public sealed class UnsupportedConsoleLayerMetadataOperation : IConsoleLayerMeta
     private const string BindingDetail =
         "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL so the console can author layer editing policy on honua-server.";
 
+    public Task<ConsoleLayerSettingsSnapshot> GetSettingsAsync(
+        ConsoleLayerSettingsAddress address,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleLayerSettingsSnapshot.Unavailable(BindingDetail));
+
     public Task<ConsoleSetLayerMetadataResult> SetEditingAsync(
         ConsoleLayerEditingChange change,
         CancellationToken cancellationToken = default) =>

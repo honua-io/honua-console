@@ -17,12 +17,10 @@ public sealed class ConsoleSettingsV4Tests
         using var context = Context(new ConsoleV4Options { Enabled = enabled }, new([new("api", "Server", "Admin API version", "1", "Server runtime", false, "None", "/api/v1/admin/version")], []));
         var page = context.Render<OperateSettingsPage>();
         Assert.Equal("Settings", page.Find("h1").TextContent);
-        Assert.Equal(["Category", "Setting", "Current value", "Scope", "Read from"], page.FindAll("th").Select(cell => cell.TextContent));
-        Assert.All(page.FindAll("thead th"), header => Assert.Equal("col", header.GetAttribute("scope")));
-        Assert.Equal(["Server", "Admin API version", "1", "Server runtime", "/api/v1/admin/version"], page.FindAll("tbody td").Select(cell => cell.TextContent));
-        Assert.Empty(page.FindAll("input,select,textarea,button"));
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll("#server-configuration-heading").Count);
+        Assert.Equal(["Category", "Setting", "Current value", "Scope"], page.FindAll("[data-server-info-table] th").Select(cell => cell.TextContent));
+        Assert.All(page.FindAll("[data-server-info-table] thead th"), header => Assert.Equal("col", header.GetAttribute("scope")));
+        Assert.Equal(["Server", "Admin API version", "1", "Server runtime"], page.FindAll("[data-server-info-table] tbody td").Select(cell => cell.TextContent));
+        Assert.Single(page.FindAll("#server-configuration-heading"));
         Assert.Equal(1, context.Services.GetRequiredService<SettingsSource>().Reads);
         CatalogAdminPreview.Capture($"settings-{(enabled ? "v4" : "legacy")}", $"<div class=\"console-shell\" data-console-v4=\"{enabled.ToString().ToLowerInvariant()}\">{page.Markup}</div>");
     }
@@ -34,11 +32,9 @@ public sealed class ConsoleSettingsV4Tests
     {
         using var context = Context(new ConsoleV4Options { Enabled = enabled }, new([], []));
         var page = context.Render<OperateSettingsPage>();
-        Assert.Contains("runtime settings", page.Markup);
-        Assert.Empty(page.FindAll("table"));
+        Assert.Contains("No additional server configuration details were reported.", page.Find("[data-server-info-empty]").TextContent);
+        Assert.Empty(page.FindAll("[data-server-info-table]"));
         Assert.Empty(page.FindAll(".console-panel .console-panel"));
-        Assert.Empty(page.FindAll("#server-configuration-heading"));
-        Assert.Empty(page.FindAll("input,select,textarea,button"));
     }
 
     [Theory]
@@ -55,7 +51,7 @@ public sealed class ConsoleSettingsV4Tests
         Assert.Contains("GET /api/v1/admin/version", page.Markup);
         Assert.Contains("No server is bound.", page.Markup);
         Assert.DoesNotContain("Unrelated Services diagnostic.", page.Markup);
-        Assert.Empty(page.FindAll("table"));
+        Assert.Empty(page.FindAll("[data-server-info-table]"));
         Assert.Empty(page.FindAll(".console-panel .console-panel"));
         Assert.Empty(page.FindAll("#server-configuration-heading"));
     }
@@ -72,20 +68,21 @@ public sealed class ConsoleSettingsV4Tests
             new OperateCapabilityState("Settings", state, "GET /api/v1/admin/license", "Path: $.data | LineNumber: 0") { StatusCode = status }]);
         var reads = 0;
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = layout == "v4" });
         context.Services.AddSingleton<IOperateTransitionDataSource>(new DelayedSettingsSource(_ =>
             Task.FromResult(++reads == 1 ? failed : new OperateSettingsView([], []))));
 
         var page = context.Render<OperateSettingsPage>();
 
-        Assert.Contains("Could not read settings", page.Find("[data-connection-notice]").TextContent);
+        Assert.Contains("Could not read server info", page.Find("[data-connection-notice]").TextContent);
         Assert.DoesNotContain("Failed to fetch", page.Markup);
         Assert.DoesNotContain("LineNumber", page.Markup);
-        Assert.Empty(page.FindAll(".console-state-empty,table"));
+        Assert.Empty(page.FindAll("[data-server-info-empty],[data-server-info-table]"));
         page.Find("[data-connection-notice] button").Click();
         Assert.Equal(2, reads);
         Assert.Empty(page.FindAll("[data-connection-notice]"));
-        Assert.Single(page.FindAll(".console-state-empty"));
+        Assert.Single(page.FindAll("[data-server-info-empty]"));
     }
 
     [Theory]
@@ -96,7 +93,7 @@ public sealed class ConsoleSettingsV4Tests
         using var context = Context(new ConsoleV4Options { Enabled = true }, new([], []));
         context.Services.AddSingleton<NavigationManager>(new HostedNavigationManager(baseUri));
         var page = context.Render<OperateSettingsPage>();
-        var link = page.FindAll("a").Single(anchor => anchor.TextContent == "Manage API keys");
+        var link = page.FindAll("a").First(anchor => anchor.TextContent.Trim() == "API Keys");
         Assert.Equal(baseUri + "operate/settings/api-keys", new Uri(new Uri(baseUri), link.GetAttribute("href")!).AbsoluteUri);
     }
 
@@ -118,19 +115,20 @@ public sealed class ConsoleSettingsV4Tests
     public void PendingReadDoesNotClaimConfigurationIsEmpty(bool enabled)
     {
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var response = new TaskCompletionSource<OperateSettingsView>();
         context.Services.AddSingleton<IOperateTransitionDataSource>(new DelayedSettingsSource(_ => response.Task));
 
         var page = context.Render<OperateSettingsPage>();
 
-        Assert.Contains("Reading settings", page.Find("[role=status]").TextContent);
-        Assert.Empty(page.FindAll(".console-state-empty,table"));
+        Assert.Contains("Reading server information", page.Find("[data-server-info-loading]").TextContent);
+        Assert.Empty(page.FindAll("[data-server-info-empty],[data-server-info-table]"));
         response.SetResult(new([], []));
         page.WaitForAssertion(() =>
         {
-            Assert.Empty(page.FindAll("[role=status]"));
-            Assert.Single(page.FindAll(".console-state-empty"));
+            Assert.Empty(page.FindAll("[data-server-info-loading]"));
+            Assert.Single(page.FindAll("[data-server-info-empty]"));
         });
     }
 
@@ -140,6 +138,7 @@ public sealed class ConsoleSettingsV4Tests
     public void FailedReadCanRetryWithoutExposingExceptionDetails(bool enabled)
     {
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var reads = 0;
         context.Services.AddSingleton<IOperateTransitionDataSource>(new DelayedSettingsSource(_ => ++reads == 1
@@ -148,13 +147,13 @@ public sealed class ConsoleSettingsV4Tests
 
         var page = context.Render<OperateSettingsPage>();
 
-        Assert.Contains("Could not read settings", page.Find("[data-connection-notice]").TextContent);
+        Assert.Contains("Could not read server info", page.Find("[data-connection-notice]").TextContent);
         Assert.DoesNotContain("private diagnostic", page.Markup);
-        Assert.Empty(page.FindAll(".console-state-empty,table"));
+        Assert.Empty(page.FindAll("[data-server-info-empty],[data-server-info-table]"));
         page.Find("[data-connection-notice] button").Click();
         Assert.Equal(2, reads);
         Assert.Empty(page.FindAll("[data-connection-notice]"));
-        Assert.Single(page.FindAll(".console-state-empty"));
+        Assert.Single(page.FindAll("[data-server-info-empty]"));
     }
 
     [Theory]
@@ -163,6 +162,7 @@ public sealed class ConsoleSettingsV4Tests
     public async Task LeavingSettingsCancelsThePendingRead(bool enabled)
     {
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var response = new TaskCompletionSource<OperateSettingsView>();
         CancellationToken requestToken = default;
@@ -187,6 +187,7 @@ public sealed class ConsoleSettingsV4Tests
     public async Task PendingRetryRetainsFailureAndPreventsDuplicateReads(bool enabled)
     {
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var retry = new TaskCompletionSource<OperateSettingsView>();
         var reads = 0;
@@ -196,9 +197,9 @@ public sealed class ConsoleSettingsV4Tests
         var page = context.Render<OperateSettingsPage>();
         var pendingClick = page.Find("[data-connection-notice] button").ClickAsync(new());
 
-        Assert.Contains("Could not read settings", page.Find("[data-connection-notice]").TextContent);
-        Assert.Contains("Reading settings", page.FindAll("[role=status]").Single(element => element.TextContent.Contains("Reading settings")).TextContent);
-        Assert.Empty(page.FindAll(".console-state-empty,table"));
+        Assert.Contains("Could not read server info", page.Find("[data-connection-notice]").TextContent);
+        Assert.Contains("Reading server information", page.Find("[data-server-info-loading]").TextContent);
+        Assert.Empty(page.FindAll("[data-server-info-empty],[data-server-info-table]"));
         await page.Find("[data-connection-notice] button").ClickAsync(new());
         Assert.Equal(2, reads);
         retry.SetException(new HttpRequestException("private retry diagnostic"));
@@ -206,7 +207,7 @@ public sealed class ConsoleSettingsV4Tests
 
         Assert.Single(page.FindAll("[data-connection-notice]"));
         Assert.DoesNotContain("private retry diagnostic", page.Markup);
-        Assert.Empty(page.FindAll(".console-state-empty,table"));
+        Assert.Empty(page.FindAll("[data-server-info-empty],[data-server-info-table]"));
         Assert.False(page.Find("[data-connection-notice] button").HasAttribute("disabled"));
         Assert.Null(page.Find("[data-connection-notice] button").GetAttribute("aria-disabled"));
     }
@@ -217,6 +218,7 @@ public sealed class ConsoleSettingsV4Tests
     public void RetryPreservesReturnedCapabilityEvidenceWithoutClaimingEmptyConfiguration(bool enabled)
     {
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var reads = 0;
         context.Services.AddSingleton<IOperateTransitionDataSource>(new DelayedSettingsSource(_ => ++reads == 1
@@ -229,7 +231,7 @@ public sealed class ConsoleSettingsV4Tests
         page.Find("[data-connection-notice] button").Click();
 
         Assert.Equal(2, reads);
-        Assert.Empty(page.FindAll("[data-connection-notice],.console-state-empty,table"));
+        Assert.Empty(page.FindAll("[data-connection-notice],[data-server-info-empty],[data-server-info-table]"));
         Assert.Contains("forbidden", page.Markup);
         Assert.Contains("GET /api/v1/admin/version", page.Markup);
         Assert.Contains("Settings access is denied.", page.Markup);
@@ -253,6 +255,7 @@ public sealed class ConsoleSettingsV4Tests
     private static BunitContext Context(ConsoleV4Options options, OperateSettingsView view)
     {
         var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(options);
         context.Services.AddSingleton(new SettingsSource(view));
         context.Services.AddSingleton<IOperateTransitionDataSource>(provider => provider.GetRequiredService<SettingsSource>());

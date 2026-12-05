@@ -56,7 +56,7 @@ public sealed partial class ApprovalInboxPageRenderTests
 
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("[data-proposal-id]").Count));
         var time = page.Find("[data-proposal-id='awaiting']").Closest("tr")!.QuerySelector("time")!;
-        Assert.Equal("2026-11-09 20:30 UTC", time.GetAttribute("title"));
+        Assert.Equal(ConsoleTimestampFormatter.FormatDateTime(requestedAt), time.GetAttribute("title"));
         Assert.EndsWith(" d", time.TextContent, StringComparison.Ordinal);
         Assert.Equal(requestedAt.ToString("O"), time.GetAttribute("datetime"));
         Assert.Null(page.Find("[data-proposal-id='completed']").Closest("tr")!.QuerySelector("time"));
@@ -712,7 +712,9 @@ public sealed partial class ApprovalInboxPageRenderTests
                 Assert.Equal("paused", pill.GetAttribute("data-live-state"));
                 Assert.Contains("Updates paused", pill.TextContent, StringComparison.Ordinal);
                 // The successful (empty) read stamped a last-refreshed time, not "not yet".
-                Assert.Contains("UTC", page.Find("[data-inbox-paused-since]").TextContent, StringComparison.Ordinal);
+                var pausedText = page.Find("[data-inbox-paused-since]").TextContent;
+                Assert.DoesNotContain("not yet", pausedText, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains(":", pausedText, StringComparison.Ordinal);
                 Assert.NotNull(page.Find("[data-refresh-inbox]"));
             },
             TimeSpan.FromSeconds(5));

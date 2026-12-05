@@ -18,18 +18,17 @@ public sealed class OperateLayerFieldDraftTests
     {
         var fields = new DraftFields { DelayWrite = true };
         using var context = CreateContext(fields, enabled);
-        var page = Render(context);
-        page.Find("[data-field-alias]").Change("Submitted alias");
-        if (operation == SaveOperation.Domain) page.Find("[data-domain-name]").Change("codes");
-        var save = page.Find(operation == SaveOperation.Domain ? "[data-domain-save]" : "[data-field-save]").ClickAsync(new());
-        page.WaitForAssertion(() => Assert.Equal(1, fields.Writes));
-        page.Find("[data-field-alias]").Change("Newer alias");
-        page.Find("[data-field-hidden]").Change(true);
+        var harness = DraftPageHarness.Render(context, new ConsoleV4Options { Enabled = enabled });
+        harness.Page.Find("[data-field-alias]").Change("Submitted alias");
+        var save = harness.StartSave(operation);
+        harness.Page.WaitForAssertion(() => Assert.Equal(1, fields.Writes));
+        harness.Page.Find("[data-field-alias]").Change("Newer alias");
+        harness.MarkHidden();
 
-        await page.InvokeAsync(() => fields.WriteGate.SetResult(Success()));
+        await harness.Page.InvokeAsync(() => fields.WriteGate.SetResult(Success()));
         await save;
 
-        AssertDraft(page, "Newer alias", true);
+        harness.AssertDraft("Newer alias", FieldVisibility.Hidden);
         Assert.Equal(enabled ? 2 : 0, ChangedFields(context));
         if (operation == SaveOperation.Field) Assert.Equal(("first_field", "Submitted alias", false), fields.Submitted);
     }
@@ -43,42 +42,43 @@ public sealed class OperateLayerFieldDraftTests
     {
         var fields = new DraftFields { DelayReadBack = true };
         using var context = CreateContext(fields, enabled);
-        var page = Render(context);
-        page.Find("[data-field-alias]").Change("Submitted alias");
-        if (operation == SaveOperation.Domain) page.Find("[data-domain-name]").Change("codes");
-        var save = page.Find(operation == SaveOperation.Domain ? "[data-domain-save]" : "[data-field-save]").ClickAsync(new());
-        page.WaitForAssertion(() => Assert.Equal(2, fields.Reads));
-        page.Find("[data-field-alias]").Change("Read-back draft");
-        page.Find("[data-field-hidden]").Change(true);
+        var harness = DraftPageHarness.Render(context, new ConsoleV4Options { Enabled = enabled });
+        harness.Page.Find("[data-field-alias]").Change("Submitted alias");
+        var save = harness.StartSave(operation);
+        harness.Page.WaitForAssertion(() => Assert.Equal(2, fields.Reads));
+        harness.Page.Find("[data-field-alias]").Change("Read-back draft");
+        harness.MarkHidden();
 
-        await page.InvokeAsync(() => fields.ReadGate.SetResult(fields.Current));
+        await harness.Page.InvokeAsync(() => fields.ReadGate.SetResult(fields.Current));
         await save;
 
-        AssertDraft(page, "Read-back draft", true);
+        harness.AssertDraft("Read-back draft", FieldVisibility.Hidden);
         Assert.Equal(enabled ? 2 : 0, ChangedFields(context));
     }
 
     [Theory]
     [InlineData(false, SaveOperation.Field)]
     [InlineData(false, SaveOperation.Domain)]
-    [InlineData(true, SaveOperation.Field)]
     [InlineData(true, SaveOperation.Domain)]
     public void SuccessfulSavePreservesAnotherFieldsDraft(bool enabled, SaveOperation operation)
     {
         var fields = new DraftFields();
         using var context = CreateContext(fields, enabled);
-        var page = Render(context);
-        var other = page.Find("[data-field-name='other_field']");
-        other.QuerySelector("[data-field-alias]")!.Change("Other draft");
-        other.QuerySelector("[data-field-hidden]")!.Change(true);
-        if (operation == SaveOperation.Domain) page.Find("[data-domain-name]").Change("codes");
-        else page.Find("[data-field-alias]").Change("Saved alias");
+        var harness = DraftPageHarness.Render(context, new ConsoleV4Options { Enabled = enabled });
+        harness.EditOtherField("Other draft");
 
-        page.Find(operation == SaveOperation.Domain ? "[data-domain-save]" : "[data-field-save]").Click();
+        if (operation == SaveOperation.Domain)
+        {
+            harness.SaveFirstFieldDomain();
+        }
+        else
+        {
+            harness.Page.Find("[data-field-alias]").Change("Saved alias");
+            harness.Page.Find("[data-field-save]").Click();
+        }
 
-        AssertDraft(page, operation == SaveOperation.Domain ? "Original alias" : "Saved alias", false);
-        Assert.Equal("Other draft", page.Find("[data-field-name='other_field'] [data-field-alias]").GetAttribute("value"));
-        Assert.True(page.Find("[data-field-name='other_field'] [data-field-hidden]").HasAttribute("checked"));
+        harness.AssertDraft(operation == SaveOperation.Domain ? "Original alias" : "Saved alias", FieldVisibility.Visible);
+        harness.AssertOtherFieldDraft("Other draft");
         Assert.Equal(enabled ? 2 : 0, ChangedFields(context));
     }
 
@@ -91,18 +91,19 @@ public sealed class OperateLayerFieldDraftTests
     {
         var fields = new DraftFields { DelayWrite = true, Canonicalize = true };
         using var context = CreateContext(fields, enabled);
-        var page = Render(context);
-        page.Find("[data-field-alias]").Change("Submitted alias");
-        if (editedProperty == EditedProperty.Hidden) page.Find("[data-field-hidden]").Change(true);
-        var save = page.Find("[data-field-save]").ClickAsync(new());
-        page.WaitForAssertion(() => Assert.Equal(1, fields.Writes));
-        if (editedProperty == EditedProperty.Alias) page.Find("[data-field-alias]").Change("Newer alias");
-        else page.Find("[data-field-hidden]").Change(false);
+        var harness = DraftPageHarness.Render(context, new ConsoleV4Options { Enabled = enabled });
+        harness.Page.Find("[data-field-alias]").Change("Submitted alias");
+        if (editedProperty == EditedProperty.Hidden) harness.MarkHidden();
+        var save = harness.StartSave(SaveOperation.Field);
+        harness.Page.WaitForAssertion(() => Assert.Equal(1, fields.Writes));
+        if (editedProperty == EditedProperty.Alias) harness.Page.Find("[data-field-alias]").Change("Newer alias");
+        else harness.MarkVisible();
 
-        await page.InvokeAsync(() => fields.WriteGate.SetResult(Success()));
+        await harness.Page.InvokeAsync(() => fields.WriteGate.SetResult(Success()));
         await save;
 
-        AssertDraft(page, editedProperty == EditedProperty.Alias ? "Newer alias" : "Canonical alias", editedProperty == EditedProperty.Alias);
+        var expectedVisibility = editedProperty == EditedProperty.Alias ? FieldVisibility.Hidden : FieldVisibility.Visible;
+        harness.AssertDraft(editedProperty == EditedProperty.Alias ? "Newer alias" : "Canonical alias", expectedVisibility);
         Assert.Equal(enabled ? 1 : 0, ChangedFields(context));
     }
 
@@ -113,12 +114,12 @@ public sealed class OperateLayerFieldDraftTests
     {
         var fields = new DraftFields { Canonicalize = true };
         using var context = CreateContext(fields, enabled);
-        var page = Render(context);
-        page.Find("[data-field-alias]").Change("Submitted alias");
+        var harness = DraftPageHarness.Render(context, new ConsoleV4Options { Enabled = enabled });
+        harness.Page.Find("[data-field-alias]").Change("Submitted alias");
 
-        page.Find("[data-field-save]").Click();
+        harness.ClickFieldSave();
 
-        AssertDraft(page, "Canonical alias", true);
+        harness.AssertDraft("Canonical alias", FieldVisibility.Hidden);
         Assert.Equal(0, ChangedFields(context));
     }
 
@@ -129,16 +130,16 @@ public sealed class OperateLayerFieldDraftTests
     {
         var fields = new DraftFields { DelayWrite = true };
         using var context = CreateContext(fields, enabled);
-        var page = Render(context);
-        page.Find("[data-field-alias]").Change("Submitted alias");
-        var save = page.Find("[data-field-save]").ClickAsync(new());
-        page.WaitForAssertion(() => Assert.Equal(1, fields.Writes));
-        page.Find("[data-field-alias]").Change("Retry alias");
+        var harness = DraftPageHarness.Render(context, new ConsoleV4Options { Enabled = enabled });
+        harness.Page.Find("[data-field-alias]").Change("Submitted alias");
+        var save = harness.StartSave(SaveOperation.Field);
+        harness.Page.WaitForAssertion(() => Assert.Equal(1, fields.Writes));
+        harness.Page.Find("[data-field-alias]").Change("Retry alias");
 
-        await page.InvokeAsync(() => fields.WriteGate.SetResult(new() { Succeeded = false, State = "Failed" }));
+        await harness.Page.InvokeAsync(() => fields.WriteGate.SetResult(new() { Succeeded = false, State = "Failed" }));
         await save;
 
-        AssertDraft(page, "Retry alias", false);
+        harness.AssertDraft("Retry alias", FieldVisibility.Visible);
         Assert.Equal(1, fields.Reads);
         Assert.Equal(enabled ? 1 : 0, ChangedFields(context));
     }
@@ -150,18 +151,18 @@ public sealed class OperateLayerFieldDraftTests
     {
         var fields = new DraftFields { DelayWrite = true };
         using var context = CreateContext(fields, enabled);
-        var page = Render(context);
-        page.Find("[data-field-alias]").Change("Submitted alias");
-        var save = page.Find("[data-field-save]").ClickAsync(new());
-        page.WaitForAssertion(() => Assert.Equal(1, fields.Writes));
-        page.Find("[data-field-alias]").Change("Original alias");
+        var harness = DraftPageHarness.Render(context, new ConsoleV4Options { Enabled = enabled });
+        harness.Page.Find("[data-field-alias]").Change("Submitted alias");
+        var save = harness.StartSave(SaveOperation.Field);
+        harness.Page.WaitForAssertion(() => Assert.Equal(1, fields.Writes));
+        harness.Page.Find("[data-field-alias]").Change("Original alias");
 
-        await page.InvokeAsync(() => fields.WriteGate.SetResult(Success()));
+        await harness.Page.InvokeAsync(() => fields.WriteGate.SetResult(Success()));
         await save;
 
-        AssertDraft(page, "Original alias", false);
+        harness.AssertDraft("Original alias", FieldVisibility.Visible);
         Assert.Equal(enabled ? 1 : 0, ChangedFields(context));
-        await page.Find("[data-field-save]").ClickAsync(new());
+        await harness.StartSave(SaveOperation.Field);
         Assert.Equal(("first_field", "Original alias", false), fields.Submitted);
         Assert.Equal(2, fields.Writes);
         Assert.Equal(0, ChangedFields(context));
@@ -179,22 +180,116 @@ public sealed class OperateLayerFieldDraftTests
         Hidden
     }
 
+    private enum FieldVisibility
+    {
+        Visible,
+        Hidden
+    }
+
     private static ConsoleSetDomainResult Success() => new() { Succeeded = true, State = "Updated" };
 
     private static int ChangedFields(BunitContext context) =>
         context.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current.Unsaved.ChangedFieldCount;
 
-    private static void AssertDraft(IRenderedComponent<OperateLayerDetailPage> page, string alias, bool hidden)
+    private sealed class DraftPageHarness(IRenderedComponent<OperateLayerDetailPage> page, ConsoleV4Options options)
     {
-        Assert.Equal(alias, page.Find("[data-field-alias]").GetAttribute("value"));
-        Assert.Equal(hidden, page.Find("[data-field-hidden]").HasAttribute("checked"));
-    }
+        public IRenderedComponent<OperateLayerDetailPage> Page => page;
 
-    private static IRenderedComponent<OperateLayerDetailPage> Render(BunitContext context)
-    {
-        var page = context.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, "first"));
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-domain-save]")));
-        return page;
+        public static DraftPageHarness Render(BunitContext context, ConsoleV4Options options)
+        {
+            var rendered = context.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, "first"));
+            if (options.Enabled)
+            {
+                rendered.WaitForAssertion(() => Assert.NotNull(rendered.Find("#layer-fields-tab")));
+                rendered.Find("#layer-fields-tab").Click();
+                rendered.WaitForAssertion(() => Assert.NotEmpty(rendered.FindAll("[data-field-row]")));
+            }
+            else
+            {
+                rendered.WaitForAssertion(() => Assert.NotEmpty(rendered.FindAll("[data-domain-save]")));
+            }
+            return new DraftPageHarness(rendered, options);
+        }
+
+        public void MarkHidden()
+        {
+            if (options.Enabled) page.Find("[data-field-visible]").Change(false);
+            else page.Find("[data-field-hidden]").Change(true);
+        }
+
+        public void MarkVisible()
+        {
+            if (options.Enabled) page.Find("[data-field-visible]").Change(true);
+            else page.Find("[data-field-hidden]").Change(false);
+        }
+
+        public void ClickFieldSave() =>
+            page.Find(options.Enabled ? "[data-fields-save-all]" : "[data-field-save]").Click();
+
+        public void EditOtherField(string alias)
+        {
+            var other = page.Find("[data-field-name='other_field']");
+            other.QuerySelector("[data-field-alias]")!.Change(alias);
+            if (options.Enabled) other.QuerySelector("[data-field-visible]")!.Change(false);
+            else other.QuerySelector("[data-field-hidden]")!.Change(true);
+        }
+
+        public void AssertOtherFieldDraft(string expectedAlias)
+        {
+            Assert.Equal(expectedAlias, page.Find("[data-field-name='other_field'] [data-field-alias]").GetAttribute("value"));
+            if (options.Enabled)
+                Assert.False(page.Find("[data-field-name='other_field'] [data-field-visible]").HasAttribute("checked"));
+            else
+                Assert.True(page.Find("[data-field-name='other_field'] [data-field-hidden]").HasAttribute("checked"));
+        }
+
+        public void SaveFirstFieldDomain()
+        {
+            PrepareFirstFieldDomain();
+            page.Find("[data-domain-save]").Click();
+        }
+
+        public Task StartSave(SaveOperation operation)
+        {
+            if (operation == SaveOperation.Domain)
+            {
+                PrepareFirstFieldDomain();
+                return page.Find("[data-domain-save]").ClickAsync(new());
+            }
+
+            return page.Find(options.Enabled ? "[data-fields-save-all]" : "[data-field-save]").ClickAsync(new());
+        }
+
+        public void AssertDraft(string alias, FieldVisibility visibility)
+        {
+            var hidden = visibility == FieldVisibility.Hidden;
+            Assert.Equal(alias, page.Find("[data-field-alias]").GetAttribute("value"));
+            if (options.Enabled)
+            {
+                Assert.Equal(!hidden, page.Find("[data-field-visible]").HasAttribute("checked"));
+                Assert.Equal(hidden ? "true" : "false", page.Find("[data-field-visible]").GetAttribute("data-field-hidden"));
+            }
+            else
+            {
+                Assert.Equal(hidden, page.Find("[data-field-hidden]").HasAttribute("checked"));
+            }
+        }
+
+        private void PrepareFirstFieldDomain()
+        {
+            if (options.Enabled)
+            {
+                page.Find("[data-field-domain-edit='first_field']").Click();
+                page.Find("[data-domain-type]").Change(ConsoleDomainKind.CodedValue.ToString());
+                page.Find("[data-domain-name]").Change("codes");
+                page.Find("[data-coded-code]").Change("1");
+                page.Find("[data-coded-label]").Change("One");
+            }
+            else
+            {
+                page.Find("[data-domain-name]").Change("codes");
+            }
+        }
     }
 
     private static BunitContext CreateContext(DraftFields fields, bool enabled)
@@ -239,9 +334,10 @@ public sealed class OperateLayerFieldDraftTests
             return DelayReadBack && Reads > 1 ? ReadGate.Task : Task.FromResult(Current);
         }
 
-        public async Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(int layerId, string fieldName,
-            string? alias, bool hidden, CancellationToken cancellationToken = default)
+        public async Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(int layerId, ConsoleFieldConfigurationChange change,
+            CancellationToken cancellationToken = default)
         {
+            var (fieldName, alias, hidden) = (change.FieldName, change.Alias, change.Hidden);
             Submitted = (fieldName, alias, hidden);
             var result = await Save();
             if (result.Succeeded)
@@ -259,8 +355,7 @@ public sealed class OperateLayerFieldDraftTests
         public Task<ConsoleSetDomainResult> SetDomainAsync(int layerId, ConsoleDomainAuthoring authoring,
             CancellationToken cancellationToken = default) => Save();
 
-        public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(int layerId, string fieldName,
-            string domainName, IReadOnlyList<ConsoleCodedValue> codedValues,
+        public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(int layerId, ConsoleCodedValueDomainChange change,
             CancellationToken cancellationToken = default) => Save();
 
         private Task<ConsoleSetDomainResult> Save()

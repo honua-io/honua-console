@@ -59,7 +59,7 @@
                         <tr data-resource-node="@node.ResourceId" aria-current="@(IsSelected(node) ? "true" : null)">
                             <td data-catalog-row-type>@TypeLabel(row)</td>
                             <td><a href="@ConsoleNavigation.ToConsoleHref($"/operate/resources/{Uri.EscapeDataString(node.ResourceId)}")">@node.Name</a></td>
-                            <td class="console-mono layer-preview-catalog__name">@node.ResourceId</td>
+                            <td class="console-mono layer-preview-catalog__name" title="@node.ResourceId" data-catalog-row-name>@node.StoredTableName</td>
                             <td>
                                 @if (routed.Length > 0)
                                 {
@@ -68,7 +68,7 @@
                                                 aria-label="Map @node.Name" @onclick="() => Select(node, routed[0])">Map</button>
                                         @foreach (var publication in routed.Take(CommonFormatCount))
                                         {
-                                            <a href="@publication.Route" target="_blank" rel="noopener" data-catalog-route="@publication.ProtocolId"
+                                            <a href="@HonuaServedRoutes.BrowserHrefFor(publication.ProtocolId, publication.Route!)" target="_blank" rel="noopener" data-catalog-route="@publication.ProtocolId"
                                                aria-label="@publication.ProtocolLabel for @node.Name">@publication.ProtocolLabel</a>
                                         }
                                     </div>

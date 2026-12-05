@@ -18,6 +18,7 @@ port=${HONUA_SHIPPING_PORT:-18083}
 if [[ -n "${COMPOSE_PROJECT_NAME:-}" && ! "$COMPOSE_PROJECT_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
   echo 'COMPOSE_PROJECT_NAME must be a valid Compose project name' >&2; exit 1;
 fi
+fixture_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(pwd)
 out="$root/artifacts/shipping-live"
 mkdir -p "$out"
@@ -44,9 +45,26 @@ python3 "$SERVER_SOURCE/scripts/docker/package_quickstart.py" \
   --console-bundle "$CONSOLE_BUNDLE" --console-bundle-sha256 "$CONSOLE_BUNDLE_SHA256"
 # Only the disposable replay may resolve the fixture's existing environment secret.
 # Persist the override in quickstart's explicit file list for every Compose command.
+cp -R "$fixture_dir/kms" "$work/package/kms"
+set -a
+source "$work/package/kms/environment"
+set +a
 cat > "$work/package/compose.override.yaml" <<'YAML'
 services:
+  kms:
+    extends:
+      file: ./kms/compose.yaml
+      service: kms
+  compose-manager:
+    env_file: ./kms/environment
+    depends_on:
+      kms:
+        condition: service_healthy
   honua:
+    env_file: ./kms/environment
+    depends_on:
+      kms:
+        condition: service_healthy
     environment:
       Security__RequestSecretReferences__AllowedEnvironmentVariables__0: ConnectionStrings__DefaultConnection
 YAML
@@ -80,7 +98,6 @@ python3 "$root/e2e/seed-shipping-service.py" "$SERVER_SOURCE" > "$work/seed.sql"
   cd "$work/package"
   docker compose exec -T postgres sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
     < "$work/seed.sql" > "$out/seed.log"
-  docker compose exec -T redis redis-cli FLUSHDB
   docker compose restart honua
 ) > "$out/restart.log" 2>&1
 for attempt in {1..60}; do

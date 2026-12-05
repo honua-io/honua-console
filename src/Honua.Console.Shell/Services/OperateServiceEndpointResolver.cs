@@ -4,11 +4,21 @@ namespace Honua.Console.Shell.Services;
 
 internal sealed class OperateServiceEndpointResolver(Uri serverBaseUri)
 {
+    private string BaseUri => serverBaseUri.ToString().TrimEnd('/');
+
     public IReadOnlyList<OperateServiceEndpoint> ForService(string? serviceName, IReadOnlyList<string> protocols, string? folderName = null) =>
         protocols.Select(protocol => new OperateServiceEndpoint(
-            protocol, ProtocolUrl(serviceName, protocol, folderName), "Exposed by honua-server")).ToArray();
+            protocol, ProtocolUrl(serviceName, protocol, folderName), ProtocolStatus(protocol))).ToArray();
 
     internal string? ProtocolUrl(string? serviceName, string protocol, string? folderName = null) =>
         HonuaServedRoutes.PathFor(serviceName, protocol, folderName) is { } path
-            ? serverBaseUri.ToString().TrimEnd('/') + path : null;
+            ? BaseUri + path : null;
+
+    private string ProtocolStatus(string protocol) => protocol switch
+    {
+        "Grpc" => $"{BaseUri} · gRPC / gRPC-Web · geospatial.v1.FeatureService",
+        "Terrain" => $"{BaseUri}/terrain/{{datasetId}}/tile.json · per-dataset tile manifest",
+        "Elevation" => $"{BaseUri}/elevation/{{datasetId}}/value · per-dataset elevation query",
+        _ => "Exposed by honua-server",
+    };
 }

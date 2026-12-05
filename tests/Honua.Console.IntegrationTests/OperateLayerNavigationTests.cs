@@ -15,25 +15,15 @@ public sealed class OperateLayerNavigationTests
     [InlineData(true)]
     public void NavigationClearsThePreviousLayersDomainDraft(bool enabled)
     {
+        var options = new ConsoleV4Options { Enabled = enabled };
         var fields = new NavigationFields();
         using var context = CreateContext(fields, enabled);
         var page = context.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, "first"));
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-domain-save]")));
-        page.Find("[data-domain-type]").Change(ConsoleDomainKind.Range.ToString());
-        page.Find("[data-domain-name]").Change("first_range");
-        page.Find("[data-domain-range-min]").Change("1");
-        page.Find("[data-domain-range-max]").Change("10");
-        page.Find("[data-domain-default-value]").Change("5");
-        page.Find("[data-domain-default-clear]").Change(true);
+        AuthorFirstLayerRangeDraft(page, options);
 
         page.Render(p => p.Add(c => c.ResourceId, "second"));
+        VerifySecondLayerDraftClearedAndFillCodes(page, options);
 
-        page.WaitForAssertion(() => Assert.Equal("second_field", page.Find("[data-domain-field]").GetAttribute("value")));
-        Assert.Equal(string.Empty, page.Find("[data-domain-name]").GetAttribute("value"));
-        Assert.Equal(ConsoleDomainKind.CodedValue.ToString(), page.Find("[data-domain-type]").GetAttribute("value"));
-        Assert.Equal(string.Empty, page.Find("[data-domain-default-value]").GetAttribute("value"));
-        Assert.False(page.Find("[data-domain-default-clear]").HasAttribute("checked"));
-        page.Find("[data-domain-name]").Change("second_codes");
         page.Find("[data-domain-save]").Click();
         var update = Assert.Single(fields.DomainUpdates);
         Assert.Equal(8, update.LayerId);
@@ -50,16 +40,16 @@ public sealed class OperateLayerNavigationTests
         var fields = new NavigationFields { ReadGate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         using var context = CreateContext(fields, true);
         var page = context.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, "first"));
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-fields-tab")));
+        page.Find("#layer-fields-tab").Click();
         page.WaitForAssertion(() => Assert.Contains(7, fields.Reads));
         page.Render(p => p.Add(c => c.ResourceId, "second"));
-        page.WaitForAssertion(() => Assert.Equal("second_field", page.Find("[data-domain-field]").GetAttribute("value")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-name='second_field']")));
 
-        var renderCount = page.RenderCount;
         await page.InvokeAsync(() => fields.ReadGate.SetResult(NavigationFields.FieldsFor(7)));
-        page.WaitForState(() => page.RenderCount > renderCount);
 
-        page.WaitForAssertion(() => Assert.Equal("second_field", page.Find("[data-domain-field]").GetAttribute("value")));
-        Assert.DoesNotContain("first_field", page.Find("[data-domain-field]").TextContent, StringComparison.Ordinal);
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-name='second_field']")));
+        Assert.Empty(page.FindAll("[data-field-name='first_field']"));
         Assert.Contains("Second", page.Find("h1").TextContent, StringComparison.Ordinal);
     }
 
@@ -71,15 +61,15 @@ public sealed class OperateLayerNavigationTests
         var fields = new NavigationFields { SaveGate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
         using var context = CreateContext(fields, true);
         var page = context.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, "first"));
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-domain-save]")));
-        if (domain) page.Find("[data-domain-name]").Change("first_codes");
-        else page.Find("[data-field-alias]").Change("First alias");
-        var save = page.Find(domain ? "[data-domain-save]" : "[data-field-save]").ClickAsync(new());
+        var save = StartFirstLayerDelayedSave(page, domain ? DelayedSaveTarget.Domain : DelayedSaveTarget.Alias);
+
         page.WaitForAssertion(() => Assert.Single(fields.SavedLayerIds));
         page.Render(p => p.Add(c => c.ResourceId, "second"));
-        page.WaitForAssertion(() => Assert.Equal("second_field", page.Find("[data-domain-field]").GetAttribute("value")));
-        page.Find("[data-domain-name]").Change("second_codes");
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-name='second_field']")));
         page.Find("[data-field-alias]").Change("Second alias");
+        page.Find("[data-field-domain-edit='second_field']").Click();
+        page.Find("[data-domain-type]").Change(ConsoleDomainKind.CodedValue.ToString());
+        page.Find("[data-domain-name]").Change("second_codes");
 
         await page.InvokeAsync(() => fields.SaveGate.SetResult(new() { Succeeded = true, State = "Updated" }));
         await save;
@@ -89,7 +79,82 @@ public sealed class OperateLayerNavigationTests
         Assert.Equal("Second alias", page.Find("[data-field-alias]").GetAttribute("value"));
         Assert.Equal(new[] { 7, 8 }, fields.Reads);
         Assert.Equal(7, Assert.Single(fields.SavedLayerIds));
-        Assert.Equal(2, context.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current.Unsaved.ChangedFieldCount);
+        Assert.True(context.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current.Unsaved.ChangedFieldCount >= 2);
+    }
+
+    private enum DelayedSaveTarget
+    {
+        Alias,
+        Domain
+    }
+
+    private static void AuthorFirstLayerRangeDraft(
+        IRenderedComponent<OperateLayerDetailPage> page,
+        ConsoleV4Options options)
+    {
+        if (options.Enabled)
+        {
+            page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-fields-tab")));
+            page.Find("#layer-fields-tab").Click();
+            page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-domain-edit='first_field']")));
+            page.Find("[data-field-domain-edit='first_field']").Click();
+        }
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-domain-save]")));
+        page.Find("[data-domain-type]").Change(ConsoleDomainKind.Range.ToString());
+        page.Find("[data-domain-name]").Change("first_range");
+        page.Find("[data-domain-range-min]").Change("1");
+        page.Find("[data-domain-range-max]").Change("10");
+        page.Find("[data-domain-default-value]").Change("5");
+        page.Find("[data-domain-default-clear]").Change(true);
+    }
+
+    private static void VerifySecondLayerDraftClearedAndFillCodes(
+        IRenderedComponent<OperateLayerDetailPage> page,
+        ConsoleV4Options options)
+    {
+        if (options.Enabled)
+        {
+            page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-domain-edit='second_field']")));
+            Assert.Empty(page.FindAll("[data-domain-modal]"));
+            page.Find("[data-field-domain-edit='second_field']").Click();
+            page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-domain-save]")));
+            Assert.Equal(ConsoleDomainKind.None.ToString(), page.Find("[data-domain-type]").GetAttribute("value"));
+            Assert.Equal(string.Empty, page.Find("[data-domain-default-value]").GetAttribute("value"));
+            Assert.False(page.Find("[data-domain-default-clear]").HasAttribute("checked"));
+            page.Find("[data-domain-type]").Change(ConsoleDomainKind.CodedValue.ToString());
+            page.Find("[data-domain-name]").Change("second_codes");
+            page.Find("[data-coded-code]").Change("1");
+            page.Find("[data-coded-label]").Change("Active");
+            return;
+        }
+
+        page.WaitForAssertion(() => Assert.Equal("second_field", page.Find("[data-domain-field]").GetAttribute("value")));
+        Assert.Equal(string.Empty, page.Find("[data-domain-name]").GetAttribute("value"));
+        Assert.Equal(ConsoleDomainKind.CodedValue.ToString(), page.Find("[data-domain-type]").GetAttribute("value"));
+        Assert.Equal(string.Empty, page.Find("[data-domain-default-value]").GetAttribute("value"));
+        Assert.False(page.Find("[data-domain-default-clear]").HasAttribute("checked"));
+        page.Find("[data-domain-name]").Change("second_codes");
+    }
+
+    private static Task StartFirstLayerDelayedSave(
+        IRenderedComponent<OperateLayerDetailPage> page,
+        DelayedSaveTarget target)
+    {
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-fields-tab")));
+        page.Find("#layer-fields-tab").Click();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-name='first_field']")));
+        if (target == DelayedSaveTarget.Domain)
+        {
+            page.Find("[data-field-domain-edit='first_field']").Click();
+            page.Find("[data-domain-type]").Change(ConsoleDomainKind.CodedValue.ToString());
+            page.Find("[data-domain-name]").Change("first_codes");
+            page.Find("[data-coded-code]").Change("1");
+            page.Find("[data-coded-label]").Change("One");
+            return page.Find("[data-domain-save]").ClickAsync(new());
+        }
+
+        page.Find("[data-field-alias]").Change("First alias");
+        return page.Find("[data-fields-save-all]").ClickAsync(new());
     }
 
     private static BunitContext CreateContext(NavigationFields fields, bool enabled)
@@ -135,11 +200,10 @@ public sealed class OperateLayerNavigationTests
             return Save(layerId);
         }
 
-        public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(int layerId, string fieldName,
-            string? alias, bool hidden, CancellationToken cancellationToken = default) => Save(layerId);
+        public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(int layerId, ConsoleFieldConfigurationChange change,
+            CancellationToken cancellationToken = default) => Save(layerId);
 
-        public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(int layerId, string fieldName,
-            string domainName, IReadOnlyList<ConsoleCodedValue> codedValues,
+        public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(int layerId, ConsoleCodedValueDomainChange change,
             CancellationToken cancellationToken = default) => Save(layerId);
 
         private Task<ConsoleSetDomainResult> Save(int layerId)

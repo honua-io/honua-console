@@ -3,6 +3,7 @@ using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -64,14 +65,57 @@ public sealed class QuickPublishRequestRenderTests
         Assert.Empty(publish.Commands);
     }
 
-    private static (DeferredAuthority Authority, RecordingPublish Publish) Register(BunitContext ctx, bool enabled)
+    [Fact]
+    public void ConnectionChosenWhileServicesLoadSurvivesTheFirstParameterPass()
+    {
+        using var ctx = new BunitContext();
+        var connections = new SlowServicesConnections();
+        Register(ctx, enabled: false, connections);
+        var page = ctx.Render<OperatePublishLayerPage>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-workspace-field='connectionId'] option[value='conn-a']")));
+
+        page.Find("[data-workspace-field='connectionId']").Change("conn-a");
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-workspace-field='table'] option[value='hydro.streams']")));
+        page.Find("[data-workspace-field='table']").Change("hydro.streams");
+        var existing = new OperateServiceDetail("hydro", "Hydro", "FeatureServer", "Running", "server", [], [], []);
+        page.InvokeAsync(() => connections.Services.SetResult(new OperateServicesView([existing], [])));
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-publish-service-select] option[value='hydro']")));
+        Assert.Equal("conn-a", page.Find("[data-workspace-field='connectionId']").GetAttribute("value"));
+        Assert.Equal("hydro.streams", page.Find("[data-workspace-field='table']").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void QueryChangeWhileServicesLoadReplacesTheChosenConnection()
+    {
+        using var ctx = new BunitContext();
+        var connections = new SlowServicesConnections();
+        Register(ctx, enabled: false, connections);
+        var navigation = ctx.Services.GetRequiredService<NavigationManager>();
+        var page = ctx.Render<OperatePublishLayerPage>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-workspace-field='connectionId'] option[value='conn-a']")));
+        page.Find("[data-workspace-field='connectionId']").Change("conn-a");
+
+        navigation.NavigateTo("/operate/publishing/quick?connectionId=conn-b");
+        page.Render();
+        var existing = new OperateServiceDetail("hydro", "Hydro", "FeatureServer", "Running", "server", [], [], []);
+        page.InvokeAsync(() => connections.Services.SetResult(new OperateServicesView([existing], [])));
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-publish-service-select] option[value='hydro']")));
+        Assert.Equal("conn-b", page.Find("[data-workspace-field='connectionId']").GetAttribute("value"));
+    }
+
+    private static (DeferredAuthority Authority, RecordingPublish Publish) Register(BunitContext ctx, bool enabled) =>
+        Register(ctx, enabled, new Connections());
+
+    private static (DeferredAuthority Authority, RecordingPublish Publish) Register(BunitContext ctx, bool enabled, IOperateTransitionDataSource connections)
     {
         ctx.AddConsoleNotifications();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var authority = new DeferredAuthority();
         var publish = new RecordingPublish();
-        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new Connections());
+        ctx.Services.AddSingleton(connections);
         ctx.Services.AddSingleton<IServiceLayerPublishOperation>(publish);
         ctx.Services.AddSingleton<IConsoleAuthorityBindingValidator>(authority);
         return (authority, publish);
@@ -107,6 +151,17 @@ public sealed class QuickPublishRequestRenderTests
             Task.FromResult(new OperateTransitionWorkspace(
                 [new("conn-a", "A", "postgis", "a.db", "svc", "Connected", "now", null),
                  new("conn-b", "B", "postgis", "b.db", "svc", "Connected", "now", null)], [], [], [], []));
+        public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
+        public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult<OperateResourceEditPreview?>(null);
+        public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => Task.FromResult<OperateServiceDetail?>(null);
+    }
+
+    private sealed class SlowServicesConnections : IOperateTransitionDataSource
+    {
+        private readonly Connections _connections = new();
+        public TaskCompletionSource<OperateServicesView> Services { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<OperateServicesView> GetServicesViewAsync(CancellationToken cancellationToken = default) => Services.Task;
+        public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) => _connections.GetWorkspaceAsync(cancellationToken);
         public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
         public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult<OperateResourceEditPreview?>(null);
         public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => Task.FromResult<OperateServiceDetail?>(null);

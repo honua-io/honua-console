@@ -12,12 +12,12 @@
 
 <UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have an unsaved connection. Leave this page and discard it?" />
 
-<section class="console-page">
+<section class="console-page" data-connection-new-page>
     @if (V4Enabled)
     {
         <ConsolePageHeading Title="Add connection">
             <ChildContent><p>@Intro</p></ChildContent>
-            <Actions><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref("/operate/connections/new/object-storage")" data-add-object-storage>Object storage</a></Actions>
+            <Actions><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref("/operate/connections")">All connections</a></Actions>
         </ConsolePageHeading>
     }
     else
@@ -26,9 +26,32 @@
             <p class="console-kicker">Operate / Connections</p>
             <h1>Add Connection</h1>
             <p>@Intro</p>
-            <p><a href="@Nav.ToConsoleHref("/operate/connections/new/object-storage")" data-add-object-storage>Connect a bucket instead (object storage)</a></p>
         </div>
     }
+
+    <div class="console-provider-chooser" role="group" aria-label="Choose connection provider" data-provider-chooser>
+        @foreach (var provider in Providers)
+        {
+            var isAvailable = _providerAvailability?.Allows(provider.Value) ?? true;
+            var isSelected = string.Equals(_provider, provider.Value, StringComparison.OrdinalIgnoreCase);
+            <button type="button"
+                    class="console-provider-card @(isSelected ? "is-selected" : string.Empty)"
+                    disabled="@(!isAvailable)"
+                    aria-pressed="@(isSelected ? "true" : "false")"
+                    data-provider-card="@provider.Value"
+                    @onclick="() => SelectProviderCard(provider.Value)">
+                <strong>@provider.Label</strong>
+                <small>@(isAvailable ? $"Port {provider.DefaultPort}" : "Not installed")</small>
+            </button>
+        }
+        <a class="console-provider-card"
+           href="@Nav.ToConsoleHref("/operate/connections/new/object-storage")"
+           data-add-object-storage
+           data-provider-card="aws-s3">
+            <strong>Amazon S3</strong>
+            <small>Cloud object storage</small>
+        </a>
+    </div>
 
     @if (V4Enabled)
     {
@@ -49,7 +72,10 @@
 </section>
 
 @code {
-    private const string Intro = "New connections capture provider, endpoint, account binding, and secret reference separately so credentials never need to be displayed in Console. The password is sent to the configured server secret store and is never echoed back.";
+    [SupplyParameterFromQuery(Name = "provider")]
+    public string? InitialProvider { get; set; }
+
+    private const string Intro = "Connect a spatial database or cloud bucket so you can browse tables and publish map & feature services. Passwords are encrypted server-side and never displayed again.";
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     // Positions in DraftValues and _baseline; keep both arrays in this order.
     private const int ProviderField = 1;
@@ -63,9 +89,10 @@
         Unsaved = new()
         {
             ChangedFieldCount = DraftValues.Zip(_baseline).Count(pair => pair.First != pair.Second),
-            PendingOperationCount = (_loading ? 1 : 0) + (_busy ? 1 : 0) + (_testing ? 1 : 0)
+            PendingOperationCount = (_loading ? 1 : 0) + (_busy ? 1 : 0) + (_testing ? 1 : 0) + (_discovering ? 1 : 0)
         }
     };
+
     private RenderFragment ConnectionForm => @<text>
         <div class="studio-field-grid">
             <label>
@@ -85,55 +112,108 @@
             <label>
                 <span>Credential source</span>
                 <select class="console-input" aria-label="Credential source" @bind="_credentialSource" @bind:after="OnEdit" data-credential-source>
-                    <option value="password">Password (enter host &amp; credentials)</option>
-                    <option value="secret">Secret reference (full connection string)</option>
+                    <option value="password">Direct password (enter host &amp; credentials)</option>
+                    <option value="secret">External secret store (connection string)</option>
                 </select>
-                <small class="console-muted">A secret reference resolves the entire connection string from an external store at connection time; Honua stores only the reference, never the secret.</small>
+                <small class="console-muted">External secret stores resolve the full connection string at runtime without storing credentials in Honua.</small>
             </label>
 
             @if (!UsesSecret)
             {
                 <label>
                     <span>Host</span>
-                    <input class="console-input" @bind="_host" @bind:event="oninput" @bind:after="OnEdit" placeholder="db-prod.honua.internal" />
+                    <input class="console-input" @bind="_host" @bind:event="oninput" @bind:after="OnConnectionTargetEdit" placeholder="db-prod.honua.internal" />
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Host" State="_validation" />
                 </label>
                 <label>
                     <span>Port</span>
-                    <input class="console-input" type="number" min="1" max="65535" @bind="_port" @bind:after="OnEdit" />
+                    <input class="console-input" type="number" min="1" max="65535" @bind="_port" @bind:after="OnConnectionTargetEdit" />
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Port" State="_validation" />
                 </label>
                 <label>
-                    <span>@CurrentProvider.DatabaseLabel</span>
-                    <input class="console-input" @bind="_database" @bind:event="oninput" @bind:after="OnEdit" placeholder="honua_geo" />
-                    @if (CurrentProvider.DatabaseHint is { } hint)
-                    {
-                        <small class="console-muted">@hint</small>
-                    }
-                    <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Database" State="_validation" />
-                </label>
-                <label>
                     <span>Username</span>
-                    <input class="console-input" @bind="_username" @bind:event="oninput" @bind:after="OnEdit" placeholder="honua_reader" />
+                    <input class="console-input" @bind="_username" @bind:event="oninput" @bind:after="OnConnectionTargetEdit" placeholder="honua_reader" />
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Username" State="_validation" />
                 </label>
                 <label>
                     <span>Password</span>
-                    <input class="console-input" type="password" @bind="_password" @bind:event="oninput" @bind:after="OnEdit" placeholder="••••••••••••" />
+                    <input class="console-input" type="password" @bind="_password" @bind:event="oninput" @bind:after="OnConnectionTargetEdit" placeholder="••••••••••••" />
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Password" State="_validation" />
                 </label>
+                <div class="console-database-field">
+                    <div class="console-database-field__header">
+                        <span>@CurrentProvider.DatabaseLabel</span>
+                        <button type="button"
+                                class="console-button console-button-secondary console-button-small"
+                                disabled="@(!CanDiscoverDatabases || _discovering || _busy || _testing)"
+                                data-discover-databases
+                                @onclick="DiscoverDatabasesAsync">
+                            @(_discovering ? "Discovering…" : "Connect & Discover Databases")
+                        </button>
+                    </div>
+                    @if (_discoveredDatabases.Count > 0 && !_manualDatabaseEntry)
+                    {
+                        <select class="console-input" aria-label="@CurrentProvider.DatabaseLabel"
+                                value="@_database"
+                                data-discovered-databases
+                                @onchange="OnDiscoveredDatabaseSelected">
+                            <option value="">Select a database…</option>
+                            @foreach (var db in _discoveredDatabases)
+                            {
+                                <option value="@db">@db</option>
+                            }
+                            <option value="__manual__">Enter database name manually…</option>
+                        </select>
+                    }
+                    else
+                    {
+                        <input class="console-input" aria-label="@CurrentProvider.DatabaseLabel"
+                               @bind="_database" @bind:event="oninput" @bind:after="OnEdit"
+                               placeholder="honua_geo" data-database-input />
+                        @if (_discoveredDatabases.Count > 0)
+                        {
+                            <button type="button" class="console-link-button" @onclick="() => _manualDatabaseEntry = false">
+                                Choose from @_discoveredDatabases.Count discovered database@(_discoveredDatabases.Count == 1 ? "" : "s")
+                            </button>
+                        }
+                    }
+                    @if (_discoveryStatus is { } status)
+                    {
+                        <small class="console-muted" role="status" data-discover-databases-status>@status</small>
+                    }
+                    else if (CurrentProvider.DatabaseHint is { } hint)
+                    {
+                        <small class="console-muted">@hint</small>
+                    }
+                    <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Database" State="_validation" />
+                </div>
             }
             else
             {
                 <label>
-                    <span>Secret reference</span>
-                    <input class="console-input" @bind="_secretReference" @bind:event="oninput" @bind:after="OnEdit"
-                           placeholder="env:PROD_DB_DSN" data-secret-reference />
+                    <span>Secret store</span>
+                    <select class="console-input" aria-label="Secret store" @bind="_secretStore" @bind:after="OnSecretFieldChanged" data-secret-store>
+                        <option value="@SecretReferenceCodec.EnvStore">Environment variable</option>
+                        <option value="@SecretReferenceCodec.AwsStore">AWS Secrets Manager</option>
+                        <option value="@SecretReferenceCodec.AzureStore">Azure Key Vault</option>
+                    </select>
+                </label>
+                <label>
+                    <span>Secret name / path</span>
+                    <input class="console-input" @bind="_secretPath" @bind:event="oninput" @bind:after="OnSecretFieldChanged"
+                           placeholder="@SecretPlaceholder" data-secret-reference />
                     <small class="console-muted">
-                        Form provider:path — e.g. <code>env:PROD_DB_DSN</code>, <code>aws:secretsmanager:prod-db-creds</code>, <code>azure:keyvault:vault:secret</code>.
-                        @if (SecretTypeFromReference is { } secretType)
+                        @if (!string.IsNullOrWhiteSpace(_secretReference))
                         {
-                            <text> Resolved store: <strong data-secret-type>@secretType</strong>.</text>
+                            <text>Stored reference: <code data-secret-preview>@_secretReference</code></text>
+                            @if (SecretTypeFromReference is { } secretType)
+                            {
+                                <text> · Store: <strong data-secret-type>@secretType</strong></text>
+                            }
+                        }
+                        else
+                        {
+                            <text>Honua builds the secret reference automatically (e.g. <code>@SecretExample</code>).</text>
                         }
                     </small>
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.SecretReference" State="_validation" />
@@ -141,7 +221,7 @@
             }
             <label>
                 <span>SSL mode</span>
-                <select class="console-input" @bind="_sslMode" @bind:after="OnEdit">
+                <select class="console-input" @bind="_sslMode" @bind:after="OnEdit" data-ssl-mode>
                     <option value="Require">Require (encrypted)</option>
                     <option value="VerifyCa">Verify CA (encrypted, checks the certificate authority)</option>
                     <option value="VerifyFull">Verify full (encrypted, checks the certificate and host name)</option>
@@ -220,24 +300,23 @@
             <a href="@Nav.ToConsoleHref("/operate/connections")">Cancel</a>
         </div>
     </text>;
+
     private RenderFragment NextSteps => @<text>
             <dl class="console-definition-list">
-                <dt>Diagnostics</dt>
-                <dd>Structured checks with redacted evidence on the connection detail page.</dd>
-                <dt>Next route</dt>
-                <dd>Create a dataset or publish a layer from a table in this connection.</dd>
+                <dt>Tables</dt>
+                <dd>Browse spatial tables right on the connection detail page after saving.</dd>
+                <dt>Publish</dt>
+                <dd>Publish any table in one click to a new or existing GIS service.</dd>
             </dl>
     </text>;
 
     private sealed record ProviderOption(string Value, string Label, int DefaultPort, string DatabaseLabel, string? DatabaseHint);
 
-    // Provider engines honua-server's DataProviderNames.Normalize accepts, with their default ports and the
-    // per-engine label for the "database" field (Oracle addresses a service name / SID, not a database).
     private static readonly ProviderOption[] Providers =
     {
         new("postgis", "PostgreSQL / PostGIS", 5432, "Database", null),
-        new("mysql", "MySQL / MariaDB", 3306, "Database", null),
         new("sqlserver", "SQL Server", 1433, "Database", null),
+        new("mysql", "MySQL / MariaDB", 3306, "Database", null),
         new("oracle", "Oracle", 1521, "Service name", "Oracle service name or SID."),
     };
 
@@ -249,26 +328,43 @@
     private string _database = string.Empty;
     private string _username = string.Empty;
     private string _password = string.Empty;
+    private string _secretStore = SecretReferenceCodec.EnvStore;
+    private string _secretPath = string.Empty;
     private string _secretReference = string.Empty;
     private string _sslMode = ConsoleSslModes.Default;
     private string _description = string.Empty;
     private ConsoleConnectionProviderAvailability? _providerAvailability;
+    private IReadOnlyList<string> _discoveredDatabases = [];
+    private bool _discovering;
+    private bool _manualDatabaseEntry;
+    private string? _discoveryStatus;
+
     private ProviderOption[] AvailableProviders => Providers.Where(provider => _providerAvailability?.Allows(provider.Value) == true).ToArray();
     private ProviderOption[] UnavailableProviders => Providers.Where(provider => _providerAvailability?.Allows(provider.Value) == false).ToArray();
     private bool CanUseProvider => _providerAvailability?.Allows(_provider) == true;
-
     private bool UsesSecret => string.Equals(_credentialSource, "secret", StringComparison.OrdinalIgnoreCase);
+    private bool CanDiscoverDatabases =>
+        CanUseProvider && !UsesSecret
+        && !string.IsNullOrWhiteSpace(_host)
+        && _port is >= 1 and <= 65535
+        && !string.IsNullOrWhiteSpace(_username)
+        && !string.IsNullOrWhiteSpace(_password);
 
-    /// <summary>The secret store kind derived from the reference prefix (env, aws, azure), or null if unparseable.</summary>
-    private string? SecretTypeFromReference
+    private string? SecretTypeFromReference => SecretReferenceCodec.ExtractSecretType(_secretReference);
+
+    private string SecretPlaceholder => _secretStore switch
     {
-        get
-        {
-            var reference = _secretReference.Trim();
-            var colon = reference.IndexOf(':');
-            return colon > 0 ? reference[..colon].ToLowerInvariant() : null;
-        }
-    }
+        SecretReferenceCodec.AwsStore => "prod-db-creds",
+        SecretReferenceCodec.AzureStore => "my-vault:db-connection",
+        _ => "PROD_DB_DSN"
+    };
+
+    private string SecretExample => _secretStore switch
+    {
+        SecretReferenceCodec.AwsStore => "aws:secretsmanager:prod-db-creds",
+        SecretReferenceCodec.AzureStore => "azure:keyvault:my-vault:db-connection",
+        _ => "env:PROD_DB_DSN"
+    };
 
     private bool _disposed;
     private bool _busy;
@@ -281,9 +377,6 @@
 
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
-
-    // Existing connection names, loaded once, so the validator can block a duplicate before POSTing. honua-server
-    // enforces a unique-name constraint (data_connections_name_key) but surfaces a violation as a generic 400.
     private HashSet<string> _existingNames = new(StringComparer.OrdinalIgnoreCase);
 
     private ProviderOption CurrentProvider =>
@@ -296,10 +389,17 @@
         {
             _providerAvailability = await ConnectionCreate.GetProviderAvailabilityAsync();
             if (_disposed) return;
-            _provider = AvailableProviders.FirstOrDefault()?.Value ?? string.Empty;
+
+            var preferred = !string.IsNullOrWhiteSpace(InitialProvider)
+                && AvailableProviders.Any(p => string.Equals(p.Value, InitialProvider, StringComparison.OrdinalIgnoreCase))
+                    ? AvailableProviders.First(p => string.Equals(p.Value, InitialProvider, StringComparison.OrdinalIgnoreCase)).Value
+                    : AvailableProviders.FirstOrDefault()?.Value ?? string.Empty;
+
+            _provider = preferred;
             _port = CurrentProvider.DefaultPort;
             _baseline[ProviderField] = _provider;
             _baseline[PortField] = _port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
             var view = await OperateData.GetConnectionsViewAsync();
             if (_disposed) return;
             _existingNames = view.Connections
@@ -313,19 +413,89 @@
         }
     }
 
+    private void SelectProviderCard(string providerValue)
+    {
+        if (string.Equals(_provider, providerValue, StringComparison.OrdinalIgnoreCase)) return;
+        _provider = providerValue;
+        OnProviderChanged();
+    }
+
     private void OnProviderChanged()
     {
-        // Reset the port to the chosen engine's default so the operator does not carry over a port that does
-        // not match the new database type.
         _port = CurrentProvider.DefaultPort;
+        _discoveredDatabases = [];
+        _discoveryStatus = null;
+        _manualDatabaseEntry = false;
         OnEdit();
+    }
+
+    private void OnConnectionTargetEdit()
+    {
+        _discoveryStatus = null;
+        OnEdit();
+    }
+
+    private void OnSecretFieldChanged()
+    {
+        _secretReference = SecretReferenceCodec.Build(_secretStore, _secretPath);
+        OnEdit();
+    }
+
+    private void OnDiscoveredDatabaseSelected(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? string.Empty;
+        if (string.Equals(value, "__manual__", StringComparison.Ordinal))
+        {
+            _manualDatabaseEntry = true;
+            _database = string.Empty;
+        }
+        else
+        {
+            _database = value;
+        }
+
+        OnEdit();
+    }
+
+    private async Task DiscoverDatabasesAsync()
+    {
+        if (_disposed || _discovering || !CanDiscoverDatabases) return;
+
+        var revision = _editRevision;
+        _discovering = true;
+        _discoveryStatus = null;
+        try
+        {
+            var result = await ConnectionCreate.DiscoverDatabasesAsync(BuildCommand());
+            if (_disposed || revision != _editRevision) return;
+
+            _discoveryStatus = result.Detail;
+            if (result.Succeeded && result.Databases.Count > 0)
+            {
+                _discoveredDatabases = result.Databases;
+                _manualDatabaseEntry = false;
+                if (string.IsNullOrWhiteSpace(_database))
+                {
+                    _database = result.Databases[0];
+                    Revalidate();
+                }
+            }
+            else
+            {
+                _discoveredDatabases = [];
+                _manualDatabaseEntry = true;
+            }
+        }
+        finally
+        {
+            _discovering = false;
+        }
     }
 
     private void OnEdit()
     {
         _editRevision++;
         _dirty.MarkDirty();
-        // A field edit invalidates a prior test/create result — the target may have changed.
         _testOutcome = null;
         _result = null;
         Revalidate();
@@ -335,7 +505,6 @@
     {
         var errors = ConnectionDraftValidator.Instance.Evaluate(BuildState());
         _validation.SetClientErrors(errors);
-        // Clear stale server findings once the operator starts editing; create re-populates on the next attempt.
         _validation.SetServerErrors(null);
         return errors;
     }
@@ -366,7 +535,7 @@
         {
             return;
         }
-        // Reachability doesn't need a unique (or even present) name, so ignore Name findings when gating Test.
+
         var errors = Revalidate();
         if (errors.Any(error => error.IsBlocking && error.FieldKey != ConnectionFieldKeys.Name))
         {

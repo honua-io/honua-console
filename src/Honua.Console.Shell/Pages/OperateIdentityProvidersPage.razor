@@ -1,0 +1,206 @@
+@page "/operate/settings/identity"
+@using System.Globalization
+@using Honua.Console.Shell.Components
+@inject NavigationManager Navigation
+
+<section class="console-page" data-identity-providers-page>
+    <ConsolePageHeading Title="SSO &amp; identity providers">
+        <ChildContent>
+            <p><a href="@Navigation.ToConsoleHref("/operate/settings")">Settings</a> / SSO &amp; OIDC</p>
+            <p>Configure OpenID Connect identity providers (Microsoft Entra ID, Okta, Auth0, Keycloak, or generic OIDC) for single sign-on.</p>
+        </ChildContent>
+        <Actions>
+            <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="LoadAsync" data-oidc-refresh>Refresh</button>
+            <button type="button" class="console-button" disabled="@(_busy || _client is null)" @onclick="StartCreate" data-oidc-add>+ Add provider</button>
+        </Actions>
+    </ConsolePageHeading>
+
+    @if (_readIssue is not null)
+    {
+        <OperateSectionStatusPanel Heading="OIDC providers" HeadingLevel="2" Status="@MapStatus(_readIssue)" Message="@_readIssue.Detail" />
+    }
+    @if (_issue is not null)
+    {
+        <ConsoleStateView Kind="error" HeadingLevel="2" Title="@_issue.State" Message="@_issue.Detail" />
+    }
+    @if (_statusMessage is not null)
+    {
+        <div class="console-state console-state-success" role="status" data-oidc-status>
+            <p>@_statusMessage</p>
+        </div>
+    }
+    @if (_testResult is { } test)
+    {
+        <div class="console-state @(test.IsReachable ? "console-state-success" : "console-state-danger")" role="status" data-oidc-test-result>
+            <p class="console-kicker">@(test.IsReachable ? "Connection verified" : "Connection check failed")</p>
+            <p>@test.Message (checked @test.TestedAt.ToLocalTime().ToString("g", CultureInfo.InvariantCulture))</p>
+        </div>
+    }
+
+    @if (_loading)
+    {
+        <ConsoleStateView Kind="loading" HeadingLevel="2" Title="Loading identity providers" Message="Reading OIDC provider configurations from the server." />
+    }
+    else if (_readIssue is null && _client is not null)
+    {
+        @if (_providers.Count == 0)
+        {
+            <ConsoleStateView HeadingLevel="2" Title="No identity providers configured" Message="Add an OIDC provider to enable enterprise SSO for Console and GIS clients." />
+        }
+        else
+        {
+            <ConsolePanel Title="Configured providers" HeadingId="oidc-list-heading">
+                <ConsoleTableRegion Class="console-table-wrap" Label="OIDC identity providers">
+                    <table class="console-table" data-oidc-table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Name</th>
+                                <th scope="col">Provider</th>
+                                <th scope="col">Authority</th>
+                                <th scope="col">Client ID</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Last check</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var provider in _providers)
+                            {
+                                <tr @key="provider.ProviderId" data-oidc-row="@provider.ProviderId">
+                                    <td><strong>@provider.Name</strong></td>
+                                    <td>@FormatProviderType(provider.ProviderType)</td>
+                                    <td class="console-mono">@provider.Authority</td>
+                                    <td class="console-mono">@provider.ClientId</td>
+                                    <td>
+                                        <span class="console-status @(provider.Enabled ? "console-status-ok" : "console-status-neutral")">
+                                            @(provider.Enabled ? "Enabled" : "Disabled")
+                                        </span>
+                                        @if (provider.LastHealthCheck is not null)
+                                        {
+                                            <span class="console-status @(provider.IsHealthy ? "console-status-ok" : "console-status-warn")">
+                                                @(provider.IsHealthy ? "Healthy" : "Unreachable")
+                                            </span>
+                                        }
+                                    </td>
+                                    <td>@(provider.LastHealthCheck?.ToLocalTime().ToString("g", CultureInfo.InvariantCulture) ?? "Never")</td>
+                                    <td>
+                                        <div class="console-action-row">
+                                            <button type="button" class="console-button console-button-secondary" disabled="@_busy"
+                                                    data-oidc-test="@provider.ProviderId" @onclick="() => TestProviderAsync(provider)">Test</button>
+                                            <button type="button" class="console-button console-button-secondary" disabled="@_busy"
+                                                    data-oidc-edit="@provider.ProviderId" @onclick="() => StartEdit(provider)">Edit</button>
+                                            <button type="button" class="console-button console-button-secondary" disabled="@_busy"
+                                                    data-oidc-revisions="@provider.ProviderId" @onclick="() => LoadRevisionsAsync(provider)">History</button>
+                                            <button type="button" class="console-button console-button-secondary" disabled="@_busy"
+                                                    data-oidc-delete="@provider.ProviderId" @onclick="() => ConfirmDelete(provider)">Delete</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </ConsoleTableRegion>
+            </ConsolePanel>
+        }
+
+        @if (_showForm)
+        {
+            <ConsolePanel Title="@(_editingId is null ? "Add identity provider" : $"Edit {_formName}")" HeadingId="oidc-form-heading">
+                <form @onsubmit="SaveAsync" @onsubmit:preventDefault data-oidc-form>
+                    <div class="studio-field-grid">
+                        <label class="console-field" for="oidc-name">
+                            <span class="console-label">Display name</span>
+                            <input id="oidc-name" class="console-input" @bind="_formName" required maxlength="200" disabled="@_busy" placeholder="Corporate Entra ID" data-oidc-name />
+                        </label>
+
+                        <label class="console-field" for="oidc-type">
+                            <span class="console-label">Provider type</span>
+                            <select id="oidc-type" class="console-input" @bind="_formType" disabled="@(_busy || _editingId is not null)" data-oidc-type>
+                                <option value="entra-id">Microsoft Entra ID (Azure AD)</option>
+                                <option value="okta">Okta</option>
+                                <option value="auth0">Auth0</option>
+                                <option value="keycloak">Keycloak</option>
+                                <option value="generic">Generic OIDC</option>
+                            </select>
+                        </label>
+
+                        <label class="console-field" for="oidc-authority">
+                            <span class="console-label">Authority / Issuer URL</span>
+                            <input id="oidc-authority" class="console-input console-mono" type="url" @bind="_formAuthority" required disabled="@_busy" placeholder="https://login.microsoftonline.com/{tenant-id}/v2.0" data-oidc-authority />
+                        </label>
+
+                        <label class="console-field" for="oidc-client-id">
+                            <span class="console-label">Client ID</span>
+                            <input id="oidc-client-id" class="console-input console-mono" @bind="_formClientId" required disabled="@_busy" placeholder="00000000-0000-0000-0000-000000000000" data-oidc-client-id />
+                        </label>
+
+                        <label class="console-field" for="oidc-client-secret">
+                            <span class="console-label">Client secret @(_editingId is null ? "(optional)" : "(leave blank to keep existing)")</span>
+                            <input id="oidc-client-secret" class="console-input console-mono" type="password" @bind="_formClientSecret" disabled="@_busy" autocomplete="new-password" data-oidc-client-secret />
+                        </label>
+
+                        <label class="console-checkbox-label">
+                            <input type="checkbox" @bind="_formEnabled" disabled="@_busy" data-oidc-enabled />
+                            <span>Enabled for sign-in</span>
+                        </label>
+                    </div>
+
+                    <div class="console-action-row">
+                        <button type="submit" class="console-button" disabled="@_busy" data-oidc-save>@(_editingId is null ? "Add provider" : "Save changes")</button>
+                        <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="CancelForm" data-oidc-cancel>Cancel</button>
+                    </div>
+                </form>
+            </ConsolePanel>
+        }
+
+        @if (_revisionsProvider is { } revProvider)
+        {
+            <ConsolePanel Title="@($"Revision history · {revProvider.Name}")" HeadingId="oidc-revisions-heading" Class="oidc-revisions-panel">
+                <Actions>
+                    @if (_revisions.Count > 1)
+                    {
+                        <button type="button" class="console-button console-button-secondary" disabled="@_busy"
+                                data-oidc-undo @onclick="ConfirmUndo">Undo latest change</button>
+                    }
+                    <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="CloseRevisions">Close</button>
+                </Actions>
+                <ChildContent>
+                    @if (_revisions.Count == 0)
+                    {
+                        <p class="console-muted" data-oidc-revisions-empty>No revision history recorded yet for this provider.</p>
+                    }
+                    else
+                    {
+                        <ConsoleTableRegion Class="console-table-wrap" Label="OIDC provider revisions">
+                            <table class="console-table" data-oidc-revisions-table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Revision</th>
+                                        <th scope="col">Change</th>
+                                        <th scope="col">Generation</th>
+                                        <th scope="col">Restored From</th>
+                                        <th scope="col">Changed At</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var rev in _revisions)
+                                    {
+                                        <tr @key="rev.RevisionId" data-oidc-revision-row="@rev.RevisionId">
+                                            <td class="console-mono">#@rev.RevisionId</td>
+                                            <td><span class="console-status console-status-neutral">@rev.Change</span></td>
+                                            <td>@rev.Generation</td>
+                                            <td>@(rev.RestoredFrom is { } r ? $"#{r}" : "—")</td>
+                                            <td>@rev.ChangedAt.ToLocalTime().ToString("g", CultureInfo.InvariantCulture)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </ConsoleTableRegion>
+                    }
+                </ChildContent>
+            </ConsolePanel>
+        }
+    }
+
+    <ConsoleConfirmDialog @ref="_confirm" />
+</section>

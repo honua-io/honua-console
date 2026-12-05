@@ -187,7 +187,7 @@ export async function checkKeyboardControls(page, { controls, sizedControls, min
         ring: (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0 && style.outlineColor !== "rgba(0, 0, 0, 0)") || style.boxShadow !== "none" };
     }, sizedControls);
     if (!focused) continue;
-    if (focused.measureTarget) assert.ok(focused.height >= minimumHeight, `Control ${focused.index} is undersized`);
+    if (focused.measureTarget) assert.ok(focused.height >= minimumHeight, `Control ${focused.index} is undersized: ${focused.description}`);
     assert.ok(focused.focusVisible && focused.ring, `Control ${focused.index} has no visible keyboard focus: ${focused.description}`);
     visited.add(focused.index);
   }

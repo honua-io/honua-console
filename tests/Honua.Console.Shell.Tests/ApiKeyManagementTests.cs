@@ -21,7 +21,7 @@ public sealed class ApiKeyManagementTests
         page.WaitForAssertion(() => Assert.Contains("No API keys", page.Markup));
         V4PagePreview.Capture("api-keys-empty", page.Markup);
         page.Find("#api-key-name").Change("Reporting app");
-        page.Find("#api-key-permissions").Change("admin:read, services:read");
+        page.Find("#api-key-permissions").Input("admin:read, services:read");
         page.Find("form").Submit();
         page.WaitForAssertion(() => Assert.Equal("one-time-secret", page.Find("#api-key-secret").GetAttribute("value")));
         Assert.Equal("operator-a", fixture.Handler.Binding);
@@ -41,7 +41,7 @@ public sealed class ApiKeyManagementTests
         using var fixture = new Fixture();
         fixture.Handler.HasKey = true;
         var page = fixture.Context.Render<OperateApiKeysPage>();
-        page.WaitForAssertion(() => Assert.Equal(["Name", "Prefix", "Permissions", "Status", "Expires", "Actions"], page.FindAll("thead th").Select(header => header.TextContent)));
+        page.WaitForAssertion(() => Assert.Equal(["Name", "Kind", "Prefix", "Permissions", "Restrictions", "Last Used", "Expires", "Status", "Actions"], page.FindAll("thead th").Select(header => header.TextContent)));
         Assert.All(page.FindAll("thead th"), header => Assert.Equal("col", header.GetAttribute("scope")));
         V4PagePreview.Capture("api-keys-headers", page.Markup);
     }
@@ -85,7 +85,7 @@ public sealed class ApiKeyManagementTests
         fixture.Handler.Pending = completion.Task;
         var page = fixture.Context.Render<OperateApiKeysPage>();
         page.Find("#api-key-name").Change("Reporting app");
-        page.Find("#api-key-permissions").Change("admin:read");
+        page.Find("#api-key-permissions").Input("admin:read");
         var submit = page.Find("form").SubmitAsync();
         page.WaitForAssertion(() => Assert.Equal(1, fixture.Handler.Mutations));
         fixture.Authority.Current = false;
@@ -103,7 +103,7 @@ public sealed class ApiKeyManagementTests
         var page = fixture.Context.Render<OperateApiKeysPage>();
         fixture.Handler.Status = HttpStatusCode.Forbidden;
         page.Find("#api-key-name").Change("Reporting app");
-        page.Find("#api-key-permissions").Change("admin:read");
+        page.Find("#api-key-permissions").Input("admin:read");
         page.Find("form").Submit();
         page.WaitForAssertion(() => Assert.Contains("Missing permission", page.Markup));
         Assert.Empty(page.FindComponents<OperateSectionStatusPanel>());

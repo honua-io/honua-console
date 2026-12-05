@@ -1,0 +1,375 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+<div class="sfb-pane-tabs sfb-inspector-tabs" role="tablist" aria-label="Field settings sections">
+    <button type="button"
+            role="tab"
+            class="sfb-pane-tab @(FieldTab == FormBuilderInspectorTab.Basics ? "is-active" : null)"
+            aria-selected="@(FieldTab == FormBuilderInspectorTab.Basics ? "true" : "false")"
+            data-inspector-tab="basics"
+            @onclick="() => SelectTab(FormBuilderInspectorTab.Basics)">
+        Basics
+    </button>
+    <button type="button"
+            role="tab"
+            class="sfb-pane-tab @(FieldTab == FormBuilderInspectorTab.Choices ? "is-active" : null)"
+            aria-selected="@(FieldTab == FormBuilderInspectorTab.Choices ? "true" : "false")"
+            data-inspector-tab="choices"
+            @onclick="() => SelectTab(FormBuilderInspectorTab.Choices)">
+        @(string.Equals(Field.Type, "number", StringComparison.OrdinalIgnoreCase) ? "Range" : "Choices")
+    </button>
+    <button type="button"
+            role="tab"
+            class="sfb-pane-tab @(FieldTab == FormBuilderInspectorTab.Logic ? "is-active" : null)"
+            aria-selected="@(FieldTab == FormBuilderInspectorTab.Logic ? "true" : "false")"
+            data-inspector-tab="logic"
+            @onclick="() => SelectTab(FormBuilderInspectorTab.Logic)">
+        Logic
+        @if (!string.IsNullOrWhiteSpace(Field.VisibilityDependsOn) || !string.Equals(Field.ValidationType, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            <span class="sfb-tab-dot" aria-hidden="true"></span>
+        }
+    </button>
+</div>
+
+<div class="sfb-pane-scroll">
+    @if (FieldTab == FormBuilderInspectorTab.Basics)
+    {
+        <div class="sfb-inspector-stack">
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Display label</span>
+                <input class="sfb-input"
+                       @bind="Field.Label"
+                       @bind:after="NotifyEdited"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="Asset ID"
+                       data-sfb-prop="label" />
+            </label>
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Hint / Help text</span>
+                <input class="sfb-input"
+                       @bind="Field.Hint"
+                       @bind:after="NotifyEdited"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="Shown below the field to guide collectors"
+                       data-sfb-prop="hint" />
+            </label>
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Placeholder</span>
+                <input class="sfb-input"
+                       @bind="Field.Placeholder"
+                       @bind:after="NotifyEdited"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="e.g. HYD-0421"
+                       data-sfb-prop="placeholder" />
+            </label>
+
+            <FieldStateRow State="FieldState.Input"
+                           Label="Field id"
+                           Errors="Validation.Errors(StudioFormFieldKeys.FieldId(FieldIndex))">
+                <input class="console-input"
+                       @bind="Field.FieldId"
+                       @bind:after="NotifyEdited"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="asset_id"
+                       data-sfb-prop="fieldId" />
+            </FieldStateRow>
+
+            <FieldStateRow State="@(Field.IsAttachment ? FieldState.System : string.IsNullOrWhiteSpace(Field.TargetField) ? FieldState.Discovered : FieldState.Input)"
+                           Label="Target field"
+                           Hint="@(Field.IsAttachment ? "managed by attachment store" : string.IsNullOrWhiteSpace(Field.TargetField) ? "defaults to the field id" : null)">
+                @if (!Field.IsAttachment && LayerFields.Count > 0)
+                {
+                    <div class="sfb-target-combo">
+                        <select class="console-input"
+                                value="@Field.TargetField"
+                                disabled="@(Disabled || ReadOnly)"
+                                aria-label="Choose layer column"
+                                @onchange="e => OnTargetColumnPicked(e.Value?.ToString())">
+                            <option value="">(default to field id / custom)</option>
+                            @foreach (var col in LayerFields.Where(c => !c.Removed))
+                            {
+                                <option value="@col.Name">@col.Name (@FormBuilderLayerMapper.ShortLayerTypeLabel(col.Type))</option>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(Field.TargetField)
+                                && !LayerFields.Any(c => string.Equals(c.Name, Field.TargetField, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                <option value="@Field.TargetField">@Field.TargetField (custom)</option>
+                            }
+                        </select>
+                        <input class="console-input"
+                               @bind="Field.TargetField"
+                               @bind:after="NotifyEdited"
+                               placeholder="asset_id"
+                               disabled="@(Disabled || ReadOnly)"
+                               data-sfb-prop="targetField" />
+                    </div>
+                }
+                else
+                {
+                    <input class="console-input"
+                           @bind="Field.TargetField"
+                           @bind:after="NotifyEdited"
+                           placeholder="asset_id"
+                           disabled="@(Disabled || ReadOnly || Field.IsAttachment)"
+                           data-sfb-prop="targetField" />
+                }
+            </FieldStateRow>
+
+            <div class="sfb-two-col">
+                <label class="sfb-field-group">
+                    <span class="sfb-field-label">Data type</span>
+                    <select class="sfb-input"
+                            value="@Field.Type"
+                            disabled="@(Disabled || ReadOnly)"
+                            data-sfb-prop="type"
+                            @onchange="e => OnFieldTypeChanged(e.Value?.ToString())">
+                        @foreach (var type in StudioFormFieldTypes.All)
+                        {
+                            <option value="@type">@type</option>
+                        }
+                    </select>
+                </label>
+
+                <label class="sfb-field-group">
+                    <span class="sfb-field-label">Appearance</span>
+                    <select class="sfb-input"
+                            value="@FormBuilderDesignerCatalog.ResolveEffectiveAppearance(Field)"
+                            disabled="@(Disabled || ReadOnly)"
+                            data-sfb-prop="appearance"
+                            @onchange="e => OnAppearanceChanged(e.Value?.ToString())">
+                        @foreach (var opt in AppearanceOptionsFor(Field))
+                        {
+                            <option value="@opt.Value">@opt.Label</option>
+                        }
+                    </select>
+                </label>
+            </div>
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Section / Group</span>
+                <input class="sfb-input"
+                       list="sfb-section-list"
+                       @bind="Field.Group"
+                       @bind:after="NotifyEdited"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="Ungrouped (or type section name)"
+                       data-sfb-prop="group" />
+                <datalist id="sfb-section-list">
+                    @foreach (var sec in AllSectionNames)
+                    {
+                        <option value="@sec"></option>
+                    }
+                </datalist>
+            </label>
+
+            @if (!Field.IsAttachment)
+            {
+                <div class="sfb-field-group">
+                    <label class="sfb-field-label" for="sfb-default-val">Default value</label>
+                    <input id="sfb-default-val"
+                           class="sfb-input"
+                           @bind="Field.DefaultValue"
+                           @bind:after="NotifyEdited"
+                           disabled="@(Disabled || ReadOnly)"
+                           placeholder="@("Static value or dynamic token (e.g. @now)")"
+                           data-sfb-prop="defaultValue" />
+                    <div class="sfb-token-chips" aria-label="Insert dynamic default">
+                        @foreach (var token in FormBuilderDesignerCatalog.DynamicDefaultTokens)
+                        {
+                            <button type="button"
+                                    class="sfb-token-chip"
+                                    disabled="@(Disabled || ReadOnly)"
+                                    title="@($"{token.Label} (e.g. {token.PreviewSample})")"
+                                    data-sfb-default-token="@token.Token"
+                                    @onclick="() => ApplyDynamicDefault(token.Token)">
+                                @token.Token
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="sfb-field-group">
+                    <label class="sfb-field-label" for="sfb-max-attach">Max attachments</label>
+                    <input id="sfb-max-attach"
+                           class="sfb-input"
+                           type="number"
+                           min="1"
+                           @bind="Field.AttachmentMaxCount"
+                           @bind:after="NotifyEdited"
+                           disabled="@(Disabled || ReadOnly)" />
+                    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldAttachmentMaxCount(FieldIndex)" State="Validation" />
+                </div>
+
+                <div class="sfb-field-group">
+                    <label class="sfb-field-label" for="sfb-photo-pattern">Photo naming pattern</label>
+                    <input id="sfb-photo-pattern"
+                           class="sfb-input"
+                           @bind="Field.PhotoNamingPattern"
+                           @bind:after="NotifyEdited"
+                           disabled="@(Disabled || ReadOnly)"
+                           placeholder="@("{asset_id}_{@now}")"
+                           data-sfb-prop="photoNamingPattern" />
+                    <span class="sfb-help-text">
+                        Preview: <code>@FormBuilderDesignerCatalog.FormatPhotoFilenamePreview(Field.PhotoNamingPattern, Field.FieldId)</code>
+                    </span>
+                </div>
+            }
+
+            <div class="sfb-toggle-list">
+                <label class="sfb-switch-row">
+                    <span><strong>Required</strong><small>Collector must enter a value</small></span>
+                    <input type="checkbox" @bind="Field.Required" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" data-sfb-prop="required" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Read-only</strong><small>Display value without manual edits</small></span>
+                    <input type="checkbox" @bind="Field.ReadOnly" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" data-sfb-prop="readOnly" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Hidden</strong><small>Store silently without showing input</small></span>
+                    <input type="checkbox" @bind="Field.Hidden" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" data-sfb-prop="hidden" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Private / PII</strong><small>Apply form privacy transformations</small></span>
+                    <input type="checkbox" @bind="Field.Private" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" data-sfb-prop="private" />
+                </label>
+            </div>
+        </div>
+    }
+    else if (FieldTab == FormBuilderInspectorTab.Choices)
+    {
+        <FormBuilderChoicesEditor Field="Field"
+                                  FieldIndex="FieldIndex"
+                                  MatchedLayerColumn="FindMatchingLayerColumn()"
+                                  Validation="Validation"
+                                  Disabled="Disabled"
+                                  ReadOnly="ReadOnly"
+                                  OnEdited="OnEdited" />
+    }
+    else
+    {
+        <FormBuilderFieldLogicTab Field="Field"
+                                  FieldIndex="FieldIndex"
+                                  AllFields="AllFields"
+                                  Validation="Validation"
+                                  Disabled="Disabled"
+                                  ReadOnly="ReadOnly"
+                                  OnEdited="OnEdited" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public StudioFormFieldEditor Field { get; set; } = default!;
+
+    [Parameter]
+    public int FieldIndex { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<StudioFormFieldEditor> AllFields { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public ValidationState Validation { get; set; } = new();
+
+    [Parameter]
+    public FormBuilderInspectorTab FieldTab { get; set; } = FormBuilderInspectorTab.Basics;
+
+    [Parameter]
+    public EventCallback<FormBuilderInspectorTab> FieldTabChanged { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<ConsoleLayerField> LayerFields { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<string> AllSectionNames { get; set; } = [];
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public EventCallback OnEdited { get; set; }
+
+    private Task NotifyEdited() => OnEdited.InvokeAsync();
+
+    private Task SelectTab(FormBuilderInspectorTab tab)
+    {
+        FieldTab = tab;
+        return FieldTabChanged.InvokeAsync(tab);
+    }
+
+    private ConsoleLayerField? FindMatchingLayerColumn()
+    {
+        if (LayerFields.Count == 0 || Field.IsAttachment)
+        {
+            return null;
+        }
+
+        var target = !string.IsNullOrWhiteSpace(Field.TargetField) ? Field.TargetField.Trim() : Field.FieldId?.Trim();
+        return string.IsNullOrEmpty(target)
+            ? null
+            : LayerFields.FirstOrDefault(c => string.Equals(c.Name, target, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private Task OnTargetColumnPicked(string? columnName)
+    {
+        Field.TargetField = columnName ?? string.Empty;
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task OnFieldTypeChanged(string? newType)
+    {
+        Field.Type = string.IsNullOrWhiteSpace(newType) ? "text" : newType;
+        Field.Appearance = string.Empty;
+        if (string.Equals(Field.Type, "choice", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(Field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase))
+        {
+            Field.DomainKind = "coded";
+        }
+
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task OnAppearanceChanged(string? appearance)
+    {
+        Field.Appearance = appearance ?? string.Empty;
+        if (appearance is "dropdown" or "radio" or "checkboxes" or "toggle")
+        {
+            Field.Type = "choice";
+            Field.DomainKind = "coded";
+            if (appearance == "toggle" && string.IsNullOrWhiteSpace(Field.Choices))
+            {
+                Field.Choices = "yes=Yes\nno=No";
+            }
+        }
+        else if (appearance is "info" or "calculated")
+        {
+            Field.ReadOnly = true;
+        }
+
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task ApplyDynamicDefault(string token)
+    {
+        Field.DefaultValue = token;
+        return OnEdited.InvokeAsync();
+    }
+
+    private static IReadOnlyList<(string Value, string Label)> AppearanceOptionsFor(StudioFormFieldEditor field) =>
+        (field.Type ?? "text").Trim().ToLowerInvariant() switch
+        {
+            "choice" => [("dropdown", "Dropdown menu"), ("radio", "Radio buttons"), ("checkboxes", "Multiple choice (checkboxes)"), ("toggle", "Yes / No switch")],
+            "number" => [("number", "Whole number"), ("decimal", "Decimal / measurement")],
+            "date" => [("date", "Calendar date"), ("datetime", "Date & time")],
+            "attachment" => [("photo", "Photo / media"), ("signature", "Signature pad")],
+            "geometry" => [("gps", "GPS location point")],
+            _ => [("text", "Single-line text"), ("multiline", "Long text / notes"), ("barcode", "Barcode / QR scan"), ("calculated", "Calculated (read-only)"), ("info", "Info / hint banner")]
+        };
+}

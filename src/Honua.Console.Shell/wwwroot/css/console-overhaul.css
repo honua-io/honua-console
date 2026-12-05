@@ -1,0 +1,811 @@
+/* ----- Constrained Forms ----- */
+
+.console-overhaul-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    min-width: 0;
+}
+
+.console-overhaul-stack[hidden] {
+    display: none;
+}
+
+.console-form-constrained {
+    max-width: 52rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.console-form-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    align-items: start;
+}
+
+.console-toggle-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--c-rule);
+    border-radius: var(--radius-md);
+    background: var(--c-bg);
+    cursor: pointer;
+    transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+
+.console-toggle-row:hover {
+    border-color: var(--c-border-strong);
+    background: var(--c-surface-2);
+}
+
+.console-toggle-row--inline {
+    align-items: center;
+    align-self: end;
+    min-height: 36px;
+    padding: 6px var(--space-3);
+}
+
+.console-toggle-row input[type="checkbox"] {
+    accent-color: var(--c-accent);
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.console-toggle-row > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--text-sm);
+}
+
+.console-table-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    white-space: nowrap;
+}
+
+/* ----- KPI Cards ----- */
+
+.console-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4);
+}
+
+.console-kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-surface);
+    text-decoration: none;
+    color: var(--c-text);
+    transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.console-kpi-card:hover {
+    border-color: var(--c-accent);
+    box-shadow: var(--shadow-1);
+}
+
+.console-kpi-card--attention {
+    border-color: color-mix(in srgb, var(--c-warn) 45%, transparent);
+    background: var(--c-warn-soft);
+}
+
+.console-kpi-label {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    color: var(--c-text-2);
+}
+
+.console-kpi-value {
+    font-size: 1.75rem;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-tight);
+    color: var(--c-text);
+}
+
+.console-kpi-meta {
+    font-size: var(--text-xs);
+    color: var(--c-text-3);
+}
+
+/* ----- Settings, CORS & Security Shortcuts ----- */
+
+/* Section tabs wrap on narrow screens so no tab sits outside the viewport. */
+.console-settings-overhaul .console-tabs {
+    flex-wrap: wrap;
+}
+
+.console-cors-options {
+    margin-top: var(--space-5);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--c-rule);
+}
+
+.console-shortcut-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+}
+
+.console-shortcut-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-bg);
+    color: var(--c-text);
+    text-decoration: none;
+    transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+
+.console-shortcut-card:hover {
+    border-color: var(--c-accent);
+    background: var(--c-surface);
+}
+
+.console-shortcut-card h3 {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    color: var(--c-text);
+}
+
+.console-shortcut-card p {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--c-text-2);
+    line-height: var(--leading-normal);
+}
+
+/* ----- Reusable Modals, Drawers & Pills ----- */
+
+.console-modal-backdrop,
+.console-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-dialog);
+    background: rgb(8 19 26 / 0.52);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+}
+
+.console-drawer-backdrop {
+    justify-content: flex-end;
+    padding: 0;
+}
+
+.console-modal {
+    width: min(36rem, 100%);
+    max-height: calc(100dvh - 2 * var(--space-6));
+    display: flex;
+    flex-direction: column;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-3);
+    overflow: hidden;
+}
+
+.console-drawer {
+    width: min(32rem, 100vw);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: var(--c-surface);
+    border-inline-start: 1px solid var(--c-border);
+    box-shadow: var(--shadow-3);
+    overflow: hidden;
+}
+
+.console-modal-header,
+.console-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    border-bottom: 1px solid var(--c-rule);
+}
+
+.console-modal-header h2,
+.console-drawer-header h2 {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+}
+
+.console-modal-body,
+.console-drawer-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: var(--space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.console-modal-footer,
+.console-drawer-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-5);
+    border-top: 1px solid var(--c-rule);
+    background: var(--c-surface-2);
+}
+
+.console-pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.console-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-pill);
+    background: var(--c-surface-2);
+    color: var(--c-text-2);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+/* ----- API Key Permission Builder, Security Center & OIDC Revisions ----- */
+
+.apikey-create-form {
+    max-width: 56rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.apikey-permission-builder {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-bg);
+}
+
+.apikey-builder-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.apikey-preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.apikey-preset-row .console-button {
+    max-width: 100%;
+    white-space: normal;
+}
+
+.apikey-checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    gap: var(--space-2);
+}
+
+.apikey-grant-option {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: 8px var(--space-3);
+    border: 1px solid var(--c-rule);
+    border-radius: var(--radius-md);
+    background: var(--c-surface);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+
+.apikey-grant-option:hover {
+    border-color: var(--c-border-strong);
+    background: var(--c-surface-2);
+}
+
+.apikey-grant-option input[type="checkbox"] {
+    accent-color: var(--c-accent);
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    flex-shrink: 0;
+}
+
+.apikey-scope-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    gap: var(--space-2);
+    align-items: end;
+}
+
+.apikey-scope-add-wrap {
+    display: flex;
+    align-items: flex-end;
+}
+
+.apikey-pill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.apikey-permission-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid color-mix(in srgb, var(--c-accent) 32%, transparent);
+    border-radius: var(--radius-pill);
+    background: var(--c-accent-soft);
+    color: var(--c-accent-ink);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.apikey-pill-remove {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font-size: 0.9rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.apikey-pill-remove:hover {
+    background: color-mix(in srgb, var(--c-accent) 18%, transparent);
+}
+
+.apikey-advanced-details,
+.apikey-restrictions-details,
+.oidc-revisions-panel {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-md);
+    background: var(--c-surface);
+}
+
+.apikey-secret-panel {
+    padding: var(--space-4);
+    border: 1px solid color-mix(in srgb, var(--c-ok) 40%, transparent);
+    border-radius: var(--radius-lg);
+    background: var(--c-ok-soft);
+    color: var(--c-ok-ink);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+/* The actions column stays in view while the rest of a wide key table scrolls. */
+@media (min-width: 721px) {
+    [data-apikey-table] :is(th, td):last-child {
+        position: sticky;
+        inset-inline-end: 0;
+        background: var(--c-surface);
+        box-shadow: -1px 0 0 var(--c-rule);
+    }
+}
+
+/* ----- WS3: Connections Provider Chooser, DB Discovery & Add Data Hub ----- */
+
+.console-provider-chooser {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-5);
+}
+
+.console-provider-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-surface);
+    color: var(--c-text);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    font: inherit;
+    transition: border-color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.console-provider-card:hover {
+    border-color: var(--c-accent);
+    background: var(--c-surface-2);
+}
+
+.console-provider-card.is-selected {
+    border-color: var(--c-accent);
+    background: var(--c-selected);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--c-accent) 22%, transparent);
+}
+
+.console-database-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.console-database-field__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.console-add-data-hub {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    gap: var(--space-4);
+}
+
+.console-add-data-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-surface);
+    transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.console-add-data-card:hover {
+    border-color: var(--c-accent);
+    box-shadow: var(--shadow-1);
+}
+
+/* ----- WS5: Monitoring Tabs, KPI Sparklines, Catalog Filters & Disclosures ----- */
+
+.operate-monitoring-tabs {
+    display: flex;
+    gap: var(--space-1);
+    border-bottom: 1px solid var(--c-border);
+    margin-bottom: var(--space-4);
+}
+
+.operate-monitoring-tabs a {
+    padding: 8px var(--space-4);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    color: var(--c-text-2);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+}
+
+.operate-monitoring-tabs a:hover {
+    color: var(--c-text);
+}
+
+.operate-monitoring-tabs a[aria-current="page"],
+.operate-monitoring-tabs a.is-active {
+    border-bottom-color: var(--c-accent);
+    color: var(--c-text);
+    font-weight: var(--weight-semibold);
+}
+
+.operate-monitoring-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
+}
+
+.operate-kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-surface);
+}
+
+.operate-kpi-spark {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.catalog-active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+}
+
+.support-advanced-diagnostics,
+.operate-deploy-track-disclosure {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-surface);
+}
+
+.support-advanced-diagnostics > summary,
+.operate-deploy-track-disclosure > summary {
+    min-height: 24px;
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--c-text-2);
+}
+
+.style-visual-controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-bg);
+}
+
+/* ----- WS1-B: Users CRUD, Roles Granular Permission Builder & Service Role Picker ----- */
+
+.access-users-page,
+.access-roles-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+}
+
+.access-metrics-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: var(--space-3);
+}
+
+.access-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-surface);
+}
+
+.access-filter-search {
+    flex: 1 1 16rem;
+    max-width: 24rem;
+}
+
+.access-role-pills,
+.service-role-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.access-row-actions,
+.service-endpoint-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.access-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-dialog);
+    background: rgb(8 19 26 / 0.52);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+}
+
+.access-modal-shell {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+}
+
+.access-modal {
+    width: min(36rem, 100%);
+    max-height: calc(100dvh - 2 * var(--space-6));
+    display: flex;
+    flex-direction: column;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-3);
+    overflow: hidden;
+}
+
+.access-modal-wide {
+    width: min(48rem, 100%);
+}
+
+.access-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    border-bottom: 1px solid var(--c-rule);
+}
+
+.access-modal-form {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: var(--space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.access-modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-5);
+    border-top: 1px solid var(--c-rule);
+    background: var(--c-surface-2);
+}
+
+.access-checkbox-fieldset {
+    border: 1px solid var(--c-rule);
+    border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-4);
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.access-role-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+}
+
+.access-editor-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.access-role-meta-grid,
+.access-grant-target-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    max-width: 48rem;
+}
+
+.access-grant-builder {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-bg);
+}
+
+.access-grant-builder-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.access-ops-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: var(--space-2);
+}
+
+.access-grant-summary {
+    font-size: var(--text-xs);
+    color: var(--c-text-2);
+}
+
+.service-role-picker {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-width: 38rem;
+}
+
+.service-role-pill-remove {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.service-role-custom-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+@media (max-width: 720px) {
+    .access-role-meta-grid,
+    .access-grant-target-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ----- Responsive Breakpoints ----- */
+
+@media (max-width: 960px) {
+    .console-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .console-form-grid-2 {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 560px) {
+    .console-kpi-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

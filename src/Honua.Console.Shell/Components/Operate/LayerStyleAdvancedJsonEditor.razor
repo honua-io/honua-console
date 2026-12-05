@@ -1,0 +1,39 @@
+<details class="layer-style-advanced" data-layer-style-advanced>
+    <summary>Advanced JSON (drawingInfo &amp; popupInfo)</summary>
+    <div class="layer-style-advanced-body">
+        @if (!string.IsNullOrWhiteSpace(Draft.PopupJsonError))
+        {
+            <p class="console-muted" role="status" data-style-popup-json-error>
+                Popup JSON syntax note: @Draft.PopupJsonError
+            </p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Draft.DrawingJsonError))
+        {
+            <p class="console-muted" role="status" data-style-drawing-json-error>
+                Drawing JSON syntax note: @Draft.DrawingJsonError
+            </p>
+        }
+        <div class="studio-field-grid">
+            <label>
+                <span>Popup info (GeoServices popupInfo JSON — e.g. <code>{"title":"{name}","fieldInfos":[…]}</code>)</span>
+                <textarea class="console-input console-mono" rows="6" data-layer-style-popup
+                          value="@Draft.RawPopupJson"
+                          @onchange="OnRawPopupChanged"></textarea>
+            </label>
+            <label>
+                <span>Drawing info (renderer JSON — e.g. <code>{"renderer":{"type":"uniqueValue",…}}</code>)</span>
+                <textarea class="console-input console-mono" rows="6" data-layer-style-drawing
+                          value="@Draft.RawDrawingJson"
+                          @onchange="OnRawDrawingChanged"></textarea>
+            </label>
+        </div>
+    </div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public LayerStyleDraft Draft { get; set; } = new();
+
+    [Parameter] public EventCallback<ChangeEventArgs> OnRawPopupChanged { get; set; }
+
+    [Parameter] public EventCallback<ChangeEventArgs> OnRawDrawingChanged { get; set; }
+}

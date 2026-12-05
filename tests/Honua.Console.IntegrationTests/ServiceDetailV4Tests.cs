@@ -1,4 +1,5 @@
 using Bunit;
+using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
@@ -68,7 +69,7 @@ public sealed class ServiceDetailV4Tests
 
         var cards = page.FindAll("[data-service-web-services] li");
         Assert.Equal(2, cards.Count);
-        Assert.Equal(Emergency.Endpoints[0].Url, cards[0].QuerySelector("a")!.GetAttribute("href"));
+        Assert.Equal(Emergency.Endpoints[0].Url + "?f=pjson", cards[0].QuerySelector("a")!.GetAttribute("href"));
         Assert.Null(cards[1].QuerySelector("a"));
         Assert.Contains("Collections only", cards[1].TextContent, StringComparison.Ordinal);
 
@@ -112,12 +113,12 @@ public sealed class ServiceDetailV4Tests
         using var ctx = CreateContext();
         var page = Render(ctx);
 
-        var values = page.FindAll(".console-service-kv dd").Select(value => value.TextContent.Trim()).ToArray();
+        var values = page.FindAll(".console-service-administration .console-service-kv dd").Select(value => value.TextContent.Trim()).ToArray();
         Assert.StartsWith("public-safety · Move…", values[0], StringComparison.Ordinal);
         Assert.Equal("Anonymous read · read: viewer · write: emd-editors", values[1]);
         Assert.Equal("4096 × 4096 px · 10,000 features per layer", values[2]);
         Assert.Equal("county-postgis", values[3]);
-        Assert.EndsWith("#service-folder-editor", page.Find(".console-service-kv a").GetAttribute("href"), StringComparison.Ordinal);
+        Assert.EndsWith("#service-folder-editor", page.Find(".console-service-administration .console-service-kv a").GetAttribute("href"), StringComparison.Ordinal);
         Assert.NotNull(page.Find("#service-folder-editor"));
         Assert.NotNull(page.Find("#service-metadata-editor"));
 
@@ -147,6 +148,20 @@ public sealed class ServiceDetailV4Tests
     }
 
     [Fact]
+    public void ProtocolSentenceNamesAServiceWithoutAName()
+    {
+        var unnamed = new OperateServiceDetail("", "Inspections", "FeatureServer", "Configured", "honua-server", [], [], [])
+        { ReportedLayerCount = 1 };
+        using var ctx = new BunitContext();
+
+        var section = ctx.Render<ServiceWebServicesV4>(p => p.Add(c => c.Service, unnamed));
+
+        Assert.Equal("Inspections", section.Find("[data-service-label]").TextContent);
+        Assert.DoesNotContain("on .", section.Markup, StringComparison.Ordinal);
+        Assert.Contains("affects the 1 layer.", section.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AccessWordingFollowsRoleLimitedReadAndAnonymousWrite()
     {
         using var ctx = CreateContext(new BoundSettings(view => view with { AllowAnonymous = false, AllowAnonymousWrite = true }));
@@ -155,7 +170,7 @@ public sealed class ServiceDetailV4Tests
 
         Assert.Equal(" · read limited to roles · anonymous write", page.Find("[data-service-access-summary]").TextContent);
         Assert.Equal("Read limited to roles · read: viewer · anonymous write · write: emd-editors",
-            page.FindAll(".console-service-kv dd")[1].TextContent.Trim());
+            page.FindAll(".console-service-administration .console-service-kv dd")[1].TextContent.Trim());
     }
 
     private static BunitContext CreateContext(IServiceConfigurationOperation? settings = null, OperateServiceDetail? service = null)

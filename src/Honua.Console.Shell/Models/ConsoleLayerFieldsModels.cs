@@ -38,6 +38,8 @@ public sealed record ConsoleLayerField
     public string? DefaultValueText { get; init; }
 
     public bool Hidden { get; init; }
+
+    public bool Removed { get; init; }
 }
 
 public enum ConsoleDomainKind
@@ -48,6 +50,16 @@ public enum ConsoleDomainKind
 }
 
 public sealed record ConsoleCodedValue(string Code, string Label);
+
+// An empty coded-value list clears the domain.
+public sealed record ConsoleCodedValueDomainChange
+{
+    public required string FieldName { get; init; }
+
+    public required string DomainName { get; init; }
+
+    public IReadOnlyList<ConsoleCodedValue> CodedValues { get; init; } = [];
+}
 
 public sealed record ConsoleDomainAuthoring
 {
@@ -81,3 +93,57 @@ public enum ConsoleDefaultValueIntent
 }
 
 public sealed record ConsoleSetDomainResult : ConsoleOperationResult<ConsoleSetDomainResult>;
+
+public sealed record ConsoleFieldConfigurationChange
+{
+    public required string FieldName { get; init; }
+
+    public string? Alias { get; init; }
+
+    public bool Hidden { get; init; }
+}
+
+public static class ConsoleLayerFieldTypeFormatter
+{
+    public static string Format(string? fieldType) => fieldType switch
+    {
+        null or "" => "—",
+        "esriFieldTypeString" => "String",
+        "esriFieldTypeInteger" => "Integer",
+        "esriFieldTypeSmallInteger" => "Small integer",
+        "esriFieldTypeBigInteger" => "Big integer",
+        "esriFieldTypeDouble" => "Double",
+        "esriFieldTypeSingle" => "Float",
+        "esriFieldTypeDate" => "Date",
+        "esriFieldTypeDateOnly" => "Date only",
+        "esriFieldTypeTimeOnly" => "Time only",
+        "esriFieldTypeTimestampOffset" => "Timestamp",
+        "esriFieldTypeOID" => "Object ID",
+        "esriFieldTypeGlobalID" => "Global ID",
+        "esriFieldTypeGUID" => "GUID",
+        "esriFieldTypeGeometry" => "Geometry",
+        "esriFieldTypeBlob" => "Binary",
+        _ => fieldType,
+    };
+}
+
+public sealed record ConsoleSyncSchemaResult : ConsoleOperationResult<ConsoleSyncSchemaResult>
+{
+    public bool Unsupported { get; init; }
+
+    public IReadOnlyList<string> AddedFields { get; init; } = [];
+
+    public IReadOnlyList<string> RemovedFields { get; init; } = [];
+
+    public IReadOnlyList<string> UpdatedFields { get; init; } = [];
+
+    public int TotalFieldCount { get; init; }
+
+    public static ConsoleSyncSchemaResult NotSupported(string detail) => new()
+    {
+        Succeeded = false,
+        Unsupported = true,
+        State = "Unsupported",
+        Detail = detail,
+    };
+}

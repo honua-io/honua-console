@@ -214,7 +214,7 @@ public sealed class DiscoveryMetadataEditorTests
         page.WaitForAssertion(() => Assert.Equal(DiscoveryMetadataAddress.ForService("svc"), client.LastAddress));
         Assert.NotNull(page.Find("[data-save-protocols]"));
         Assert.NotNull(page.Find("[data-save-access]"));
-        Assert.Contains("Unsupported", page.Find("[data-mapserver-unsupported]").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("[data-mapserver-unsupported]"));
         Assert.Empty(page.FindAll("[data-save-mapserver]"));
         Assert.Contains("Compatibility default", page.Markup, StringComparison.Ordinal);
     }

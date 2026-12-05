@@ -8,12 +8,23 @@ public sealed class CreateAdminApiKeyRequest
 
     public IReadOnlyList<string> Permissions { get; init; } = [];
 
+    public string? Kind { get; init; }
+
     public DateTimeOffset? ExpiresAt { get; init; }
 
     public IReadOnlyList<string>? AllowedReferrers { get; init; }
 
     public IReadOnlyList<string>? AllowedIpRanges { get; init; }
 }
+
+public sealed class UpdateAdminApiKeyRestrictionsRequest
+{
+    public IReadOnlyList<string>? AllowedReferrers { get; init; }
+
+    public IReadOnlyList<string>? AllowedIpRanges { get; init; }
+}
+
+public sealed record AdminApiKeyRestrictionsUpdate(Guid Id, UpdateAdminApiKeyRestrictionsRequest Restrictions);
 
 public sealed class AdminApiKeyResponse
 {
@@ -22,6 +33,8 @@ public sealed class AdminApiKeyResponse
     public required string Name { get; init; }
 
     public required string KeyPrefix { get; init; }
+
+    public string Kind { get; init; } = "standard";
 
     public IReadOnlyList<string> Permissions { get; init; } = [];
 

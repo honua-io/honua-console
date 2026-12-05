@@ -15,7 +15,7 @@ await runV4PagePresentation({
     if (!name.endsWith("-unbound") && !name.endsWith("-protocols") && !name.endsWith("-access") && !name.endsWith("-limits")) {
       assert.equal(await page.locator("a[href='/console/operate/resources/conn-1-layer-1']").count(), 1);
     }
-    assert.equal(await page.getByRole("tab").count(), 4);
+    assert.equal(await page.getByRole("tab").count(), 5);
     assert.equal(await page.locator("[role='tab'][aria-selected='true'][tabindex='0']").count(), 1);
     assert.equal(await page.locator("[role='tabpanel']:visible").count(), 1);
     const active = page.locator("[role='tab'][aria-selected='true']");
@@ -29,12 +29,12 @@ await runV4PagePresentation({
     });
     await active.focus();
     await page.keyboard.press("End");
-    assert.equal(await page.evaluate(() => document.activeElement.id), "service-limits-tab");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "service-general-tab");
     await page.keyboard.press("Home");
     assert.equal(await page.evaluate(() => document.activeElement.id), "service-layers-tab");
     await active.focus();
     if (name.endsWith("-access")) {
-      assert.equal(await page.locator("[data-allowed-roles]").inputValue(), "surveyors");
+      assert.equal(await page.locator("[data-allowed-role-pill='surveyors']:visible").count(), 1);
       assert.equal(await page.locator("[data-save-access]:visible").count(), 1);
     } else if (name.endsWith("-protocols")) {
       assert.equal(await page.locator("[data-save-protocols]:visible").count(), 1);
@@ -44,7 +44,7 @@ await runV4PagePresentation({
       assert.equal(await page.locator("[data-save-protocols]").count(), 0);
     } else if (name.endsWith("-limits")) {
       assert.equal(await page.locator("#service-limits-panel table:visible").count(), 1);
-      assert.equal(await page.locator("[data-mapserver-unsupported]:visible").count(), 1);
+      assert.equal(await page.locator("[data-mapserver-unsupported]").count(), 0);
     }
   },
 });

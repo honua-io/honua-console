@@ -35,10 +35,11 @@ public sealed class HonuaServerConsoleLayerFilterOperation : IConsoleLayerFilter
 
     public async Task<ConsoleSetLayerFilterResult> SaveFilterAsync(
         int layerId,
-        string expression,
-        string language,
+        ConsoleLayerFilterDraft draft,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(draft);
+        var (expression, language) = (draft.Expression, draft.Language);
         if (string.IsNullOrWhiteSpace(expression))
         {
             return new ConsoleSetLayerFilterResult

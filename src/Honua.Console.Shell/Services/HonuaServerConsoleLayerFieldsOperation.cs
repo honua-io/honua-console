@@ -1,17 +1,53 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Http;
 using System.Text.Json;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Services;
 
-public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFieldsOperation
+public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFieldsOperation, IDisposable
 {
+    private const string ApiKeyHeader = "X-API-Key";
+
     private readonly IHonuaAdminOperateClient _client;
+    private readonly HttpClient? _syncHttpClient;
+    private readonly bool _ownsSyncHttpClient;
+    private readonly string? _adminApiKey;
 
     public HonuaServerConsoleLayerFieldsOperation(IHonuaAdminOperateClient client)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public HonuaServerConsoleLayerFieldsOperation(
+        IHonuaAdminOperateClient client,
+        IServiceProvider serviceProvider)
+    {
+        _client = client ?? throw new ArgumentNullException(nameof(client));
+        _syncHttpClient = CreateSyncHttpClient(client, serviceProvider);
+        _ownsSyncHttpClient = _syncHttpClient is not null;
+    }
+
+    public HonuaServerConsoleLayerFieldsOperation(
+        IHonuaAdminOperateClient client,
+        HttpClient? syncHttpClient,
+        string? adminApiKey = null)
+    {
+        _client = client ?? throw new ArgumentNullException(nameof(client));
+        _syncHttpClient = syncHttpClient;
+        _adminApiKey = string.IsNullOrWhiteSpace(adminApiKey) ? null : adminApiKey.Trim();
+    }
+
+    public void Dispose()
+    {
+        if (_ownsSyncHttpClient)
+        {
+            _syncHttpClient?.Dispose();
+        }
     }
 
     public async Task<ConsoleLayerFields> GetFieldsAsync(int layerId, CancellationToken cancellationToken = default)
@@ -52,11 +88,11 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
     public async Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(
         int layerId,
-        string fieldName,
-        string domainName,
-        IReadOnlyList<ConsoleCodedValue> codedValues,
+        ConsoleCodedValueDomainChange change,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(change);
+        var (fieldName, domainName, codedValues) = (change.FieldName, change.DomainName, change.CodedValues);
         ArgumentException.ThrowIfNullOrWhiteSpace(fieldName);
 
         var currentResult = await GetCurrentFieldAsync(layerId, fieldName, cancellationToken).ConfigureAwait(false);
@@ -209,11 +245,11 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
     public async Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(
         int layerId,
-        string fieldName,
-        string? alias,
-        bool hidden,
+        ConsoleFieldConfigurationChange change,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(change);
+        var (fieldName, alias, hidden) = (change.FieldName, change.Alias, change.Hidden);
         ArgumentException.ThrowIfNullOrWhiteSpace(fieldName);
 
         var currentResult = await GetCurrentFieldAsync(layerId, fieldName, cancellationToken).ConfigureAwait(false);
@@ -257,6 +293,305 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             State = issue?.State ?? "Unavailable",
             Detail = ConfigurationIssueDetail(issue, fieldName),
         };
+    }
+
+    public async Task<ConsoleSetDomainResult> SetFieldsConfigurationAsync(
+        int layerId,
+        IReadOnlyList<ConsoleFieldConfigurationChange> changes,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.Count == 0)
+        {
+            return new() { Succeeded = true, State = "Unchanged", Detail = "No field changes to save." };
+        }
+
+        if (changes.Count == 1)
+        {
+            return await SetFieldConfigurationAsync(layerId, changes[0], cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var currentResult = await _client.GetLayerFieldsAsync(layerId, cancellationToken).ConfigureAwait(false);
+        if (currentResult.Data is null)
+        {
+            return Failure(
+                currentResult.Issue?.State ?? "Unavailable",
+                currentResult.Issue?.Detail ?? "The current field configuration could not be read before updating it.");
+        }
+
+        var (updates, validationFailure) = BuildBatchFieldUpdates(currentResult.Data.Fields, changes);
+        if (validationFailure is not null)
+        {
+            return validationFailure;
+        }
+
+        var result = await _client.UpdateLayerFieldsAsync(layerId, new HonuaAdminLayerFieldsUpdate { Fields = updates! }, cancellationToken)
+            .ConfigureAwait(false);
+        return result.Data is not null
+            ? new() { Succeeded = true, State = "Updated", Detail = $"Saved configuration changes for {updates!.Count} field(s)." }
+            : Failure(result.Issue?.State ?? "Unavailable", result.Issue?.Detail ?? "The Honua server did not accept the field configuration update.");
+    }
+
+    private static (List<HonuaAdminLayerFieldUpdate>? Updates, ConsoleSetDomainResult? Failure) BuildBatchFieldUpdates(
+        IReadOnlyList<HonuaAdminLayerField>? existingFields,
+        IReadOnlyList<ConsoleFieldConfigurationChange> changes)
+    {
+        var currentByName = (existingFields ?? [])
+            .Where(candidate => !string.IsNullOrWhiteSpace(candidate.Name))
+            .ToDictionary(candidate => candidate.Name!, StringComparer.Ordinal);
+
+        var updates = new List<HonuaAdminLayerFieldUpdate>(changes.Count);
+        foreach (var change in changes)
+        {
+            if (string.IsNullOrWhiteSpace(change.FieldName))
+            {
+                return (null, Failure("Invalid", "Field name cannot be empty."));
+            }
+
+            if (!currentByName.TryGetValue(change.FieldName, out var current))
+            {
+                return (null, Failure("Missing", $"Field '{change.FieldName}' was not returned by the field metadata endpoint."));
+            }
+
+            updates.Add(new HonuaAdminLayerFieldUpdate
+            {
+                Name = change.FieldName,
+                Alias = string.IsNullOrWhiteSpace(change.Alias) ? null : change.Alias.Trim(),
+                Domain = current.Domain,
+                Hidden = change.Hidden,
+            });
+        }
+
+        return (updates, null);
+    }
+
+    public async Task<ConsoleSyncSchemaResult> SyncSchemaAsync(
+        int layerId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_syncHttpClient is null)
+        {
+            return ConsoleSyncSchemaResult.NotSupported(
+                "Schema sync is unavailable because no server HTTP client is bound for this connection.");
+        }
+
+        using var request = CreateSyncSchemaRequest(layerId);
+        try
+        {
+            using var response = await _syncHttpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return InterpretSyncSchemaResponse(response.StatusCode, body);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
+        {
+            return SyncFailure("Unavailable", "The Honua server could not be reached to sync the table schema. Check that the server is running and try again.");
+        }
+        catch (JsonException)
+        {
+            return SyncFailure("Unavailable", "The Honua server returned an unexpected response while syncing the table schema.");
+        }
+    }
+
+    private HttpRequestMessage CreateSyncSchemaRequest(int layerId)
+    {
+        var path = $"/api/v1/admin/metadata/layers/{layerId}/sync-schema";
+        var requestUri = _syncHttpClient!.BaseAddress is not null
+            ? new Uri(path, UriKind.Relative)
+            : new Uri(_client.BaseUri, path);
+        var request = new HttpRequestMessage(HttpMethod.Post, requestUri);
+        if (_adminApiKey is not null)
+        {
+            request.Headers.TryAddWithoutValidation(ApiKeyHeader, _adminApiKey);
+        }
+
+        return request;
+    }
+
+    private static ConsoleSyncSchemaResult InterpretSyncSchemaResponse(HttpStatusCode statusCode, string body)
+    {
+        if (statusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
+        {
+            return ConsoleSyncSchemaResult.NotSupported(
+                $"This Honua server does not expose schema sync yet (HTTP {(int)statusCode}). Upgrade honua-server to re-introspect PostGIS table columns.");
+        }
+
+        if (statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            return SyncFailure(
+                statusCode == HttpStatusCode.Unauthorized ? "Unauthorized" : "Forbidden",
+                "You do not have permission to sync this layer's table schema.");
+        }
+
+        if ((int)statusCode is < 200 or >= 300)
+        {
+            var state = statusCode switch
+            {
+                HttpStatusCode.BadRequest => "Invalid",
+                HttpStatusCode.Conflict => "Conflict",
+                _ => "Unavailable",
+            };
+            return SyncFailure(state, ExtractErrorDetail(body) ?? $"The Honua server could not sync this layer's schema (HTTP {(int)statusCode}).");
+        }
+
+        return ParseSyncSchemaSuccess(body);
+    }
+
+    private static ConsoleSyncSchemaResult SyncFailure(string state, string detail) =>
+        new() { Succeeded = false, State = state, Detail = detail };
+
+    private static HttpClient? CreateSyncHttpClient(IHonuaAdminOperateClient client, IServiceProvider? serviceProvider)
+    {
+        if (serviceProvider is null || client.BaseUri is null)
+        {
+            return null;
+        }
+
+        if (serviceProvider.GetService<IHonuaServerBoundClientFactory>() is { } factory)
+        {
+            return factory.CreateServerBoundClient(client.BaseUri);
+        }
+
+        if (serviceProvider.GetService<IConsoleEnvironmentProfileStore>() is null
+            || serviceProvider.GetService<IConsoleAccountSessionStore>() is null)
+        {
+            return null;
+        }
+
+        return HonuaServerClientFactory.Create(serviceProvider, client.BaseUri);
+    }
+
+    private static ConsoleSyncSchemaResult ParseSyncSchemaSuccess(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return new() { Succeeded = true, State = "Synced", Detail = "Table schema synced." };
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return new() { Succeeded = true, State = "Synced", Detail = "Table schema synced." };
+        }
+
+        if (root.TryGetProperty("success", out var successProp) && successProp.ValueKind == JsonValueKind.False)
+        {
+            return SyncFailure("Rejected", ExtractErrorDetail(body) ?? "The Honua server rejected the schema sync request.");
+        }
+
+        var payload = root.TryGetProperty("data", out var dataProp) && dataProp.ValueKind == JsonValueKind.Object
+            ? dataProp
+            : root;
+        var added = ReadStringArray(payload, "addedFields");
+        var removed = ReadStringArray(payload, "removedFields");
+        var updated = ReadStringArray(payload, "updatedFields");
+        var total = payload.TryGetProperty("fields", out var fieldsProp) && fieldsProp.ValueKind == JsonValueKind.Array
+            ? fieldsProp.GetArrayLength()
+            : 0;
+
+        var result = new ConsoleSyncSchemaResult
+        {
+            Succeeded = true,
+            State = "Synced",
+            AddedFields = added,
+            RemovedFields = removed,
+            UpdatedFields = updated,
+            TotalFieldCount = total,
+        };
+        return result with { Detail = FormatSyncSchemaSummary(result) };
+    }
+
+    private static string FormatSyncSchemaSummary(ConsoleSyncSchemaResult sync)
+    {
+        if (sync.AddedFields.Count == 0 && sync.RemovedFields.Count == 0 && sync.UpdatedFields.Count == 0)
+        {
+            return sync.TotalFieldCount > 0
+                ? $"Schema is already up to date ({sync.TotalFieldCount} field(s))."
+                : "Schema is already up to date.";
+        }
+
+        var summaryParts = new List<string>();
+        if (sync.AddedFields.Count > 0) summaryParts.Add($"{sync.AddedFields.Count} added ({FormatFieldPreview(sync.AddedFields)})");
+        if (sync.RemovedFields.Count > 0) summaryParts.Add($"{sync.RemovedFields.Count} removed ({FormatFieldPreview(sync.RemovedFields)})");
+        if (sync.UpdatedFields.Count > 0) summaryParts.Add($"{sync.UpdatedFields.Count} updated ({FormatFieldPreview(sync.UpdatedFields)})");
+        return $"Table schema synced: {string.Join(", ", summaryParts)}.";
+    }
+
+    private static IReadOnlyList<string> ReadStringArray(JsonElement obj, string propertyName)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, propertyName, StringComparison.OrdinalIgnoreCase)
+                && prop.Value.ValueKind == JsonValueKind.Array)
+            {
+                var items = new List<string>();
+                foreach (var item in prop.Value.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } value)
+                    {
+                        items.Add(value);
+                    }
+                }
+
+                return items;
+            }
+        }
+
+        return [];
+    }
+
+    private static string FormatFieldPreview(IReadOnlyList<string> names)
+    {
+        const int maxShown = 4;
+        if (names.Count <= maxShown)
+        {
+            return string.Join(", ", names);
+        }
+
+        return $"{string.Join(", ", names.Take(maxShown))}, +{names.Count - maxShown} more";
+    }
+
+    private static string? ExtractErrorDetail(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            foreach (var key in new[] { "detail", "message", "error", "title" })
+            {
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    if (string.Equals(prop.Name, key, StringComparison.OrdinalIgnoreCase)
+                        && prop.Value.ValueKind == JsonValueKind.String)
+                    {
+                        var text = prop.Value.GetString();
+                        if (!string.IsNullOrWhiteSpace(text))
+                        {
+                            return text.Trim();
+                        }
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
     }
 
     private static ConsoleSetDomainResult Failure(string state, string detail) =>

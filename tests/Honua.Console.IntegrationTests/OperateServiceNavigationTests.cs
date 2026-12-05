@@ -19,13 +19,13 @@ public sealed class OperateServiceNavigationTests
         var page = context.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, "first"));
 
         page.Render(p => p.Add(c => c.ServiceName, "second"));
-        page.WaitForAssertion(() => Assert.Equal("second-role", page.Find("[data-allowed-roles]").GetAttribute("value")));
+        page.WaitForAssertion(() => Assert.Equal(["second-role"], ReadRolePills(page)));
         var renders = page.RenderCount;
         await page.InvokeAsync(() => operation.First.SetResult(Settings("first")));
 
         page.WaitForState(() => page.RenderCount > renders);
         Assert.Equal("second", page.Find("[data-service-detail]").GetAttribute("data-service-detail"));
-        Assert.Equal("second-role", page.Find("[data-allowed-roles]").GetAttribute("value"));
+        Assert.Equal(["second-role"], ReadRolePills(page));
         var registry = context.Services.GetRequiredService<ConsoleAgentContextRegistry>();
         Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount);
         Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
@@ -64,7 +64,7 @@ public sealed class OperateServiceNavigationTests
         Assert.Equal(enabled ? 1 : 0, registry.Current.Unsaved.PendingOperationCount);
         Assert.True(page.Find($"[data-save-{editor}]").HasAttribute("disabled"));
         Assert.DoesNotContain("Previous service saved", page.Markup);
-        Assert.Equal("second-role", page.Find("[data-allowed-roles]").GetAttribute("value"));
+        Assert.Equal(["second-role"], ReadRolePills(page));
         await page.InvokeAsync(() => operation.SecondSave.SetResult(new()
         {
             Succeeded = true,
@@ -87,12 +87,12 @@ public sealed class OperateServiceNavigationTests
         var operation = new DelayedSettingsOperation { DelayFirstSettings = false };
         context.Services.AddSingleton<IServiceConfigurationOperation>(operation);
         var page = context.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, "first"));
-        page.Find("[data-allowed-roles]").Input("unsaved-role");
+        ReplaceReadRoles(page, "unsaved-role");
         page.Find("[data-protocol='Wms']").Change(true);
         if (enabled) page.Find($"#service-{editor}-tab").Click();
         var save = page.Find($"[data-save-{editor}]").ClickAsync(new());
 
-        page.Find("[data-allowed-roles]").Input("newer-role");
+        ReplaceReadRoles(page, "newer-role");
         page.Find("[data-protocol='FeatureServer']").Change(false);
         await page.InvokeAsync(() => operation.FirstSave.SetResult(new()
         {
@@ -101,7 +101,7 @@ public sealed class OperateServiceNavigationTests
         }));
         await save;
 
-        Assert.Equal("newer-role", page.Find("[data-allowed-roles]").GetAttribute("value"));
+        Assert.Equal(["newer-role"], ReadRolePills(page));
         Assert.False(page.Find("[data-protocol='FeatureServer']").HasAttribute("checked"));
         Assert.True(page.Find("[data-protocol='Wms']").HasAttribute("checked"));
         Assert.Equal(enabled ? 2 : 0,
@@ -126,16 +126,16 @@ public sealed class OperateServiceNavigationTests
 
         page.Find("[data-allow-anonymous]").Change(true);
         page.Find("[data-allow-anonymous-write]").Change(true);
-        page.Find("[data-allowed-roles]").Input("draft-reader");
-        page.Find("[data-allowed-write-roles]").Input("draft-writer");
+        ReplaceReadRoles(page, "draft-reader");
+        ReplaceWriteRoles(page, "draft-writer");
         page.Find("[data-protocol='Wms']").Change(true);
         await page.InvokeAsync(() => operation.Refresh.SetResult(Settings("first")));
         await save;
 
         Assert.True(page.Find("[data-allow-anonymous]").HasAttribute("checked"));
         Assert.True(page.Find("[data-allow-anonymous-write]").HasAttribute("checked"));
-        Assert.Equal("draft-reader", page.Find("[data-allowed-roles]").GetAttribute("value"));
-        Assert.Equal("draft-writer", page.Find("[data-allowed-write-roles]").GetAttribute("value"));
+        Assert.Equal(["draft-reader"], ReadRolePills(page));
+        Assert.Equal(["draft-writer"], WriteRolePills(page));
         Assert.True(page.Find("[data-protocol='Wms']").HasAttribute("checked"));
         Assert.Equal(enabled ? 5 : 0,
             context.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current.Unsaved.ChangedFieldCount);
@@ -151,14 +151,14 @@ public sealed class OperateServiceNavigationTests
         context.Services.AddSingleton<IServiceConfigurationOperation>(operation);
         var page = context.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, "first"));
         if (enabled) page.Find("#service-access-tab").Click();
-        page.Find("[data-allowed-roles]").Input("reader,writer");
-        page.Find("[data-allowed-write-roles]").Input("editor,admin");
+        ReplaceReadRoles(page, "reader,writer");
+        ReplaceWriteRoles(page, "editor,admin");
         var save = page.Find("[data-save-access]").ClickAsync(new());
         await page.InvokeAsync(() => operation.FirstSave.SetResult(new() { Succeeded = true, State = "Updated" }));
         await operation.RefreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        page.Find("[data-allowed-roles]").Input("reader,writer,newer");
-        page.Find("[data-allowed-write-roles]").Input("editor,admin,newer");
+        AddReadRoles(page, "newer");
+        AddWriteRoles(page, "newer");
         await page.InvokeAsync(() => operation.Refresh.SetResult(Settings("first") with
         {
             AllowedRoles = ["reader", "writer"],
@@ -166,8 +166,8 @@ public sealed class OperateServiceNavigationTests
         }));
         await save;
 
-        Assert.Equal("reader,writer,newer", page.Find("[data-allowed-roles]").GetAttribute("value"));
-        Assert.Equal("editor,admin,newer", page.Find("[data-allowed-write-roles]").GetAttribute("value"));
+        Assert.Equal(["newer", "reader", "writer"], ReadRolePills(page));
+        Assert.Equal(["admin", "editor", "newer"], WriteRolePills(page));
         Assert.Equal(enabled ? 2 : 0,
             context.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current.Unsaved.ChangedFieldCount);
     }
@@ -183,7 +183,7 @@ public sealed class OperateServiceNavigationTests
         var operation = new DelayedSettingsOperation { DelayFirstSettings = false, DelayRefresh = true };
         context.Services.AddSingleton<IServiceConfigurationOperation>(operation);
         var page = context.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, "first"));
-        page.Find("[data-allowed-roles]").Input("submitted-role");
+        ReplaceReadRoles(page, "submitted-role");
         page.Find("[data-protocol='Wms']").Change(true);
         if (enabled) page.Find($"#service-{editor}-tab").Click();
         var save = page.Find($"[data-save-{editor}]").ClickAsync(new());
@@ -195,8 +195,7 @@ public sealed class OperateServiceNavigationTests
         await page.InvokeAsync(() => operation.Refresh.SetResult(persisted));
         await save;
 
-        Assert.Equal(editor == "protocols" ? "submitted-role" : "canonical-role",
-            page.Find("[data-allowed-roles]").GetAttribute("value"));
+        Assert.Equal([editor == "protocols" ? "submitted-role" : "canonical-role"], ReadRolePills(page));
         Assert.Equal(editor == "access", page.Find("[data-allow-anonymous]").HasAttribute("checked"));
         Assert.Equal(editor == "access", page.Find("[data-protocol='FeatureServer']").HasAttribute("checked"));
         Assert.True(page.Find("[data-protocol='Wms']").HasAttribute("checked"));
@@ -226,14 +225,50 @@ public sealed class OperateServiceNavigationTests
             button => Assert.True(button.HasAttribute("disabled")));
 
         page.Find("[data-protocol='Wms']").Change(true);
-        page.Find("[data-allowed-roles]").Input("newer-role");
+        ReplaceReadRoles(page, "newer-role");
         await page.InvokeAsync(() => operation.Refresh.SetResult(Settings("first")));
         await save;
 
         Assert.All(page.FindAll("[data-save-protocols], [data-save-access]"),
             button => Assert.False(button.HasAttribute("disabled")));
         Assert.True(page.Find("[data-protocol='Wms']").HasAttribute("checked"));
-        Assert.Equal("newer-role", page.Find("[data-allowed-roles]").GetAttribute("value"));
+        Assert.Equal(["newer-role"], ReadRolePills(page));
+    }
+
+    private static string[] ReadRolePills(IRenderedComponent<OperateServiceDetailPage> page) =>
+        page.FindAll("[data-allowed-role-pill]").Select(el => el.GetAttribute("data-allowed-role-pill")!).ToArray();
+
+    private static string[] WriteRolePills(IRenderedComponent<OperateServiceDetailPage> page) =>
+        page.FindAll("[data-allowed-write-role-pill]").Select(el => el.GetAttribute("data-allowed-write-role-pill")!).ToArray();
+
+    private static void AddReadRoles(IRenderedComponent<OperateServiceDetailPage> page, string roles)
+    {
+        page.Find("[data-allowed-roles-custom]").Input(roles);
+        page.Find("[data-allowed-roles-add]").Click();
+    }
+
+    private static void AddWriteRoles(IRenderedComponent<OperateServiceDetailPage> page, string roles)
+    {
+        page.Find("[data-allowed-write-roles-custom]").Input(roles);
+        page.Find("[data-allowed-write-roles-add]").Click();
+    }
+
+    private static void ReplaceReadRoles(IRenderedComponent<OperateServiceDetailPage> page, string roles)
+    {
+        while (page.FindAll("[data-allowed-role-pill] button").Count > 0)
+        {
+            page.FindAll("[data-allowed-role-pill] button")[0].Click();
+        }
+        AddReadRoles(page, roles);
+    }
+
+    private static void ReplaceWriteRoles(IRenderedComponent<OperateServiceDetailPage> page, string roles)
+    {
+        while (page.FindAll("[data-allowed-write-role-pill] button").Count > 0)
+        {
+            page.FindAll("[data-allowed-write-role-pill] button")[0].Click();
+        }
+        AddWriteRoles(page, roles);
     }
 
     [Fact]

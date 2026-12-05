@@ -217,12 +217,16 @@ public sealed class DiscoveryMetadataCapabilitiesTests
     public void RuntimeSettingsPage_RemainsReadOnly()
     {
         using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         context.Services.AddSingleton<IOperateTransitionDataSource>(new ReadOnlySettingsSource());
 
         var page = context.Render<OperateSettingsPage>();
 
-        Assert.Empty(page.FindAll("input,select,textarea,button"));
+        Assert.Empty(page.FindAll("input,select,textarea"));
+        var settingsTabs = page.FindAll("[role='tablist'][aria-label='Server settings sections'] > button[role='tab']");
+        Assert.NotEmpty(settingsTabs);
+        Assert.Equal(settingsTabs.Count, page.FindAll("button").Count);
     }
 
     private static IRenderedComponent<DiscoveryMetadataEditor> RenderServiceEditor(BunitContext context) =>

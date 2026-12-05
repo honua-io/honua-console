@@ -1,15 +1,17 @@
 @page "/operate/connections"
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
 @inject IOperateTransitionDataSource OperateData
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
 
 <ConsoleAgentContext Context="@AgentContext" />
 
-<section class="console-page operate-connections-page">
+<section class="console-page operate-connections-page" data-connections-page>
     @if (V4Enabled)
     {
         <ConsolePageHeading Title="Data connections">
-            <ChildContent><p>Connection tests report structured checks and safe evidence before datasets or services use the source.</p></ChildContent>
+            <ChildContent><p>Manage PostgreSQL/PostGIS, SQL Server, MySQL, Oracle, and Amazon S3 sources for your GIS layers.</p></ChildContent>
             <Actions>@ConnectionActions</Actions>
         </ConsolePageHeading>
     }
@@ -18,12 +20,20 @@
         <div class="console-page-heading">
             <p class="console-kicker">Operate / Connections</p>
             <h1>Data Connections</h1>
-            <p>Connection tests report structured checks and safe evidence for operators before datasets or services use the source.</p>
+            <p>Manage PostgreSQL/PostGIS, SQL Server, MySQL, Oracle, and Amazon S3 sources for your GIS layers.</p>
         </div>
         @ConnectionActions
     }
 
     <ConsoleConnectionNotice Heading="Could not read data connections" States="_states" OnRetry="LoadAsync" />
+
+    @if (_actionNotice is { } notice)
+    {
+        <div class="console-panel @(notice.Succeeded ? "console-state-success" : "console-state-warning")" role="status" data-connection-action-result>
+            <p class="console-kicker">@notice.Title</p>
+            <p>@notice.Detail</p>
+        </div>
+    }
 
     @if (_loading)
     {
@@ -48,20 +58,20 @@
 
 @code {
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
+    private IConsoleConnectionCreateOperation? ConnectionOps => Services.GetService<IConsoleConnectionCreateOperation>();
+
     private ConsoleAgentPageContext AgentContext => new()
     {
         Route = "/operate/connections",
         Entities = _connections.Select(connection => ConsoleAgentEntity.ForConnection(connection.Id)).ToArray(),
-        Unsaved = new() { PendingOperationCount = _loading ? 1 : 0 }
+        Unsaved = new() { PendingOperationCount = (_loading ? 1 : 0) + (_busyConnectionId is not null ? 1 : 0) }
     };
+
     private RenderFragment ConnectionActions => @<text>
-<div class="@(V4Enabled ? "console-panel-actions" : "console-toolbar")">
-        <a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/connections/new")">Add Connection</a>
-        <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@Navigation.ToConsoleHref("/operate/connections/new/object-storage")" data-add-object-storage>Add object storage</a>
-        <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@Navigation.ToConsoleHref("/operate/publishing/quick")">Publish a layer</a>
-        <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@Navigation.ToConsoleHref("/operate/resources/import")">Import a file</a>
-        <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@Navigation.ToConsoleHref("/operate/import/service")">Import from a service</a>
-    </div></text>;
+        <div class="@(V4Enabled ? "console-panel-actions" : "console-toolbar")">
+            <a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/connections/new")" data-add-connection>Add Connection</a>
+        </div></text>;
+
     private RenderFragment ConnectionTable => @<text>
         <ConsoleTableRegion Class="console-table-wrap" Label="@(V4Enabled ? "Connection table" : "Connections")">
             <table class="console-table">
@@ -72,34 +82,84 @@
                         <th scope="col">Target</th>
                         <th scope="col">Status</th>
                         <th scope="col">Last tested</th>
-                        <th scope="col">Diagnostics</th>
+                        <th scope="col">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var connection in _connections)
                     {
-                        <tr>
+                        var connId = connection.Id;
+                        var isBusy = string.Equals(_busyConnectionId, connId, StringComparison.OrdinalIgnoreCase);
+                        var isConfirmingDelete = string.Equals(_confirmDeleteId, connId, StringComparison.OrdinalIgnoreCase);
+                        <tr data-connection-row="@connId">
                             <td>
-                                <a href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForConnection(connection.Id)))">@connection.Name</a>
-                                <small>@connection.Principal</small>
-                                @if (IsObjectStorage(connection) && Guid.TryParse(connection.Id, out var bucketConnectionId))
+                                <a href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForConnection(connId)))">@connection.Name</a>
+                                @if (!string.IsNullOrWhiteSpace(connection.Principal))
+                                {
+                                    <small>@connection.Principal</small>
+                                }
+                                @if (IsObjectStorage(connection) && Guid.TryParse(connId, out var bucketConnectionId))
                                 {
                                     <a href="@Navigation.ToConsoleHref($"/operate/connections/{bucketConnectionId:D}/objects")" data-browse-bucket>Browse files</a>
                                 }
                             </td>
-                            <td>@connection.Provider</td>
+                            <td>@FormatProvider(connection.Provider)</td>
                             <td>@connection.Target</td>
-                            <td><span class="@StatusClass(connection.Status)">@connection.Status</span></td>
+                            <td>
+                                <span class="@StatusClass(connection.Status)">@connection.Status</span>
+                                @if (connection.LastDiagnostic is { } diag)
+                                {
+                                    <small><a href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForConnection(connId)) + "/diagnostics")">@diag.FailureCode</a></small>
+                                }
+                            </td>
                             <td>@connection.LastTested</td>
                             <td>
-                                @if (connection.LastDiagnostic is null)
-                                {
-                                    <span class="console-muted">No active diagnostic</span>
-                                }
-                                else
-                                {
-                                    <a href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForConnection(connection.Id)) + "/diagnostics")">@connection.LastDiagnostic.FailureCode</a>
-                                }
+                                <div class="console-action-row">
+                                    @if (ConnectionOps is not null)
+                                    {
+                                        <button type="button"
+                                                class="console-button console-button-secondary console-button-small"
+                                                disabled="@(_busyConnectionId is not null)"
+                                                data-connection-row-test="@connId"
+                                                @onclick="() => TestRowAsync(connection)">
+                                            @(isBusy && _busyAction == "test" ? "Testing…" : "Test")
+                                        </button>
+                                    }
+                                    <a class="console-button-link console-button-secondary console-button-small"
+                                       href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForConnection(connId)))"
+                                       data-connection-row-manage="@connId">
+                                        Manage
+                                    </a>
+                                    @if (ConnectionOps is not null)
+                                    {
+                                        @if (isConfirmingDelete)
+                                        {
+                                            <button type="button"
+                                                    class="console-button console-button-danger console-button-small"
+                                                    disabled="@(_busyConnectionId is not null)"
+                                                    data-connection-row-delete-confirm="@connId"
+                                                    @onclick="() => DeleteRowAsync(connection)">
+                                                @(isBusy && _busyAction == "delete" ? "Deleting…" : "Confirm delete")
+                                            </button>
+                                            <button type="button"
+                                                    class="console-button console-button-secondary console-button-small"
+                                                    disabled="@(_busyConnectionId is not null)"
+                                                    @onclick="() => _confirmDeleteId = null">
+                                                Cancel
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button type="button"
+                                                    class="console-button console-button-secondary console-button-small"
+                                                    disabled="@(_busyConnectionId is not null)"
+                                                    data-connection-row-delete="@connId"
+                                                    @onclick="() => _confirmDeleteId = connId">
+                                                Delete
+                                            </button>
+                                        }
+                                    }
+                                </div>
                             </td>
                         </tr>
                     }
@@ -107,7 +167,13 @@
             </table>
         </ConsoleTableRegion></text>;
 
+    private sealed record ActionNotice(bool Succeeded, string Title, string Detail);
+
     private bool _loading = true;
+    private string? _busyConnectionId;
+    private string? _busyAction;
+    private string? _confirmDeleteId;
+    private ActionNotice? _actionNotice;
     private IReadOnlyList<OperateConnectionSummary> _connections = Array.Empty<OperateConnectionSummary>();
     private IReadOnlyList<OperateCapabilityState> _states = Array.Empty<OperateCapabilityState>();
 
@@ -128,8 +194,67 @@
         }
     }
 
+    private async Task TestRowAsync(OperateConnectionSummary connection)
+    {
+        if (ConnectionOps is null || _busyConnectionId is not null) return;
+        _confirmDeleteId = null;
+        _actionNotice = null;
+        _busyConnectionId = connection.Id;
+        _busyAction = "test";
+        try
+        {
+            var outcome = await ConnectionOps.TestExistingAsync(connection.Id);
+            _actionNotice = new ActionNotice(
+                outcome.Tested && outcome.IsHealthy,
+                $"{connection.Name}: {outcome.State}",
+                outcome.Detail ?? (outcome.IsHealthy ? "Connection is healthy." : "Connection test failed."));
+            await LoadAsync();
+        }
+        finally
+        {
+            _busyConnectionId = null;
+            _busyAction = null;
+        }
+    }
+
+    private async Task DeleteRowAsync(OperateConnectionSummary connection)
+    {
+        if (ConnectionOps is null || _busyConnectionId is not null) return;
+        _actionNotice = null;
+        _busyConnectionId = connection.Id;
+        _busyAction = "delete";
+        try
+        {
+            var result = await ConnectionOps.DeleteAsync(connection.Id);
+            _confirmDeleteId = null;
+            _actionNotice = new ActionNotice(
+                result.Succeeded,
+                result.Succeeded ? $"Deleted {connection.Name}" : $"Could not delete {connection.Name}",
+                result.Detail ?? result.State);
+            if (result.Succeeded)
+            {
+                await LoadAsync();
+            }
+        }
+        finally
+        {
+            _busyConnectionId = null;
+            _busyAction = null;
+        }
+    }
+
     private static bool IsObjectStorage(OperateConnectionSummary connection) =>
         string.Equals(connection.Provider, "aws-s3", StringComparison.OrdinalIgnoreCase);
+
+    private static string FormatProvider(string? provider) => provider?.Trim().ToLowerInvariant() switch
+    {
+        "postgis" or "postgresql" or "postgres" => "PostgreSQL / PostGIS",
+        "sqlserver" => "SQL Server",
+        "mysql" => "MySQL / MariaDB",
+        "oracle" => "Oracle",
+        "aws-s3" => "Amazon S3",
+        _ => provider ?? "Database"
+    };
 
     private static string StatusClass(string status) =>
         string.Equals(status, "Failed", StringComparison.OrdinalIgnoreCase)

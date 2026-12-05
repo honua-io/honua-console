@@ -24,7 +24,7 @@ public sealed record PolicyAuditTrailReceipt(
     public string TransitionDisplay => $"{PreviousState} -> {NewState}";
 
     public string OccurredAtDisplay => OccurredAt is { } timestamp && timestamp != default
-        ? timestamp.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)
+        ? Services.ConsoleTimestampFormatter.FormatDateTimeWithSeconds(timestamp)
         : "Not reported";
 
     public string ChainStatusLabel => ChainStatus switch

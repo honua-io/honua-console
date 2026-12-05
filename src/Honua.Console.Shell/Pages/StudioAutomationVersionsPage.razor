@@ -105,7 +105,7 @@
                         <dt>Rules / actions</dt>
                         <dd>@version.RuleCount rules · @version.ActionCount actions</dd>
                         <dt>Committed</dt>
-                        <dd>@version.CommittedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</dd>
+                        <dd>@ConsoleTimestampFormatter.FormatDateTime(version.CommittedAt)</dd>
                     </dl>
                     <div class="automation-version-actions">
                         <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => PreviewAsync(version.VersionId)">View body</button>

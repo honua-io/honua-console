@@ -74,3 +74,23 @@ for (const path of ['/share/public', '/studio/form', '/studio/report', '/approva
         history.record({path, label: 'Visited item'}); assert.equal(history.items[0].path, path);
     });
 }
+
+test('recent visits leave the loading text on a page without the agent workspace', async () => {
+    const element = () => ({hidden: false, textContent: '', replaceChildren() {}});
+    const status = {...element(), textContent: 'Loading recent visits for the selected environment…'};
+    const list = element();
+    const home = {querySelector: selector => ({'[data-recent-status]': status, '[data-recent-items]': list})[selector] ?? null};
+    const lifetime = new AbortController();
+    globalThis.document = {body: {}, querySelector: selector => selector === '[data-home-recent]' ? home : null};
+    globalThis.MutationObserver = class { observe() {} disconnect() {} };
+    try {
+        const {mountRecentVisits} = await import('../../src/Honua.Console.Web/wwwroot/js/operator-recent-visits.mjs?standalone');
+        mountRecentVisits(lifetime.signal);
+        assert.equal(status.textContent, 'No recent visits yet.');
+        assert.equal(list.hidden, true);
+    } finally {
+        lifetime.abort();
+        delete globalThis.document;
+        delete globalThis.MutationObserver;
+    }
+});

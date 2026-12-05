@@ -15,6 +15,15 @@ public partial interface IHonuaAdminOperateClient
     Task<HonuaAdminEndpointResult<AdminApiKeyResponse>> RevokeApiKeyAsync(HonuaAdminApiKeyCommand<Guid> command,
         CancellationToken cancellationToken = default) => Task.FromResult(
             HonuaAdminEndpointResult<AdminApiKeyResponse>.FromIssue(new("Unsupported", "API keys", "API-key revocation is unavailable.")));
+
+    Task<HonuaAdminEndpointResult<AdminApiKeySecretResponse>> RotateApiKeyAsync(HonuaAdminApiKeyCommand<Guid> command,
+        CancellationToken cancellationToken = default) => Task.FromResult(
+            HonuaAdminEndpointResult<AdminApiKeySecretResponse>.FromIssue(new("Unsupported", "API keys", "API-key rotation is unavailable.")));
+
+    Task<HonuaAdminEndpointResult<AdminApiKeyResponse>> UpdateApiKeyRestrictionsAsync(
+        HonuaAdminApiKeyCommand<AdminApiKeyRestrictionsUpdate> command,
+        CancellationToken cancellationToken = default) => Task.FromResult(
+            HonuaAdminEndpointResult<AdminApiKeyResponse>.FromIssue(new("Unsupported", "API keys", "API-key restriction updates are unavailable.")));
 }
 
 public sealed partial class HonuaAdminOperateHttpClient
@@ -34,6 +43,19 @@ public sealed partial class HonuaAdminOperateHttpClient
         CancellationToken cancellationToken = default) => SendEnvelopeAsync<AdminApiKeyResponse>(
             () => BoundKeyRequest(Request(HttpMethod.Post, $"{ApiKeysPath}{command.Value:D}/revoke"), command.AuthorityBinding),
             "POST /api/v1/admin/api-keys/{id}/revoke", cancellationToken);
+
+    public Task<HonuaAdminEndpointResult<AdminApiKeySecretResponse>> RotateApiKeyAsync(HonuaAdminApiKeyCommand<Guid> command,
+        CancellationToken cancellationToken = default) => SendEnvelopeAsync<AdminApiKeySecretResponse>(
+            () => BoundKeyRequest(Request(HttpMethod.Post, $"{ApiKeysPath}{command.Value:D}/rotate"), command.AuthorityBinding),
+            "POST /api/v1/admin/api-keys/{id}/rotate", cancellationToken);
+
+    public Task<HonuaAdminEndpointResult<AdminApiKeyResponse>> UpdateApiKeyRestrictionsAsync(
+        HonuaAdminApiKeyCommand<AdminApiKeyRestrictionsUpdate> command,
+        CancellationToken cancellationToken = default) => SendEnvelopeAsync<AdminApiKeyResponse>(
+            () => BoundKeyRequest(
+                JsonRequest(HttpMethod.Patch, $"{ApiKeysPath}{command.Value.Id:D}/restrictions", command.Value.Restrictions),
+                command.AuthorityBinding),
+            "PATCH /api/v1/admin/api-keys/{id}/restrictions", cancellationToken);
 
     private static HttpRequestMessage BoundKeyRequest(HttpRequestMessage request, string binding)
     {

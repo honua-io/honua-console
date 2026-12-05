@@ -12,9 +12,7 @@ public sealed class UnsupportedConsoleLayerFieldsOperation : IConsoleLayerFields
 
     public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(
         int layerId,
-        string fieldName,
-        string domainName,
-        IReadOnlyList<ConsoleCodedValue> codedValues,
+        ConsoleCodedValueDomainChange change,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleSetDomainResult.MissingBinding(BindingDetail));
 
@@ -26,9 +24,18 @@ public sealed class UnsupportedConsoleLayerFieldsOperation : IConsoleLayerFields
 
     public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(
         int layerId,
-        string fieldName,
-        string? alias,
-        bool hidden,
+        ConsoleFieldConfigurationChange change,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleSetDomainResult.MissingBinding(BindingDetail));
+
+    public Task<ConsoleSetDomainResult> SetFieldsConfigurationAsync(
+        int layerId,
+        IReadOnlyList<ConsoleFieldConfigurationChange> changes,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleSetDomainResult.MissingBinding(BindingDetail));
+
+    public Task<ConsoleSyncSchemaResult> SyncSchemaAsync(
+        int layerId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleSyncSchemaResult.MissingBinding(BindingDetail));
 }

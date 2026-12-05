@@ -32,18 +32,17 @@
     {
         <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
         <ConsolePageHeading Title="Deploy">
-            <p>Upgrade the server and promote metadata between environments as approved operations you can roll back. Pull request and reconcile details stay behind each Details toggle.</p>
+            <p>Upgrade the server version or promote configuration between environments with approval and rollback support.</p>
         </ConsolePageHeading>
     }
     else
     {
         <div class="console-page-heading operate-heading">
-            <p class="console-kicker">Operator workflow</p>
+            <p class="console-kicker">Operations</p>
             <h1>Deploy</h1>
             <p>
-                Upgrade the target Honua server and promote metadata across environments as governed,
-                approved, rollback-able operations. The gitops plumbing stays hidden — you approve the
-                outcome here; the PR and reconcile details live behind a Details toggle.
+                Upgrade the Honua server version and promote service and layer changes across environments
+                with approval and rollback support.
             </p>
         </div>
     }
@@ -60,12 +59,10 @@
     <section id="all-operations" class="operate-section" aria-labelledby="all-operations-heading">
         <div class="operate-section-heading">
             <div>
-                @if (!V4Enabled) { <p class="console-kicker">Deploy cockpit</p> }
+                @if (!V4Enabled) { <p class="console-kicker">Deployments</p> }
                 <h2 id="all-operations-heading">All deploy operations</h2>
                 <p class="console-muted">
-                    Every durable deploy-control operation the connected server reports, newest-first, with live
-                    transitions when the realtime group is available and manual refresh otherwise. Selecting a row
-                    binds its outcome below (server upgrade or cross-environment promotion).
+                    Recent deployment operations, newest first. Select a row to review its status, approve, or roll back.
                 </p>
             </div>
         </div>
@@ -76,12 +73,10 @@
     <section id="server-upgrade" class="operate-section" aria-labelledby="server-upgrade-heading">
         <div class="operate-section-heading">
             <div>
-                <p class="console-kicker">Capability 1</p>
+                <p class="console-kicker">Server version</p>
                 <h2 id="server-upgrade-heading">Server version upgrade</h2>
                 <p class="console-muted">
-                    Detect this environment's running version (including when it is on an older Honua version)
-                    and upgrade it to a newer container version. The upgrade is gated unless the target is behind
-                    the requested version.
+                    Check the running Honua server version and schedule an upgrade to a newer release.
                 </p>
             </div>
         </div>
@@ -91,21 +86,16 @@
     </section>
 
     @* ── CROSS-ENVIRONMENT METADATA PROMOTION ───────────────────────────────── *@
-    @* Capability-gated depth (first-release cut-line): dev → staging → prod fleet promotion renders the
-       first-class "unsupported" state until the deployment advertises cross-environment-promotion. The
-       server-version upgrade capability above stays live (operate floor). *@
     <ConsoleCapabilityGate HeadingLevel="2" Capability="@ConsoleCapabilityKeys.CrossEnvironmentPromotion"
                            Title="Cross-environment promotion is not available in this release"
-                           Message="Promoting metadata / service + layer changes across a dev → staging → prod fleet is a capability-gated depth feature. It is not advertised by the connected environment for this release and lights up here once enabled for your account.">
+                           Message="Promoting service and layer changes across development, staging, and production environments is not enabled on this server.">
     <section id="cross-env-promote" class="operate-section" aria-labelledby="cross-env-heading">
         <div class="operate-section-heading">
             <div>
-                <p class="console-kicker">Capability 2</p>
+                <p class="console-kicker">Environments</p>
                 <h2 id="cross-env-heading">Cross-environment promotion</h2>
                 <p class="console-muted">
-                    Promote metadata / service + layer changes across environments (dev → staging → prod) as an
-                    ordered, approved, rollback-able operation. The full semantic diff, environment matrix, and
-                    rollback readiness live on the release surface.
+                    Promote service and layer configuration changes across environments (dev → staging → prod) with review and rollback.
                 </p>
             </div>
             <a class="console-button-link" href="@ConsoleNavigation.ToConsoleLinkHref(GitOpsReleaseRoutes.Releases)" data-open-releases>
@@ -189,12 +179,11 @@
     <section id="platform-release" class="operate-section" aria-labelledby="platform-release-heading">
         <div class="operate-section-heading">
             <div>
-                <p class="console-kicker">Capability 3</p>
+                <p class="console-kicker">Release alignment</p>
                 <h2 id="platform-release-heading">Platform release</h2>
                 <p class="console-muted">
-                    The declared platform release, co-versioning across serving/execution planes, and a Converge
-                    action to actuate any skew. Approval-mediated — a created convergence lands in the approval
-                    inbox, never a direct-execute bypass.
+                    Review the target platform release across server components and request alignment if versions drift.
+                    Convergence requests go through the approval queue before running.
                 </p>
             </div>
         </div>
@@ -202,37 +191,35 @@
     </section>
 
     @* ── APPROVALS QUEUE (TRACK BY ID, FALLBACK) ────────────────────────────── *@
-    @* Kept as a documented fallback: when the connected server does not yet expose the
-       deploy-operations list (older build), "All deploy operations" above degrades to its
-       Unsupported state and this manual/tracked path remains the only way to bind an
-       operation's approval surface. *@
     <section id="deploy-approvals" class="operate-section" aria-labelledby="deploy-approvals-heading">
         <div class="operate-section-heading">
             <div>
-                <p class="console-kicker">Human-in-the-loop</p>
+                <p class="console-kicker">Pending approvals</p>
                 <h2 id="deploy-approvals-heading">Approvals queue</h2>
                 <p class="console-muted">
-                    Fallback for an older connected server that does not yet expose the deploy-operations list
-                    above: track a paused deploy-control operation by its durable id (for example, the upgrade
-                    operation id from devops actuation) to bind its approve / outcome / rollback surface here.
+                    Review deployment operations awaiting approval or rollback.
                 </p>
             </div>
         </div>
 
-        <div class="console-action-row operate-deploy-track">
-            <label class="console-field">
-                <span class="console-field-label">Deploy operation id</span>
-                <input class="console-input" type="text" placeholder="e.g. deploy-op-2f8c"
-                       data-track-operation-id
-                       @bind="_trackOperationIdInput" />
-            </label>
-            <button class="console-button console-button-secondary" type="button"
-                    disabled="@(string.IsNullOrWhiteSpace(_trackOperationIdInput))"
-                    data-track-operation
-                    @onclick="TrackOperationAsync">
-                Track operation
-            </button>
-        </div>
+        <details class="operate-deploy-track-disclosure" data-track-operation-disclosure>
+            <summary>Track an operation by ID</summary>
+            <p class="console-muted">Look up a specific deployment operation by its ID when working with an older server build.</p>
+            <div class="console-action-row operate-deploy-track">
+                <label class="console-field">
+                    <span class="console-field-label">Deploy operation ID</span>
+                    <input class="console-input" type="text" placeholder="e.g. deploy-op-2f8c"
+                           data-track-operation-id
+                           @bind="_trackOperationIdInput" />
+                </label>
+                <button class="console-button console-button-secondary" type="button"
+                        disabled="@(string.IsNullOrWhiteSpace(_trackOperationIdInput))"
+                        data-track-operation
+                        @onclick="TrackOperationAsync">
+                    Track operation
+                </button>
+            </div>
+        </details>
 
         @if (!_promotionLoaded)
         {

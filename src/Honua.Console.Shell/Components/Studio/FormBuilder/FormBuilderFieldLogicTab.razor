@@ -1,0 +1,142 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+<div class="sfb-inspector-stack">
+    <div class="sfb-logic-card">
+        <div class="sfb-logic-header">
+            <span class="sfb-logic-title">
+                <FormBuilderIcon Name="check" Size="14" />
+                <span>Validation constraint</span>
+            </span>
+        </div>
+
+        <label class="sfb-field-group">
+            <span class="sfb-field-label">Rule type</span>
+            <select class="sfb-input"
+                    @bind="Field.ValidationType"
+                    @bind:after="NotifyEdited"
+                    disabled="@(Disabled || ReadOnly)"
+                    data-sfb-prop="validationType">
+                <option value="none">None</option>
+                <option value="minLength">Minimum length</option>
+                <option value="maxLength">Maximum length</option>
+                <option value="min">Minimum value</option>
+                <option value="max">Maximum value</option>
+                <option value="regex">Pattern (Regex)</option>
+            </select>
+        </label>
+
+        @if (string.Equals(Field.ValidationType, "regex", StringComparison.OrdinalIgnoreCase))
+        {
+            <div class="sfb-field-group">
+                <span class="sfb-field-label">Pattern presets</span>
+                <div class="sfb-token-chips">
+                    @foreach (var preset in FormBuilderDesignerCatalog.RegexPresets)
+                    {
+                        <button type="button"
+                                class="sfb-token-chip @(string.Equals(Field.ValidationValue, preset.Pattern, StringComparison.Ordinal) && !string.IsNullOrEmpty(preset.Pattern) ? "is-active" : null)"
+                                disabled="@(Disabled || ReadOnly)"
+                                title="@($"Example: {preset.Example}")"
+                                data-sfb-regex-preset="@preset.Id"
+                                @onclick="() => ApplyRegexPreset(preset)">
+                            @preset.Label
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (!string.Equals(Field.ValidationType, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">@(Field.ValidationType == "regex" ? "Regex pattern" : "Threshold value")</span>
+                <input class="sfb-input @(Field.ValidationType == "regex" ? "sfb-mono-input" : null)"
+                       @bind="Field.ValidationValue"
+                       @bind:after="NotifyEdited"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="@(Field.ValidationType == "regex" ? "^[A-Z0-9-]+$" : "0")"
+                       data-sfb-prop="validationValue" />
+            </label>
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Constraint message</span>
+                <input class="sfb-input"
+                       @bind="Field.ValidationMessage"
+                       @bind:after="NotifyEdited"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="Explain how to fix an invalid value"
+                       data-sfb-prop="validationMessage" />
+            </label>
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Enforcement</span>
+                <select class="sfb-input"
+                        @bind="Field.ConstraintEnforcement"
+                        @bind:after="NotifyEdited"
+                        disabled="@(Disabled || ReadOnly)"
+                        data-sfb-prop="constraintEnforcement">
+                    <option value="hard">Hard — block submit until fixed</option>
+                    <option value="soft">Soft — warn collector, allow save</option>
+                </select>
+            </label>
+        }
+    </div>
+
+    <FormBuilderLogicEditor Heading="Conditional visibility"
+                            TargetNoun="field"
+                            ExcludeFieldId="@Field.FieldId"
+                            AllFields="AllFields"
+                            DependsOn="@Field.VisibilityDependsOn"
+                            Operator="@Field.VisibilityOperator"
+                            Value="@Field.VisibilityValue"
+                            Disabled="@Disabled"
+                            ReadOnly="@ReadOnly"
+                            ValidationFieldKey="@StudioFormFieldKeys.FieldVisibilityDependsOn(FieldIndex)"
+                            Validation="Validation"
+                            OnRuleChanged="ApplyFieldVisibility" />
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public StudioFormFieldEditor Field { get; set; } = default!;
+
+    [Parameter]
+    public int FieldIndex { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<StudioFormFieldEditor> AllFields { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public ValidationState Validation { get; set; } = new();
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public EventCallback OnEdited { get; set; }
+
+    private Task NotifyEdited() => OnEdited.InvokeAsync();
+
+    private Task ApplyRegexPreset(FormBuilderRegexPreset preset)
+    {
+        Field.ValidationType = "regex";
+        if (!string.IsNullOrEmpty(preset.Pattern))
+        {
+            Field.ValidationValue = preset.Pattern;
+        }
+
+        Field.ValidationMessage = preset.DefaultMessage;
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task ApplyFieldVisibility((string DependsOn, string Operator, string Value) rule)
+    {
+        Field.VisibilityDependsOn = rule.DependsOn;
+        Field.VisibilityOperator = rule.Operator;
+        Field.VisibilityValue = rule.Value;
+        return OnEdited.InvokeAsync();
+    }
+}

@@ -10,6 +10,12 @@ public sealed record ResourceTreeNode(
     IReadOnlyList<PublicationTreeNode> Publications)
 {
     public bool HasPublications => Publications.Count > 0;
+
+    private const string SourceTableSeparator = " / ";
+
+    public string StoredTableName => Source.LastIndexOf(SourceTableSeparator, StringComparison.Ordinal) is var at and >= 0
+        ? Source[(at + SourceTableSeparator.Length)..]
+        : Name;
 }
 
 public sealed record PublicationTreeNode(

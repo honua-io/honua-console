@@ -15,4 +15,7 @@ public sealed class UnsupportedConsoleLayerRelationshipsOperation : IConsoleLaye
         IReadOnlyList<ConsoleLayerRelationship> relationships,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleSetRelationshipsResult.MissingBinding(BindingDetail));
+
+    public Task<ConsoleLayerForeignKeys> GetForeignKeysAsync(int layerId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleLayerForeignKeys.Unsupported(BindingDetail));
 }

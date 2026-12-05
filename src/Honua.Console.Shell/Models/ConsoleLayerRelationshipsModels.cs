@@ -37,4 +37,56 @@ public sealed record ConsoleLayerRelationship
     public bool? Composite { get; init; }
 }
 
+public sealed record ConsoleLayerForeignKeys
+{
+    public bool Supported { get; init; }
+
+    public string? Detail { get; init; }
+
+    public int LayerId { get; init; }
+
+    public string? SchemaName { get; init; }
+
+    public string? TableName { get; init; }
+
+    public IReadOnlyList<ConsoleLayerForeignKeySuggestion> ForeignKeys { get; init; } = [];
+
+    public static ConsoleLayerForeignKeys Unsupported(string? detail = null) => new()
+    {
+        Supported = false,
+        Detail = detail,
+    };
+}
+
+public sealed record ConsoleLayerForeignKeySuggestion
+{
+    public string? ConstraintName { get; init; }
+
+    public string? Direction { get; init; }
+
+    public string? OriginField { get; init; }
+
+    public string? DestinationField { get; init; }
+
+    public string? RelatedSchemaName { get; init; }
+
+    public string? RelatedTableName { get; init; }
+
+    public int? RelatedStorageLayerId { get; init; }
+
+    public int? RelatedLayerId { get; init; }
+
+    public string? RelatedLayerName { get; init; }
+
+    public string? SuggestedRole { get; init; }
+
+    public string? SuggestedCardinality { get; init; }
+
+    public string? SuggestedName { get; init; }
+
+    public bool AlreadyConfigured { get; init; }
+
+    public int? EffectiveRelatedLayerId => RelatedStorageLayerId ?? RelatedLayerId;
+}
+
 public sealed record ConsoleSetRelationshipsResult : ConsoleOperationResult<ConsoleSetRelationshipsResult>;

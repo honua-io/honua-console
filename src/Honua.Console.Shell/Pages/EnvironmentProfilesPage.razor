@@ -166,7 +166,7 @@
     {
         if (state?.LastConnectedAt is { } connectedAt)
         {
-            return connectedAt.ToString("yyyy-MM-dd HH:mm 'UTC'");
+            return ConsoleTimestampFormatter.FormatDateTime(connectedAt);
         }
 
         return isActive ? "Selected in this browser session" : "never";

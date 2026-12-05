@@ -1,0 +1,164 @@
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
+@inject IOperateLayerStyleOverrideDataSource OverrideData
+@inject IStudioMapStyleCatalogDataSource StyleCatalog
+@inject IConsoleNotificationService Notifications
+@inject IServiceProvider Services
+
+@if (StandalonePageChrome)
+{
+    @if (V4Enabled)
+    {
+        <ConsolePanel Title="Base styles" HeadingId="layer-base-styles">@CatalogContent</ConsolePanel>
+        <ConsolePanel Title="Layer overrides" HeadingId="layer-overrides">@OverrideContent</ConsolePanel>
+    }
+    else
+    {
+        <article class="console-panel">
+            <p class="console-kicker">Available base styles</p>
+            <h2>Server style list</h2>
+            @CatalogContent
+        </article>
+        <section class="console-section" aria-label="Layer style overrides">
+            <div class="console-page-heading">
+                <p class="console-kicker">Layer presentation</p>
+                <h2>Layer style overrides</h2>
+            </div>
+            @OverrideContent
+        </section>
+    }
+}
+else
+{
+    <div class="layer-style-builder" data-layer-style-builder="@ResourceId">
+        <section class="layer-style-card layer-style-base-catalog" aria-label="Base styles">
+            <div class="layer-style-section-header">
+                <div>
+                    <p class="console-kicker">Base styles</p>
+                    <h3>Server style catalog</h3>
+                </div>
+                <span class="console-muted">Shared OGC API styles available on this server</span>
+            </div>
+            @CatalogContent
+        </section>
+
+        @OverrideContent
+    </div>
+}
+
+@code {
+    private RenderFragment CatalogContent => @<div data-layer-style-catalog>
+        @if (_catalog.Issue is { } catalogState)
+        {
+            <div class="console-panel console-state-warning" role="status" data-style-catalog-state>
+                <p class="console-kicker">@catalogState.State</p>
+                <p>@catalogState.Detail</p>
+            </div>
+        }
+        else if (_catalog.Styles.Count == 0)
+        {
+            <p class="console-muted">The connected server advertises no styles on /ogc/styles.</p>
+        }
+        else
+        {
+            <ul class="console-chip-row" data-style-catalog-list>
+                @foreach (var style in _catalog.Styles)
+                {
+                    <li><span class="console-status console-state-neutral">@style.Label</span></li>
+                }
+            </ul>
+        }
+    </div>;
+
+    private RenderFragment OverrideContent => @<text>
+        @if (_loading)
+        {
+            <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="loading"
+                              Kicker="Layer presentation"
+                              Title="Loading layer overrides"
+                              Message="Reading layer style and popup overrides from honua-server." />
+        }
+        else if (_overrides.BindingState is { } binding)
+        {
+            <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="@LayerStyleBuilderHelpers.StateKind(binding.State)"
+                              Kicker="@binding.State"
+                              Title="@LayerStyleBuilderHelpers.StateTitle(binding.State)"
+                              Message="@(binding.Detail + " (contract: " + binding.Contract + ")")" />
+            @if (binding.State == OperateLayerStyleBindingState.Unavailable)
+            {
+                <div class="console-action-row">
+                    <button class="console-button" type="button" @onclick="LoadAsync" data-layer-style-retry>Retry</button>
+                </div>
+            }
+        }
+        else if (_overrides.Layers.Count == 0)
+        {
+            <EmptyState Area="operate" Subject="layer overrides" />
+        }
+        else
+        {
+            @foreach (var layer in _overrides.Layers)
+            {
+                var draft = DraftFor(layer);
+                var attrFields = AttributeFields;
+                var numFields = NumericFields;
+                <article class="@(StandalonePageChrome && !V4Enabled ? "console-panel" : "console-section") layer-style-layer" data-layer-style="@layer.LayerId">
+                    <div class="console-panel-heading">
+                        <div>
+                            <p class="console-kicker">@layer.ServiceName</p>
+                            <h3>@layer.LayerName</h3>
+                        </div>
+                        <span class="console-status console-state-neutral" data-style-geometry-badge>@LayerStyleBuilderHelpers.GeometryLabel(draft.Drawing.GeometryKind)</span>
+                    </div>
+
+                    <LayerStyleRendererEditor Draft="draft"
+                                              AttributeFields="attrFields"
+                                              NumericFields="numFields"
+                                              OnDrawingChanged="() => CommitDrawingVisualEditAsync(draft)" />
+
+                    <LayerStyleLabelsEditor Draft="draft"
+                                            AttributeFields="attrFields"
+                                            OnDrawingChanged="() => CommitDrawingVisualEditAsync(draft)" />
+
+                    <LayerStylePopupEditor Draft="draft"
+                                           AttributeFields="attrFields"
+                                           OnPopupChanged="() => CommitPopupVisualEditAsync(draft)" />
+
+                    <LayerStyleAdvancedJsonEditor Draft="draft"
+                                                  OnRawPopupChanged="e => SetRawPopup(layer, e)"
+                                                  OnRawDrawingChanged="e => SetRawDrawing(layer, e)" />
+
+                    <div class="console-action-row layer-style-actions">
+                        <button class="console-button" type="button" disabled="@_saving"
+                                @onclick="() => SaveLayerAsync(layer)" data-layer-style-save>
+                            @(_saving ? "Saving..." : "Save style & popups")
+                        </button>
+                    </div>
+                </article>
+            }
+
+            @if (_saveResult is { } result && result.BindingState is { } saveBinding)
+            {
+                <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="@LayerStyleBuilderHelpers.StateKind(saveBinding.State)"
+                                  Kicker="@saveBinding.State"
+                                  Title="@LayerStyleBuilderHelpers.SaveStateTitle(saveBinding.State)"
+                                  Message="@(saveBinding.Detail + " (contract: " + saveBinding.Contract + ")")" />
+            }
+            else if (_saveResult is { Succeeded: true, Warning: { } warning })
+            {
+                <div class="console-panel console-state-warning" role="alert" data-layer-style-saved data-layer-style-warning>
+                    <p class="console-kicker">Saved with a warning</p>
+                    <p>@warning</p>
+                </div>
+            }
+            else if (_saveResult is { Succeeded: true })
+            {
+                <div class="console-panel console-state-success" role="status" data-layer-style-saved>
+                    <p class="console-kicker">Saved</p>
+                    <p>The layer presentation override was saved in the environment.</p>
+                </div>
+            }
+        }
+    </text>;
+}

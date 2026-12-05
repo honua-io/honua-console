@@ -45,12 +45,6 @@
         }
         <div class="console-workspace-panes">
     <main id="console-main" class="console-main" tabindex="-1">
-        @if (_signedIn && !ConsolePresentation.IsFocusedRoute(Navigation.ToBaseRelativePath(Navigation.Uri)))
-        {
-            <p class="console-muted" role="status" data-focused-preview>
-                Preview — this surface is outside the focused 2026.1 inspect, approve, operate and recover client.
-            </p>
-        }
         @if (_signedIn)
         {
         <ErrorBoundary @ref="_bannerErrorBoundary">

@@ -211,7 +211,7 @@
                                                 else if (ApprovalInboxPresentation.IsReportedTime(item.Proposal.CreatedAt))
                                                 {
                                                     <time datetime="@item.Proposal.CreatedAt.ToString("O")"
-                                                          title="@item.Proposal.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture)">@ApprovalInboxPresentation.WaitingFor(item.Proposal.CreatedAt, Clock.GetUtcNow())</time>
+                                                          title="@ConsoleTimestampFormatter.FormatDateTime(item.Proposal.CreatedAt)">@ApprovalInboxPresentation.WaitingFor(item.Proposal.CreatedAt, Clock.GetUtcNow())</time>
                                                 }
                                                 else
                                                 {

@@ -16,15 +16,18 @@
 <section class="console-page" data-workspace-publish-form>
     @if (V4Enabled)
     {
-        <ConsolePageHeading Title="Publish a layer"><ChildContent><p>@Intro</p></ChildContent></ConsolePageHeading>
+        <ConsolePageHeading Title="Publish a layer">
+            <ChildContent><p>@Intro</p></ChildContent>
+            <Actions><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref("/operate/data/new")">Add data</a></Actions>
+        </ConsolePageHeading>
     }
     else
     {
-    <div class="console-page-heading">
-        <p class="console-kicker">Operate / Publishing</p>
-        <h1>Publish a layer</h1>
-        <p>@Intro</p>
-    </div>
+        <div class="console-page-heading">
+            <p class="console-kicker">Operate / Publishing</p>
+            <h1>Publish a layer</h1>
+            <p>@Intro</p>
+        </div>
     }
 
     @if (_importSelectionNotice is not null)
@@ -38,7 +41,7 @@
             <p class="console-kicker">No connections</p>
             <h2>No data connections are available</h2>
             <p>Create and test a data connection first, then return here to publish a table from it.</p>
-            <a class="console-button" href="@Nav.ToConsoleHref("/operate/connections/new")">Add Connection</a>
+            <a class="console-button-link" href="@Nav.ToConsoleHref("/operate/connections/new")">Add Connection</a>
         </article>
     }
     else if (_connections.Count > 0)
@@ -60,7 +63,8 @@
 }
 
 @code {
-    private const string Intro = "Publish an existing table from a data connection as a queryable Service Layer. Choose its Service identity and Folder separately; public paths use the Folder and public Service name.";
+    private const string NewServiceSentinel = "__new__";
+    private const string Intro = "Publish a spatial table from a connected database as a queryable map and feature layer.";
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private bool _loadingConnections = true;
     private ConsoleAgentPageContext AgentContext => new()
@@ -72,148 +76,174 @@
             PendingOperationCount = (_loadingConnections ? 1 : 0) + (_tableLoad.Loading ? 1 : 0) + (_busy ? 1 : 0)
         }
     };
+
     private RenderFragment PublishForm => @<text>
-            <div class="studio-field-grid @(V4Enabled ? "console-data-controls" : null)">
-                <label>
-                    <span>Connection</span>
-                    <select class="console-input" aria-label="Connection" data-workspace-field="connectionId" @bind="_connectionId" @bind:after="OnConnectionChanged" disabled="@(!_interactive)">
-                        <option value="">Select a connection…</option>
-                        @foreach (var connection in _connections)
-                        {
-                            <option value="@connection.Id">@connection.Name (@connection.Provider)</option>
-                        }
-                    </select>
-                </label>
-                <label>
-                    <span>Table</span>
-                    <select class="console-input" aria-label="Table" data-workspace-field="table" @bind="_tableKey" @bind:after="OnTableChanged" disabled="@(_tableLoad.Tables.Count == 0)">
-                        <option value="">@(_tableLoad.Loading ? "Loading tables…" : _tableLoad.Unavailable ? "Tables could not be read" : _tableLoad.Tables.Count == 0 ? "No publishable tables" : "Select a table…")</option>
-                        @foreach (var table in _tableLoad.Tables)
-                        {
-                            <option value="@table.QualifiedName" data-schema="@table.Schema" data-table="@table.Table">@table.QualifiedName @(table.GeometryType is { } gt ? $"· {gt}" : "")</option>
-                        }
-                    </select>
-                </label>
-                @if (_selectedTable is { } selected && RequiresGeometryChoice(selected))
-                {
-                    <label>
-                        <span>Geometry type</span>
-                        <select class="console-input" aria-label="Geometry type" data-publish-generic-geometry @bind="_geometryTypeOverride">
-                            <option value="">Select geometry type…</option>
-                            <option value="Point">Point</option>
-                            <option value="MultiPoint">Multi-point</option>
-                            <option value="LineString">Line</option>
-                            <option value="MultiLineString">Multi-line</option>
-                            <option value="Polygon">Polygon</option>
-                            <option value="MultiPolygon">Multi-polygon</option>
-                        </select>
-                        <small>The column is generic. Choose the type used by the dataset; mixed types need separate layers.</small>
-                    </label>
-                }
-                <label>
-                    <span>Service name</span>
-                    <input class="console-input" data-workspace-field="serviceName" @bind="_serviceName" @bind:event="oninput" @bind:after="ClearResult" placeholder="parcels-fs" />
-                    <small class="console-muted">The logical Service identity stays the same when its Folder changes.</small>
-                </label>
-                <label>
-                    <span>Layer name</span>
-                    <input class="console-input" data-workspace-field="layerName" @bind="_layerName" @bind:event="oninput" @bind:after="ClearResult" placeholder="Parcels" />
-                </label>
-            </div>
-
-            @if (_tableLoad.Unavailable)
-            {
-                <div data-table-load-failure>
-                    <ConsoleConnectionNotice Heading="Could not read this connection's tables" States="_tableLoad.States" Error="@_tableLoad.Failure" OnRetry="RetryTablesAsync" />
-                </div>
-            }
-
-            <FolderPublishSelection @bind-Value="_folderId" AuthorityBindingChanged="binding => _folderAuthority = binding" />
-            <label class="console-field">
-                <span>Public Service name (optional)</span>
-                <input class="console-input" @bind="_publicName" data-service-public-name />
-                <small>Immutable after assignment. Leave blank to use the Service identity.</small>
+        <div class="studio-field-grid @(V4Enabled ? "console-data-controls" : null)">
+            <label>
+                <span>Connection</span>
+                <select class="console-input" aria-label="Connection" data-workspace-field="connectionId" @bind="_connectionId" @bind:after="OnConnectionChanged" disabled="@(!_interactive)">
+                    <option value="">Select a connection…</option>
+                    @foreach (var connection in _connections)
+                    {
+                        <option value="@connection.Id">@connection.Name (@connection.Provider)</option>
+                    }
+                </select>
             </label>
-
-            @if (_selectedTable is { } t)
-            {
-                <dl class="console-definition-list">
-                    <dt>Geometry</dt>
-                    <dd>@(t.GeometryType ?? "—") @(t.GeometryColumn is { } gc ? $"({gc})" : "")</dd>
-                    <dt>SRID</dt>
-                    <dd>@(t.Srid?.ToString() ?? "—")</dd>
-                    <dt>Columns</dt>
-                    <dd>@(t.Columns.Count > 0 ? string.Join(", ", t.Columns) : "—")</dd>
-                    <dt>Rows (estimated)</dt>
-                    <dd>@(t.EstimatedRows?.ToString() ?? "—")</dd>
-                </dl>
-            }
-
-            @if (_clientError is not null)
-            {
-                <div class="console-validation-summary" data-publish-validation="blocking" role="alert">
-                    <p class="console-kicker">Resolve before publishing</p>
-                    <ul><li>@_clientError</li></ul>
-                </div>
-            }
-
-            @if (_result is { } r)
-            {
-                <div class="console-panel @PublishResultClass(r)" role="@(r.Succeeded || r.PendingJob is not null ? "status" : "alert")" data-publish-result-state="@r.State">
-                    <p class="console-kicker">@r.State</p>
-                    <OperateSectionHeading Text="@PublishResultHeading(r)" />
-                    <p>@r.Detail</p>
-                    @if (r.Succeeded)
+            <label>
+                <span>Table</span>
+                <select class="console-input" aria-label="Table" data-workspace-field="table" @bind="_tableKey" @bind:after="OnTableChanged" disabled="@(_tableLoad.Tables.Count == 0)">
+                    <option value="">@(_tableLoad.Loading ? "Loading tables…" : _tableLoad.Unavailable ? "Tables could not be read" : string.IsNullOrEmpty(_connectionId) ? "Choose a connection first" : _tableLoad.Tables.Count == 0 ? "No publishable tables" : "Select a table…")</option>
+                    @foreach (var table in _tableLoad.Tables)
                     {
-                        <dl class="console-definition-list">
-                            <dt>Layer id</dt>
-                            <dd data-published-layer-id>@r.LayerId</dd>
-                            <dt>Service</dt>
-                            <dd data-published-service>@r.ServiceName</dd>
-                            <dt>Endpoints</dt>
-                            <dd><a href="@Nav.ToConsoleLinkHref($"/operate/services/{Uri.EscapeDataString(r.ServiceName ?? _serviceName)}/settings")">Read current Service endpoints</a></dd>
-                            <dt>Geometry / SRID</dt>
-                            <dd>@r.GeometryType / @r.Srid</dd>
-                        </dl>
-                        @if (r.ServiceLayerIndex is { } publishedLayer)
+                        <option value="@table.QualifiedName" data-schema="@table.Schema" data-table="@table.Table">@table.QualifiedName @(table.GeometryType is { } gt ? $"· {gt}" : "")</option>
+                    }
+                </select>
+            </label>
+            @if (_selectedTable is { } selected && RequiresGeometryChoice(selected))
+            {
+                <label>
+                    <span>Geometry type</span>
+                    <select class="console-input" aria-label="Geometry type" data-publish-generic-geometry @bind="_geometryTypeOverride">
+                        <option value="">Select geometry type…</option>
+                        <option value="Point">Point</option>
+                        <option value="MultiPoint">Multi-point</option>
+                        <option value="LineString">Line</option>
+                        <option value="MultiLineString">Multi-line</option>
+                        <option value="Polygon">Polygon</option>
+                        <option value="MultiPolygon">Multi-polygon</option>
+                    </select>
+                    <small>This column stores generic geometry. Choose the geometry type used by this layer.</small>
+                </label>
+            }
+
+            @if (_existingServices.Count > 0)
+            {
+                <label>
+                    <span>Target service</span>
+                    <select class="console-input" aria-label="Target service" data-publish-service-select value="@_serviceSelection" @onchange="OnServiceSelectionChanged">
+                        <option value="@NewServiceSentinel">Create new service…</option>
+                        @foreach (var svc in _existingServices)
                         {
-                            <p><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref(ExportPresentation.NewExportRoute(r.ServiceName ?? _serviceName, publishedLayer, r.LayerName))" data-published-export-link>Also export as files</a></p>
+                            <option value="@svc.Name">@svc.DisplayName</option>
                         }
-                    }
-                    @if (r.FieldErrors.Count > 0)
-                    {
-                        <ul>
-                            @foreach (var error in r.FieldErrors)
-                            {
-                                <li>@(string.IsNullOrWhiteSpace(error.Path) ? error.Message : $"{error.Path}: {error.Message}")</li>
-                            }
-                        </ul>
-                    }
-                </div>
+                    </select>
+                    <small class="console-muted">Add this layer to an existing service or create a new one.</small>
+                </label>
             }
 
-            <section class="console-panel console-state-warning" data-workspace-publication-review hidden>
-                <p role="status" data-workspace-publication-state></p>
-                <button class="console-button console-button-secondary" type="button" data-workspace-publication-check>Check original publication</button>
-                <button class="console-button console-button-secondary" type="button" data-workspace-publication-acknowledge hidden>I reviewed the previous result and current draft</button>
-                <a href="@Nav.ToConsoleHref("/inbox")">Review approvals</a>
-            </section>
-            <div class="console-action-row">
-                <button class="console-button console-button-secondary" type="button" disabled="@_busy" data-workspace-save>Save draft</button>
-                <button class="console-button" type="button" disabled="@(_busy || _requiresCatalogRead)" data-workspace-publish @onclick="PublishAsync">
-                    @(_busy ? "Publishing…" : "Publish layer")
-                </button>
-                <a href="@Nav.ToConsoleHref("/operate/services")">View services</a>
+            @if (_existingServices.Count == 0 || string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal))
+            {
+                <label>
+                    <span>@(_existingServices.Count > 0 ? "New service name" : "Service name")</span>
+                    <input class="console-input" data-workspace-field="serviceName" @bind="_serviceName" @bind:event="oninput" @bind:after="ClearResult" placeholder="Filled in from the table" />
+                    <small class="console-muted">Name for the published service endpoint.</small>
+                </label>
+            }
+
+            <label>
+                <span>Layer name</span>
+                <input class="console-input" data-workspace-field="layerName" @bind="_layerName" @bind:event="oninput" @bind:after="ClearResult" placeholder="Filled in from the table" />
+            </label>
+        </div>
+
+        @if (_tableLoad.Unavailable)
+        {
+            <div data-table-load-failure>
+                <ConsoleConnectionNotice Heading="Could not read this connection's tables" States="_tableLoad.States" Error="@_tableLoad.Failure" OnRetry="RetryTablesAsync" />
             </div>
+        }
+
+        <FolderPublishSelection @bind-Value="_folderId" AuthorityBindingChanged="binding => _folderAuthority = binding" />
+
+        @if (_existingServices.Count == 0 || string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal))
+        {
+            <label class="console-field">
+                <span>Public URL slug (optional)</span>
+                <input class="console-input" @bind="_publicName" data-service-public-name placeholder="Leave blank to use service name" />
+                <small class="console-muted">Optional URL-friendly name for public REST endpoints.</small>
+            </label>
+        }
+
+        @if (_selectedTable is { } t)
+        {
+            <dl class="console-definition-list">
+                <dt>Geometry</dt>
+                <dd>@(t.GeometryType ?? "—") @(t.GeometryColumn is { } gc ? $"({gc})" : "")</dd>
+                <dt>SRID</dt>
+                <dd>@(t.Srid?.ToString() ?? "—")</dd>
+                <dt>Columns</dt>
+                <dd>@(t.Columns.Count > 0 ? string.Join(", ", t.Columns) : "—")</dd>
+                <dt>Rows (estimated)</dt>
+                <dd>@(t.EstimatedRows?.ToString() ?? "—")</dd>
+            </dl>
+        }
+
+        @if (_clientError is not null)
+        {
+            <div class="console-validation-summary" data-publish-validation="blocking" role="alert">
+                <p class="console-kicker">Resolve before publishing</p>
+                <ul><li>@_clientError</li></ul>
+            </div>
+        }
+
+        @if (_result is { } r)
+        {
+            <div class="console-panel @PublishResultClass(r)" role="@(r.Succeeded || r.PendingJob is not null ? "status" : "alert")" data-publish-result-state="@r.State">
+                <p class="console-kicker">@r.State</p>
+                <OperateSectionHeading Text="@PublishResultHeading(r)" />
+                <p>@r.Detail</p>
+                @if (r.Succeeded)
+                {
+                    <dl class="console-definition-list">
+                        <dt>Layer id</dt>
+                        <dd data-published-layer-id>@r.LayerId</dd>
+                        <dt>Service</dt>
+                        <dd data-published-service>@r.ServiceName</dd>
+                        <dt>Endpoints</dt>
+                        <dd><a href="@Nav.ToConsoleLinkHref($"/operate/services/{Uri.EscapeDataString(r.ServiceName ?? _serviceName)}/settings")">Open service settings &amp; endpoints</a></dd>
+                        <dt>Geometry / SRID</dt>
+                        <dd>@r.GeometryType / @r.Srid</dd>
+                    </dl>
+                    @if (r.ServiceLayerIndex is { } publishedLayer)
+                    {
+                        <p><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref(ExportPresentation.NewExportRoute(r.ServiceName ?? _serviceName, publishedLayer, r.LayerName))" data-published-export-link>Also export as files</a></p>
+                    }
+                }
+                @if (r.FieldErrors.Count > 0)
+                {
+                    <ul>
+                        @foreach (var error in r.FieldErrors)
+                        {
+                            <li>@(string.IsNullOrWhiteSpace(error.Path) ? error.Message : $"{error.Path}: {error.Message}")</li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+
+        <section class="console-panel console-state-warning" data-workspace-publication-review hidden>
+            <p role="status" data-workspace-publication-state></p>
+            <button class="console-button console-button-secondary" type="button" data-workspace-publication-check>Check original publication</button>
+            <button class="console-button console-button-secondary" type="button" data-workspace-publication-acknowledge hidden>I reviewed the previous result and current draft</button>
+            <a href="@Nav.ToConsoleHref("/inbox")">Review approvals</a>
+        </section>
+        <div class="console-action-row">
+            <button class="console-button" type="button" disabled="@(_busy || _requiresCatalogRead)" data-workspace-publish @onclick="PublishAsync">
+                @(_busy ? "Publishing…" : "Publish layer")
+            </button>
+            <a href="@Nav.ToConsoleHref("/operate/services")">View services</a>
+        </div>
     </text>;
 
     private IReadOnlyList<OperateConnectionSummary> _connections = Array.Empty<OperateConnectionSummary>();
+    private IReadOnlyList<OperateServiceDetail> _existingServices = Array.Empty<OperateServiceDetail>();
     private ServiceLayerTableLoad _tableLoad = new();
     private ServiceLayerPublishTable? _selectedTable;
 
     private string _connectionId = string.Empty;
     private string _tableKey = string.Empty;
     private string _geometryTypeOverride = string.Empty;
+    private string _serviceSelection = NewServiceSentinel;
     private string _serviceName = string.Empty;
     private string _layerName = string.Empty;
     private OptionalString _folderId;
@@ -253,11 +283,33 @@
             var view = await OperateData.GetConnectionsViewAsync();
             _connections = view.Connections;
             _connectionStates = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Connections");
+
+            try
+            {
+                var servicesView = await OperateData.GetServicesViewAsync();
+                _existingServices = servicesView.Services
+                    .OrderBy(service => service.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+            catch
+            {
+                _existingServices = Array.Empty<OperateServiceDetail>();
+            }
         }
         finally
         {
             _loadingConnections = false;
         }
+
+        await ApplyInitialConnectionSelectionAsync();
+    }
+
+    private void OnServiceSelectionChanged(ChangeEventArgs e)
+    {
+        var chosen = e.Value?.ToString() ?? NewServiceSentinel;
+        _serviceSelection = chosen;
+        _serviceName = string.Equals(chosen, NewServiceSentinel, StringComparison.Ordinal) ? string.Empty : chosen;
+        ClearResult();
     }
 
     private async Task OnConnectionChanged()
@@ -291,10 +343,10 @@
         _geometryTypeOverride = string.Empty;
         _selectedTable = _tableLoad.Tables.FirstOrDefault(table =>
             string.Equals(table.QualifiedName, _tableKey, StringComparison.Ordinal));
-        if (_selectedTable is { } t && string.IsNullOrWhiteSpace(_layerName))
-        {
-            _layerName = t.Table;
-        }
+        if (_selectedTable is not { } t) return;
+        if (string.IsNullOrWhiteSpace(_layerName)) _layerName = t.Table;
+        if (string.IsNullOrWhiteSpace(_serviceName) && string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal))
+            _serviceName = t.Table;
     }
 
     private void ClearResult()
@@ -380,7 +432,7 @@
         if (_selectedTable is null) return "Select a table.";
         if (RequiresGeometryChoice(_selectedTable) && string.IsNullOrWhiteSpace(_geometryTypeOverride))
             return "Select the geometry type used by this dataset.";
-        if (string.IsNullOrWhiteSpace(_serviceName)) return "Enter a service name.";
+        if (string.IsNullOrWhiteSpace(_serviceName)) return "Enter or select a service name.";
         if (string.IsNullOrWhiteSpace(_layerName)) return "Enter a layer name.";
         return null;
     }

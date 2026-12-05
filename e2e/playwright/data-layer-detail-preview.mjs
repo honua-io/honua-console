@@ -17,10 +17,9 @@ await runV4PagePresentation({
       "The published map style is unavailable for this layer.");
     assert.equal(await page.locator(".console-page-heading-v4").count(), 1);
     const panels = await page.locator(".console-panel:visible").evaluateAll(elements => elements.map(element => ({
-      title: element.querySelector("h2")?.textContent,
       radius: getComputedStyle(element).borderRadius,
     })));
-    assert.equal(panels[0].title, "Layer preview");
+    assert.equal(await page.locator("#layer-overview-panel .console-panel h2").first().textContent(), "Layer preview");
     assert.equal(panels[0].radius, "10px");
     assert.equal(await page.locator("[data-layer-style-link]").getAttribute("href"), name.endsWith("-unbound")
       ? "/console/operate/layers/conn-1-layer-1/style" : "/console/operate/layers/conn-1-layer-7/style");
@@ -29,7 +28,8 @@ await runV4PagePresentation({
       assert.equal(await page.locator("[data-field-save]").count(), 0);
     } else {
       assert.equal(await page.locator("[data-field-row]").count(), 1);
-      assert.equal(await page.locator("[data-domain-save]").count(), 1);
+      // Domains are edited in a dialog opened from the field's domain pill.
+      assert.equal(await page.locator("[data-field-row] .layer-domain-pill").count(), 1);
     }
   },
 });

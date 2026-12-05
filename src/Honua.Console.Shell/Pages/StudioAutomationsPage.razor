@@ -78,7 +78,7 @@
                             <td><span class="console-status @(automation.Enabled ? string.Empty : "console-status-warning")">@(automation.Enabled ? "Enabled" : "Disabled")</span></td>
                             <td>@automation.RuleCount</td>
                             <td>@(automation.VersionNumber > 0 ? $"v{automation.VersionNumber}" : "Draft only")</td>
-                            <td><time datetime="@automation.UpdatedAt.ToString("O")">@automation.UpdatedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")</time></td>
+                            <td><time datetime="@automation.UpdatedAt.ToString("O")">@ConsoleTimestampFormatter.FormatDateTime(automation.UpdatedAt)</time></td>
                         </tr>
                     }
                 </tbody>
@@ -106,7 +106,7 @@
                         <dt>Version</dt>
                         <dd>@(automation.VersionNumber > 0 ? $"v{automation.VersionNumber}" : "draft only")</dd>
                         <dt>Updated</dt>
-                        <dd>@automation.UpdatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</dd>
+                        <dd>@ConsoleTimestampFormatter.FormatDateTime(automation.UpdatedAt)</dd>
                     </dl>
                 </a>
             }

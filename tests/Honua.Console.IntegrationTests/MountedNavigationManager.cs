@@ -13,6 +13,9 @@ internal sealed class MountedNavigationManager : NavigationManager
         NotifyLocationChanged(false);
     }
 
+    protected override void NavigateToCore(string uri, NavigationOptions options) =>
+        NavigateToCore(uri, options.ForceLoad);
+
     // Pages with an unsaved-changes guard register location-changing handlers.
     protected override void SetNavigationLockState(bool value)
     {

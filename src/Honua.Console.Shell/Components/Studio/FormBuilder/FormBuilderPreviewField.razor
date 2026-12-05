@@ -1,0 +1,223 @@
+@using Honua.Console.Shell.Models
+
+@{
+    var appearance = FormBuilderDesignerCatalog.ResolveEffectiveAppearance(Field);
+    var label = string.IsNullOrWhiteSpace(Field.Label) ? FieldKey : Field.Label;
+}
+
+<div class="sfb-preview-field @(Issues.Any(i => !i.IsWarning) ? "has-error" : Issues.Any() ? "has-warning" : null)"
+     data-preview-field="@FieldKey">
+    @if (appearance == "info")
+    {
+        <div class="sfb-mock-info-banner">
+            <FormBuilderIcon Name="info" Size="16" />
+            <div>
+                <strong>@label</strong>
+                @if (!string.IsNullOrWhiteSpace(Field.Hint))
+                {
+                    <div>@Field.Hint</div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <label class="sfb-preview-label" for="@($"pv-{FieldKey}")">
+            @label
+            @if (Field.Required)
+            {
+                <span class="sfb-required-star">*</span>
+            }
+        </label>
+
+        @switch (appearance)
+        {
+            case "multiline":
+                <textarea id="@($"pv-{FieldKey}")"
+                          class="sfb-input"
+                          rows="3"
+                          value="@Value"
+                          readonly="@Field.ReadOnly"
+                          placeholder="@Field.Placeholder"
+                          @oninput="e => OnValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)"></textarea>
+                break;
+
+            case "toggle":
+                <div class="sfb-preview-toggle-row" role="radiogroup" aria-label="@label">
+                    @foreach (var opt in ToggleOptions())
+                    {
+                        var isPicked = string.Equals(Value, opt.Code, StringComparison.OrdinalIgnoreCase);
+                        <button type="button"
+                                class="sfb-preview-toggle-btn @(isPicked ? "is-selected" : null)"
+                                disabled="@Field.ReadOnly"
+                                data-preview-option="@opt.Code"
+                                @onclick="() => OnValueChanged.InvokeAsync(opt.Code)">
+                            @opt.Label
+                        </button>
+                    }
+                </div>
+                break;
+
+            case "radio":
+                <div class="sfb-preview-radio-group" role="radiogroup" aria-label="@label">
+                    @foreach (var opt in FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices))
+                    {
+                        var isPicked = string.Equals(Value, opt.Code, StringComparison.OrdinalIgnoreCase);
+                        <label class="sfb-preview-choice-item @(isPicked ? "is-selected" : null)">
+                            <input type="radio"
+                                   name="@($"pv-{FieldKey}")"
+                                   value="@opt.Code"
+                                   checked="@isPicked"
+                                   disabled="@Field.ReadOnly"
+                                   @onchange="() => OnValueChanged.InvokeAsync(opt.Code)" />
+                            <span>@opt.Label</span>
+                        </label>
+                    }
+                </div>
+                break;
+
+            case "checkboxes":
+                var selectedSet = ParseMultiValue(Value);
+                <div class="sfb-preview-radio-group" role="group" aria-label="@label">
+                    @foreach (var opt in FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices))
+                    {
+                        var isChecked = selectedSet.Contains(opt.Code);
+                        <label class="sfb-preview-choice-item @(isChecked ? "is-selected" : null)">
+                            <input type="checkbox"
+                                   checked="@isChecked"
+                                   disabled="@Field.ReadOnly"
+                                   @onchange="e => ToggleOption(opt.Code, e)" />
+                            <span>@opt.Label</span>
+                        </label>
+                    }
+                </div>
+                break;
+
+            case "dropdown":
+                <select id="@($"pv-{FieldKey}")"
+                        class="sfb-input"
+                        value="@Value"
+                        disabled="@Field.ReadOnly"
+                        @onchange="e => OnValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)">
+                    <option value="">Select…</option>
+                    @foreach (var opt in FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices))
+                    {
+                        <option value="@opt.Code">@opt.Label</option>
+                    }
+                </select>
+                break;
+
+            case "photo":
+                <div class="sfb-preview-capture-box">
+                    <button type="button"
+                            class="sfb-btn sfb-btn-secondary sfb-btn-sm"
+                            @onclick="SimulatePhoto">
+                        <FormBuilderIcon Name="photo" Size="14" />
+                        <span>@(string.IsNullOrEmpty(Value) ? "Simulate photo capture" : $"Attached: {Value}")</span>
+                    </button>
+                </div>
+                break;
+
+            case "signature":
+                <div class="sfb-preview-capture-box">
+                    <button type="button"
+                            class="sfb-btn sfb-btn-secondary sfb-btn-sm"
+                            @onclick="() => OnValueChanged.InvokeAsync(SignedSample)">
+                        <FormBuilderIcon Name="signature" Size="14" />
+                        <span>@(string.IsNullOrEmpty(Value) ? "Simulate signature" : "Signed ✓")</span>
+                    </button>
+                </div>
+                break;
+
+            case "gps":
+                <div class="sfb-preview-capture-box">
+                    <button type="button"
+                            class="sfb-btn sfb-btn-secondary sfb-btn-sm"
+                            @onclick="() => OnValueChanged.InvokeAsync(SampleGps)">
+                        <FormBuilderIcon Name="gps" Size="14" />
+                        <span>@(string.IsNullOrEmpty(Value) ? "Capture GNSS point" : Value)</span>
+                    </button>
+                </div>
+                break;
+
+            default:
+                <input id="@($"pv-{FieldKey}")"
+                       type="@HtmlInputType(appearance)"
+                       step="@(appearance == "decimal" ? "any" : null)"
+                       class="sfb-input"
+                       value="@Value"
+                       readonly="@Field.ReadOnly"
+                       placeholder="@Field.Placeholder"
+                       @oninput="e => OnValueChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
+                break;
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Field.Hint))
+        {
+            <p class="sfb-preview-hint">@Field.Hint</p>
+        }
+
+        @foreach (var issue in Issues)
+        {
+            <p class="sfb-preview-issue @(issue.IsWarning ? "is-warning" : "is-error")">@issue.Message</p>
+        }
+    }
+</div>
+
+@code {
+    private const string SignedSample = "signed-svg-stroke";
+    private const string SampleGps = "21.30690, -157.85830 (±3.1m)";
+
+    [Parameter, EditorRequired]
+    public StudioFormFieldEditor Field { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string FieldKey { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    [Parameter]
+    public IReadOnlyList<FormBuilderPreviewValidationIssue> Issues { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<string> OnValueChanged { get; set; }
+
+    private Task SimulatePhoto() =>
+        OnValueChanged.InvokeAsync(FormBuilderDesignerCatalog.FormatPhotoFilenamePreview(Field.PhotoNamingPattern, Field.FieldId));
+
+    private Task ToggleOption(string code, ChangeEventArgs e)
+    {
+        var set = ParseMultiValue(Value);
+        if (e.Value is true)
+        {
+            set.Add(code);
+        }
+        else
+        {
+            set.Remove(code);
+        }
+
+        return OnValueChanged.InvokeAsync(string.Join(",", set));
+    }
+
+    private IReadOnlyList<FormBuilderChoiceRow> ToggleOptions()
+    {
+        var parsed = FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices);
+        return parsed.Count >= 2
+            ? parsed
+            : [new FormBuilderChoiceRow { Code = "yes", Label = "Yes" }, new FormBuilderChoiceRow { Code = "no", Label = "No" }];
+    }
+
+    private static HashSet<string> ParseMultiValue(string raw) =>
+        new(raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.OrdinalIgnoreCase);
+
+    private static string HtmlInputType(string appearance) =>
+        appearance switch
+        {
+            "number" or "decimal" => "number",
+            "date" => "date",
+            "datetime" => "datetime-local",
+            _ => "text"
+        };
+}

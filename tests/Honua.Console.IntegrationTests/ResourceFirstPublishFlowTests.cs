@@ -28,8 +28,8 @@ public sealed class ResourceFirstPublishFlowTests
         var page = ctx.Render<OperatePublishLayerPage>();
         page.Find("select[aria-label='Connection']").Change("conn");
         page.Find("select[aria-label='Table']").Change("public.parcels");
-        page.Find("input[placeholder='parcels-fs']").Input("parcels-fs");
-        page.Find("input[placeholder='Parcels']").Input("Parcels");
+        page.Find("[data-workspace-field='serviceName']").Input("parcels-fs");
+        page.Find("[data-workspace-field='layerName']").Input("Parcels");
         page.Find("[data-workspace-publish]").Click();
         Assert.Equal(0, publish.PublishCalls);
         Assert.Contains("Select the geometry type", page.Markup, StringComparison.Ordinal);
@@ -54,8 +54,8 @@ public sealed class ResourceFirstPublishFlowTests
         page.Find("select[aria-label='Connection']").Change("conn");
         page.Find("select[aria-label='Table']").Change("public.parcels");
         Assert.Empty(page.FindAll("select[aria-label='Geometry type']"));
-        page.Find("input[placeholder='parcels-fs']").Input("points-fs");
-        page.Find("input[placeholder='Parcels']").Input("Points");
+        page.Find("[data-workspace-field='serviceName']").Input("points-fs");
+        page.Find("[data-workspace-field='layerName']").Input("Points");
         if (enabled)
         {
             var state = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current;
