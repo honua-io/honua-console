@@ -40,7 +40,7 @@ public sealed class DatasetPageRenderTests
         page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-layer-preview-catalog]")));
 
         Assert.Empty(page.FindAll("[data-resource-tree]"));
-        Assert.Equal("Layer preview", page.Find(".console-page-heading-v4 h1").TextContent);
+        Assert.Equal("Datasets", page.Find(".console-page-heading-v4 h1").TextContent);
         Assert.Equal("/console/operate/data/new", page.Find(".console-page-heading-v4 a.console-button").GetAttribute("href"));
         Assert.Contains("parcels", page.Find("[data-layer-preview] h2").TextContent);
         var parcels = page.Find("tr[data-resource-node='parcels']");
@@ -196,6 +196,20 @@ public sealed class DatasetPageRenderTests
             Assert.Equal("/rest/services/zeta/MapServer", pane.Selection?.Route);
             Assert.Equal(1, pane.Layer?.LayerId);
         });
+    }
+
+    [Fact]
+    public void Datasets_CatalogNamesTheStoredTableNotTheInternalId()
+    {
+        using var ctx = CatalogContext();
+        var node = new ResourceTreeNode("77460000-0000-0000-0000-000000000001-layer-1", "parks", "Managed / honua_data.imported_parks",
+            "Published", 3, "Point", []);
+        var catalog = ctx.Render<LayerPreviewCatalog>(parameters => parameters.Add(p => p.Rows, new[] { new LayerPreviewCatalog.Row(node, "Point") }));
+
+        var name = catalog.Find("[data-catalog-row-name]");
+        Assert.Equal("honua_data.imported_parks", name.TextContent);
+        Assert.Equal(node.ResourceId, name.GetAttribute("title"));
+        Assert.DoesNotContain(node.ResourceId, catalog.Find("tbody").TextContent);
     }
 
     private sealed class SharedResourceDataSource : IOperateTransitionDataSource

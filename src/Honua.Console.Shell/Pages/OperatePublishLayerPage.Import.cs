@@ -1,3 +1,4 @@
+using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
 
@@ -52,13 +53,15 @@ public partial class OperatePublishLayerPage
 
     private async Task ApplyInitialConnectionSelectionAsync()
     {
-        if (string.IsNullOrWhiteSpace(InitialConnectionId) || _connections.Count == 0 || !string.IsNullOrEmpty(_connectionId))
+        if (_connections.Count == 0 || !string.IsNullOrEmpty(_connectionId))
         {
             return;
         }
 
-        var match = _connections.FirstOrDefault(connection =>
-            string.Equals(connection.Id, InitialConnectionId, StringComparison.OrdinalIgnoreCase));
+        var match = string.IsNullOrWhiteSpace(InitialConnectionId)
+            ? OnlyConnectionForImportedTable()
+            : _connections.FirstOrDefault(connection =>
+                string.Equals(connection.Id, InitialConnectionId, StringComparison.OrdinalIgnoreCase));
         if (match is null)
         {
             return;
@@ -68,6 +71,12 @@ public partial class OperatePublishLayerPage
         await OnConnectionChanged();
     }
 
+    // An imported table without a named connection is on the server's own database; with one connection that is the only choice.
+    private OperateConnectionSummary? OnlyConnectionForImportedTable() =>
+        !string.IsNullOrWhiteSpace(ImportedSchema) && !string.IsNullOrWhiteSpace(ImportedTable) && _connections.Count == 1
+            ? _connections[0]
+            : null;
+
     private void SelectImportedTable()
     {
         var table = _tableLoad.Tables.FirstOrDefault(table =>
@@ -76,9 +85,5 @@ public partial class OperatePublishLayerPage
         if (table is null) return;
         _tableKey = table.QualifiedName;
         OnTableChanged();
-        if (string.IsNullOrWhiteSpace(_serviceName) && string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal))
-        {
-            _serviceName = table.Table;
-        }
     }
 }

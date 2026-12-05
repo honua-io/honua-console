@@ -29,7 +29,7 @@ for (const target of [null, 4326]) {
       await page.getByRole('combobox', { name: 'Target coordinate system', exact: true }).selectOption(String(target));
     }
     const table = `e2e_crs_${randomUUID().replaceAll('-', '')}`;
-    await page.getByPlaceholder('parcels').fill(table);
+    await page.locator('[data-import-table-name]').fill(table);
     await page.getByRole('button', { name: 'Import file', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'File imported', exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('[data-imported-table]')).toHaveText(table);
@@ -48,7 +48,7 @@ test('undeclared source needs an explicit system before import', async ({ page }
   await page.getByRole('combobox', { name: 'Source coordinate system', exact: true }).selectOption('2193');
   await expect(page.getByRole('radio', { name: 'Keep source (recommended)' })).toBeChecked();
   const table = `e2e_crs_${randomUUID().replaceAll('-', '')}`;
-  await page.getByPlaceholder('parcels').fill(table);
+  await page.locator('[data-import-table-name]').fill(table);
   await page.getByRole('button', { name: 'Import file', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'File imported', exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-imported-table]')).toHaveText(table);

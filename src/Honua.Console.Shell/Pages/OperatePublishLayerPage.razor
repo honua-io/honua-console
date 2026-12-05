@@ -92,7 +92,7 @@
             <label>
                 <span>Table</span>
                 <select class="console-input" aria-label="Table" data-workspace-field="table" @bind="_tableKey" @bind:after="OnTableChanged" disabled="@(_tableLoad.Tables.Count == 0)">
-                    <option value="">@(_tableLoad.Loading ? "Loading tables…" : _tableLoad.Unavailable ? "Tables could not be read" : _tableLoad.Tables.Count == 0 ? "No publishable tables" : "Select a table…")</option>
+                    <option value="">@(_tableLoad.Loading ? "Loading tables…" : _tableLoad.Unavailable ? "Tables could not be read" : string.IsNullOrEmpty(_connectionId) ? "Choose a connection first" : _tableLoad.Tables.Count == 0 ? "No publishable tables" : "Select a table…")</option>
                     @foreach (var table in _tableLoad.Tables)
                     {
                         <option value="@table.QualifiedName" data-schema="@table.Schema" data-table="@table.Table">@table.QualifiedName @(table.GeometryType is { } gt ? $"· {gt}" : "")</option>
@@ -135,14 +135,14 @@
             {
                 <label>
                     <span>@(_existingServices.Count > 0 ? "New service name" : "Service name")</span>
-                    <input class="console-input" data-workspace-field="serviceName" @bind="_serviceName" @bind:event="oninput" @bind:after="ClearResult" placeholder="parcels-fs" />
+                    <input class="console-input" data-workspace-field="serviceName" @bind="_serviceName" @bind:event="oninput" @bind:after="ClearResult" placeholder="Filled in from the table" />
                     <small class="console-muted">Name for the published service endpoint.</small>
                 </label>
             }
 
             <label>
                 <span>Layer name</span>
-                <input class="console-input" data-workspace-field="layerName" @bind="_layerName" @bind:event="oninput" @bind:after="ClearResult" placeholder="Parcels" />
+                <input class="console-input" data-workspace-field="layerName" @bind="_layerName" @bind:event="oninput" @bind:after="ClearResult" placeholder="Filled in from the table" />
             </label>
         </div>
 
@@ -343,10 +343,10 @@
         _geometryTypeOverride = string.Empty;
         _selectedTable = _tableLoad.Tables.FirstOrDefault(table =>
             string.Equals(table.QualifiedName, _tableKey, StringComparison.Ordinal));
-        if (_selectedTable is { } t && string.IsNullOrWhiteSpace(_layerName))
-        {
-            _layerName = t.Table;
-        }
+        if (_selectedTable is not { } t) return;
+        if (string.IsNullOrWhiteSpace(_layerName)) _layerName = t.Table;
+        if (string.IsNullOrWhiteSpace(_serviceName) && string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal))
+            _serviceName = t.Table;
     }
 
     private void ClearResult()

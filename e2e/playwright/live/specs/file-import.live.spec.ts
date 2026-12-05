@@ -33,7 +33,7 @@ test.describe('Operate · Import a file (live)', () => {
     await expect(page.locator('[data-selected-file]')).toContainText('sample.geojson', { timeout: 25_000 });
     await expect(page.locator('[data-import-format-error]')).toHaveCount(0);
 
-    await page.getByPlaceholder('parcels').fill(`e2e_import_${stamp}`);
+    await page.locator('[data-import-table-name]').fill(`e2e_import_${stamp}`);
     await page.getByRole('button', { name: 'Import file' }).click();
 
     // Progress indicator appears during the upload/import (the ~1 MB read streams over the circuit).

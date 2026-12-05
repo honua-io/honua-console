@@ -1,0 +1,110 @@
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+@if (!_hidden)
+{
+<ConsolePanel Title="Imports" HeadingId="dataset-imports-heading" Class="console-section">
+    @if (_loading)
+    {
+        <p class="console-muted" role="status">Reading the imports into this Dataset…</p>
+    }
+    else if (_reports is null)
+    {
+        <OperateSectionStatusPanel Heading="Imports" HeadingLevel="3"
+                                   Status="@ImportReportPresentation.SectionStatus(_issue)"
+                                   Message="@(_issue?.Detail ?? string.Empty)" />
+    }
+    else if (_reports.Length == 0)
+    {
+        <p class="console-muted" data-import-reports-empty>No imports into this Dataset have been recorded yet.</p>
+    }
+    else
+    {
+        <ConsoleTableRegion Label="Recent imports into this Dataset">
+            <table class="console-table" data-import-reports>
+                <thead>
+                    <tr>
+                        <th scope="col">Started</th>
+                        <th scope="col">Source</th>
+                        <th scope="col">Outcome</th>
+                        <th scope="col">Stored</th>
+                        <th scope="col">Rejected</th>
+                        <th scope="col">Repaired</th>
+                        <th scope="col"><span class="console-visually-hidden">Report</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var report in _reports)
+                    {
+                        <tr aria-current="@(report == _selected ? "true" : null)">
+                            <td>@ExportPresentation.When(report.StartedAt)</td>
+                            <td>@(report.SourceName ?? "—")</td>
+                            <td><span class="@ImportReportPresentation.OutcomeClass(report.Outcome)">@ImportReportPresentation.Outcome(report.Outcome)</span></td>
+                            <td>@ImportReportPresentation.Count(report.RowsStored)</td>
+                            <td>@ImportReportPresentation.Count(report.RowsRejected)</td>
+                            <td>@ImportReportPresentation.Count(report.RowsRepaired)</td>
+                            <td>
+                                <button type="button" class="console-button console-button-secondary" aria-pressed="@(report == _selected ? "true" : "false")"
+                                        aria-label="@($"Show the import of {report.SourceName ?? "the source"} started {ExportPresentation.When(report.StartedAt)}")"
+                                        @onclick="() => _selected = report" data-import-report-choice>
+                                    Show
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </ConsoleTableRegion>
+        @if (_selected is { } selected)
+        {
+            <ImportReportView Report="selected" />
+            <a href="@Navigation.ToConsoleHref(ImportReportPresentation.ReportRoute(selected.ReportId))">Open the full report</a>
+        }
+    }
+</ConsolePanel>
+}
+
+@code {
+    // The table name a Layer shows; the server matches it against the name given at import or the stored one.
+    [Parameter, EditorRequired] public string Table { get; set; } = string.Empty;
+
+    [Parameter] public string? Schema { get; set; }
+
+    private HonuaImportReport[]? _reports;
+    private HonuaImportReport? _selected;
+    private HonuaAdminEndpointIssue? _issue;
+    private bool _loading;
+    private bool _hidden;
+    private string? _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{Schema}.{Table}";
+        if (_loadedFor == key) return;
+        _loadedFor = key;
+        _reports = null;
+        _selected = null;
+        _issue = null;
+        _hidden = false;
+        if (Services.GetService<IHonuaImportReportClient>() is not { } client || string.IsNullOrWhiteSpace(Table))
+        {
+            _hidden = true;
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            var result = await client.ListReportsAsync(new HonuaImportDataset { Schema = Schema, Table = Table });
+            if (_loadedFor != key) return;
+            _hidden = ImportReportPresentation.IsMissingRoute(result.Issue);
+            _reports = result.Data;
+            _selected = _reports?.FirstOrDefault();
+            _issue = result.Issue;
+        }
+        finally
+        {
+            if (_loadedFor == key) _loading = false;
+        }
+    }
+}

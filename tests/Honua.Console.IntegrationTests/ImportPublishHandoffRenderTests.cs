@@ -123,12 +123,34 @@ public sealed class ImportPublishHandoffRenderTests
         Assert.Empty(operation.Commands);
     }
 
-    private static BunitContext CreateContext(string scenario)
+    [Fact]
+    public void OnlyConnectionIsPreselectedWithTheImportedTable()
+    {
+        using var context = CreateContext("unique", new Connections([Connections.Imported]));
+        var page = context.Render<OperatePublishLayerPage>();
+
+        page.WaitForAssertion(() => Assert.Equal("conn-b", page.Find("[aria-label='Connection']").GetAttribute("value")));
+        page.WaitForAssertion(() => Assert.Equal("imports.physical_demo", page.Find("[aria-label='Table']").GetAttribute("value")));
+        Assert.Empty(page.FindAll("[data-import-publish-notice]"));
+        Assert.Equal("physical_demo", page.Find("[data-workspace-field='serviceName']").GetAttribute("value"));
+        Assert.DoesNotContain(page.FindAll("input"), input => input.GetAttribute("placeholder") is "parcels-fs" or "Parcels");
+    }
+
+    [Fact]
+    public void TableListAsksForAConnectionBeforeOne()
+    {
+        using var context = CreateContext("unique");
+        var page = context.Render<OperatePublishLayerPage>();
+
+        page.WaitForAssertion(() => Assert.Equal("Choose a connection first", page.Find("[aria-label='Table'] option").TextContent));
+    }
+
+    private static BunitContext CreateContext(string scenario, Connections? connections = null)
     {
         var context = new BunitContext();
         context.AddConsoleNotifications();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
-        context.Services.AddSingleton<IOperateTransitionDataSource>(new Connections());
+        context.Services.AddSingleton<IOperateTransitionDataSource>(connections ?? new Connections([Connections.Managed, Connections.Imported]));
         var operation = new PublishOperation(scenario);
         context.Services.AddSingleton(operation);
         context.Services.AddSingleton<IServiceLayerPublishOperation>(operation);
@@ -159,12 +181,13 @@ public sealed class ImportPublishHandoffRenderTests
         }
     }
 
-    private sealed class Connections : IOperateTransitionDataSource
+    private sealed class Connections(IReadOnlyList<OperateConnectionSummary> connections) : IOperateTransitionDataSource
     {
+        public static readonly OperateConnectionSummary Managed = new("conn-a", "Managed", "postgis", "a.db", "svc", "Connected", "now", null);
+        public static readonly OperateConnectionSummary Imported = new("conn-b", "Imported", "postgis", "b.db", "svc", "Connected", "now", null);
+
         public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new OperateTransitionWorkspace(
-                [new("conn-a", "Managed", "postgis", "a.db", "svc", "Connected", "now", null),
-                 new("conn-b", "Imported", "postgis", "b.db", "svc", "Connected", "now", null)], [], [], [], []));
+            Task.FromResult(new OperateTransitionWorkspace(connections, [], [], [], []));
         public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
         public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult<OperateResourceEditPreview?>(null);
         public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => Task.FromResult<OperateServiceDetail?>(null);

@@ -1,6 +1,6 @@
 <section class="console-service-web-services" aria-labelledby="service-web-services-heading" data-service-web-services>
     <h2 id="service-web-services-heading">Web services for this service</h2>
-    <p>Enabled on <code>@Service.Name</code>. @(Service.IsLayerService ? $"Changing a protocol here affects all {ConsolePublicationTreeContext.FormatCount(Service.LayerCount, "layer")}." : $"Protocol endpoints exposed by this {ConsoleServiceKind.SummaryLabel(Service.ServiceCategory).ToLowerInvariant()}.") <button type="button" class="console-link-button" @onclick="ChangeProtocols">Change protocols</button></p>
+    <p>Enabled on <code data-service-label>@ServiceLabel</code>. @(Service.IsLayerService ? $"Changing a protocol here affects {AffectedLayers}." : $"Protocol endpoints exposed by this {ConsoleServiceKind.SummaryLabel(Service.ServiceCategory).ToLowerInvariant()}.") <button type="button" class="console-link-button" @onclick="ChangeProtocols">Change protocols</button></p>
     @if (Service.Endpoints.Count == 0)
     {
         <p>No protocol endpoints were reported for this service.</p>
@@ -19,4 +19,11 @@
 @code {
     [Parameter, EditorRequired] public OperateServiceDetail Service { get; set; } = default!;
     [Parameter] public EventCallback ChangeProtocols { get; set; }
+
+    private string ServiceLabel => new[] { Service.Name, Service.DisplayName, Service.PublicName }
+        .FirstOrDefault(label => !string.IsNullOrWhiteSpace(label)) ?? "this service";
+
+    private string AffectedLayers => Service.LayerCount == 1
+        ? "the 1 layer"
+        : $"all {ConsolePublicationTreeContext.FormatCount(Service.LayerCount, "layer")}";
 }

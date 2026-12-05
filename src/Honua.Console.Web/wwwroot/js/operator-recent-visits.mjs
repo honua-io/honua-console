@@ -83,8 +83,7 @@ class RecentVisitsView {
         list.hidden = items.length === 0;
         const status = host.querySelector('[data-recent-status]');
         status.hidden = items.length > 0;
-        status.textContent = this.validated ? 'No recent visits in this environment yet.'
-            : 'Recent visits are paused until the current operator and environment are verified.';
+        status.textContent = this.validated ? 'No recent visits in this environment yet.' : 'No recent visits yet.';
     }
     recordCurrentPage(marker) {
         const heading = document.querySelector('#console-main h1');
@@ -127,3 +126,5 @@ export function mountRecentVisits(signal) {
     signal.addEventListener('abort', () => { observer.disconnect(); clearTimeout(expiry); }, {once: true});
     observe();
 }
+
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') mountRecentVisits(new AbortController().signal);

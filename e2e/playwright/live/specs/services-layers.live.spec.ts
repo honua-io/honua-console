@@ -90,8 +90,8 @@ test.describe('Operate · Publish layer workflow (live)', () => {
       }
     }
     await tableSelect.selectOption(SOURCE_TABLE);
-    await page.getByPlaceholder('parcels-fs').fill(SERVICE_NAME);
-    await page.getByPlaceholder('Parcels', { exact: true }).fill(LAYER_NAME);
+    await page.locator("[data-workspace-field='serviceName']").fill(SERVICE_NAME);
+    await page.locator("[data-workspace-field='layerName']").fill(LAYER_NAME);
     await page.getByRole('button', { name: 'Publish layer' }).click();
     await expect(page.getByRole('heading', { name: 'Layer published', exact: true })).toBeVisible({ timeout: 30_000 });
 

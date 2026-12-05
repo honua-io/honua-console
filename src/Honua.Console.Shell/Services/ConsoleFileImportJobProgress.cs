@@ -24,6 +24,8 @@ public static class ConsoleFileImportJobProgress
     private static ConsoleFileImportResult FromStatus(ConsoleFileImportResult pending, HonuaAdminImportJob job) => job.StatusName switch
     {
         HonuaAdminImportJob.Completed => Verified(Completed(job, pending.TableName), pending.ExpectedCoordinates),
+        HonuaAdminImportJob.Failed when job.ErrorCode == HonuaAdminImportProblemCodes.TargetExists =>
+            ConsoleFileImportResult.TargetExists(pending.TableName ?? string.Empty),
         HonuaAdminImportJob.Failed => new()
         {
             State = "Rejected",
@@ -65,7 +67,7 @@ public static class ConsoleFileImportJobProgress
     {
         Succeeded = true,
         State = "Imported",
-        Detail = $"Imported {Features(job.FeaturesProcessed)} into the new table in the background. Publish it to make it a live layer.",
+        Detail = $"Imported {Features(job.FeaturesProcessed)} in the background. Publish the table to make it a live layer.",
         TableName = job.TableName ?? tableName,
         PhysicalTableName = job.PhysicalTableName,
         Schema = job.Schema,
@@ -73,7 +75,8 @@ public static class ConsoleFileImportJobProgress
         SourceSrid = job.SourceSrid,
         StoredSrid = job.StoredSrid,
         Reprojected = job.Reprojected,
-        Warnings = job.Warnings
+        Warnings = job.Warnings,
+        ReportId = ConsoleFileImportResult.ReportIdFrom(job.ReportUrl)
     };
 
     private static string Features(int count) => $"{count.ToString("N0", CultureInfo.InvariantCulture)} feature(s)";

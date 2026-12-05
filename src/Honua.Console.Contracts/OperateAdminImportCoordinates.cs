@@ -47,7 +47,10 @@ public sealed record HonuaAdminImportPreview
 }
 
 public sealed record HonuaAdminFileImportRequest(byte[] FileContent, string FileName, string TableName,
-    string? TargetSchema, int? SourceSrid, int? TargetSrid, string? SourceLayer = null);
+    string? TargetSchema, int? SourceSrid, int? TargetSrid, string? SourceLayer = null)
+{
+    public HonuaAdminImportLoadMode LoadMode { get; init; } = HonuaAdminImportLoadMode.CreateOnly;
+}
 
 public sealed partial class HonuaAdminOperateHttpClient
 {
@@ -88,6 +91,7 @@ public sealed partial class HonuaAdminOperateHttpClient
             if (request.SourceSrid is { } source) form.Add(new StringContent(source.ToString(CultureInfo.InvariantCulture)), "SourceSrid");
             if (request.TargetSrid is { } target) form.Add(new StringContent(target.ToString(CultureInfo.InvariantCulture)), "TargetSrid");
             AddSourceLayer(form, request.SourceLayer);
+            AddLoadMode(form, request.LoadMode);
             return form;
         }, readOutcome), authorityBinding, cancellationToken);
     }
@@ -124,6 +128,13 @@ public sealed partial class HonuaAdminOperateHttpClient
         form.Add(file, "file", name);
         AddSourceLayer(form, sourceLayer);
         return form;
+    }
+
+    // CreateOnly is the server default, so it is left out and a server without load modes still accepts the upload.
+    private static void AddLoadMode(MultipartFormDataContent form, HonuaAdminImportLoadMode loadMode)
+    {
+        if (loadMode == HonuaAdminImportLoadMode.CreateOnly) return;
+        form.Add(new StringContent(loadMode.ToString()), "LoadMode");
     }
 
     private static void AddSourceLayer(MultipartFormDataContent form, string? sourceLayer)

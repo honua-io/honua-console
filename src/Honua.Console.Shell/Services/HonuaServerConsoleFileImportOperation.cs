@@ -114,7 +114,9 @@ public sealed class HonuaServerConsoleFileImportOperation(
         var result = await ConsoleBoundWrite.SendAsync(
             () => client.ImportFileBoundAsync(new(command.FileContent, command.FileName, command.TableName,
                 command.TargetSchema, command.SourceSrid, command.TargetSrid,
-                string.IsNullOrWhiteSpace(command.SourceLayer) ? null : command.SourceLayer.Trim()), command.AuthorityBinding, cancellationToken),
+                string.IsNullOrWhiteSpace(command.SourceLayer) ? null : command.SourceLayer.Trim())
+            { LoadMode = command.LoadMode },
+                command.AuthorityBinding, cancellationToken),
             () => bindingValidator.IsCurrentAsync(command.AuthorityBinding, CancellationToken.None)).ConfigureAwait(false);
         if (result.Issue is { State: ConsoleWriteOutcome.UnverifiedState } or { StatusCode: 502 or 504 })
             return ConsoleFileImportResult.Unverified(command.TableName);
@@ -132,7 +134,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
                 Succeeded = data.Success && !mismatch,
                 State = mismatch ? ConsoleFileImportResult.CoordinateSystemMismatchState : data.Success ? "Imported" : RejectedState,
                 Detail = mismatch ? expected!.MismatchDetail(reported)
-                    : data.Success ? $"Imported {data.FeatureCount} feature(s) into the new table. Publish it to make it a live layer."
+                    : data.Success ? ConsoleFileImportOutcomeText.Describe(data.FeatureCount, data.TargetChange)
                     : ConsoleFileImportLayerChoice.DescribeFailure(data.ErrorMessage),
                 TableName = data.TableName,
                 PhysicalTableName = data.PhysicalTableName,
@@ -142,10 +144,13 @@ public sealed class HonuaServerConsoleFileImportOperation(
                 StoredSrid = data.StoredSrid,
                 Reprojected = data.Reprojected,
                 ValidationErrors = (data.ValidationErrors ?? []).Select(DescribeValidationIssue).ToArray(),
-                Warnings = data.Warnings ?? []
+                Warnings = data.Warnings ?? [],
+                ReportId = ConsoleFileImportResult.ReportIdFrom(data.ReportUrl)
             };
         }
-        return Refused(result.Issue);
+        return result.Issue?.Receipt?.Code == HonuaAdminImportProblemCodes.TargetExists
+            ? ConsoleFileImportResult.TargetExists(command.TableName)
+            : Refused(result.Issue);
     }
 
     // The job is read only under the user and environment that queued it; after a switch the table is checked instead.
@@ -235,7 +240,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
     }
 
     private static bool IsUsable(HonuaAdminImportCoordinateSystem system) =>
-        system.DetectionMethod is "file-metadata" or "format-defined" or "unknown"
+        system.DetectionMethod is "file-metadata" or "format-defined" or "assumed" or "unknown"
         && (system.DetectedSrid is null or > 0)
         && (system.RequiresSourceOverride ? system.EffectiveSourceSrid is null
             : system.DetectedSrid is > 0 && system.EffectiveSourceSrid == system.DetectedSrid)

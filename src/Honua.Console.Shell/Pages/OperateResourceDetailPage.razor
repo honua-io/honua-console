@@ -41,7 +41,7 @@
         @if (V4Enabled)
         {
             <ConsolePanel Title="Validation" HeadingId="resource-validation-heading">
-                <p class="console-status console-status-warning">@_resource.ValidationState · Review required</p>
+                <p class="console-status @(NeedsReview ? "console-status-warning" : null)">@_resource.ValidationState@(NeedsReview ? " · Review required" : null)</p>
                 @ValidationIssues
             </ConsolePanel>
             <ConsolePanel Title="Dependent objects" HeadingId="resource-dependencies-heading" Class="console-section">@Dependencies</ConsolePanel>
@@ -55,7 +55,10 @@
                         <p class="console-kicker">Validation</p>
                         <h2>@_resource.ValidationState</h2>
                     </div>
-                    <span class="console-status console-status-warning">Review required</span>
+                    @if (NeedsReview)
+                    {
+                        <span class="console-status console-status-warning">Review required</span>
+                    }
                 </div>
                 @ValidationIssues
             </article>
@@ -67,7 +70,12 @@
             </article>
         </div>
         }
+        <DatasetFeatureEditing ResourceId="@_resource.ResourceId" />
 
+        @if (!string.IsNullOrWhiteSpace(_resource.TableName))
+        {
+            <DatasetImportReports Table="@_resource.TableName" Schema="@_resource.SchemaName" />
+        }
     }
 
     <OperateCapabilityStateList States="@_states" />
@@ -85,8 +93,10 @@
     private IReadOnlyList<ConsoleAgentEntity> ResourceSelection => _resource is null ? [] :
         [new() { Kind = ConsoleAgentEntityKind.Item, Id = _resource.ResourceId, ResourceId = _resource.ResourceId }];
 
+    private bool NeedsReview => _resource?.ValidationIssues.Count > 0;
+
     private RenderFragment ValidationIssues => @<div>
-        @if (_resource is { })
+        @if (_resource is { ValidationIssues.Count: > 0 })
         {
                 <ConsoleTableRegion Class="console-table-wrap" Label="Dataset validation issues">
                     <table class="console-table">

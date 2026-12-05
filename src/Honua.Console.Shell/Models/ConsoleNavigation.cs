@@ -103,6 +103,8 @@ public static class ConsoleNavigation
             return new(path, Uri.UnescapeDataString(service), ConsoleNavigationContextKind.Service);
         if (segments.Length >= 3 && segments[0] == "operate" && segments[1] == "layers")
             return new($"/operate/layers/{segments[2]}", Uri.UnescapeDataString(segments[2]), ConsoleNavigationContextKind.Layer);
+        if (segments is ["operate", "resources", _] && !StaticRoutes.Value.Contains(path))
+            return new(path, "Dataset", ConsoleNavigationContextKind.Page);
         if (path == "/") return new(path, "Welcome", ConsoleNavigationContextKind.Page);
         if (path == "/approvals") return new(path, "Approvals", ConsoleNavigationContextKind.Page);
         var destinations = groups.SelectMany(group => group.Destinations);

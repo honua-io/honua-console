@@ -21,6 +21,8 @@ public sealed record ConsoleFileImportCommand
     public string? AuthorityBinding { get; init; }
 
     public string? SourceLayer { get; init; }
+
+    public HonuaAdminImportLoadMode LoadMode { get; init; } = HonuaAdminImportLoadMode.CreateOnly;
 }
 
 public sealed record ConsoleFileImportLayer(string Name, string? GeometryType, int? Srid);
@@ -29,6 +31,7 @@ public sealed record ConsoleFileImportResult : ConsoleOperationResult<ConsoleFil
 {
     public const string CoordinateSystemMismatchState = "Imported with a different coordinate system";
     public const string QueuedState = "Importing in the background";
+    public const string TargetExistsState = "Table already exists";
 
     public bool RequiresReconciliation => State is ConsoleWriteOutcome.UnverifiedState or CoordinateSystemMismatchState or QueuedState;
 
@@ -51,6 +54,13 @@ public sealed record ConsoleFileImportResult : ConsoleOperationResult<ConsoleFil
         PendingJobId = jobId,
         Detail = $"honua-server is importing the file into table '{tableName}' in a background job ({jobId}). " +
             "Keep this page open to follow it. Do not import the file again."
+    };
+
+    public static ConsoleFileImportResult TargetExists(string tableName) => new()
+    {
+        State = TargetExistsState,
+        TableName = tableName,
+        Detail = $"A table named '{tableName}' already exists, and nothing was changed. Replace its rows with this file, add this file's rows to it, or enter another table name."
     };
 
     // Set while honua-server is still running the import as a background job.
@@ -77,6 +87,21 @@ public sealed record ConsoleFileImportResult : ConsoleOperationResult<ConsoleFil
     public IReadOnlyList<string> ValidationErrors { get; init; } = [];
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    public string? ReportId { get; init; }
+
+    private const string ReportRoutePrefix = "/api/v1/admin/import/reports/";
+
+    public static string? ReportIdFrom(string? reportUrl)
+    {
+        if (reportUrl is null || !reportUrl.StartsWith(ReportRoutePrefix, StringComparison.Ordinal)) return null;
+        var id = reportUrl[ReportRoutePrefix.Length..];
+        return id.Length > 0 && id.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_') ? id : null;
+    }
+
+    public string? StoredTableName => string.IsNullOrWhiteSpace(PhysicalTableName)
+        ? TableName
+        : string.IsNullOrWhiteSpace(Schema) ? PhysicalTableName : $"{Schema}.{PhysicalTableName}";
 }
 
 public sealed record ConsoleFileImportPreview : ConsoleOperationResult<ConsoleFileImportPreview>

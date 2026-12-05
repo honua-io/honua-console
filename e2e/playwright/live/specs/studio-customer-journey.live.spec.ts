@@ -67,7 +67,7 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
           const fileInput = page.locator('input[type="file"]');
           await expect.poll(() => fileInput.evaluate(element => '_blazorInputFileNextFileId' in element)).toBe(true);
           await fileInput.setInputFiles(fixture(file));
-          const tableName = page.getByPlaceholder('parcels', { exact: true });
+          const tableName = page.locator('[data-import-table-name]');
           // File selection asynchronously supplies a default table name. Wait
           // for that real change before replacing it with the customer's name.
           await expect(tableName).toHaveValue(file.replace(/\.[^.]+$/, '').replaceAll('-', '_'));
@@ -100,8 +100,8 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
           if (String(importedTable.geometryType).toUpperCase() === 'GEOMETRY')
             await page.getByLabel('Geometry type', { exact: true })
               .selectOption(file.endsWith('.geojson') ? 'Polygon' : 'Point');
-          await page.getByPlaceholder('parcels-fs', { exact: true }).fill(service);
-          await page.getByPlaceholder('Parcels', { exact: true }).fill(title);
+          await page.locator("[data-workspace-field='serviceName']").fill(service);
+          await page.locator("[data-workspace-field='layerName']").fill(title);
           await page.getByRole('button', { name: 'Publish layer', exact: true }).click();
           await expect(page.getByRole('heading', { name: 'Layer published', exact: true })).toBeVisible();
           const layerId = Number(await page.locator('[data-published-layer-id]').textContent());

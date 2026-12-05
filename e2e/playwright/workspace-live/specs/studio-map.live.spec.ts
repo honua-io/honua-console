@@ -77,7 +77,7 @@ test('installed workspace: visual and prompted styling persist on the same rende
     service = `workspace-${randomUUID()}`;
     await page.goto('/operate/resources/import');
     await page.locator('input[type="file"]').setInputFiles(importFile);
-    await page.getByPlaceholder('parcels', { exact: true }).fill(table);
+    await page.locator('[data-import-table-name]').fill(table);
     await page.getByRole('button', { name: 'Import file', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'File imported', exact: true })).toBeVisible({ timeout: 180_000 });
     await expect(page.locator('[data-imported-table]')).toHaveText(table);
@@ -85,8 +85,8 @@ test('installed workspace: visual and prompted styling persist on the same rende
     await page.getByLabel('Connection', { exact: true }).selectOption(connectionId!);
     await expect(page.getByLabel('Table', { exact: true })).toBeEnabled({ timeout: 90_000 });
     await page.getByLabel('Table', { exact: true }).selectOption(`public.${table}`);
-    await page.getByPlaceholder('parcels-fs', { exact: true }).fill(service);
-    await page.getByPlaceholder('Parcels', { exact: true }).fill('Workspace first-use source');
+    await page.locator("[data-workspace-field='serviceName']").fill(service);
+    await page.locator("[data-workspace-field='layerName']").fill('Workspace first-use source');
     await page.getByRole('button', { name: 'Publish layer', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Layer published', exact: true })).toBeVisible({ timeout: 90_000 });
     await expect(page.locator('[data-published-service]')).toHaveText(service);
