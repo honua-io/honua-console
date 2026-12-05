@@ -42,7 +42,7 @@
         <ConsoleStateView HeadingLevel="2" Kind="missing"
                           Kicker="@_bindingState.State"
                           Title="Sync conflict review is not bound"
-                          Message="@(_bindingState.Detail + " (contract: " + _bindingState.Contract + ")")" />
+                          Message="@_bindingState.Detail" />
     }
     else
     {
@@ -199,7 +199,7 @@
             <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 2)" Kind="missing"
                               Kicker="@_replicaBinding.State"
                               Title="Replica queue is not bound"
-                              Message="@(_replicaBinding.Detail + " (contract: " + _replicaBinding.Contract + ")")" />
+                              Message="@_replicaBinding.Detail" />
         }
         else if (_replicas.Count == 0)
         {
@@ -265,7 +265,7 @@
             <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 2)" Kind="missing"
                               Kicker="@_conflictReviewBinding.State"
                               Title="Conflict review is not bound"
-                              Message="@(_conflictReviewBinding.Detail + " (contract: " + _conflictReviewBinding.Contract + ")")" />
+                              Message="@_conflictReviewBinding.Detail" />
         }
         else if (_conflicts.Count == 0)
         {
@@ -365,7 +365,7 @@
                 <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 2)" Kind="missing"
                                   Kicker="@_resolutionBinding.State"
                                   Title="Resolution write is not bound"
-                                  Message="@(_resolutionBinding.Detail + " (contract: " + _resolutionBinding.Contract + ")")" />
+                                  Message="@_resolutionBinding.Detail" />
             }
             else if (resolution.WroteAuditedChangeSet)
             {

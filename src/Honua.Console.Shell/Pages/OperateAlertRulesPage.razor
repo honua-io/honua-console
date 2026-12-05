@@ -50,7 +50,7 @@
         <ConsoleStateView HeadingLevel="2" Kind="@StateKind(binding.State)"
                           Kicker="@binding.State"
                           Title="Alert rules are not bound"
-                          Message="@(binding.Detail + " (contract: " + binding.Contract + ")")" />
+                          Message="@binding.Detail" />
     }
     else if (_view.Rules.Count == 0)
     {

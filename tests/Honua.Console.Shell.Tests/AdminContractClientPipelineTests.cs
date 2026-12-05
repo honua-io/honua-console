@@ -16,7 +16,7 @@ public sealed class AdminContractClientPipelineTests
             Mismatch: "The Honua server Console content response did not match the expected contract.",
             MissingBody: EnvelopeWithoutData,
             Missing: "The Honua server Console content response did not include data.",
-            NotFound: "The Honua server does not expose this admin API contract."),
+            NotFound: "This server version does not offer this feature."),
         new(
             "content POST",
             (handler, token) => Run(new HonuaConsoleContentHttpClient(Http(handler), new HonuaConsoleContentClientOptions(BaseUri, "key"))
@@ -25,7 +25,7 @@ public sealed class AdminContractClientPipelineTests
             Mismatch: "The Honua server Console content response did not match the expected contract.",
             MissingBody: EnvelopeWithoutData,
             Missing: "The Honua server Console content response did not include data.",
-            NotFound: "The Honua server does not expose this admin API contract."),
+            NotFound: "This server version does not offer this feature."),
         new(
             "catalog discovery GET",
             (handler, token) => Run(new HonuaCatalogDiscoveryHttpClient(Http(handler), new HonuaCatalogDiscoveryClientOptions(BaseUri, "key")).GetRegistryAsync("ws-1", token)),
@@ -66,7 +66,7 @@ public sealed class AdminContractClientPipelineTests
             Mismatch: "The Honua server form response did not match the expected contract.",
             MissingBody: "null",
             Missing: "The Honua server form response body was empty.",
-            NotFound: "The Honua server does not expose this admin API contract."),
+            NotFound: "This server version does not offer this feature."),
         new(
             "content publication GET",
             (handler, token) => Run(new HonuaContentPublicationHttpClient(Http(handler), new HonuaContentPublicationClientOptions(BaseUri, "key")).GetAsync("pub-1", token)),
@@ -74,7 +74,7 @@ public sealed class AdminContractClientPipelineTests
             Mismatch: "The Honua server content publication response did not match the expected contract.",
             MissingBody: "null",
             Missing: "The Honua server content publication response body was empty.",
-            NotFound: "The Honua server does not expose this admin API contract."),
+            NotFound: "This server version does not offer this feature."),
         new(
             "temporal bare GET",
             (handler, token) => Run(new HonuaTemporalHttpClient(Http(handler), new HonuaTemporalClientOptions(BaseUri, "key")).GetCapabilityAsync("svc", 1, token)),

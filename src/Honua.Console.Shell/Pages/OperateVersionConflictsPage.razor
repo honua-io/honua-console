@@ -51,7 +51,7 @@
         <ConsoleStateView HeadingLevel="2" Kind="missing"
                           Kicker="@(unbound.State ?? "Missing binding")"
                           Title="Conflict resolution is not bound"
-                          Message="@DescribeBinding(unbound.Detail, unbound.Contract)" />
+                          Message="@DescribeBinding(unbound.Detail)" />
     }
     else if (_conflicts is { } conflicts)
     {
@@ -301,8 +301,5 @@
 
     public void Dispose() => _generation++;
 
-    private static string DescribeBinding(string? detail, string? contract) =>
-        string.IsNullOrWhiteSpace(contract)
-            ? detail ?? "No server binding is configured."
-            : $"{detail} (contract: {contract})";
+    private static string DescribeBinding(string? detail) => detail ?? "No server binding is configured.";
 }

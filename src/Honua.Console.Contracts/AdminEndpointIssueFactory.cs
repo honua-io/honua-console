@@ -74,9 +74,9 @@ public static class AdminEndpointIssueFactory
     {
         HttpStatusCode.Unauthorized => "The Honua server rejected the request because admin authentication is missing.",
         HttpStatusCode.Forbidden => "The Honua server rejected the request because the current principal lacks admin permission.",
-        HttpStatusCode.NotFound => "The Honua server does not expose this admin API contract.",
-        HttpStatusCode.MethodNotAllowed => "The Honua server exposes the route but not the required admin API verb.",
-        HttpStatusCode.NotImplemented => "The Honua server reports this admin capability is not implemented.",
+        HttpStatusCode.NotFound => "This server version does not offer this feature.",
+        HttpStatusCode.MethodNotAllowed => "This server version does not support this action.",
+        HttpStatusCode.NotImplemented => "This server does not offer this feature yet.",
         HttpStatusCode.Conflict or HttpStatusCode.PreconditionRequired or HttpStatusCode.PreconditionFailed =>
             "The Honua server reported a conflict for the admin request; reload before retrying.",
         HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity =>
