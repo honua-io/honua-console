@@ -27,7 +27,9 @@ public sealed class ConsoleNavigationRenderTests
         var shell = context.Render<ConsoleLayout>();
         Assert.Equal(expectedHome, shell.Find(".console-topbar-brand").GetAttribute("href"));
         Assert.Equal(expectedHome + "environments", shell.Find("[data-workspace-header-target]").GetAttribute("href"));
-        Assert.Equal(expectedHome + "support", shell.Find(".console-sidebar a[href$='support']").GetAttribute("href"));
+        var supportLink = Assert.Single(shell.FindAll(".console-sidebar a"), link =>
+            link.QuerySelector(".console-sidebar-label")?.TextContent == "Support");
+        Assert.Equal(expectedHome + "support", supportLink.GetAttribute("href"));
         Assert.All(shell.FindAll(".console-sidebar a, .console-contextbar a"), link =>
             Assert.StartsWith(expectedHome, link.GetAttribute("href")));
         var manager = context.Services.GetRequiredService<NavigationManager>();

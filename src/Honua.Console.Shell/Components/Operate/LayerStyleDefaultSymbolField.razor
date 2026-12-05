@@ -1,0 +1,31 @@
+@using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
+
+<div class="layer-style-color-field">
+    <span>Default ("Other") symbol</span>
+    <span class="layer-style-color-inputs">
+        <input type="color" value="@Draft.Drawing.DefaultSymbol.FillColor"
+               aria-label="@ColorAriaLabel"
+               data-style-default-color
+               @onchange="e => Update(d => d.DefaultSymbol.FillColor = NormalizeHex(e.Value?.ToString(), d.DefaultSymbol.FillColor))" />
+        <input class="console-input" type="text" value="@Draft.Drawing.DefaultLabel"
+               aria-label="@LabelAriaLabel"
+               placeholder="Other"
+               @onchange="e => Update(d => d.DefaultLabel = e.Value?.ToString() ?? string.Empty)" />
+    </span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LayerStyleDraft Draft { get; set; } = new();
+
+    [Parameter, EditorRequired] public string ColorAriaLabel { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string LabelAriaLabel { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback OnDrawingChanged { get; set; }
+
+    private Task Update(Action<LayerDrawingStyleModel> mutate)
+    {
+        mutate(Draft.Drawing);
+        return OnDrawingChanged.InvokeAsync();
+    }
+}

@@ -1,4 +1,5 @@
 using Bunit;
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
@@ -11,6 +12,7 @@ public sealed class LayerDetailV4Tests
     private static readonly OperateServiceLayer FloodZones =
         new(2, "flood-zones", "Polygon", "conn-1-layer-2", "Flood hazard areas", [-123.414, 46.72, -122.861, 47.108])
         {
+            ServiceLayerIndex = new ServiceLayerIndex(0),
             Srid = 4326,
             ConnectionId = "conn-1",
             ConnectionName = "county-postgis",

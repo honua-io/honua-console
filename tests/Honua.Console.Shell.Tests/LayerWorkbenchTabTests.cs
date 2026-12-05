@@ -1,4 +1,5 @@
 using Bunit;
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
@@ -15,6 +16,7 @@ public sealed class LayerWorkbenchTabTests
     private static readonly OperateServiceLayer MauiParcels =
         new(5, "Maui Parcels", "Polygon", ResourceId, "maui_parcels", [-156.69, 20.57, -155.98, 21.03])
         {
+            ServiceLayerIndex = new ServiceLayerIndex(0),
             Srid = 4326,
             ConnectionId = "conn-maui",
             ConnectionName = "maui-postgis",

@@ -1,0 +1,168 @@
+<section class="layer-style-card" aria-label="Visual popup builder" data-style-popup-builder>
+    <div class="layer-style-section-header">
+        <div>
+            <p class="console-kicker">Popups</p>
+            <h4>Feature popup</h4>
+        </div>
+        <span class="console-muted">Configure what opens when a user clicks a feature</span>
+    </div>
+
+    <div class="layer-style-popup-title-group">
+        <label>
+            <span>Popup title template</span>
+            <input class="console-input" type="text"
+                   value="@Popup.TitleTemplate"
+                   placeholder="e.g. Parcel {parcel_id}"
+                   aria-label="Popup title template"
+                   data-style-popup-title
+                   @onchange="e => Update(p => p.TitleTemplate = e.Value?.ToString() ?? string.Empty)" />
+        </label>
+
+        @if (AttributeFields.Count > 0)
+        {
+            <div class="layer-style-field-chips" data-style-popup-chips aria-label="Insert field token into popup title">
+                <span class="console-muted">Insert field:</span>
+                @foreach (var layerField in AttributeFields)
+                {
+                    var fieldName = layerField.Name;
+                    <button type="button"
+                            class="layer-style-chip"
+                            data-style-field-chip="@fieldName"
+                            @onclick="() => Update(p => p.TitleTemplate = WithFieldToken(p.TitleTemplate, fieldName))">
+                        @($"{{{fieldName}}}")
+                    </button>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="layer-style-popup-fields" data-style-popup-fields>
+        <div class="layer-style-section-header">
+            <span>Visible fields</span>
+            <div class="console-action-row">
+                @if (Popup.FieldInfos.Count > 0)
+                {
+                    <button type="button" class="console-button console-button-secondary console-button-small"
+                            data-style-popup-show-all
+                            @onclick="ShowAllFields">
+                        Show all
+                    </button>
+                    <button type="button" class="console-button console-button-secondary console-button-small"
+                            data-style-popup-hide-all
+                            @onclick="HideAllFields">
+                        Hide all
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="console-button console-button-secondary console-button-small"
+                            data-style-popup-add-field
+                            @onclick="() => Update(p => p.FieldInfos.Add(new LayerPopupFieldModel { FieldName = string.Empty, Label = string.Empty, Visible = true }))">
+                        + Add field
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (Popup.FieldInfos.Count == 0)
+        {
+            <p class="console-muted">No attribute fields loaded yet. Add a field or edit Advanced JSON below.</p>
+        }
+        else
+        {
+            @PopupFieldTable
+        }
+    </div>
+
+    <label>
+        <span>Description / HTML template (optional)</span>
+        <textarea class="console-input" rows="3"
+                  value="@Popup.DescriptionTemplate"
+                  placeholder="Optional summary or HTML template, e.g. <p>Owner: {owner_name}</p>"
+                  aria-label="Popup description template"
+                  data-style-popup-description
+                  @onchange="e => Update(p => p.DescriptionTemplate = e.Value?.ToString() ?? string.Empty)"></textarea>
+    </label>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public LayerStyleDraft Draft { get; set; } = new();
+
+    [Parameter] public IReadOnlyList<ConsoleLayerField> AttributeFields { get; set; } = [];
+
+    [Parameter] public EventCallback OnPopupChanged { get; set; }
+
+    private LayerPopupStyleModel Popup => Draft.Popup;
+
+    private RenderFragment PopupFieldTable => @<table class="console-table">
+        <thead>
+            <tr>
+                <th scope="col">Visible</th>
+                <th scope="col">Field</th>
+                <th scope="col">Display label</th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (var i = 0; i < Popup.FieldInfos.Count; i++)
+            {
+                var index = i;
+                var fieldInfo = Popup.FieldInfos[index];
+                <tr data-style-popup-field-row="@fieldInfo.FieldName">
+                    <td>
+                        <input type="checkbox"
+                               checked="@fieldInfo.Visible"
+                               aria-label="@($"Show {fieldInfo.FieldName} in popup")"
+                               data-style-popup-field-visible="@fieldInfo.FieldName"
+                               @onchange="e => UpdateField(index, f => f.Visible = e.Value is true)" />
+                    </td>
+                    <td class="console-mono">
+                        @if (AttributeFields.Count > 0)
+                        {
+                            @fieldInfo.FieldName
+                        }
+                        else
+                        {
+                            <input class="console-input console-mono" type="text"
+                                   value="@fieldInfo.FieldName"
+                                   placeholder="field_name"
+                                   aria-label="@($"Popup field name {index + 1}")"
+                                   @onchange="e => UpdateField(index, f => f.FieldName = e.Value?.ToString()?.Trim() ?? string.Empty)" />
+                        }
+                    </td>
+                    <td>
+                        <input class="console-input" type="text"
+                               value="@fieldInfo.Label"
+                               placeholder="@fieldInfo.FieldName"
+                               aria-label="@($"Display label for {fieldInfo.FieldName}")"
+                               data-style-popup-field-label="@fieldInfo.FieldName"
+                               @onchange="e => UpdateField(index, f => f.Label = e.Value?.ToString() ?? string.Empty)" />
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>;
+
+    private static string WithFieldToken(string? template, string fieldName)
+    {
+        var token = $"{{{fieldName}}}";
+        var current = template ?? string.Empty;
+        var joinsDirectly = current.Length == 0 || char.IsWhiteSpace(current[^1]) || current[^1] is ':' or '-' or '(' or '[';
+        return joinsDirectly ? current + token : current + " " + token;
+    }
+
+    private Task Update(Action<LayerPopupStyleModel> mutate)
+    {
+        mutate(Popup);
+        return OnPopupChanged.InvokeAsync();
+    }
+
+    private Task UpdateField(int index, Action<LayerPopupFieldModel> mutate)
+    {
+        if (index >= 0 && index < Popup.FieldInfos.Count) mutate(Popup.FieldInfos[index]);
+        return OnPopupChanged.InvokeAsync();
+    }
+
+    private Task ShowAllFields() => Update(p => p.FieldInfos.ForEach(field => field.Visible = true));
+
+    private Task HideAllFields() => Update(p => p.FieldInfos.ForEach(field => field.Visible = false));
+}

@@ -1,0 +1,85 @@
+@using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
+
+<div class="layer-style-symbol-row" data-style-simple-editor>
+    <div class="layer-style-grid">
+        <div class="layer-style-color-field">
+            <span>@(IsLine ? "Stroke color" : "Fill color")</span>
+            <span class="layer-style-color-inputs">
+                <input type="color" value="@Symbol.FillColor"
+                       aria-label="Fill color picker"
+                       data-style-fill-color
+                       @onchange="e => Update(s => s.FillColor = NormalizeHex(e.Value?.ToString(), s.FillColor))" />
+                <input class="console-input console-mono" type="text" value="@Symbol.FillColor"
+                       aria-label="Fill color hex"
+                       @onchange="e => Update(s => s.FillColor = NormalizeHex(e.Value?.ToString(), s.FillColor))" />
+            </span>
+        </div>
+
+        @if (!IsLine)
+        {
+            <div class="layer-style-color-field">
+                <span>Outline color</span>
+                <span class="layer-style-color-inputs">
+                    <input type="color" value="@Symbol.OutlineColor"
+                           aria-label="Outline color picker"
+                           data-style-outline-color
+                           @onchange="e => Update(s => s.OutlineColor = NormalizeHex(e.Value?.ToString(), s.OutlineColor))" />
+                    <input class="console-input console-mono" type="text" value="@Symbol.OutlineColor"
+                           aria-label="Outline color hex"
+                           @onchange="e => Update(s => s.OutlineColor = NormalizeHex(e.Value?.ToString(), s.OutlineColor))" />
+                </span>
+            </div>
+        }
+
+        <label class="layer-style-range-field">
+            <span>Symbol opacity (%) <strong>@Symbol.OpacityPercent%</strong></span>
+            <input class="console-input" type="range" min="0" max="100" step="1"
+                   value="@Symbol.OpacityPercent"
+                   aria-label="Symbol opacity percent"
+                   data-style-opacity
+                   @onchange="e => Update(s => s.OpacityPercent = ParsePercent(e.Value?.ToString(), s.OpacityPercent))" />
+        </label>
+
+        @if (Draft.Drawing.GeometryKind == LayerGeometryKind.Point)
+        {
+            <label>
+                <span>Marker size (px)</span>
+                <input class="console-input" type="number" min="2" max="64" step="1"
+                       value="@FormatNum(Symbol.Size)"
+                       aria-label="Marker size in pixels"
+                       data-style-size
+                       @onchange="e => Update(s => s.Size = ParseMarkerSize(e.Value?.ToString(), s.Size))" />
+            </label>
+        }
+
+        <label>
+            <span>@(IsLine ? "Stroke width (px)" : "Outline width (px)")</span>
+            <input class="console-input" type="number" min="0" max="24" step="0.5"
+                   value="@FormatNum(Symbol.OutlineWidth)"
+                   aria-label="Outline width in pixels"
+                   data-style-outline-width
+                   @onchange="e => Update(s => s.OutlineWidth = ParseOutlineWidth(e.Value?.ToString(), s.OutlineWidth))" />
+        </label>
+    </div>
+
+    <div class="layer-style-preview-box" aria-label="Live symbol preview">
+        @RenderSymbolPreviewSvg(Draft.Drawing, Symbol, 72)
+        <span class="console-muted">@GeometryLabel(Draft.Drawing.GeometryKind) preview</span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LayerStyleDraft Draft { get; set; } = new();
+
+    [Parameter] public EventCallback OnDrawingChanged { get; set; }
+
+    private LayerSymbolStyleModel Symbol => Draft.Drawing.SimpleSymbol;
+
+    private bool IsLine => Draft.Drawing.GeometryKind == LayerGeometryKind.Line;
+
+    private Task Update(Action<LayerSymbolStyleModel> mutate)
+    {
+        mutate(Symbol);
+        return OnDrawingChanged.InvokeAsync();
+    }
+}

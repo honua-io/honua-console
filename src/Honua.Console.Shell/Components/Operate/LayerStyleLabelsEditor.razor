@@ -1,0 +1,75 @@
+@using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
+
+<section class="layer-style-card" aria-label="Map labels" data-style-labels-builder>
+    <div class="layer-style-section-header">
+        <div>
+            <p class="console-kicker">Labeling</p>
+            <h4>Map labels</h4>
+        </div>
+        <label class="console-checkbox-label">
+            <input type="checkbox"
+                   checked="@Labels.Enabled"
+                   data-style-labels-enabled
+                   @onchange="e => Update(l => l.Enabled = e.Value is true)" />
+            <span>Enable labels</span>
+        </label>
+    </div>
+
+    @if (Labels.Enabled)
+    {
+        <div class="layer-style-grid" data-style-labels-fields>
+            <label>
+                <span>Label field</span>
+                <LayerStyleFieldPicker Fields="AttributeFields" Value="@Labels.FieldName"
+                                       AriaLabel="Label field" Placeholder="e.g. name" DataAttribute="data-style-label-field"
+                                       OnChange="value => Update(l => l.FieldName = value)" />
+            </label>
+
+            <label>
+                <span>Font size (px)</span>
+                <input class="console-input" type="number" min="6" max="48" step="1"
+                       value="@FormatNum(Labels.FontSize)"
+                       aria-label="Label font size"
+                       data-style-label-size
+                       @onchange="e => Update(l => l.FontSize = ParseFontSize(e.Value?.ToString(), l.FontSize))" />
+            </label>
+
+            <div class="layer-style-color-field">
+                <span>Text color</span>
+                <LayerStyleColorInput Value="@Labels.TextColor" AriaLabel="Label text color" DataAttribute="data-style-label-color"
+                                      OnChange="value => Update(l => l.TextColor = value)" />
+            </div>
+
+            <div class="layer-style-color-field">
+                <label class="console-checkbox-label">
+                    <input type="checkbox"
+                           checked="@Labels.HaloEnabled"
+                           data-style-label-halo
+                           @onchange="e => Update(l => l.HaloEnabled = e.Value is true)" />
+                    <span>Text halo</span>
+                </label>
+                @if (Labels.HaloEnabled)
+                {
+                    <LayerStyleColorInput Value="@Labels.HaloColor" AriaLabel="Label halo color" DataAttribute="data-style-label-halo-color"
+                                          OnChange="value => Update(l => l.HaloColor = value)" />
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public LayerStyleDraft Draft { get; set; } = new();
+
+    [Parameter] public IReadOnlyList<ConsoleLayerField> AttributeFields { get; set; } = [];
+
+    [Parameter] public EventCallback OnDrawingChanged { get; set; }
+
+    private LayerLabelStyleModel Labels => Draft.Drawing.Labels;
+
+    private Task Update(Action<LayerLabelStyleModel> mutate)
+    {
+        mutate(Labels);
+        return OnDrawingChanged.InvokeAsync();
+    }
+}
