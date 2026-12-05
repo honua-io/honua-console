@@ -68,16 +68,23 @@
             }
         </button>
     }
-    <a class="console-help-link" href="@Navigation.ToConsoleHref("/support")" aria-label="@(V4Enabled ? "Help" : null)" title="@(V4Enabled ? "Help" : null)">
-        @if (V4Enabled)
-        {
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3v1" /></svg>
-        }
-        else
-        {
-            <text>Help</text>
-        }
-    </a>
+    <details class="console-navigation-menu console-help-menu" data-help-menu>
+        <summary class="console-help-link" aria-label="@(V4Enabled ? "Help" : null)" title="@(V4Enabled ? "Help" : null)">
+            @if (V4Enabled)
+            {
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3v1" /></svg>
+            }
+            else
+            {
+                <text>Help</text>
+            }
+        </summary>
+        <div class="console-navigation-items" role="group" aria-label="Help">
+            <a href="@ConsoleDocumentation.Home" target="_blank" rel="noopener noreferrer" data-help-documentation>Documentation</a>
+            <a href="@Navigation.ToConsoleHref("/support")" data-help-support>Contact support</a>
+            <small class="console-muted" data-help-version>Console @ConsoleDocumentation.ConsoleVersion</small>
+        </div>
+    </details>
     @if (V4Enabled)
     {
         <ConsoleAccountControl />

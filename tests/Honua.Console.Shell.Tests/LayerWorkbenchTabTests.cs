@@ -175,6 +175,32 @@ public sealed class LayerWorkbenchTabTests
     }
 
     [Fact]
+    public void LayerOverviewV4_StatesWhoCanUseTheUrlsAndListsOnlyProtocolsForAVectorLayer()
+    {
+        using var ctx = CreateContext();
+        var signedIn = PlanningService with
+        {
+            AnonymousRead = false,
+            Endpoints =
+            [
+                .. PlanningService.Endpoints,
+                new("ImageServer", "https://localhost:8787/rest/services/Planning/Maui_Parcels/ImageServer", "Exposed"),
+                new("GPServer", "https://localhost:8787/rest/services/Planning/Maui_Parcels/GPServer", "Exposed"),
+                new("Wcs", "https://localhost:8787/rest/services/Planning/Maui_Parcels/ImageServer/WCS", "Exposed"),
+                new("OGC-API-Coverages", "https://localhost:8787/ogc/coverages", "Exposed"),
+            ]
+        };
+
+        var overview = ctx.Render<LayerOverviewV4>(parameters => parameters
+            .Add(component => component.Exposures, [new OperateLayerExposure(signedIn, MauiParcels)]));
+
+        Assert.DoesNotContain("Public URLs", overview.Markup, StringComparison.Ordinal);
+        Assert.Contains("Requires sign-in", overview.Find("[data-layer-endpoint-access]").TextContent, StringComparison.Ordinal);
+        var protocols = overview.FindAll("[data-layer-endpoint]").Select(item => item.GetAttribute("data-layer-endpoint")).ToArray();
+        Assert.Equal(["FeatureServer", "MapServer", "OgcFeatures", "Grpc"], protocols);
+    }
+
+    [Fact]
     public void WorkbenchStylesheet_IsRegisteredInHonuaConsoleCss()
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));

@@ -13,7 +13,8 @@ export async function inspectV4NavigationPresentation(page, { name, width }, pre
   const dataMenu = page.locator("[data-navigation-menu='Data']");
   const dataSummary = dataMenu.locator("summary");
   assert.equal(await page.locator(".console-topbar-brand > span").count(), v4 ? 0 : 1);
-  assert.equal(await page.getByRole("link", { name: "Help", exact: true }).getAttribute("href"), "/support");
+  assert.equal(await page.locator("[data-help-menu] [data-help-support]").getAttribute("href"), "/support");
+  assert.equal(await page.locator("[data-help-menu] [data-help-documentation]").getAttribute("href"), "https://honua.io/docs/");
   assert.equal(await page.locator("[data-workspace-header-target]").getAttribute("href"), "/environments");
   const compactNavigation = await toggle.isVisible();
   if (compactNavigation) {

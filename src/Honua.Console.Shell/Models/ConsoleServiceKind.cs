@@ -37,6 +37,18 @@ public static class ConsoleServiceKind
         "Processes"
     };
 
+    private static readonly HashSet<string> RasterOnlyProtocols = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ImageServer",
+        "Wcs",
+        "OGC-API-Coverages",
+        "Coverages"
+    };
+
+    public static bool ServesLayer(string protocol, OperateServiceLayer layer) =>
+        !GeoprocessingProtocols.Contains(protocol)
+        && (!RasterOnlyProtocols.Contains(protocol) || layer.Geometry.Contains("raster", StringComparison.OrdinalIgnoreCase));
+
     private static readonly HashSet<string> GeocodingProtocols = new(StringComparer.OrdinalIgnoreCase)
     {
         "GeocodeServer"

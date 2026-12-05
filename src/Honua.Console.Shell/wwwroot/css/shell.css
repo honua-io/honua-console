@@ -114,6 +114,9 @@
 
 .console-environment-link,
 .console-help-link { font-size: var(--text-sm); }
+.console-help-menu > summary::after { content: none; }
+.console-help-menu .console-navigation-items { inset-inline-start: auto; inset-inline-end: 0; }
+.console-help-menu .console-navigation-items small { display: block; padding: .55rem .7rem; }
 
 /* Global, not ConsoleAccountControl.razor.css: the static index links no scoped-CSS bundle. */
 .console-account-control {

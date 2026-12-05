@@ -32,6 +32,7 @@ public sealed class ConsoleSupportV4Tests
         Assert.Single(page.FindAll("textarea"));
         Assert.True(page.Find("button").HasAttribute("disabled"));
         Assert.Contains("Auto-attached context", page.Markup);
+        Assert.Equal(ConsoleDocumentation.Home, page.Find("[data-support-documentation] a").GetAttribute("href"));
         Capture(page.Markup, context.Services.GetRequiredService<ConsoleV4Options>(), "form");
     }
 

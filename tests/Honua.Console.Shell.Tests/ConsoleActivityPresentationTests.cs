@@ -62,4 +62,37 @@ public sealed class ConsoleActivityPresentationTests
         Assert.Equal((CorrelationIdRoutes.Resolve(CorrelationIdKind.CorrelationId, "corr-1"), "related events"), ConsoleActivityPresentation.Reference(config));
         Assert.Null(ConsoleActivityPresentation.Reference(config with { CorrelationId = " " }));
     }
+
+    [Fact]
+    public void ImportCompletedReadsAsASentenceWithTheReportLink()
+    {
+        var import = Row("UserId") with
+        {
+            Actor = "oidc%7Cabc123",
+            Action = "import.completed",
+            ResourceType = "dataset",
+            ResourceId = "honua_data.imported_parks",
+            Details = """{"fileName":"parks.geojson","dataset":"honua_data.imported_parks","rowsStored":3,"rowsRejected":0,"reportId":"r-1","actorName":"Ada Admin"}""",
+        };
+
+        var actor = ConsoleActivityPresentation.Actor(import);
+        Assert.Equal("Ada Admin", actor.Name);
+        Assert.Equal("oidc|abc123", actor.Subject);
+        Assert.Equal("Imported", ConsoleActivityPresentation.ActionText(import));
+        Assert.Equal("parks.geojson into honua_data.imported_parks: 3 stored, 0 rejected", ConsoleActivityPresentation.What(import));
+        Assert.Equal(("operate/data/imports/r-1", "import report"), ConsoleActivityPresentation.Reference(import));
+    }
+
+    [Theory]
+    [InlineData("admin.post", "/api/v1/admin/import/upload", "Changed", "Import upload")]
+    [InlineData("admin.delete", "/api/v1/admin/connections/{id}", "Deleted", "Connections")]
+    [InlineData("admin.put", "/api/v1/admin/", "Changed", "Server settings")]
+    public void GenericAdminCallsNeverShowTheApiPath(string action, string route, string expectedAction, string expectedWhat)
+    {
+        var call = Row("UserId") with { Action = action, ResourceType = "admin", ResourceId = route };
+
+        Assert.Equal(expectedAction, ConsoleActivityPresentation.ActionText(call));
+        Assert.Equal(expectedWhat, ConsoleActivityPresentation.What(call));
+        Assert.DoesNotContain("/api/", ConsoleActivityPresentation.What(call), StringComparison.Ordinal);
+    }
 }

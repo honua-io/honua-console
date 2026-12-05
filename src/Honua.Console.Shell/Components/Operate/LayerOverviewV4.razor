@@ -2,8 +2,9 @@
 @using Honua.Console.Shell.Models
 @inject NavigationManager Navigation
 <ConsolePanel Title="Web services for this layer" HeadingId="layer-web-services-heading" Class="console-layer-web-services">
-    <Actions><span class="console-muted">Public URLs · copy or open</span></Actions>
+    <Actions><span class="console-muted">Service URLs · copy or open</span></Actions>
     <ChildContent>
+        <p class="console-muted" data-layer-endpoint-access>@AccessText</p>
         @if (Endpoints.Count == 0)
         {
             <p>No protocol endpoints were reported for the services that serve this layer.</p>
@@ -88,7 +89,17 @@
     private OperateServiceLayer Layer => Exposures[0].Layer;
 
     private IReadOnlyList<(OperateServiceDetail Service, OperateServiceEndpoint Endpoint)> Endpoints =>
-        Exposures.SelectMany(exposure => exposure.Service.Endpoints.Select(endpoint => (exposure.Service, endpoint))).ToArray();
+        Exposures.SelectMany(exposure => exposure.Service.Endpoints
+            .Where(endpoint => ConsoleServiceKind.ServesLayer(endpoint.Name, exposure.Layer))
+            .Select(endpoint => (exposure.Service, endpoint))).ToArray();
+
+    private string AccessText => Exposures.Select(exposure => exposure.Service.AnonymousRead).Distinct().ToArray() switch
+    {
+        [true] => "Anyone can use these.",
+        [false] => "Requires sign-in or an API key.",
+        [null] => "The server did not report who can use these.",
+        _ => "Access differs by service; open each service's settings to check.",
+    };
 
     private string OpenLabel(OperateServiceDetail service, OperateServiceEndpoint endpoint) =>
         Exposures.Count > 1 ? $"Open {endpoint.Name} URL for {service.Name} (new tab)" : $"Open {endpoint.Name} URL (new tab)";
