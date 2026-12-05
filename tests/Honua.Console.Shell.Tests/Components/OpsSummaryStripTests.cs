@@ -175,7 +175,10 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
     {
         var notices = Enumerable.Range(0, 18).Select(index => new OpsFindingResponse
         {
-            Id = $"notice-{index}", Rule = "alarm-recovered", Severity = "Info", Title = "An infrastructure alarm recovered"
+            Id = $"notice-{index}",
+            Rule = "alarm-recovered",
+            Severity = "Info",
+            Title = "An infrastructure alarm recovered"
         });
         var warning = new OpsFindingResponse { Id = "latency", Rule = "serving-latency-slo-breach", Severity = "Warning", Title = "Slow" };
         Services.AddSingleton<IConsoleOpsFindingsClient>(new StubFindingsClient
