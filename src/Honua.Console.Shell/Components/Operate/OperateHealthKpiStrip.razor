@@ -96,7 +96,7 @@
 
     private IReadOnlyList<KpiSparkBar> ProtocolRequestBars => BuildProtocolBars(View.ServingLatency.Rows);
 
-    private static IReadOnlyList<KpiSparkBar> BuildProtocolBars(IReadOnlyList<OpsHealthProtocolLatencyRow> rows)
+    private static IReadOnlyList<KpiSparkBar> BuildProtocolBars(IReadOnlyList<OpsServingLatencyRowView> rows)
     {
         if (rows.Count == 0)
         {
