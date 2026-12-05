@@ -171,6 +171,25 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
     }
 
     [Fact]
+    public void OpenFindings_CountsOnlyWarningAndCritical_AndBreachTileLinksToTheBreachSummary()
+    {
+        var notices = Enumerable.Range(0, 18).Select(index => new OpsFindingResponse
+        {
+            Id = $"notice-{index}", Rule = "alarm-recovered", Severity = "Info", Title = "An infrastructure alarm recovered"
+        });
+        var warning = new OpsFindingResponse { Id = "latency", Rule = "serving-latency-slo-breach", Severity = "Warning", Title = "Slow" };
+        Services.AddSingleton<IConsoleOpsFindingsClient>(new StubFindingsClient
+        {
+            Result = OperateSectionResult<OpsFindingsListResponse>.Allowed(new OpsFindingsListResponse { Findings = [.. notices, warning] }),
+        });
+
+        var cut = Render<OpsSummaryStrip>();
+
+        Assert.Equal("1", cut.Find("[data-summary-value='findings']").TextContent.Trim());
+        Assert.EndsWith("operate/health#health-breaches", cut.Find("[data-summary-tile='breaches']").GetAttribute("href"));
+    }
+
+    [Fact]
     public void RealtimeConnected_ShowsLiveNotManual()
     {
         Services.AddSingleton<IOpsHealthDataSource>(new StubHealthDataSource

@@ -11,15 +11,21 @@ public sealed record OpsHealthView(
     OpsDatabaseView Database,
     IReadOnlyList<OpsManagedTargetView>? ManagedTargetObservations = null)
 {
+    public const string BreachSummaryHref = "/operate/health#health-breaches";
+
     public IReadOnlyList<OpsManagedTargetView> ManagedTargets => ManagedTargetObservations ?? [];
-    public int BreachCount =>
-        ServingLatency.Rows.Count(row => row.Status.IsBreach)
-        + (Geoprocessing.Status.IsBreach ? 1 : 0)
-        + (AlertDispatch.Status.IsBreach ? 1 : 0)
-        + (Deploy.Status.IsBreach ? 1 : 0)
-        + (Database.PoolUtilization.Status.IsBreach ? 1 : 0)
-        + (Database.CacheHitRatio.Status.IsBreach ? 1 : 0)
-        + (Database.ErrorRate.Status.IsBreach ? 1 : 0);
+
+    public int BreachCount => Breaches.Count;
+
+    public IReadOnlyList<string> Breaches =>
+    [
+        .. ServingLatency.Rows.Where(row => row.Status.IsBreach).Select(row => $"{row.Protocol} serving latency"),
+        .. Geoprocessing.Status.IsBreach ? ["Geoprocessing queue"] : Array.Empty<string>(),
+        .. AlertDispatch.Status.IsBreach ? ["Alert delivery"] : Array.Empty<string>(),
+        .. Deploy.Status.IsBreach ? ["Deploy readiness"] : Array.Empty<string>(),
+        .. Database.PoolUtilization.Status.IsBreach ? ["Database connection pool"] : Array.Empty<string>(),
+        .. Database.ErrorRate.Status.IsBreach ? ["Server error rate"] : Array.Empty<string>(),
+    ];
 }
 
 public sealed record OpsHealthChecksView(

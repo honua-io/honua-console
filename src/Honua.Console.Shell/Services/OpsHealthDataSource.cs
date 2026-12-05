@@ -280,13 +280,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
             ? Bar(util * 100.0, Percent(util), SaturationStatus(util), hasData: true)
             : NoDataBar();
 
-        // Cache hit ratio is "higher is better": green when healthy, danger when starved.
-        var cacheStatus = database.CacheHitRatio >= 0.8
-            ? Success($"Cache hit ratio is healthy ({Percent(database.CacheHitRatio)}).")
-            : database.CacheHitRatio >= 0.5
-                ? Warning($"Cache hit ratio is below the healthy threshold ({Percent(database.CacheHitRatio)}).")
-                : Danger($"Cache hit ratio is critically low ({Percent(database.CacheHitRatio)}).");
-        var cacheBar = Bar(database.CacheHitRatio * 100.0, Percent(database.CacheHitRatio), cacheStatus, hasData: true);
+        var cacheBar = CacheBar(database);
 
         var errorStatus = database.ErrorRate >= ErrorRateCritical
             ? Danger($"Server error rate is very high ({Percent(database.ErrorRate)}).")
@@ -323,6 +317,23 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
         >= 0.8 => Warning($"Saturation is high ({Percent(ratio)})."),
         _ => Success($"Saturation is healthy ({Percent(ratio)}).")
     };
+
+    // A hit ratio over an idle server's first lookups says nothing about the cache; the server's default floor is 200 lookups.
+    private const long MinCacheLookupsForRatio = 200;
+
+    private static OperateMetricBar CacheBar(OpsDatabaseResponse database)
+    {
+        var tooFewLookups = database.CacheLookups is { } lookups
+            ? lookups < MinCacheLookupsForRatio
+            : database.CacheHitRatio <= 0;
+        if (tooFewLookups)
+            return new(0, "Not enough traffic yet", Neutral("The cache has not served enough requests to judge its hit ratio."), HasData: false);
+        var ratio = database.CacheHitRatio;
+        var status = ratio >= 0.8
+            ? Success($"Cache hit ratio is healthy ({Percent(ratio)}).")
+            : Warning($"Cache hit ratio is below the healthy threshold ({Percent(ratio)}).");
+        return Bar(ratio * 100.0, Percent(ratio), status, hasData: true);
+    }
 
     private static OperateMetricBar NoDataBar() =>
         new(0, "unavailable", Neutral("Telemetry is unavailable for the active provider."), HasData: false);

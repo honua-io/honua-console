@@ -10,8 +10,8 @@ namespace Honua.Console.Shell.Tests;
 public sealed partial class OperateCopilotPageTests
 {
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "Copilot Findings")]
-    [InlineData(ConsolePresentationMode.V4, "Copilot findings")]
+    [InlineData(ConsolePresentationMode.Legacy, "Findings")]
+    [InlineData(ConsolePresentationMode.V4, "Findings")]
     public void RolloutKeepsFindingsAndAutonomyControls(ConsolePresentationMode presentation, string heading)
     {
         var findings = new StubOpsFindingsClient { List = OperateSectionResult<OpsFindingsListResponse>.Allowed(BuildAutonomyFindings()) };
@@ -23,7 +23,7 @@ public sealed partial class OperateCopilotPageTests
         Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
         Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, page.FindAll("section.console-copilot-v4 > link[rel='stylesheet'][href$='operate-copilot-v4.css']").Count);
         Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, page.FindAll(".console-page-heading-actions [data-refresh-findings]").Count);
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 0 : 1, page.FindAll(".console-kicker").Count(kicker => kicker.TextContent == "Graduated operations"));
+        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 0 : 1, page.FindAll(".console-kicker").Count(kicker => kicker.TextContent == "Operations"));
         Assert.Single(page.FindAll("[data-refresh-findings]"));
         Assert.NotNull(page.Find("#autonomy-policy-heading"));
         Assert.NotNull(page.Find("#autonomy-audit-heading"));
