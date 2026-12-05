@@ -8,12 +8,9 @@ name: Console Live Integration (PR)
 # proof that Console <-> honua-server Studio wiring works, so they must run on
 # every PR — not just in the nightly schedule (console-nightly.yml).
 #
-# This lane runs on a Docker-enabled ubuntu runner, sets the opt-in flags, and
-# pins a connect-only honua-server image so the SkippableFacts execute instead
-# of skipping. It mirrors the connect-only lane of console-nightly.yml; the two
-# source-build facts (GitOps release / Operate transition source build) still
-# skip cleanly here because no honua-server source ref is checked out (they
-# need a cross-repo token and are exercised by the nightly server_ref input).
+# Use the serving Dockerfile at the pinned Server revision for cross-repository
+# contract changes. Build and load the image on this runner. The release artifact
+# is qualified separately by the published-image lane in console-nightly.yml.
 
 on:
   push:
@@ -33,20 +30,16 @@ jobs:
   live-integration:
     name: Live Integration (Testcontainers, pinned server image)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     env:
       # Single opt-in flag that enables every live-server lane. Must be the
       # literal "true" (the Shell source-build facts compare exactly).
       HONUA_CONSOLE_RUN_LIVE_SERVER_TESTS: "true"
       HONUA_CONSOLE_INTEGRATION: "true"
-      # Pinned immutable connect-only honua-server JIT image from certified
-      # nightly run 44754006000 (revision 9dc0fb8112, contains 54bd3f316 for
-      # canonical Environment identity, discovery, and catalog kinds #8229/#8242).
-      # Pinned directly in the workflow so the contract cutover stays atomic
-      # with the Console consumer rather than racing a repository variable.
       HONUA_CONSOLE_SERVER_IMAGE: ghcr.io/honua-io/honua-server@sha256:4ca7c1032de189ccc920b079876ce341e342f1ccccd91556748f13a44d34aff0
       HONUA_CONSOLE_OPERATE_SERVER_IMAGE: ghcr.io/honua-io/honua-server@sha256:4ca7c1032de189ccc920b079876ce341e342f1ccccd91556748f13a44d34aff0
+      HONUA_CONSOLE_SERVER_REVISION: 2b8472b4bc03411f98cdc2333a417e5851e91e13
       # The pinned image boots plain HTTP on 8080 and exposes /healthz/live.
       HONUA_CONSOLE_SERVER_SCHEME: http
       HONUA_CONSOLE_SERVER_PORT: "8080"
@@ -91,13 +84,37 @@ jobs:
       - name: Fetch the locked Studio release
         uses: ./.github/actions/fetch-studio-release
 
-      - name: Pre-pull honua-server image
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Build the reviewed Server revision for live integration
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: https://github.com/honua-io/honua-server.git#${{ env.HONUA_CONSOLE_SERVER_REVISION }}
+          tags: honua-console-server:${{ env.HONUA_CONSOLE_SERVER_REVISION }}
+          load: true
+          build-args: HONUA_GIT_SHA=${{ env.HONUA_CONSOLE_SERVER_REVISION }}
+          cache-from: type=registry,ref=ghcr.io/honua-io/honua-server/buildcache:honua-jit-amd64
+
+      - name: Verify the Server revision and record the image used by Testcontainers
         run: |
-          echo "Pulling pinned honua-server image: ${HONUA_CONSOLE_SERVER_IMAGE}"
-          docker pull "${HONUA_CONSOLE_SERVER_IMAGE}"
+          image="honua-console-server:$HONUA_CONSOLE_SERVER_REVISION"
+          revision=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")
+          test "$revision" = "$HONUA_CONSOLE_SERVER_REVISION"
+          docker image inspect --format '{{.Id}}' "$image" >> "$GITHUB_STEP_SUMMARY"
+          echo "HONUA_CONSOLE_LICENSE_CANDIDATE_IMAGE=$image" >> "$GITHUB_ENV"
 
       - name: Restore .NET projects anonymously from public sources
         run: dotnet restore Honua.Console.slnx --configfile NuGet.config --no-cache --locked-mode
+
+      - name: Verify the signed ML-DSA license against the candidate Server
+        run: |
+          HONUA_CONSOLE_SERVER_IMAGE="$HONUA_CONSOLE_LICENSE_CANDIDATE_IMAGE" \
+            dotnet test tests/Honua.Console.IntegrationTests/Honua.Console.IntegrationTests.csproj \
+              --no-restore --nologo --verbosity normal \
+              --filter "FullyQualifiedName~LicenseExpiryBannerIntegrationTests" \
+              --logger "trx;LogFileName=license-candidate.trx" \
+              --results-directory artifacts/test-results/integration
 
       # Runs the console<->server live-server suite (Studio authoring/publish
       # round-trips, form builder, catalog/publication binding, end-to-end
@@ -118,10 +135,14 @@ jobs:
       # clean-skip contract, so it only holds on the standard ci.yml runner
       # (with the flag SET it throws SkipException = fail here).
       - name: Run Console integration live-server suites (Studio + form builder + smoke)
+        if: ${{ !cancelled() && env.HONUA_CONSOLE_LICENSE_CANDIDATE_IMAGE != '' }}
         run: |
+          # The published Server digest needs a per-run credential for its connection registry.
+          export HONUA_CONSOLE_SERVER_ENV="$HONUA_CONSOLE_SERVER_ENV;Security__ConnectionEncryption__MasterKey=$(openssl rand -hex 32)"
+          docker pull "$HONUA_CONSOLE_SERVER_IMAGE"
           dotnet test tests/Honua.Console.IntegrationTests/Honua.Console.IntegrationTests.csproj \
             --no-restore --nologo --verbosity normal \
-            --filter "FullyQualifiedName!~ConsoleEndToEndSmokeHarnessTests" \
+            --filter "FullyQualifiedName!~ConsoleEndToEndSmokeHarnessTests&FullyQualifiedName!~LicenseExpiryBannerIntegrationTests" \
             --logger "trx;LogFileName=integration.trx" \
             --results-directory artifacts/test-results/integration
 
@@ -135,7 +156,8 @@ jobs:
           paths = list(pathlib.Path('artifacts/test-results/integration').glob('*.trx'))
           results = [node for path in paths for node in ET.parse(path).getroot().iter()
                      if node.tag.rsplit('}', 1)[-1] == 'UnitTestResult']
-          for name in ('PrivatePublish_LandsButIsNotAnonymouslyReachable',
+          for name in ('PaidServer_ActualLicenseStatusRendersExpiryWarning',
+                       'PrivatePublish_LandsButIsNotAnonymouslyReachable',
                        'EnterpriseCreateDraft_RequiresApproval_AndDoesNotCreateDraft',
                        'WorkflowEditor_RendersNodeRegistryAndCreatedPackage_FromLiveServer',
                        'WorkflowEditor_DryRunAndPublish_BindToLiveServer',
@@ -157,6 +179,7 @@ jobs:
             echo "| Setting | Value |"
             echo "| --- | --- |"
             echo "| Server image | \`${HONUA_CONSOLE_SERVER_IMAGE}\` |"
+            echo "| ML-DSA candidate | $HONUA_CONSOLE_LICENSE_CANDIDATE_IMAGE |"
             echo "| Run-live flag | \`HONUA_CONSOLE_RUN_LIVE_SERVER_TESTS=${HONUA_CONSOLE_RUN_LIVE_SERVER_TESTS}\` |"
             echo "| Health probe | \`${HONUA_CONSOLE_SERVER_SCHEME}://:${HONUA_CONSOLE_SERVER_PORT}${HONUA_CONSOLE_SERVER_HEALTH_PATH}\` |"
             echo ""
