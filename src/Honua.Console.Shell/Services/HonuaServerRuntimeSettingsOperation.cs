@@ -248,7 +248,7 @@ public sealed class HonuaServerRuntimeSettingsOperation : IConsoleServerRuntimeS
 
     private HttpRequestMessage CreateRequest(HttpMethod method, string relativePath)
     {
-        var request = new HttpRequestMessage(method, relativePath);
+        var request = new HttpRequestMessage(method, HttpAdminAccessClient.ResolveEndpointUri(_http.BaseAddress, relativePath));
         if (_adminApiKey is not null)
         {
             request.Headers.TryAddWithoutValidation(ApiKeyHeader, _adminApiKey);

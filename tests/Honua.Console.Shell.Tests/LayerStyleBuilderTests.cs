@@ -289,6 +289,23 @@ public sealed class LayerStyleBuilderTests
         Assert.Single(cut.FindAll("[data-style-popup-json-error]"));
     }
 
+    [Fact]
+    public void Panel_VisualEdit_KeepsDrawingSettingsTheVisualEditorDoesNotModel()
+    {
+        using var ctx = new BunitContext();
+        var cut = RenderHydrantsPanel(ctx);
+        cut.Find("[data-layer-style-drawing]").Change(
+            "{\"renderer\":{\"type\":\"simple\",\"rotationExpression\":\"[heading]\",\"symbol\":{\"type\":\"esriSMS\",\"color\":[16,185,129,255],\"size\":12}},"
+            + "\"labelingInfo\":[{\"labelExpressionInfo\":{\"expression\":\"$feature.name\"}},{\"labelExpressionInfo\":{\"expression\":\"$feature.owner\"}}]}");
+
+        cut.Find("[data-style-transparency]").Change("40");
+
+        var drawing = cut.Find("[data-layer-style-drawing]").GetAttribute("value");
+        Assert.Contains("\"transparency\": 40", drawing, StringComparison.Ordinal);
+        Assert.Contains("rotationExpression", drawing, StringComparison.Ordinal);
+        Assert.Contains("$feature.owner", drawing, StringComparison.Ordinal);
+    }
+
     private static LayerDrawingStyleModel ZonedParcelsWithLabels()
     {
         var model = LayerStyleJsonCodec.CreateDefaultDrawing(LayerGeometryKind.Polygon, SampleFields);

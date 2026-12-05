@@ -77,6 +77,23 @@ public sealed class OperateSettingsRuntimeAndCorsTests
     }
 
     [Fact]
+    public async Task HonuaServerRuntimeSettingsOperation_KeepsTheConfiguredApiPathPrefix()
+    {
+        var requested = new List<string>();
+        using var http = new HttpClient(new StubHttpHandler((req, _) =>
+        {
+            requested.Add(req.RequestUri!.AbsolutePath);
+            return JsonResponse("""{"success":true,"data":{"allowedOrigins":[],"allowCredentials":false,"preflightMaxAgeMinutes":5,"source":"database"}}""");
+        }))
+        { BaseAddress = new Uri("https://server.example.test/honua/") };
+        using var op = new HonuaServerRuntimeSettingsOperation(http);
+
+        await op.GetCorsPolicyAsync();
+
+        Assert.Equal(["/honua/api/v1/admin/security/cors"], requested);
+    }
+
+    [Fact]
     public async Task HonuaServerRuntimeSettingsOperation_Handles404FallbackGracefully()
     {
         using var notFoundHttp = new HttpClient(new StubHttpHandler((_, _) => new HttpResponseMessage(HttpStatusCode.NotFound)))
