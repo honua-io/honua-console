@@ -85,6 +85,19 @@ public sealed class OverlayFocusAndEmbedA11yTests
         Assert.Equal("Zoom out", buttons[1].GetAttribute("aria-label"));
     }
 
+    [Fact]
+    public void EmbedMapPage_UnavailableMapNeverBlamesTheVisitor()
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleCatalogClient>(new InMemoryConsoleCatalogClient());
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("http://localhost/embed/maps/map-public-field?embedToken=x");
+
+        var page = ctx.Render<EmbedMapPage>(p => p.Add(x => x.MapId, "map-public-field"));
+
+        Assert.Contains("Its owner may not have shared it for embedding", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("token", page.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static DeployOperationProposal SubmittedOperation(string operationId) => new(
         OperationId: operationId,
         Lifecycle: DeployOperationLifecycle.Submitted,

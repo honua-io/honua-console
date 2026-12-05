@@ -142,26 +142,6 @@
             </section>
         }
 
-        @if (_mintedSecret is { } secret)
-        {
-            <section class="console-section" data-share-minted="@secret.Kind">
-                <article class="console-panel console-panel-emphasis">
-                    <div class="console-panel-heading">
-                        <div>
-                            <p class="console-kicker">@(secret.Kind == "embed" ? "Embed token" : "Public-link token")</p>
-                            <h2>Copy this token now</h2>
-                        </div>
-                    </div>
-                    <p class="console-muted">This value is shown only once — honua-server never re-discloses it. Store it now; reference the token later by its id (@secret.TokenId).</p>
-                    <pre class="console-code" data-share-secret-value>@secret.Token</pre>
-                    @if (secret.ExpiresAt is { } expiry)
-                    {
-                        <p class="console-muted">Expires @ConsoleTimestampFormatter.FormatDateTime(expiry).</p>
-                    }
-                </article>
-            </section>
-        }
-
         @if (_share is { } share)
         {
             <section class="console-section" data-share-access="@share.ItemId">
@@ -243,19 +223,8 @@
                                 <h3>Token links @(share.PublicLinkEnabled ? "(active)" : "(none active)")</h3>
                             </div>
                         </div>
-                        <form class="console-toolbar" @onsubmit="() => MintPublicLink(share.ItemId)" @formname="mint-public-link">
-                            <label class="studio-form-label">
-                                <span>Expires (UTC, optional)</span>
-                                <input class="console-input" type="datetime-local" @bind="_expiresAtInput" @bind:after="OnExpiresEdit" />
-                                <ValidationMessageInline FieldKey="@ShareManageFieldKeys.ExpiresAt" State="_validation" />
-                            </label>
-                            <button class="console-button" type="submit" disabled="@(_busy || _validation.Errors(ShareManageFieldKeys.ExpiresAt).Any(e => e.IsBlocking))">Mint public-link token</button>
-                        </form>
-                        @if (share.PublicLinkTokens.Count == 0)
-                        {
-                            <p class="console-muted">No public-link tokens minted yet.</p>
-                        }
-                        else
+                        <p class="console-muted" data-share-link-minting-hidden>New token links are not available yet because there is no page that opens them. Share the item's public address instead.</p>
+                        @if (share.PublicLinkTokens.Count > 0)
                         {
                             <ConsoleTableRegion Class="console-table-wrap" Label="Public-link tokens">
                                 <table class="console-table">
@@ -306,19 +275,11 @@
                                 <h3>Embed status @(share.EmbedEnabled ? "(enabled)" : "(disabled)")</h3>
                             </div>
                         </div>
-                        <p class="console-muted">Enabling embedding lets external websites display this item in an iframe. Embed tokens always expire automatically and are passed via the URL fragment (<code>#embedToken=</code>).</p>
-                        @if (!share.EmbedEnabled)
-                        {
-                            <div class="console-button-row">
-                                <button class="console-button" type="button" disabled="@_busy" @onclick="() => SetEmbed(share.ItemId, true, HonuaConsoleEmbedAudiences.Map)">Enable map embed</button>
-                                <button class="console-button" type="button" disabled="@_busy" @onclick="() => SetEmbed(share.ItemId, true, HonuaConsoleEmbedAudiences.Content)">Enable content embed</button>
-                            </div>
-                        }
-                        else
+                        <p class="console-muted" data-share-embed-unavailable>Embedding this item on other websites is not available yet. Share the item's public address instead.</p>
+                        @if (share.EmbedEnabled)
                         {
                             <div class="console-button-row">
                                 <button class="console-button console-button-ghost" type="button" disabled="@_busy" @onclick="() => SetEmbed(share.ItemId, false, null)">Disable embedding</button>
-                                <button class="console-button" type="button" disabled="@_busy" @onclick="() => MintEmbedToken(share.ItemId, share.EmbedAudience!)">Mint embed token</button>
                             </div>
                         }
                     </article>
@@ -709,21 +670,16 @@
     private long _selectionRevision;
     private string _tab = "link";
     private string? _itemIdInput;
-    private DateTime? _expiresAtInput;
 
     // Client-side validation (item-id format + future-dated expiry) and unsaved-changes tracking. Share has no
     // server body-validator (catalog), so the findings are purely client-side and surfaced inline.
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
-    private long _editRevision;
     private bool _itemIdEdited;
 
     private ShareManageState BuildValidationState()
     {
-        DateTimeOffset? expires = _expiresAtInput is { } local
-            ? new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Utc))
-            : null;
-        return new ShareManageState(_itemIdInput, expires, DateTimeOffset.UtcNow);
+        return new ShareManageState(_itemIdInput, ExpiresAt: null, DateTimeOffset.UtcNow);
     }
 
     private void Revalidate() =>
@@ -731,20 +687,12 @@
 
     private void OnItemIdEdit()
     {
-        _editRevision++;
         _itemIdEdited = true;
         _dirty.MarkDirty();
         Revalidate();
     }
 
-    private void OnExpiresEdit()
-    {
-        _editRevision++;
-        _dirty.MarkDirty();
-        Revalidate();
-    }
     private ShareAccessView? _share;
-    private ShareMintedSecret? _mintedSecret;
     private ShareDependencyClosureView? _blockedBy;
     private ShareDependencyClosureView? _lastClosure;
     private ShareCapabilityState? _bindingState;
@@ -837,11 +785,6 @@
     private long ResetSelection(string? itemId)
     {
         _selectionRevision++;
-        if (!string.Equals(itemId, _selectedItemId, StringComparison.Ordinal) || itemId is null)
-        {
-            _expiresAtInput = null;
-        }
-
         _selectedItemId = itemId;
         _share = null;
         _detail = null;
@@ -851,7 +794,6 @@
         _loading = false;
         _attempted = itemId is not null;
         ResetTransient();
-        _editRevision++;
         _dirty.MarkClean();
         _itemIdEdited = false;
         Revalidate();
@@ -894,27 +836,6 @@
     private Task PreviewDependencies(string itemId, string tier) =>
         RunCommandAsync(() => ShareData.PreviewDependenciesAsync(itemId, tier));
 
-    private async Task MintPublicLink(string itemId)
-    {
-        // Gate on the client-side future-date rule before issuing the mint; never fabricate server state.
-        Revalidate();
-        if (_validation.Errors(ShareManageFieldKeys.ExpiresAt).Any(e => e.IsBlocking))
-        {
-            return;
-        }
-
-        DateTimeOffset? expiresAt = _expiresAtInput is { } local
-            ? new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Utc))
-            : null;
-        var submittedRevision = _editRevision;
-        var result = await RunCommandAsync(() => ShareData.MintPublicLinkAsync(itemId, expiresAt));
-        if (result is { Succeeded: true, MintedSecret: not null }
-            && submittedRevision == _editRevision && !_itemIdEdited)
-        {
-            _dirty.MarkClean();
-        }
-    }
-
     private Task RequestRevokePublicLink(string itemId, string tokenId)
     {
         if (_busy)
@@ -941,9 +862,6 @@
 
     private Task SetEmbed(string itemId, bool enabled, string? audience) =>
         RunCommandAsync(() => ShareData.SetEmbedAsync(itemId, enabled, audience, allowDependencyConflicts: false));
-
-    private Task MintEmbedToken(string itemId, string audience) =>
-        RunCommandAsync(() => ShareData.MintEmbedTokenAsync(itemId, audience, ttlSeconds: null));
 
     private async Task<ShareCommandResult?> RunCommandAsync(Func<Task<ShareCommandResult>> command)
     {
@@ -982,7 +900,6 @@
             _share = result.Share;
         }
 
-        _mintedSecret = result.MintedSecret;
         if (result.BlockedBy is { } closure)
         {
             if (closure.IsCompatible)
@@ -1012,7 +929,6 @@
 
     private void ResetTransient()
     {
-        _mintedSecret = null;
         _blockedBy = null;
         _lastClosure = null;
         _bindingState = null;

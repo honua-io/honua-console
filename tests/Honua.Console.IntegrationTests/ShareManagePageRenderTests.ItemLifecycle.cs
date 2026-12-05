@@ -37,18 +37,15 @@ public sealed partial class ShareManagePageRenderTests
     }
 
     [Fact]
-    public async Task ShareManage_RemovingQuery_ClearsPreviousItemAndSecret()
+    public async Task ShareManage_RemovingQuery_ClearsPreviousItem()
     {
-        using var ctx = CreateContext(MintData());
+        using var ctx = CreateContext(new FakeShareDataSource { LoadItem = id => Task.FromResult(ItemLoad(id)) });
         var page = OpenShare(ctx, "item-1");
-        page.Find("[data-share-panel='public-link'] button[type='submit']").Click();
-        page.WaitForAssertion(() => Assert.Contains("opaque-secret-once", page.Markup, StringComparison.Ordinal));
-        page.Find("input[type='datetime-local']").Change(FutureExpiry());
+        AssertCurrentItem(page, "item-1");
 
         await NavigateShare(ctx, null);
 
         Assert.Empty(page.FindAll("[data-share-access]"));
-        Assert.DoesNotContain("opaque-secret-once", page.Markup, StringComparison.Ordinal);
         Assert.False(page.FindComponent<UnsavedChangesGuard>().Instance.IsDirty);
         Assert.Empty(page.Find("input[placeholder='item-...']").GetAttribute("value") ?? string.Empty);
     }
@@ -85,28 +82,25 @@ public sealed partial class ShareManagePageRenderTests
     }
 
     [Fact]
-    public async Task ShareManage_QueryChangesDuringMint_DiscardsOldCommandResult()
+    public async Task ShareManage_QueryChangesDuringCommand_DiscardsOldCommandResult()
     {
         var pending = Pending<ShareCommandResult>();
         var data = new FakeShareDataSource
         {
             LoadItem = id => Task.FromResult(ItemLoad(id)),
-            PendingMint = pending.Task
+            PendingCommand = pending.Task
         };
         using var ctx = CreateContext(data);
         var page = OpenShare(ctx, "item-1");
-        page.Find("input[type='datetime-local']").Change(FutureExpiry());
-        var submit = page.Find("[data-share-panel='public-link'] form").SubmitAsync();
+        var change = TierButton(page, "Public indexed").ClickAsync(new());
 
         await NavigateShare(ctx, "item-2");
         AssertCurrentItem(page, "item-2");
-        page.Find("input[type='datetime-local']").Change(FutureExpiry(14));
-        pending.SetResult(MintData().Command);
-        await submit;
+        pending.SetResult(new ShareCommandResult(ItemLoad("item-1", "public-indexed").Share, null, null, []));
+        await change;
 
         AssertCurrentItem(page, "item-2");
-        Assert.DoesNotContain("opaque-secret-once", page.Markup, StringComparison.Ordinal);
-        Assert.True(page.FindComponent<UnsavedChangesGuard>().Instance.IsDirty);
+        Assert.Equal("public-link", page.Find("[data-share-tier]").GetAttribute("data-share-tier"));
     }
 
     [Fact]
@@ -117,15 +111,15 @@ public sealed partial class ShareManagePageRenderTests
         var data = new FakeShareDataSource
         {
             LoadItem = id => id == "item-1" ? Task.FromResult(ItemLoad(id)) : load.Task,
-            PendingMint = command.Task
+            PendingCommand = command.Task
         };
         using var ctx = CreateContext(data);
         var page = OpenShare(ctx, "item-1");
-        var submit = page.Find("[data-share-panel='public-link'] form").SubmitAsync();
+        var change = TierButton(page, "Public indexed").ClickAsync(new());
 
         await NavigateShare(ctx, "item-2");
-        command.SetResult(MintData().Command);
-        await submit;
+        command.SetResult(new ShareCommandResult(ItemLoad("item-1", "public-indexed").Share, null, null, []));
+        await change;
 
         Assert.Contains("Loading share access", page.Markup, StringComparison.Ordinal);
         Assert.Empty(page.FindAll("[data-share-access]"));
@@ -160,26 +154,6 @@ public sealed partial class ShareManagePageRenderTests
         Assert.DoesNotContain("not bound to honua-server", page.Markup, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ShareManage_OpeningAnotherItem_ClearsPreviousExpiryAndSecret()
-    {
-        var data = MintData();
-        using var ctx = CreateContext(data);
-        var page = OpenShare(ctx, "item-1");
-        page.Find("input[type='datetime-local']").Change(FutureExpiry());
-        page.Find("[data-share-panel='public-link'] button[type='submit']").Click();
-        page.WaitForAssertion(() => Assert.Contains("opaque-secret-once", page.Markup, StringComparison.Ordinal));
-        data.Load = ItemLoad("item-2");
-        page.Find("input[placeholder='item-...']").Change("item-2");
-
-        OpenButton(page).Click();
-
-        AssertCurrentItem(page, "item-2");
-        Assert.Empty(page.Find("input[type='datetime-local']").GetAttribute("value") ?? string.Empty);
-        Assert.DoesNotContain("opaque-secret-once", page.Markup, StringComparison.Ordinal);
-        Assert.False(page.FindComponent<UnsavedChangesGuard>().Instance.IsDirty);
-    }
-
     private static TaskCompletionSource<T> Pending<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static ShareAccessLoad ItemLoad(string id, string tier = "public-link") =>
@@ -205,6 +179,12 @@ public sealed partial class ShareManagePageRenderTests
             var navigation = ctx.Services.GetRequiredService<NavigationManager>();
             navigation.NavigateTo(navigation.GetUriWithQueryParameter("itemId", id) + fragment);
         });
+
+    private static AngleSharp.Dom.IElement TierButton(IRenderedComponent<ShareManagePage> page, string label)
+    {
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-share-access]")));
+        return page.FindAll("button").First(button => button.TextContent.Trim() == label);
+    }
 
     private static AngleSharp.Dom.IElement OpenButton(IRenderedComponent<ShareManagePage> page) =>
         page.FindAll("button").Single(button => button.TextContent.Contains("Open share access", StringComparison.Ordinal));
