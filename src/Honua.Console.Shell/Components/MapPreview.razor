@@ -63,9 +63,12 @@
                 <path d="M 0 320 L 800 300" />
                 <path d="M 400 0 L 410 420" />
             </g>
-            @foreach (var p in Parcels)
+            @if (DrawsPlaceholderParcels)
             {
-                <rect x="@p.X" y="@p.Y" width="@p.W" height="@p.H" fill="@p.Fill" stroke="#7a6f55" stroke-width="0.7" />
+                @foreach (var p in Parcels)
+                {
+                    <rect x="@p.X" y="@p.Y" width="@p.W" height="@p.H" fill="@p.Fill" stroke="#7a6f55" stroke-width="0.7" data-map-placeholder-parcel />
+                }
             }
             @if (Mode == MapPreviewMode.Layer && ShowHighlight)
             {
@@ -327,6 +330,9 @@
     /// </summary>
     [Parameter]
     public string? StyleUrl { get; set; }
+
+    // A live map paints over the placeholder; drawing sample parcels under it flashes a mosaic first.
+    private bool DrawsPlaceholderParcels => string.IsNullOrWhiteSpace(StyleUrl);
 
     /// <summary>Initial map center [lng, lat] for the live map.</summary>
     [Parameter]

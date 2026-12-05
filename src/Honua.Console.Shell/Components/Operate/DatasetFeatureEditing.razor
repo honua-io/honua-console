@@ -1,0 +1,36 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
+@inject IOperateTransitionDataSource OperateData
+@inject IServiceProvider ServiceProvider
+
+@if (_exposures is { Count: > 0 } exposures)
+{
+    <FeatureEditingNotice Exposures="exposures" Settings="_settings" />
+}
+
+@code {
+    [Parameter, EditorRequired] public string ResourceId { get; set; } = string.Empty;
+
+    private IReadOnlyList<OperateLayerExposure>? _exposures;
+    private ConsoleLayerSettingsSnapshot? _settings;
+    private string? _loadedResourceId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.Equals(_loadedResourceId, ResourceId, StringComparison.Ordinal)) return;
+        var resourceId = _loadedResourceId = ResourceId;
+        _exposures = null;
+        _settings = null;
+        var view = await OperateData.GetLayerViewAsync(resourceId);
+        if (resourceId != _loadedResourceId) return;
+        _exposures = view.FindExposures(resourceId);
+        _settings = await ReadSettingsAsync(_exposures);
+    }
+
+    private async Task<ConsoleLayerSettingsSnapshot?> ReadSettingsAsync(IReadOnlyList<OperateLayerExposure> exposures)
+    {
+        var featureServer = exposures.FirstOrDefault(FeatureEditingPresentation.HasFeatureServerLayer);
+        if (featureServer is null || ServiceProvider.GetService<IConsoleLayerMetadataOperation>() is not { } metadata) return null;
+        return await metadata.GetSettingsAsync(new(featureServer.Layer.LayerId, featureServer.Service.Name, featureServer.Layer.ServiceLayerIndex));
+    }
+}

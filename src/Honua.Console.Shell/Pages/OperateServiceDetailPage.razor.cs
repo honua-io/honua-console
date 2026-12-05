@@ -283,22 +283,19 @@ public partial class OperateServiceDetailPage
 
     private async Task CopyEndpointUrlAsync(string endpointName, string url)
     {
-        var js = Services.GetService<IJSRuntime>();
-        if (js is not null)
+        if (await CopyTextAsync(url))
         {
-            try
-            {
-                await js.InvokeVoidAsync("navigator.clipboard.writeText", url);
-            }
-            catch
-            {
-                // Clipboard API may be unavailable in non-secure or headless test contexts.
-            }
+            _copiedEndpoint = endpointName;
+            Notifications.Success($"Copied {endpointName} endpoint URL.");
+            return;
         }
 
-        _copiedEndpoint = endpointName;
-        Notifications.Success($"Copied {endpointName} endpoint URL.");
+        _copiedEndpoint = null;
+        Notifications.Warning($"The browser did not allow copying. Select and copy the {endpointName} URL yourself: {url}");
     }
+
+    private Task<bool> CopyTextAsync(string text) =>
+        Services.GetService<IJSRuntime>() is { } js ? ConsoleClipboard.CopyAsync(js, text) : Task.FromResult(false);
 
     private Task SaveProtocolsAsync()
     {

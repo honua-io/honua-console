@@ -183,6 +183,20 @@ public sealed class LayerSettingsAndRelationshipsTests
     }
 
     [Fact]
+    public void LayerSettingsPanel_EditingNoticeFollowsTheSavedPolicy()
+    {
+        var (ctx, _) = CreatePanelContext(CreateHydratedSnapshot() with { AllowCreate = false, AllowUpdate = false });
+        using var _ = ctx;
+        var cut = RenderSettingsPanel(ctx, [Exposure("maui", "FeatureServer")], []);
+        cut.WaitForAssertion(() => Assert.Equal("off", cut.Find("[data-feature-editing-state]").GetAttribute("data-feature-editing-state")));
+
+        cut.Find("[data-editing-update]").Change(true);
+        cut.Find("[data-editing-save]").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("on", cut.Find("[data-feature-editing-state]").GetAttribute("data-feature-editing-state")));
+    }
+
+    [Fact]
     public void LayerSettingsPanel_WhenUnhydrated_FallsBackToTriStateSelect()
     {
         var (ctx, _) = CreatePanelContext(ConsoleLayerSettingsSnapshot.Unavailable());

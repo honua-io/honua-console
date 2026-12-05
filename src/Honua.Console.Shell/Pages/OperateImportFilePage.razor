@@ -60,7 +60,7 @@
         }
     }
 
-    private const string Intro = "Upload a geospatial file to import it into a new PostGIS table. Supported formats are read live from honua-server; the table can then be published as a service layer.";
+    private const string Intro = "Upload a geospatial file to import it into a PostGIS table. Supported formats are read live from honua-server; the table can then be published as a service layer.";
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private RenderFragment ImportForm => @<text>
         <div class="studio-field-grid @(V4Enabled ? "console-data-controls" : null)">
@@ -74,11 +74,15 @@
             </label>
             <label>
                 <span>Table name</span>
-                <input class="console-input" @bind="_tableName" @bind:event="oninput" @bind:after="ClearResult" placeholder="parcels" disabled="@_busy" />
+                <input class="console-input" data-import-table-name @bind="_tableName" @bind:event="oninput" @bind:after="TargetChanged" disabled="@_busy" />
+                @if (!string.IsNullOrWhiteSpace(_tableName))
+                {
+                    <small class="console-muted" data-import-stored-as>@ConsoleImportTableNaming.Describe(_tableName, _targetSchema)</small>
+                }
             </label>
             <label>
                 <span>Target schema (optional)</span>
-                <input class="console-input" @bind="_targetSchema" @bind:event="oninput" @bind:after="ClearResult" placeholder="public" disabled="@_busy" />
+                <input class="console-input" @bind="_targetSchema" @bind:event="oninput" @bind:after="TargetChanged" placeholder="@($"{ConsoleImportTableNaming.DefaultSchema} (default)")" disabled="@_busy" />
             </label>
         </div>
 
@@ -160,6 +164,13 @@
                 <p class="console-kicker">@r.State</p>
                 <OperateSectionHeading Text="@ResultHeading(r)" />
                 <p>@(r.Succeeded || IsPendingOutcome(r) ? r.Detail : ConsoleFileImportLayerChoice.DescribeFailure(r.Detail))</p>
+                @if (r.State == ConsoleFileImportResult.TargetExistsState)
+                {
+                    <div class="console-action-row" data-import-target-exists>
+                        <button class="console-button" type="button" disabled="@_busy" @onclick="() => ImportWithLoadModeAsync(HonuaAdminImportLoadMode.Replace)">Replace its rows</button>
+                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => ImportWithLoadModeAsync(HonuaAdminImportLoadMode.Append)">Add rows to it</button>
+                    </div>
+                }
                 @if (IsPendingOutcome(r))
                 {
                     <a class="console-button" href="@Nav.ToConsoleHref(ConsoleFileImportResult.TableCheckRoute)" data-import-check-tables>Open Publish a layer</a>
@@ -169,6 +180,11 @@
                     <dl class="console-definition-list">
                         <dt>Table</dt>
                         <dd data-imported-table>@r.TableName</dd>
+                        @if (r.StoredTableName != r.TableName)
+                        {
+                            <dt>Stored as</dt>
+                            <dd data-imported-stored-table>@r.StoredTableName</dd>
+                        }
                         <dt>Stored coordinate system</dt>
                         <dd data-import-stored-system>@(r.StoredSrid is { } srid ? $"EPSG:{srid}" : "Not reported")</dd>
                         <dt>Reprojected</dt>
@@ -178,7 +194,13 @@
                     </dl>
                     @if (r.Succeeded)
                     {
-                        <a class="console-button" href="@PublishHref(r)">Publish this table</a>
+                        <div class="console-action-row">
+                            <a class="console-button" href="@PublishHref(r)">Publish this table</a>
+                            @if (r.ReportId is { } reportId)
+                            {
+                                <a href="@Nav.ToConsoleHref($"/operate/data/imports/{Uri.EscapeDataString(reportId)}")" data-import-report-link>View import report</a>
+                            }
+                        </div>
                     }
                 }
                 @if (r.Warnings.Count > 0)
@@ -252,6 +274,8 @@
         && LayerReady && _preview is { Succeeded: true, AuthorityBinding: not null }
         && (ActiveSystem is null || _coordinates is not null);
     private string _tableName = string.Empty;
+    private string? _tableNameFromFile;
+    private HonuaAdminImportLoadMode _loadMode = HonuaAdminImportLoadMode.CreateOnly;
     private string _targetSchema = string.Empty;
 
     private bool _busy;
@@ -277,7 +301,7 @@
     private async Task OnFileSelected(InputFileChangeEventArgs args)
     {
         if (_disposed || _busy || _reconcileOutcome) return;
-        ClearResult();
+        TargetChanged();
         ++_fileRevision;
         _fileBytes = null;
         _preview = null;
@@ -294,9 +318,9 @@
             _formatError = $"'{extension}' files are not supported. Choose one of: {string.Join(", ", _supportedExtensions)}.";
         }
 
-        if (string.IsNullOrWhiteSpace(_tableName))
+        if (string.IsNullOrWhiteSpace(_tableName) || _tableName == _tableNameFromFile)
         {
-            _tableName = SanitizeTableName(Path.GetFileNameWithoutExtension(_selectedFile.Name));
+            _tableName = _tableNameFromFile = ConsoleImportTableNaming.FromFileName(_selectedFile.Name);
         }
         if (_formatError is not null || _reconcileOutcome) return;
         if (_selectedFile.Size > MaxFileBytes)
@@ -387,6 +411,18 @@
         ClearResult();
     }
 
+    private void TargetChanged()
+    {
+        _loadMode = HonuaAdminImportLoadMode.CreateOnly;
+        ClearResult();
+    }
+
+    private Task ImportWithLoadModeAsync(HonuaAdminImportLoadMode loadMode)
+    {
+        _loadMode = loadMode;
+        return ImportAsync();
+    }
+
     private void ClearResult()
     {
         if (_reconcileOutcome) return;
@@ -422,6 +458,7 @@
                 TableName = _tableName.Trim(),
                 TargetSchema = string.IsNullOrWhiteSpace(_targetSchema) ? null : _targetSchema.Trim(),
                 SourceLayer = _preview.Layers.Count > 1 ? _selectedLayer : null,
+                LoadMode = _loadMode,
             });
             if (_disposed) return;
             _result = result;
@@ -431,6 +468,7 @@
         finally
         {
             _busy = false;
+            _loadMode = HonuaAdminImportLoadMode.CreateOnly;
         }
     }
 
@@ -498,14 +536,6 @@
         _disposed = true;
         _lifetime.Cancel();
         _lifetime.Dispose();
-    }
-
-    private static string SanitizeTableName(string value)
-    {
-        var sanitized = new string(value.Trim().ToLowerInvariant()
-            .Select(ch => char.IsLetterOrDigit(ch) ? ch : '_')
-            .ToArray());
-        return string.IsNullOrWhiteSpace(sanitized) ? "imported_table" : sanitized;
     }
 
     private static string FormatSize(long bytes)

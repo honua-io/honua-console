@@ -707,7 +707,7 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
             resourceId,
             layerName,
             source,
-            "Server-backed published layer metadata; draft edit preview is waiting on the Metadata v2 resource edit contract.",
+            $"Published layer stored in {source}.",
             layer.Enabled == false ? "Disabled" : "Published",
             new OperateBlastRadius(
                 CatalogItems: [],
@@ -716,13 +716,7 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
                 SavedMaps: [],
                 ShareLinks: [],
                 GeneratedApps: []),
-            [
-                new OperateValidationIssue(
-                    "Info",
-                    "server-contract",
-                    "Live publication metadata is available, but draft validation and downstream blast-radius details are not projected by honua-server yet.",
-                    "Keep edits blocked in Console until the resource edit validation contract lands.")
-            ],
+            [],
             ["Overview", "Source", "Fields", "Validation"]);
     }
 

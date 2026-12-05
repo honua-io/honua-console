@@ -177,7 +177,7 @@ public sealed class ConsoleSupportContextBuilder
             UserId = session?.AccountId ?? profile?.Account.AccountId,
             UserDisplayName = session?.DisplayName ?? profile?.Account.DisplayName,
             TenantId = session?.TenantId ?? profile?.TenantId,
-            Roles = session?.RoleIds ?? [],
+            Roles = (session?.RoleIds ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
             EnvironmentKind = profile?.EnvironmentKind ?? string.Empty,
             EnvironmentName = profile?.DisplayName,
             ServerUri = profile?.ServerBaseUri.AbsoluteUri,
@@ -189,24 +189,21 @@ public sealed class ConsoleSupportContextBuilder
         };
     }
 
-    // The browser host stamps build metadata into Honua.Console.Web's
-    // ConsoleBuildMetadata, but the Shell cannot reference the Web host, so the
-    // version/commit are read the same way ConsoleBuildMetadata.Create() does:
-    // the informational version attribute and the HONUA_CONSOLE_COMMIT_SHA env var.
-    private static string ResolveVersion() =>
-        typeof(ConsoleSupportContextBuilder).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-            ?.InformationalVersion
-            .Split('+', 2)[0] ?? "unknown";
+    // A static bundle has no process environment; the SDK stamps the source commit after the informational version's '+'.
+    private static string? InformationalVersion =>
+        typeof(ConsoleSupportContextBuilder).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
 
-    private static string ResolveCommit()
+    private static string ResolveVersion() => InformationalVersion?.Split('+', 2)[0] ?? "unknown";
+
+    private static string ResolveCommit() =>
+        FormatCommit(Environment.GetEnvironmentVariable("HONUA_CONSOLE_COMMIT_SHA"), InformationalVersion);
+
+    public static string FormatCommit(string? environmentSha, string? informationalVersion)
     {
-        var sha = Environment.GetEnvironmentVariable("HONUA_CONSOLE_COMMIT_SHA");
-        if (string.IsNullOrWhiteSpace(sha))
-        {
-            return "unknown";
-        }
-
+        var sha = string.IsNullOrWhiteSpace(environmentSha)
+            ? informationalVersion?.Split('+', 2).ElementAtOrDefault(1)
+            : environmentSha;
+        if (string.IsNullOrWhiteSpace(sha)) return "unknown";
         return sha.Length > 12 ? sha[..12] : sha;
     }
 }

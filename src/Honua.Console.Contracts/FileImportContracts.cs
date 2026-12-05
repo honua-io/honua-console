@@ -29,4 +29,31 @@ public sealed record HonuaAdminImportResult
 
     // Set instead of the outcome when the server queued the import as a background job (HTTP 202).
     public string? JobId { get; init; }
+
+    public HonuaAdminImportTargetChange? TargetChange { get; init; }
+
+    public string? ReportUrl { get; init; }
+}
+
+public enum HonuaAdminImportLoadMode
+{
+    CreateOnly,
+    Append,
+    Replace
+}
+
+public sealed record HonuaAdminImportTargetChange
+{
+    public string? LoadMode { get; init; }
+
+    public bool TargetExisted { get; init; }
+
+    public long RowsBefore { get; init; }
+
+    public long RowsAfter { get; init; }
+}
+
+public static class HonuaAdminImportProblemCodes
+{
+    public const string TargetExists = "import.target_exists";
 }
