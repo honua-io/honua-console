@@ -124,7 +124,8 @@ public static class StudioFormPackageMapper
                     Source = ProvenanceSource,
                     SourceVersion = "1"
                 }
-                : baseDocument.Provenance
+                : baseDocument.Provenance,
+            Metadata = FormBuilderMetadataCodec.MergeFieldUiMetadata(baseDocument.Metadata, state.Fields)
         };
     }
 
@@ -187,29 +188,12 @@ public static class StudioFormPackageMapper
             LastValidation = ToValidationView(version.Validation)
         };
 
-        var uniqueSectionLabels = (document.Sections ?? [])
-            .Select(section => NullIfBlank(section.Label) ?? NullIfBlank(section.SectionId))
-            .Where(label => label is not null)
-            .GroupBy(label => label!, StringComparer.Ordinal)
-            .Where(group => group.Count() == 1)
-            .Select(group => group.Key)
-            .ToHashSet(StringComparer.Ordinal);
-
-        foreach (var section in document.Sections ?? [])
-        {
-            var label = NullIfBlank(section.Label) ?? NullIfBlank(section.SectionId);
-            if (label is not null
-                && uniqueSectionLabels.Contains(label)
-                && !string.IsNullOrWhiteSpace(section.Description))
-            {
-                state.SectionDescriptions[label] = section.Description;
-            }
-        }
-
+        FormBuilderMetadataCodec.HydrateSectionDescriptions(document.Sections, state.SectionDescriptions);
         foreach (var field in document.Fields ?? [])
         {
             state.Fields.Add(ToFieldEditor(field, privateIds, attachmentByField, sectionLabels));
         }
+        FormBuilderMetadataCodec.HydrateFieldUiMetadata(document.Metadata, state.Fields);
 
         // Keep the loaded server document so a later ToDocument merges modeled edits onto it instead of
         // dropping server-owned fields the authoring UI never models. Set before the signature is computed
@@ -521,24 +505,12 @@ public static class StudioFormPackageMapper
 
             if (assignments.Remove(original.SectionId, out var assignment))
             {
-                var isUniqueLabel = sections.UniqueByGroup.TryGetValue(assignment.Label, out var uniqueSection)
-                    && string.Equals(uniqueSection.SectionId, original.SectionId, StringComparison.Ordinal);
-                var description = isUniqueLabel
-                    && sectionDescriptions is not null
-                    && sectionDescriptions.TryGetValue(assignment.Label, out var editedDescription)
-                    ? NullIfBlank(editedDescription)
-                    : original.Description;
-                merged.Add(original with
-                {
-                    Label = assignment.Label,
-                    Description = description,
-                    FieldIds = assignment.FieldIds
-                });
+                var isUnique = sections.UniqueByGroup.TryGetValue(assignment.Label, out var u) && u.SectionId == original.SectionId;
+                var description = isUnique ? FormBuilderMetadataCodec.ResolveSectionDescription(assignment.Label, original.Description, sectionDescriptions) : original.Description;
+                merged.Add(original with { Label = assignment.Label, Description = description, FieldIds = assignment.FieldIds });
             }
             else
             {
-                // The editor has no section-delete affordance. Preserve original sections even when they have
-                // no currently modeled fields, but keep the field list consistent with the saved Fields array.
                 merged.Add(original with { FieldIds = [] });
             }
         }
@@ -547,10 +519,7 @@ public static class StudioFormPackageMapper
         {
             SectionId = assignment.SectionId,
             Label = assignment.Label,
-            Description = sectionDescriptions is not null
-                && sectionDescriptions.TryGetValue(assignment.Label, out var desc)
-                ? NullIfBlank(desc)
-                : null,
+            Description = FormBuilderMetadataCodec.ResolveSectionDescription(assignment.Label, null, sectionDescriptions),
             FieldIds = assignment.FieldIds
         }));
 

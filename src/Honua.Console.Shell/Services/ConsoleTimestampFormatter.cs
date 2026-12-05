@@ -2,10 +2,6 @@ using System.Globalization;
 
 namespace Honua.Console.Shell.Services;
 
-/// <summary>
-/// Formats Console timestamps in the user's local computer timezone (<see cref="TimeZoneInfo.Local"/>,
-/// which reflects the browser timezone in Blazor WebAssembly). When the local timezone is UTC, emits "UTC".
-/// </summary>
 public static class ConsoleTimestampFormatter
 {
     public static string FormatDateTime(DateTimeOffset value, TimeZoneInfo? timeZone = null) =>
@@ -50,44 +46,55 @@ public static class ConsoleTimestampFormatter
 
     private static string ResolveZoneLabel(TimeZoneInfo tz, DateTimeOffset local)
     {
-        if (local.Offset == TimeSpan.Zero &&
-            (string.Equals(tz.Id, "UTC", StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(tz.Id, "Etc/UTC", StringComparison.OrdinalIgnoreCase) ||
-             string.Equals(tz.Id, "Coordinated Universal Time", StringComparison.OrdinalIgnoreCase)))
+        if (IsUtcZone(tz, local.Offset))
         {
             return "UTC";
         }
 
         var name = tz.IsDaylightSavingTime(local) ? tz.DaylightName : tz.StandardName;
-        if (!string.IsNullOrWhiteSpace(name))
+        return TryAbbreviateZoneName(name) ?? FormatUtcOffset(local.Offset);
+    }
+
+    private static bool IsUtcZone(TimeZoneInfo tz, TimeSpan offset) =>
+        offset == TimeSpan.Zero &&
+        (string.Equals(tz.Id, "UTC", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(tz.Id, "Etc/UTC", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(tz.Id, "Coordinated Universal Time", StringComparison.OrdinalIgnoreCase));
+
+    private static string? TryAbbreviateZoneName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
         {
-            var trimmed = name.Trim();
-            if (trimmed.Length is >= 2 and <= 5 && trimmed.All(char.IsLetter))
-            {
-                return trimmed.ToUpperInvariant();
-            }
+            return null;
+        }
 
-            if (trimmed.Contains(' ') &&
-                !trimmed.StartsWith("GMT", StringComparison.OrdinalIgnoreCase) &&
-                !trimmed.StartsWith("UTC", StringComparison.OrdinalIgnoreCase))
-            {
-                var letters = new List<char>(6);
-                foreach (var part in trimmed.Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (char.IsLetter(part[0]))
-                    {
-                        letters.Add(char.ToUpperInvariant(part[0]));
-                    }
-                }
+        var trimmed = name.Trim();
+        if (trimmed.Length is >= 2 and <= 5 && trimmed.All(char.IsLetter))
+        {
+            return trimmed.ToUpperInvariant();
+        }
 
-                if (letters.Count is >= 2 and <= 5)
-                {
-                    return new string([.. letters]);
-                }
+        if (!trimmed.Contains(' ') ||
+            trimmed.StartsWith("GMT", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("UTC", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var letters = new List<char>(6);
+        foreach (var part in trimmed.Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (char.IsLetter(part[0]))
+            {
+                letters.Add(char.ToUpperInvariant(part[0]));
             }
         }
 
-        var offset = local.Offset;
+        return letters.Count is >= 2 and <= 5 ? new string([.. letters]) : null;
+    }
+
+    private static string FormatUtcOffset(TimeSpan offset)
+    {
         if (offset == TimeSpan.Zero)
         {
             return "UTC";

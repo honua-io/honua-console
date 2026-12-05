@@ -24,15 +24,15 @@ public sealed class ConsolePolishFixTests
     }
 
     [Theory]
-    [InlineData("VectorTileServer", "Maui_Parcels", "Planning", "/rest/services/Planning/Maui_Parcels/VectorTileServer")]
-    [InlineData("OGC-API-Tiles", "Maui_Parcels", "Planning", "/ogc/tiles")]
-    [InlineData("OGC-API-Maps", "Maui_Parcels", "Planning", "/ogc/maps")]
-    [InlineData("OGC-API-Coverages", "Maui_Parcels", "Planning", "/ogc/coverages")]
-    [InlineData("SensorThings", "Maui_Parcels", "Planning", "/sta/v1.1")]
-    [InlineData("OgcApiTiles", "Maui_Parcels", "Planning", "/ogc/tiles")]
-    public void ServedRoutesResolveServerProtocolNames(string protocol, string service, string folder, string expectedPath)
+    [InlineData("VectorTileServer", "/rest/services/Planning/Maui_Parcels/VectorTileServer")]
+    [InlineData("OGC-API-Tiles", "/ogc/tiles")]
+    [InlineData("OGC-API-Maps", "/ogc/maps")]
+    [InlineData("OGC-API-Coverages", "/ogc/coverages")]
+    [InlineData("SensorThings", "/sta/v1.1")]
+    [InlineData("OgcApiTiles", "/ogc/tiles")]
+    public void ServedRoutesResolveServerProtocolNames(string protocol, string expectedPath)
     {
-        Assert.Equal(expectedPath, HonuaServedRoutes.PathFor(service, protocol, folder));
+        Assert.Equal(expectedPath, HonuaServedRoutes.PathFor("Maui_Parcels", protocol, "Planning"));
     }
 
     [Theory]
@@ -69,7 +69,7 @@ public sealed class ConsolePolishFixTests
 
         var services = new ServiceCollection();
         services.AddSingleton<IOpsHealthDataSource>(new StubHealthSource(view));
-        services.AddSingleton<NavigationManager>(new FakeNavigationManager());
+        services.AddSingleton<NavigationManager>(new StaticRenderNavigationManager());
         await using var provider = services.BuildServiceProvider();
         await using var renderer = new HtmlRenderer(provider, NullLoggerFactory.Instance);
 
@@ -91,11 +91,5 @@ public sealed class ConsolePolishFixTests
         public Task<OperateSectionResult<OpsHealthTrendView>> GetHistoryAsync(
             OpsHealthTrendRangeSelection selection, CancellationToken cancellationToken = default) =>
             Task.FromResult(OperateSectionResult<OpsHealthTrendView>.Denied(OperateSectionStatus.Unsupported, "n/a"));
-    }
-
-    private sealed class FakeNavigationManager : NavigationManager
-    {
-        public FakeNavigationManager() => Initialize("http://localhost/console/", "http://localhost/console/operate/health");
-        protected override void NavigateToCore(string uri, bool forceLoad) { }
     }
 }

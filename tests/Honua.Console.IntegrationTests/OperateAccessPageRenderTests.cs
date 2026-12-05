@@ -232,46 +232,50 @@ public sealed class OperateAccessPageRenderTests
 
     private static FakeAdminAccessClient SampleClient() => new()
     {
-        RolesResult = new AdminRoleListResult
-        {
-            Bound = true,
-            Succeeded = true,
-            Roles =
-            [
-                new AdminRoleSummary
-                {
-                    RoleId = BuiltInViewerRoleId,
-                    Name = "viewer",
-                    Description = "Read-only viewer",
-                    IsBuiltIn = true,
-                    Permissions = [new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "query" }]
-                },
-                new AdminRoleSummary
-                {
-                    RoleId = CustomGisTeamRoleId,
-                    Name = "gis-team",
-                    Description = "GIS editors",
-                    IsBuiltIn = false,
-                    Permissions =
-                    [
-                        new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "query" },
-                        new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "update" }
-                    ]
-                }
-            ]
-        },
-        UsersResult = new AdminUserListResult
-        {
-            Bound = true,
-            Succeeded = true,
-            TotalCount = 3,
-            Users =
-            [
-                new AdminUserSummary { UserId = "jamie", DisplayName = "Jamie Reyes", Email = "jamie@example.gov", ProvisioningSource = "local", IsActive = true, Roles = ["admin"] },
-                new AdminUserSummary { UserId = "k.tan", DisplayName = "Kai Tan", Email = "k.tan@example.gov", ProvisioningSource = "oidc", IsActive = true, Roles = ["gis-team"] },
-                new AdminUserSummary { UserId = "archived.user", DisplayName = "Archived User", Email = "old@example.gov", ProvisioningSource = "local", IsActive = false, Roles = ["viewer"] }
-            ]
-        }
+        RolesResult = SampleRolesResult(),
+        UsersResult = SampleUsersResult()
+    };
+
+    private static AdminRoleListResult SampleRolesResult() => new()
+    {
+        Bound = true,
+        Succeeded = true,
+        Roles =
+        [
+            new AdminRoleSummary
+            {
+                RoleId = BuiltInViewerRoleId,
+                Name = "viewer",
+                Description = "Read-only viewer",
+                IsBuiltIn = true,
+                Permissions = [new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "query" }]
+            },
+            new AdminRoleSummary
+            {
+                RoleId = CustomGisTeamRoleId,
+                Name = "gis-team",
+                Description = "GIS editors",
+                IsBuiltIn = false,
+                Permissions =
+                [
+                    new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "query" },
+                    new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "update" }
+                ]
+            }
+        ]
+    };
+
+    private static AdminUserListResult SampleUsersResult() => new()
+    {
+        Bound = true,
+        Succeeded = true,
+        TotalCount = 3,
+        Users =
+        [
+            new AdminUserSummary { UserId = "jamie", DisplayName = "Jamie Reyes", Email = "jamie@example.gov", ProvisioningSource = "local", IsActive = true, Roles = ["admin"] },
+            new AdminUserSummary { UserId = "k.tan", DisplayName = "Kai Tan", Email = "k.tan@example.gov", ProvisioningSource = "oidc", IsActive = true, Roles = ["gis-team"] },
+            new AdminUserSummary { UserId = "archived.user", DisplayName = "Archived User", Email = "old@example.gov", ProvisioningSource = "local", IsActive = false, Roles = ["viewer"] }
+        ]
     };
 
     private sealed class FakeAdminAccessClient : IAdminAccessClient

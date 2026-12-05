@@ -89,21 +89,9 @@ public partial class OperateApiKeysPage
             _binding = result.Issue is null && result.Data is not null ? binding : null;
             _keys = result.Data ?? [];
             _needsRefresh = false;
-
-            if (_binding is not null && _operateData is not null)
+            if (_binding is not null)
             {
-                try
-                {
-                    var view = await _operateData.GetServicesViewAsync();
-                    if (generation == _generation)
-                    {
-                        _services = view.Services;
-                    }
-                }
-                catch
-                {
-                    // Catalog lookup is optional for scope builder dropdowns.
-                }
+                await LoadServiceCatalogAsync(generation);
             }
         }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
@@ -111,6 +99,23 @@ public partial class OperateApiKeysPage
             _readIssue = new("Unavailable", "API keys", "The server could not be reached. Refresh to try reading keys again.");
         }
         finally { _busy = _loading = false; }
+    }
+
+    private async Task LoadServiceCatalogAsync(int generation)
+    {
+        if (_operateData is null) return;
+        try
+        {
+            var view = await _operateData.GetServicesViewAsync();
+            if (generation == _generation)
+            {
+                _services = view.Services;
+            }
+        }
+        catch
+        {
+            // Catalog lookup is optional for scope builder dropdowns.
+        }
     }
 
     private async Task<bool> CurrentAsync(string binding)

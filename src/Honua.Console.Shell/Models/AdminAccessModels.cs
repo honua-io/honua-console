@@ -69,6 +69,24 @@ public sealed record AdminUserListResult
     };
 }
 
+public sealed record AdminUserQuery
+{
+    public string? Source { get; init; }
+
+    public string? Role { get; init; }
+
+    public bool? IsActive { get; init; }
+}
+
+public sealed record AdminRoleUpdateRequest
+{
+    public required Guid RoleId { get; init; }
+
+    public required string Name { get; init; }
+
+    public string? Description { get; init; }
+}
+
 public sealed record CreateAdminUserRequest
 {
     public required string Username { get; init; }
@@ -168,11 +186,19 @@ public sealed record AdminAccessOperationResult<T>
         Data = data,
     };
 
-    public static AdminAccessOperationResult<T> Fail(string state, string detail, bool unsupported = false) => new()
+    public static AdminAccessOperationResult<T> Fail(string state, string detail) => new()
     {
         Succeeded = false,
-        Unsupported = unsupported,
+        Unsupported = false,
         State = state,
+        Detail = detail,
+    };
+
+    public static AdminAccessOperationResult<T> NotSupported(string detail) => new()
+    {
+        Succeeded = false,
+        Unsupported = true,
+        State = "Unsupported",
         Detail = detail,
     };
 }

@@ -5,9 +5,7 @@ namespace Honua.Console.Shell.Services;
 public interface IAdminAccessClient
 {
     Task<AdminUserListResult> ListUsersAsync(
-        string? source = null,
-        string? role = null,
-        bool? isActive = null,
+        AdminUserQuery? query = null,
         CancellationToken cancellationToken = default);
 
     Task<AdminAccessOperationResult<AdminUserSummary>> CreateUserAsync(
@@ -40,9 +38,7 @@ public interface IAdminAccessClient
         CancellationToken cancellationToken = default);
 
     Task<AdminAccessOperationResult<AdminRoleSummary>> UpdateRoleAsync(
-        Guid roleId,
-        string name,
-        string? description,
+        AdminRoleUpdateRequest request,
         CancellationToken cancellationToken = default);
 
     Task<AdminAccessOperationResult<bool>> DeleteRoleAsync(

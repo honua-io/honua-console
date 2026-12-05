@@ -1,0 +1,233 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+<div class="sfb-inspector-stack">
+    <label class="sfb-field-group">
+        <span class="sfb-field-label">Value domain</span>
+        <select class="sfb-input"
+                @bind="Field.DomainKind"
+                @bind:after="NotifyEdited"
+                disabled="@(Disabled || ReadOnly)"
+                data-sfb-prop="domainKind">
+            <option value="none">No domain (free entry)</option>
+            <option value="coded">Coded value list (choices)</option>
+            <option value="range">Numeric range (min / max)</option>
+        </select>
+    </label>
+
+    @if (MatchedLayerColumn is not null
+        && (MatchedLayerColumn.DomainKind == ConsoleDomainKind.CodedValue || MatchedLayerColumn.DomainKind == ConsoleDomainKind.Range))
+    {
+        <div class="sfb-sync-banner">
+            <div>
+                <strong>Layer domain detected</strong>
+                <p>Column <code>@MatchedLayerColumn.Name</code> defines a @(MatchedLayerColumn.DomainKind == ConsoleDomainKind.CodedValue ? $"{MatchedLayerColumn.CodedValues.Count}-item coded list" : "numeric range").</p>
+            </div>
+            <button type="button"
+                    class="sfb-btn sfb-btn-secondary sfb-btn-sm"
+                    disabled="@(Disabled || ReadOnly)"
+                    data-sfb-sync-domain
+                    @onclick="SyncDomainFromLayer">
+                Sync from Layer Domain
+            </button>
+        </div>
+    }
+
+    @if (string.Equals(Field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase))
+    {
+        var rows = FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices);
+
+        <div class="sfb-choices-header">
+            <span class="sfb-field-label">Choice options (@rows.Count)</span>
+            <button type="button"
+                    class="sfb-link-btn"
+                    @onclick="() => _bulkChoicesMode = !_bulkChoicesMode">
+                @(_bulkChoicesMode ? "Structured rows" : "Bulk text")
+            </button>
+        </div>
+
+        @if (_bulkChoicesMode)
+        {
+            <label class="sfb-field-group">
+                <span class="sfb-help-text">One choice per line as <code>code=Label</code></span>
+                <textarea class="sfb-input sfb-mono-input"
+                          rows="6"
+                          @bind="Field.Choices"
+                          @bind:after="NotifyEdited"
+                          disabled="@(Disabled || ReadOnly)"
+                          placeholder="good=Good&#10;needs-repair=Needs repair"></textarea>
+            </label>
+        }
+        else
+        {
+            <div class="sfb-choice-rows" data-sfb-choice-editor>
+                <div class="sfb-choice-row-head">
+                    <span>Display label</span>
+                    <span>Stored code</span>
+                    <span></span>
+                </div>
+                @for (var i = 0; i < rows.Count; i++)
+                {
+                    var rowIndex = i;
+                    var row = rows[rowIndex];
+                    <div class="sfb-choice-row" data-sfb-choice-row="@rowIndex">
+                        <input class="sfb-input sfb-input-sm"
+                               value="@row.Label"
+                               placeholder="Label"
+                               aria-label="@($"Option {rowIndex + 1} label")"
+                               disabled="@(Disabled || ReadOnly)"
+                               @onchange="e => UpdateChoiceLabel(rows, rowIndex, e.Value?.ToString() ?? string.Empty)" />
+                        <input class="sfb-input sfb-input-sm sfb-mono-input"
+                               value="@row.Code"
+                               placeholder="code"
+                               aria-label="@($"Option {rowIndex + 1} code")"
+                               disabled="@(Disabled || ReadOnly)"
+                               @onchange="e => UpdateChoiceCode(rows, rowIndex, e.Value?.ToString() ?? string.Empty)" />
+                        <div class="sfb-choice-row-actions">
+                            <button type="button"
+                                    class="sfb-icon-btn"
+                                    title="Move option up"
+                                    aria-label="Move option up"
+                                    disabled="@(Disabled || ReadOnly || rowIndex == 0)"
+                                    @onclick="() => MoveChoiceRow(rows, rowIndex, -1)">
+                                <FormBuilderIcon Name="up" Size="12" />
+                            </button>
+                            <button type="button"
+                                    class="sfb-icon-btn"
+                                    title="Move option down"
+                                    aria-label="Move option down"
+                                    disabled="@(Disabled || ReadOnly || rowIndex == rows.Count - 1)"
+                                    @onclick="() => MoveChoiceRow(rows, rowIndex, 1)">
+                                <FormBuilderIcon Name="down" Size="12" />
+                            </button>
+                            <button type="button"
+                                    class="sfb-icon-btn is-danger"
+                                    title="Remove option"
+                                    aria-label="Remove option"
+                                    disabled="@(Disabled || ReadOnly)"
+                                    @onclick="() => RemoveChoiceRow(rows, rowIndex)">
+                                <FormBuilderIcon Name="trash" Size="12" />
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <button type="button"
+                    class="sfb-btn sfb-btn-secondary sfb-btn-sm sfb-btn-block"
+                    disabled="@(Disabled || ReadOnly)"
+                    data-sfb-add-choice
+                    @onclick="() => AddChoiceRow(rows)">
+                <FormBuilderIcon Name="plus" Size="13" />
+                <span>Add option</span>
+            </button>
+        }
+    }
+    else if (string.Equals(Field.DomainKind, "range", StringComparison.OrdinalIgnoreCase))
+    {
+        <div class="sfb-two-col">
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Minimum</span>
+                <input class="sfb-input"
+                       @bind="Field.RangeMin"
+                       @bind:after="NotifyEdited"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="0"
+                       data-sfb-prop="rangeMin" />
+            </label>
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Maximum</span>
+                <input class="sfb-input"
+                       @bind="Field.RangeMax"
+                       @bind:after="NotifyEdited"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="100"
+                       data-sfb-prop="rangeMax" />
+            </label>
+        </div>
+        <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldRangeMin(FieldIndex)" State="Validation" />
+    }
+    else
+    {
+        <p class="sfb-help-text">Switch domain to <strong>Coded value list</strong> to configure dropdown/radio choices, or <strong>Numeric range</strong> to constrain numbers.</p>
+    }
+</div>
+
+@code {
+    private bool _bulkChoicesMode;
+
+    [Parameter, EditorRequired]
+    public StudioFormFieldEditor Field { get; set; } = default!;
+
+    [Parameter]
+    public int FieldIndex { get; set; }
+
+    [Parameter]
+    public ConsoleLayerField? MatchedLayerColumn { get; set; }
+
+    [Parameter, EditorRequired]
+    public ValidationState Validation { get; set; } = new();
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public EventCallback OnEdited { get; set; }
+
+    private Task NotifyEdited() => OnEdited.InvokeAsync();
+
+    private Task SyncDomainFromLayer()
+    {
+        if (MatchedLayerColumn is not null)
+        {
+            FormBuilderLayerMapper.ApplyLayerDomain(Field, MatchedLayerColumn);
+        }
+
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task UpdateChoiceLabel(List<FormBuilderChoiceRow> rows, int index, string label)
+    {
+        rows[index].Label = label;
+        Field.Choices = FormBuilderDesignerCatalog.SerializeChoiceRows(rows);
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task UpdateChoiceCode(List<FormBuilderChoiceRow> rows, int index, string code)
+    {
+        rows[index].Code = code;
+        Field.Choices = FormBuilderDesignerCatalog.SerializeChoiceRows(rows);
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task MoveChoiceRow(List<FormBuilderChoiceRow> rows, int index, int delta)
+    {
+        var next = index + delta;
+        if (next < 0 || next >= rows.Count)
+        {
+            return Task.CompletedTask;
+        }
+
+        (rows[index], rows[next]) = (rows[next], rows[index]);
+        Field.Choices = FormBuilderDesignerCatalog.SerializeChoiceRows(rows);
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task RemoveChoiceRow(List<FormBuilderChoiceRow> rows, int index)
+    {
+        rows.RemoveAt(index);
+        Field.Choices = FormBuilderDesignerCatalog.SerializeChoiceRows(rows);
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task AddChoiceRow(List<FormBuilderChoiceRow> rows)
+    {
+        var n = rows.Count + 1;
+        rows.Add(new FormBuilderChoiceRow { Code = $"option_{n}", Label = $"Option {n}" });
+        Field.Choices = FormBuilderDesignerCatalog.SerializeChoiceRows(rows);
+        return OnEdited.InvokeAsync();
+    }
+}

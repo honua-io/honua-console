@@ -161,7 +161,7 @@
                                     <code class="sfb-layer-col-name">@col.Name</code>
                                 </span>
                                 <span class="sfb-layer-col-meta">
-                                    <span class="sfb-type-chip">@FormBuilderDesignerCatalog.ShortLayerTypeLabel(col.Type)</span>
+                                    <span class="sfb-type-chip">@FormBuilderLayerMapper.ShortLayerTypeLabel(col.Type)</span>
                                     @if (col.DomainKind == ConsoleDomainKind.CodedValue && col.CodedValues.Count > 0)
                                     {
                                         <span class="sfb-domain-chip">List (@col.CodedValues.Count)</span>

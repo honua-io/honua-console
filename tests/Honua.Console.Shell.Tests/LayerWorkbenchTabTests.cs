@@ -100,40 +100,31 @@ public sealed class LayerWorkbenchTabTests
         var navigation = ctx.Services.GetRequiredService<NavigationManager>();
         var page = RenderPage(ctx);
 
-        // Switch to Fields & Filter
-        page.Find("#layer-fields-tab").Click();
-        Assert.Equal("true", page.Find("#layer-fields-tab").GetAttribute("aria-selected"));
+        SelectTabAndAssertMounted<LayerFieldsAndFilterPanel>(page, navigation, "fields");
         Assert.True(page.Find("[data-layer-tab-panel='overview']").HasAttribute("hidden"));
-        Assert.False(page.Find("[data-layer-tab-panel='fields']").HasAttribute("hidden"));
-        Assert.Contains("tab=fields", navigation.Uri, StringComparison.Ordinal);
-        Assert.NotNull(page.FindComponent<LayerFieldsAndFilterPanel>());
 
-        // Switch to Style & Popups
-        page.Find("#layer-style-tab").Click();
-        Assert.Equal("true", page.Find("#layer-style-tab").GetAttribute("aria-selected"));
-        Assert.False(page.Find("[data-layer-tab-panel='style']").HasAttribute("hidden"));
-        Assert.Contains("tab=style", navigation.Uri, StringComparison.Ordinal);
-        Assert.NotNull(page.FindComponent<LayerStyleBuilderPanel>());
+        SelectTabAndAssertMounted<LayerStyleBuilderPanel>(page, navigation, "style");
+        SelectTabAndAssertMounted<LayerSettingsPanel>(page, navigation, "settings");
+        SelectTabAndAssertMounted<LayerRelationshipsPanel>(page, navigation, "relationships");
 
-        // Switch to Settings & Editing
-        page.Find("#layer-settings-tab").Click();
-        Assert.Equal("true", page.Find("#layer-settings-tab").GetAttribute("aria-selected"));
-        Assert.False(page.Find("[data-layer-tab-panel='settings']").HasAttribute("hidden"));
-        Assert.Contains("tab=settings", navigation.Uri, StringComparison.Ordinal);
-        Assert.NotNull(page.FindComponent<LayerSettingsPanel>());
-
-        // Switch to Relationships
-        page.Find("#layer-relationships-tab").Click();
-        Assert.Equal("true", page.Find("#layer-relationships-tab").GetAttribute("aria-selected"));
-        Assert.False(page.Find("[data-layer-tab-panel='relationships']").HasAttribute("hidden"));
-        Assert.Contains("tab=relationships", navigation.Uri, StringComparison.Ordinal);
-        Assert.NotNull(page.FindComponent<LayerRelationshipsPanel>());
-
-        // Switch back to Overview & Preview (clears ?tab= query param)
         page.Find("#layer-overview-tab").Click();
         Assert.Equal("true", page.Find("#layer-overview-tab").GetAttribute("aria-selected"));
         Assert.False(page.Find("[data-layer-tab-panel='overview']").HasAttribute("hidden"));
         Assert.DoesNotContain("tab=", navigation.Uri, StringComparison.Ordinal);
+    }
+
+    private static void SelectTabAndAssertMounted<TPanel>(
+        IRenderedComponent<OperateLayerDetailPage> page,
+        NavigationManager navigation,
+        string slug)
+        where TPanel : IComponent
+    {
+        var tabId = $"#layer-{slug}-tab";
+        page.Find(tabId).Click();
+        Assert.Equal("true", page.Find(tabId).GetAttribute("aria-selected"));
+        Assert.False(page.Find($"[data-layer-tab-panel='{slug}']").HasAttribute("hidden"));
+        Assert.Contains($"tab={slug}", navigation.Uri, StringComparison.Ordinal);
+        Assert.NotNull(page.FindComponent<TPanel>());
     }
 
     [Theory]

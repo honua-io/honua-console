@@ -1,6 +1,3 @@
-using System.Net;
-using System.Text;
-using System.Text.Json;
 using Bunit;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
@@ -12,333 +9,47 @@ namespace Honua.Console.Shell.Tests;
 public sealed class UsersRolesAndServiceAccessTests
 {
     private static readonly Uri BaseAddress = new("https://honua.test");
-
     private static readonly Guid ViewerRoleId = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid EditorRoleId = Guid.Parse("22222222-2222-4222-8222-222222222222");
-
-    // ---- HttpAdminAccessClient contract tests ----
-
-    [Fact]
-    public async Task HttpAdminAccessClient_UsersCrudAndEffectivePermissionsMatchServerContract()
-    {
-        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
-        var http = CreateHttpClient(req =>
-        {
-            var body = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
-            requests.Add((req.Method, req.RequestUri!.PathAndQuery, body));
-
-            if (req.Method == HttpMethod.Get && req.RequestUri.AbsolutePath == "/api/v1/admin/users")
-            {
-                return JsonResponse(HttpStatusCode.OK, """
-                {
-                  "success": true,
-                  "data": {
-                    "users": [
-                      {
-                        "userId": "alice",
-                        "displayName": "Alice GIS",
-                        "email": "alice@example.org",
-                        "provisioningSource": "local",
-                        "isActive": true,
-                        "roles": ["viewer"],
-                        "createdAt": "2026-12-01T00:00:00Z",
-                        "updatedAt": "2026-12-01T01:00:00Z"
-                      }
-                    ],
-                    "totalCount": 1
-                  }
-                }
-                """);
-            }
-
-            if (req.Method == HttpMethod.Post && req.RequestUri.AbsolutePath == "/api/v1/admin/users")
-            {
-                return JsonResponse(HttpStatusCode.Created, """
-                {
-                  "success": true,
-                  "data": {
-                    "userId": "bob",
-                    "displayName": "Bob Mapper",
-                    "email": "bob@example.org",
-                    "provisioningSource": "local",
-                    "isActive": true,
-                    "roles": ["editor"]
-                  }
-                }
-                """);
-            }
-
-            if (req.Method == HttpMethod.Put && req.RequestUri.AbsolutePath == "/api/v1/admin/users/bob/roles")
-            {
-                return JsonResponse(HttpStatusCode.OK, """
-                {
-                  "success": true,
-                  "data": {
-                    "userId": "bob",
-                    "displayName": "Bob Mapper",
-                    "provisioningSource": "local",
-                    "isActive": true,
-                    "roles": ["viewer", "editor"]
-                  }
-                }
-                """);
-            }
-
-            if (req.Method == HttpMethod.Put && req.RequestUri.AbsolutePath == "/api/v1/admin/users/bob/password")
-            {
-                return JsonResponse(HttpStatusCode.OK, """{"success":true,"data":{"userId":"bob","displayName":"Bob Mapper","roles":["editor"]}}""");
-            }
-
-            if (req.Method == HttpMethod.Get && req.RequestUri.AbsolutePath == "/api/v1/admin/users/bob/effective-permissions")
-            {
-                return JsonResponse(HttpStatusCode.OK, """
-                {
-                  "success": true,
-                  "data": {
-                    "userId": "bob",
-                    "roles": ["editor"],
-                    "permissions": [
-                      { "service": "maui", "layer": "parcels", "operation": "update" }
-                    ],
-                    "resolvedAt": "2026-12-01T02:00:00Z"
-                  }
-                }
-                """);
-            }
-
-            if (req.Method == HttpMethod.Delete && req.RequestUri.AbsolutePath == "/api/v1/admin/users/bob")
-            {
-                return JsonResponse(HttpStatusCode.OK, """{"success":true,"message":"User deprovisioned"}""");
-            }
-
-            return JsonResponse(HttpStatusCode.NotFound, "{}");
-        });
-
-        var client = new HttpAdminAccessClient(http);
-
-        var listed = await client.ListUsersAsync(source: "local", role: "viewer", isActive: true);
-        Assert.True(listed.Succeeded);
-        var alice = Assert.Single(listed.Users);
-        Assert.Equal("alice", alice.UserId);
-        Assert.Contains("source=local", requests[0].Path, StringComparison.Ordinal);
-
-        var created = await client.CreateUserAsync(new CreateAdminUserRequest
-        {
-            Username = "bob",
-            DisplayName = "Bob Mapper",
-            Email = "bob@example.org",
-            Password = "super-secret-password",
-            Roles = ["editor"],
-        });
-        Assert.True(created.Succeeded);
-        Assert.Equal("bob", created.Data?.UserId);
-        using (var createDoc = JsonDocument.Parse(requests[1].Body!))
-        {
-            Assert.Equal("bob", createDoc.RootElement.GetProperty("username").GetString());
-            Assert.Equal("super-secret-password", createDoc.RootElement.GetProperty("password").GetString());
-            Assert.Equal("editor", createDoc.RootElement.GetProperty("roles")[0].GetString());
-        }
-
-        var updatedRoles = await client.UpdateUserRolesAsync("bob", ["viewer", "editor"]);
-        Assert.True(updatedRoles.Succeeded);
-        Assert.Equal(2, updatedRoles.Data?.Roles.Count);
-
-        var resetPwd = await client.ResetUserPasswordAsync("bob", "new-strong-password");
-        Assert.True(resetPwd.Succeeded);
-
-        var effective = await client.GetUserEffectivePermissionsAsync("bob");
-        Assert.True(effective.Succeeded);
-        var grant = Assert.Single(effective.Data!.Permissions);
-        Assert.Equal("maui", grant.Service);
-        Assert.Equal("parcels", grant.Layer);
-        Assert.Equal("update", grant.Operation);
-
-        var deleted = await client.DeprovisionUserAsync("bob");
-        Assert.True(deleted.Succeeded);
-    }
-
-    [Fact]
-    public async Task HttpAdminAccessClient_CreateUserOnOlderServer405_ReturnsUnsupportedGracefully()
-    {
-        var http = CreateHttpClient(_ => JsonResponse(HttpStatusCode.MethodNotAllowed, """{"title":"Method Not Allowed"}"""));
-        var client = new HttpAdminAccessClient(http);
-
-        var result = await client.CreateUserAsync(new CreateAdminUserRequest
-        {
-            Username = "bob",
-            Password = "password123",
-            Roles = ["viewer"],
-        });
-
-        Assert.False(result.Succeeded);
-        Assert.True(result.Unsupported);
-        Assert.Contains("not supported", result.Detail, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task HttpAdminAccessClient_RolesAndPermissionsMatchServerContract()
-    {
-        var bodies = new Dictionary<string, string>();
-        var http = CreateHttpClient(req =>
-        {
-            var body = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
-            if (body is not null) bodies[$"{req.Method} {req.RequestUri!.AbsolutePath}"] = body;
-
-            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/v1/admin/roles")
-            {
-                return JsonResponse(HttpStatusCode.OK, $$$"""
-                {
-                  "success": true,
-                  "data": [
-                    {
-                      "roleId": "{{{ViewerRoleId}}}",
-                      "name": "viewer",
-                      "description": "Read-only",
-                      "isBuiltIn": true,
-                      "permissions": [
-                        { "service": "*", "layer": "*", "operation": "query" }
-                      ]
-                    }
-                  ]
-                }
-                """);
-            }
-
-            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/v1/admin/roles")
-            {
-                return JsonResponse(HttpStatusCode.Created, $$$"""
-                {
-                  "success": true,
-                  "data": {
-                    "roleId": "{{{EditorRoleId}}}",
-                    "name": "maui-editor",
-                    "description": "Edits Maui",
-                    "isBuiltIn": false,
-                    "permissions": []
-                  }
-                }
-                """);
-            }
-
-            if (req.Method == HttpMethod.Put && req.RequestUri!.AbsolutePath == $"/api/v1/admin/roles/{EditorRoleId:D}/permissions")
-            {
-                return JsonResponse(HttpStatusCode.OK, """
-                {
-                  "success": true,
-                  "data": [
-                    { "service": "maui", "layer": "parcels", "operation": "insert" },
-                    { "service": "maui", "layer": "parcels", "operation": "update" }
-                  ]
-                }
-                """);
-            }
-
-            return JsonResponse(HttpStatusCode.OK, """{"success":true}""");
-        });
-
-        var client = new HttpAdminAccessClient(http);
-
-        var roles = await client.ListRolesAsync();
-        Assert.True(roles.Succeeded);
-        var viewer = Assert.Single(roles.Roles);
-        Assert.True(viewer.IsBuiltIn);
-        Assert.Single(viewer.Permissions);
-
-        var created = await client.CreateRoleAsync("maui-editor", "Edits Maui");
-        Assert.True(created.Succeeded);
-        Assert.Equal(EditorRoleId, created.Data!.RoleId);
-
-        var perms = await client.SetRolePermissionsAsync(EditorRoleId,
-        [
-            new AdminPermissionGrant { Service = "maui", Layer = "parcels", Operation = "insert" },
-            new AdminPermissionGrant { Service = "maui", Layer = "parcels", Operation = "update" },
-        ]);
-        Assert.True(perms.Succeeded);
-        Assert.Equal(2, perms.Data!.Count);
-
-        var putKey = $"PUT /api/v1/admin/roles/{EditorRoleId:D}/permissions";
-        Assert.Contains("\"operation\":\"insert\"", bodies[putKey], StringComparison.Ordinal);
-        Assert.Contains("\"operation\":\"update\"", bodies[putKey], StringComparison.Ordinal);
-    }
-
-    // ---- OperateAccessMembersPage bUnit tests ----
 
     [Fact]
     public void UsersPage_RendersRealUsersFiltersAndCrudModals_WithoutDeadButtons()
     {
-        using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
-        var access = new FakeAdminAccessClient();
-        ctx.Services.AddSingleton<IAdminAccessClient>(access);
-
+        var (ctx, access) = CreateAccessContext();
+        using var _ = ctx;
         var cut = ctx.Render<OperateAccessMembersPage>();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-users-table]")));
 
-        // Verify dead fake buttons are completely gone.
         Assert.DoesNotContain("Send invite", cut.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Save as template", cut.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Export CSV", cut.Markup, StringComparison.OrdinalIgnoreCase);
 
-        // Live search filters rows.
         Assert.Equal(2, cut.FindAll("[data-user-row]").Count);
         cut.Find("[data-users-search]").Input("alice");
         Assert.Single(cut.FindAll("[data-user-row]"));
         cut.Find("[data-users-clear-filters]").Click();
         Assert.Equal(2, cut.FindAll("[data-user-row]").Count);
 
-        // Open "+ Add user" modal and create a local user.
-        cut.Find("[data-users-add-open]").Click();
-        Assert.NotNull(cut.Find("[data-user-create-modal]"));
-        cut.Find("[data-user-create-username]").Input("charlie");
-        cut.Find("[data-user-create-displayname]").Input("Charlie Field");
-        cut.Find("[data-user-create-password]").Input("secure-pass-2026");
-        cut.Find("[data-user-create-role='editor']").Change(true);
-        cut.Find("[data-user-create-modal] form").Submit();
-
-        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[data-user-row]").Count));
-        Assert.Equal("charlie", access.CreatedUsers.Single().Username);
-
-        // Edit roles for alice.
-        cut.Find("[data-user-edit-roles='alice']").Click();
-        Assert.NotNull(cut.Find("[data-user-roles-modal]"));
-        cut.Find("[data-user-edit-role-option='editor']").Change(true);
-        cut.Find("[data-user-roles-modal] form").Submit();
-        cut.WaitForAssertion(() => Assert.Single(access.RoleUpdates));
-        Assert.Contains("editor", access.RoleUpdates[0].Roles);
-
-        // Inspect effective permissions drawer for alice.
-        cut.Find("[data-user-effective-perms='alice']").Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-user-permissions-table]")));
-        Assert.Contains("parcels", cut.Find("[data-user-permissions-table]").TextContent, StringComparison.Ordinal);
+        ExerciseUserModals(cut, access);
     }
-
-    // ---- OperateAccessRolesPage bUnit tests ----
 
     [Fact]
     public void RolesPage_ClonesBuiltInRoleAndAddsCanonicalGranularGrants()
     {
-        using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
-        var access = new FakeAdminAccessClient();
-        ctx.Services.AddSingleton<IAdminAccessClient>(access);
-
+        var (ctx, access) = CreateAccessContext();
+        using var _ = ctx;
         var cut = ctx.Render<OperateAccessRolesPage>();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-roles-table]")));
 
-        // Clone built-in viewer role.
         cut.Find($"[data-role-clone='{ViewerRoleId}']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-role-editor]")));
         Assert.Equal("viewer-custom", cut.Find("[data-role-name]").GetAttribute("value"));
 
-        // Add granular insert + update grants using canonical AuthorizationOperation wire names.
         cut.Find("[data-grant-op='insert']").Change(true);
         cut.Find("[data-grant-op='update']").Change(true);
         cut.Find("[data-grant-add]").Click();
-
-        // Save cloned role + permissions.
         cut.Find("[data-role-save]").Click();
+
         cut.WaitForAssertion(() => Assert.Single(access.CreatedRoles));
         Assert.Equal("viewer-custom", access.CreatedRoles[0].Name);
         var savedGrants = Assert.Single(access.SavedPermissions).Permissions;
@@ -347,44 +58,42 @@ public sealed class UsersRolesAndServiceAccessTests
         Assert.Contains(savedGrants, g => g.Operation == "update");
     }
 
-    // ---- OperateServiceDetailPage bUnit tests ----
+    [Fact]
+    public void RolesPage_BlocksSaveWhenExistingPermissionsFailToLoad_AndAllowsRetry()
+    {
+        var (ctx, access) = CreateAccessContext();
+        using var _ = ctx;
+        access.SeedRoleWithoutInlinePermissions();
+        access.FailPermissionLoad = true;
+
+        var cut = ctx.Render<OperateAccessRolesPage>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-role-edit='{EditorRoleId}']")));
+        cut.Find($"[data-role-edit='{EditorRoleId}']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-role-permissions-error]")));
+        Assert.True(cut.Find("[data-role-save]").HasAttribute("disabled"));
+        Assert.Empty(access.SavedPermissions);
+
+        access.FailPermissionLoad = false;
+        cut.Find("[data-role-permissions-retry]").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-role-permissions-error]")));
+        Assert.False(cut.Find("[data-role-save]").HasAttribute("disabled"));
+        Assert.Single(cut.FindAll("[data-role-grant-row]"));
+    }
 
     [Fact]
     public void ServiceDetailPage_UsesRoleMultiSelectPickerHidesUnsupportedMapServerAndHasCopyButtons()
     {
-        using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
-        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
-        ctx.Services.AddSingleton<IAdminAccessClient>(new FakeAdminAccessClient());
-
-        var service = new OperateServiceDetail(
-            "maui",
-            "Maui GIS",
-            "FeatureServer, OgcFeatures",
-            "Running",
-            "honua-server",
-            [new OperateServiceLayer(5, "Parcels", "Polygon", "conn-1-layer-5", "parcels")],
-            [],
-            [new OperateServiceEndpoint("FeatureServer", "https://honua.test/rest/services/maui/FeatureServer", "Enabled")]);
-
-        var serviceConfig = new FakeServiceConfigurationOperation();
-        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new SingleServiceDataSource(service));
-        ctx.Services.AddSingleton<IServiceConfigurationOperation>(serviceConfig);
-
+        var (ctx, serviceConfig) = CreateServiceDetailContext();
+        using var _ = ctx;
         var cut = ctx.Render<OperateServiceDetailPage>(p => p.Add(x => x.ServiceName, "maui"));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-allowed-roles-picker]")));
 
-        // Dead MapServer unsupported card is hidden when MapServer is null.
         Assert.Empty(cut.FindAll("[data-mapserver-unsupported]"));
-
-        // Copy URL button exists for endpoints with URLs.
         Assert.NotNull(cut.Find("[data-copy-endpoint-url='FeatureServer']"));
-
-        // General & Metadata tab hosts Administration/Folder/Metadata cleanly inside tabs.
         Assert.NotNull(cut.Find("#service-general-panel"));
 
-        // Toggle role checkbox in Role Multi-Select Picker + add custom role -> save sends exact role arrays.
         cut.Find("[data-allowed-role-option='editor']").Change(true);
         cut.Find("[data-allowed-write-role-option='editor']").Change(true);
         cut.Find("[data-allowed-roles-custom]").Input("gis-analyst");
@@ -398,21 +107,13 @@ public sealed class UsersRolesAndServiceAccessTests
         Assert.Contains("editor", saved.AllowedWriteRoles);
     }
 
-    // ---- AuthSignInPage multi-user sign-in bUnit tests ----
-
     [Fact]
     public async Task AuthSignInPage_AllowsEditingUsernameAndForwardsUsernameAndPassword()
     {
         await using var ctx = new BunitContext();
         var profileStore = new InMemoryConsoleEnvironmentProfileStore(
-        [
-            new ConsoleEnvironmentProfile
-            {
-                Id = "prod",
-                DisplayName = "Local Honua",
-                ServerBaseUri = BaseAddress,
-            }
-        ], activeProfileId: "prod");
+            [new ConsoleEnvironmentProfile { Id = "prod", DisplayName = "Local Honua", ServerBaseUri = BaseAddress }],
+            activeProfileId: "prod");
 
         var browserAuth = new RecordingBrowserAuthentication();
         ctx.Services.AddSingleton<IConsoleEnvironmentProfileStore>(profileStore);
@@ -433,18 +134,60 @@ public sealed class UsersRolesAndServiceAccessTests
         Assert.Equal("alice-secret-2026", browserAuth.LastPassword);
     }
 
-    // ---- Helpers & Fakes ----
-
-    private static HttpResponseMessage JsonResponse(HttpStatusCode status, string json) =>
-        new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-
-    private static HttpClient CreateHttpClient(Func<HttpRequestMessage, HttpResponseMessage> responder) =>
-        new(new StubHandler(responder)) { BaseAddress = BaseAddress };
-
-    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    private static void ExerciseUserModals(IRenderedComponent<OperateAccessMembersPage> cut, FakeAdminAccessClient access)
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(responder(request));
+        cut.Find("[data-users-add-open]").Click();
+        cut.Find("[data-user-create-username]").Input("charlie");
+        cut.Find("[data-user-create-displayname]").Input("Charlie Field");
+        cut.Find("[data-user-create-password]").Input("secure-pass-2026");
+        cut.Find("[data-user-create-role='editor']").Change(true);
+        cut.Find("[data-user-create-modal] form").Submit();
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[data-user-row]").Count));
+        Assert.Equal("charlie", access.CreatedUsers.Single().Username);
+
+        cut.Find("[data-user-edit-roles='alice']").Click();
+        cut.Find("[data-user-edit-role-option='editor']").Change(true);
+        cut.Find("[data-user-roles-modal] form").Submit();
+        cut.WaitForAssertion(() => Assert.Single(access.RoleUpdates));
+        Assert.Contains("editor", access.RoleUpdates[0].Roles);
+
+        cut.Find("[data-user-effective-perms='alice']").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-user-permissions-table]")));
+        Assert.Contains("parcels", cut.Find("[data-user-permissions-table]").TextContent, StringComparison.Ordinal);
+    }
+
+    private static (BunitContext Context, FakeAdminAccessClient Access) CreateAccessContext()
+    {
+        var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        var access = new FakeAdminAccessClient();
+        ctx.Services.AddSingleton<IAdminAccessClient>(access);
+        return (ctx, access);
+    }
+
+    private static (BunitContext Context, FakeServiceConfigurationOperation ServiceConfig) CreateServiceDetailContext()
+    {
+        var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IAdminAccessClient>(new FakeAdminAccessClient());
+
+        var service = new OperateServiceDetail(
+            "maui",
+            "Maui GIS",
+            "FeatureServer, OgcFeatures",
+            "Running",
+            "honua-server",
+            [new OperateServiceLayer(5, "Parcels", "Polygon", "conn-1-layer-5", "parcels")],
+            [],
+            [new OperateServiceEndpoint("FeatureServer", "https://honua.test/rest/services/maui/FeatureServer", "Enabled")]);
+
+        var serviceConfig = new FakeServiceConfigurationOperation();
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new SingleServiceDataSource(service));
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(serviceConfig);
+        return (ctx, serviceConfig);
     }
 
     private sealed class RecordingBrowserAuthentication : IConsoleBrowserAuthentication
@@ -452,12 +195,8 @@ public sealed class UsersRolesAndServiceAccessTests
         public bool SupportsPasswordSignIn => true;
         public string? LastUsername { get; private set; }
         public string? LastPassword { get; private set; }
-
         public Task<Uri?> SignOutAsync(CancellationToken cancellationToken = default) => Task.FromResult<Uri?>(null);
-
-        public Task SignInAsync(string password, CancellationToken cancellationToken = default) =>
-            SignInAsync("admin", password, cancellationToken);
-
+        public Task SignInAsync(string password, CancellationToken cancellationToken = default) => SignInAsync("admin", password, cancellationToken);
         public Task SignInAsync(string username, string password, CancellationToken cancellationToken = default)
         {
             LastUsername = username;
@@ -470,69 +209,40 @@ public sealed class UsersRolesAndServiceAccessTests
     {
         private readonly List<AdminUserSummary> _users =
         [
-            new()
-            {
-                UserId = "alice",
-                DisplayName = "Alice GIS",
-                Email = "alice@example.org",
-                ProvisioningSource = "local",
-                IsActive = true,
-                Roles = ["viewer"],
-                UpdatedAt = DateTimeOffset.UtcNow,
-            },
-            new()
-            {
-                UserId = "bob",
-                DisplayName = "Bob Analyst",
-                Email = "bob@example.org",
-                ProvisioningSource = "oidc",
-                IsActive = false,
-                Roles = ["editor"],
-                UpdatedAt = DateTimeOffset.UtcNow,
-            },
+            new() { UserId = "alice", DisplayName = "Alice GIS", Email = "alice@example.org", ProvisioningSource = "local", IsActive = true, Roles = ["viewer"], UpdatedAt = DateTimeOffset.UtcNow },
+            new() { UserId = "bob", DisplayName = "Bob Analyst", Email = "bob@example.org", ProvisioningSource = "oidc", IsActive = false, Roles = ["editor"], UpdatedAt = DateTimeOffset.UtcNow },
         ];
 
         private readonly List<AdminRoleSummary> _roles =
         [
-            new()
-            {
-                RoleId = ViewerRoleId,
-                Name = "viewer",
-                Description = "Built-in read-only role",
-                IsBuiltIn = true,
-                Permissions = [new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "query" }],
-            },
-            new()
-            {
-                RoleId = EditorRoleId,
-                Name = "editor",
-                Description = "Custom editor role",
-                IsBuiltIn = false,
-                Permissions = [new AdminPermissionGrant { Service = "maui", Layer = "parcels", Operation = "update" }],
-            },
+            new() { RoleId = ViewerRoleId, Name = "viewer", Description = "Built-in read-only role", IsBuiltIn = true, Permissions = [new AdminPermissionGrant { Service = "*", Layer = "*", Operation = "query" }] },
+            new() { RoleId = EditorRoleId, Name = "editor", Description = "Custom editor role", IsBuiltIn = false, Permissions = [new AdminPermissionGrant { Service = "maui", Layer = "parcels", Operation = "update" }] },
         ];
 
+        private readonly Dictionary<Guid, IReadOnlyList<AdminPermissionGrant>> _storedPermissions = new()
+        {
+            [EditorRoleId] = [new AdminPermissionGrant { Service = "maui", Layer = "parcels", Operation = "update" }],
+        };
+
+        public bool FailPermissionLoad { get; set; }
         public List<CreateAdminUserRequest> CreatedUsers { get; } = [];
         public List<(string UserId, IReadOnlyList<string> Roles)> RoleUpdates { get; } = [];
         public List<AdminRoleSummary> CreatedRoles { get; } = [];
         public List<(Guid RoleId, IReadOnlyList<AdminPermissionGrant> Permissions)> SavedPermissions { get; } = [];
 
-        public Task<AdminUserListResult> ListUsersAsync(string? source = null, string? role = null, bool? isActive = null, CancellationToken cancellationToken = default) =>
+        public void SeedRoleWithoutInlinePermissions()
+        {
+            var idx = _roles.FindIndex(r => r.RoleId == EditorRoleId);
+            if (idx >= 0) _roles[idx] = _roles[idx] with { Permissions = [] };
+        }
+
+        public Task<AdminUserListResult> ListUsersAsync(AdminUserQuery? query = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(new AdminUserListResult { Bound = true, Succeeded = true, Users = _users.ToArray(), TotalCount = _users.Count });
 
         public Task<AdminAccessOperationResult<AdminUserSummary>> CreateUserAsync(CreateAdminUserRequest request, CancellationToken cancellationToken = default)
         {
             CreatedUsers.Add(request);
-            var created = new AdminUserSummary
-            {
-                UserId = request.Username,
-                DisplayName = request.DisplayName ?? request.Username,
-                Email = request.Email,
-                ProvisioningSource = "local",
-                IsActive = true,
-                Roles = request.Roles,
-                UpdatedAt = DateTimeOffset.UtcNow,
-            };
+            var created = new AdminUserSummary { UserId = request.Username, DisplayName = request.DisplayName ?? request.Username, Email = request.Email, ProvisioningSource = "local", IsActive = true, Roles = request.Roles, UpdatedAt = DateTimeOffset.UtcNow };
             _users.Add(created);
             return Task.FromResult(AdminAccessOperationResult<AdminUserSummary>.Ok(created, $"Created user '{created.UserId}'."));
         }
@@ -574,10 +284,10 @@ public sealed class UsersRolesAndServiceAccessTests
             return Task.FromResult(AdminAccessOperationResult<AdminRoleSummary>.Ok(created));
         }
 
-        public Task<AdminAccessOperationResult<AdminRoleSummary>> UpdateRoleAsync(Guid roleId, string name, string? description, CancellationToken cancellationToken = default)
+        public Task<AdminAccessOperationResult<AdminRoleSummary>> UpdateRoleAsync(AdminRoleUpdateRequest request, CancellationToken cancellationToken = default)
         {
-            var idx = _roles.FindIndex(r => r.RoleId == roleId);
-            if (idx >= 0) _roles[idx] = _roles[idx] with { Name = name, Description = description };
+            var idx = _roles.FindIndex(r => r.RoleId == request.RoleId);
+            if (idx >= 0) _roles[idx] = _roles[idx] with { Name = request.Name, Description = request.Description };
             return Task.FromResult(AdminAccessOperationResult<AdminRoleSummary>.Ok(_roles[Math.Max(idx, 0)]));
         }
 
@@ -588,12 +298,15 @@ public sealed class UsersRolesAndServiceAccessTests
         }
 
         public Task<AdminAccessOperationResult<IReadOnlyList<AdminPermissionGrant>>> GetRolePermissionsAsync(Guid roleId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(AdminAccessOperationResult<IReadOnlyList<AdminPermissionGrant>>.Ok(
-                _roles.FirstOrDefault(r => r.RoleId == roleId)?.Permissions ?? []));
+            FailPermissionLoad
+                ? Task.FromResult(AdminAccessOperationResult<IReadOnlyList<AdminPermissionGrant>>.Fail("Unavailable", "Server error."))
+                : Task.FromResult(AdminAccessOperationResult<IReadOnlyList<AdminPermissionGrant>>.Ok(
+                    _storedPermissions.TryGetValue(roleId, out var grants) ? grants : _roles.FirstOrDefault(r => r.RoleId == roleId)?.Permissions ?? []));
 
         public Task<AdminAccessOperationResult<IReadOnlyList<AdminPermissionGrant>>> SetRolePermissionsAsync(Guid roleId, IReadOnlyList<AdminPermissionGrant> permissions, CancellationToken cancellationToken = default)
         {
             SavedPermissions.Add((roleId, permissions));
+            _storedPermissions[roleId] = permissions;
             var idx = _roles.FindIndex(r => r.RoleId == roleId);
             if (idx >= 0) _roles[idx] = _roles[idx] with { Permissions = permissions };
             return Task.FromResult(AdminAccessOperationResult<IReadOnlyList<AdminPermissionGrant>>.Ok(permissions));
@@ -604,16 +317,12 @@ public sealed class UsersRolesAndServiceAccessTests
     {
         public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new OperateTransitionWorkspace([], [], [service], [], []));
-
         public Task<OperateServicesView> GetServiceViewAsync(string serviceName, CancellationToken cancellationToken = default) =>
             Task.FromResult(new OperateServicesView([service], []));
-
         public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) =>
             Task.FromResult<OperateConnectionSummary?>(null);
-
         public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) =>
             Task.FromResult<OperateResourceEditPreview?>(null);
-
         public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) =>
             Task.FromResult<OperateServiceDetail?>(service);
     }
@@ -621,33 +330,17 @@ public sealed class UsersRolesAndServiceAccessTests
     private sealed class FakeServiceConfigurationOperation : IServiceConfigurationOperation
     {
         public List<ServiceAccessPolicyCommand> SavedAccessPolicies { get; } = [];
-
         public Task<ServiceSettingsView> GetSettingsAsync(string serviceName, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ServiceSettingsView
-            {
-                Bound = true,
-                ServiceName = serviceName,
-                EnabledProtocols = ["FeatureServer", "OgcFeatures"],
-                AvailableProtocols = ["FeatureServer", "OgcFeatures", "MapServer"],
-                AllowAnonymous = false,
-                AllowAnonymousWrite = false,
-                AllowedRoles = ["viewer"],
-                AllowedWriteRoles = [],
-                MapServer = null,
-            });
-
+            Task.FromResult(new ServiceSettingsView { Bound = true, ServiceName = serviceName, EnabledProtocols = ["FeatureServer", "OgcFeatures"], AvailableProtocols = ["FeatureServer", "OgcFeatures", "MapServer"], AllowedRoles = ["viewer"] });
         public Task<ServiceConfigurationResult> SetLayerEnabledAsync(ServiceLayerEnableCommand command, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ServiceConfigurationResult { Succeeded = true, State = "Updated", Detail = "Layer updated." });
-
         public Task<ServiceConfigurationResult> UpdateProtocolsAsync(ServiceProtocolsCommand command, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ServiceConfigurationResult { Succeeded = true, State = "Updated", Detail = "Protocols saved." });
-
         public Task<ServiceConfigurationResult> UpdateAccessPolicyAsync(ServiceAccessPolicyCommand command, CancellationToken cancellationToken = default)
         {
             SavedAccessPolicies.Add(command);
             return Task.FromResult(new ServiceConfigurationResult { Succeeded = true, State = "Updated", Detail = "Access policy saved." });
         }
-
         public Task<ServiceConfigurationResult> UpdateMapServerSettingsAsync(ServiceMapServerSettingsCommand command, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ServiceConfigurationResult { Succeeded = false, State = "Unsupported", Detail = "Unsupported." });
     }

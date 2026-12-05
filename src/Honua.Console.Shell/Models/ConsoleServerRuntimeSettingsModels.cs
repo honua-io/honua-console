@@ -14,10 +14,17 @@ public sealed record ConsoleServerRuntimeSettings
     public DateTimeOffset? UpdatedAt { get; init; }
     public string? UpdatedBy { get; init; }
 
-    public static ConsoleServerRuntimeSettings Unbound(string detail, bool supported = false) => new()
+    public static ConsoleServerRuntimeSettings Unbound(string detail) => new()
     {
         Bound = false,
-        Supported = supported,
+        Supported = false,
+        Detail = detail
+    };
+
+    public static ConsoleServerRuntimeSettings Unavailable(string detail) => new()
+    {
+        Bound = false,
+        Supported = true,
         Detail = detail
     };
 }
@@ -52,10 +59,17 @@ public sealed record ConsoleCorsPolicy
     public DateTimeOffset? UpdatedAt { get; init; }
     public string? UpdatedBy { get; init; }
 
-    public static ConsoleCorsPolicy Unbound(string detail, bool supported = false) => new()
+    public static ConsoleCorsPolicy Unbound(string detail) => new()
     {
         Bound = false,
-        Supported = supported,
+        Supported = false,
+        Detail = detail
+    };
+
+    public static ConsoleCorsPolicy Unavailable(string detail) => new()
+    {
+        Bound = false,
+        Supported = true,
         Detail = detail
     };
 }

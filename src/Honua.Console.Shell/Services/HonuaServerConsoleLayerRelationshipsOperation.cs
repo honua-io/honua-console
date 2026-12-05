@@ -70,21 +70,7 @@ public sealed class HonuaServerConsoleLayerRelationshipsOperation : IConsoleLaye
 
         var request = new HonuaAdminLayerRelationshipsUpdate
         {
-            Relationships = relationships
-                .Select(rel => new HonuaAdminLayerRelationship
-                {
-                    Id = string.IsNullOrWhiteSpace(rel.Id) ? null : rel.Id,
-                    Name = rel.Name,
-                    Description = rel.Description,
-                    RelatedLayerId = rel.RelatedLayerId,
-                    Role = rel.Role,
-                    Cardinality = rel.Cardinality,
-                    OriginField = rel.OriginField,
-                    DestinationField = rel.DestinationField,
-                    EsriRelationshipId = rel.EsriRelationshipId,
-                    Composite = rel.Composite,
-                })
-                .ToArray(),
+            Relationships = relationships.Select(ToContract).ToArray(),
         };
 
         var result = await _client.UpdateLayerRelationshipsAsync(layerId, request, cancellationToken).ConfigureAwait(false);
@@ -122,69 +108,9 @@ public sealed class HonuaServerConsoleLayerRelationshipsOperation : IConsoleLaye
         var path = $"/api/v1/admin/metadata/layers/{layerId.ToString(CultureInfo.InvariantCulture)}/foreign-keys";
         try
         {
-            using var response = await _httpClient.GetAsync(path, cancellationToken).ConfigureAwait(false);
-            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
-            {
-                return ConsoleLayerForeignKeys.Unsupported(
-                    "Foreign key detection is not supported by this version of honua-server.");
-            }
-
-            if (!response.IsSuccessStatusCode)
-            {
-                return ConsoleLayerForeignKeys.Unsupported(
-                    $"Foreign key detection is unavailable (HTTP {(int)response.StatusCode}).");
-            }
-
-            var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(content))
-            {
-                return new ConsoleLayerForeignKeys { Supported = true, LayerId = layerId, ForeignKeys = [] };
-            }
-
-            using var doc = JsonDocument.Parse(content);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return ConsoleLayerForeignKeys.Unsupported("Unexpected response format from foreign-keys endpoint.");
-            }
-
-            var data = root.TryGetProperty("data", out var dataElement) && dataElement.ValueKind == JsonValueKind.Object
-                ? dataElement
-                : root;
-
-            var suggestions = new List<ConsoleLayerForeignKeySuggestion>();
-            if (data.TryGetProperty("foreignKeys", out var fkArray) && fkArray.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in fkArray.EnumerateArray())
-                {
-                    if (item.ValueKind != JsonValueKind.Object) continue;
-                    suggestions.Add(new ConsoleLayerForeignKeySuggestion
-                    {
-                        ConstraintName = ReadString(item, "constraintName"),
-                        Direction = ReadString(item, "direction"),
-                        OriginField = ReadString(item, "originField"),
-                        DestinationField = ReadString(item, "destinationField"),
-                        RelatedSchemaName = ReadString(item, "relatedSchemaName"),
-                        RelatedTableName = ReadString(item, "relatedTableName"),
-                        RelatedStorageLayerId = ReadInt(item, "relatedStorageLayerId"),
-                        RelatedLayerId = ReadInt(item, "relatedLayerId"),
-                        RelatedLayerName = ReadString(item, "relatedLayerName"),
-                        SuggestedRole = ReadString(item, "suggestedRole"),
-                        SuggestedCardinality = ReadString(item, "suggestedCardinality"),
-                        SuggestedName = ReadString(item, "suggestedName"),
-                        AlreadyConfigured = ReadBool(item, "alreadyConfigured") ?? false,
-                    });
-                }
-            }
-
-            return new ConsoleLayerForeignKeys
-            {
-                Supported = true,
-                LayerId = ReadInt(data, "storageLayerId") ?? ReadInt(data, "layerId") ?? layerId,
-                SchemaName = ReadString(data, "schemaName"),
-                TableName = ReadString(data, "tableName"),
-                ForeignKeys = suggestions,
-            };
+            var uri = HttpAdminAccessClient.ResolveEndpointUri(_httpClient.BaseAddress, path);
+            using var response = await _httpClient.GetAsync(uri, cancellationToken).ConfigureAwait(false);
+            return await ReadForeignKeysResponseAsync(layerId, response, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException
             || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
@@ -201,6 +127,104 @@ public sealed class HonuaServerConsoleLayerRelationshipsOperation : IConsoleLaye
             _httpClient?.Dispose();
         }
     }
+
+    private static async Task<ConsoleLayerForeignKeys> ReadForeignKeysResponseAsync(
+        int layerId,
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
+        {
+            return ConsoleLayerForeignKeys.Unsupported(
+                "Foreign key detection is not supported by this version of honua-server.");
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            return ConsoleLayerForeignKeys.Unsupported(
+                $"Foreign key detection is unavailable (HTTP {(int)response.StatusCode}).");
+        }
+
+        var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        return ParseForeignKeysBody(layerId, content);
+    }
+
+    private static ConsoleLayerForeignKeys ParseForeignKeysBody(int layerId, string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return new ConsoleLayerForeignKeys { Supported = true, LayerId = layerId, ForeignKeys = [] };
+        }
+
+        using var doc = JsonDocument.Parse(content);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return ConsoleLayerForeignKeys.Unsupported("Unexpected response format from foreign-keys endpoint.");
+        }
+
+        var data = doc.RootElement.TryGetProperty("data", out var dataElement) && dataElement.ValueKind == JsonValueKind.Object
+            ? dataElement
+            : doc.RootElement;
+
+        return new ConsoleLayerForeignKeys
+        {
+            Supported = true,
+            LayerId = ReadInt(data, "storageLayerId") ?? ReadInt(data, "layerId") ?? layerId,
+            SchemaName = ReadString(data, "schemaName"),
+            TableName = ReadString(data, "tableName"),
+            ForeignKeys = ParseSuggestions(data),
+        };
+    }
+
+    private static List<ConsoleLayerForeignKeySuggestion> ParseSuggestions(JsonElement data)
+    {
+        var suggestions = new List<ConsoleLayerForeignKeySuggestion>();
+        if (!data.TryGetProperty("foreignKeys", out var fkArray) || fkArray.ValueKind != JsonValueKind.Array)
+        {
+            return suggestions;
+        }
+
+        foreach (var item in fkArray.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object)
+            {
+                suggestions.Add(ParseSuggestion(item));
+            }
+        }
+
+        return suggestions;
+    }
+
+    private static ConsoleLayerForeignKeySuggestion ParseSuggestion(JsonElement item) => new()
+    {
+        ConstraintName = ReadString(item, "constraintName"),
+        Direction = ReadString(item, "direction"),
+        OriginField = ReadString(item, "originField"),
+        DestinationField = ReadString(item, "destinationField"),
+        RelatedSchemaName = ReadString(item, "relatedSchemaName"),
+        RelatedTableName = ReadString(item, "relatedTableName"),
+        RelatedStorageLayerId = ReadInt(item, "relatedStorageLayerId"),
+        RelatedLayerId = ReadInt(item, "relatedLayerId"),
+        RelatedLayerName = ReadString(item, "relatedLayerName"),
+        SuggestedRole = ReadString(item, "suggestedRole"),
+        SuggestedCardinality = ReadString(item, "suggestedCardinality"),
+        SuggestedName = ReadString(item, "suggestedName"),
+        AlreadyConfigured = ReadBool(item, "alreadyConfigured") ?? false,
+    };
+
+    private static HonuaAdminLayerRelationship ToContract(ConsoleLayerRelationship rel) => new()
+    {
+        Id = string.IsNullOrWhiteSpace(rel.Id) ? null : rel.Id,
+        Name = rel.Name,
+        Description = rel.Description,
+        RelatedLayerId = rel.RelatedLayerId,
+        Role = rel.Role,
+        Cardinality = rel.Cardinality,
+        OriginField = rel.OriginField,
+        DestinationField = rel.DestinationField,
+        EsriRelationshipId = rel.EsriRelationshipId,
+        Composite = rel.Composite,
+    };
 
     private static ConsoleLayerRelationship Map(HonuaAdminLayerRelationship rel) => new()
     {

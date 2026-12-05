@@ -12,7 +12,13 @@ public interface IConsoleLayerFieldsOperation
         string fieldName,
         string domainName,
         IReadOnlyList<ConsoleCodedValue> codedValues,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ConsoleSetDomainResult
+        {
+            Succeeded = false,
+            State = "Unsupported",
+            Detail = "Coded-value domain authoring is not implemented by this provider.",
+        });
 
     // The default body only forwards coded values so older implementations still compile. The live client rejects a default-value change as unsupported.
     Task<ConsoleSetDomainResult> SetDomainAsync(
@@ -31,7 +37,13 @@ public interface IConsoleLayerFieldsOperation
         string fieldName,
         string? alias,
         bool hidden,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ConsoleSetDomainResult
+        {
+            Succeeded = false,
+            State = "Unsupported",
+            Detail = "Field configuration updates are not implemented by this provider.",
+        });
 
     async Task<ConsoleSetDomainResult> SetFieldsConfigurationAsync(
         int layerId,
@@ -41,41 +53,23 @@ public interface IConsoleLayerFieldsOperation
         ArgumentNullException.ThrowIfNull(changes);
         if (changes.Count == 0)
         {
-            return new ConsoleSetDomainResult
-            {
-                Succeeded = true,
-                State = "Unchanged",
-                Detail = "No field changes to save.",
-            };
+            return new() { Succeeded = true, State = "Unchanged", Detail = "No field changes to save." };
         }
 
         ConsoleSetDomainResult? last = null;
-        var updated = 0;
         foreach (var change in changes)
         {
-            last = await SetFieldConfigurationAsync(
-                    layerId,
-                    change.FieldName,
-                    change.Alias,
-                    change.Hidden,
-                    cancellationToken)
+            last = await SetFieldConfigurationAsync(layerId, change.FieldName, change.Alias, change.Hidden, cancellationToken)
                 .ConfigureAwait(false);
             if (!last.Succeeded)
             {
                 return last;
             }
-
-            updated++;
         }
 
-        return updated == 1 && last is not null
+        return changes.Count == 1 && last is not null
             ? last
-            : new ConsoleSetDomainResult
-            {
-                Succeeded = true,
-                State = "Updated",
-                Detail = $"Updated {updated} field(s).",
-            };
+            : new() { Succeeded = true, State = "Updated", Detail = $"Updated {changes.Count} field(s)." };
     }
 
     Task<ConsoleSyncSchemaResult> SyncSchemaAsync(

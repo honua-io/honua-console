@@ -28,57 +28,24 @@ public sealed class OperateLayerFieldRangeDomainTests
             ],
         });
 
+        var options = new ConsoleV4Options { Enabled = enabled };
         using var ctx = new Bunit.BunitContext();
         ctx.Services.AddSingleton<Microsoft.AspNetCore.Components.NavigationManager>(new MountedNavigationManager("/console/"));
         ctx.AddConsoleNotifications();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        ctx.Services.AddSingleton(options);
         ctx.Services.AddSingleton<ConsoleAgentContextRegistry>();
-        // The page hosts a <MapPreview/> that imports a JS module on render; the fields panel under test needs
-        // no JS, so let unmatched interop calls no-op instead of failing the render.
         ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(LayerData(ResourceId, LayerId));
         ctx.Services.AddSingleton<IConsoleLayerFieldsOperation>(fields);
 
         var page = ctx.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, ResourceId));
-
-        if (enabled)
-        {
-            page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-fields-tab")), TimeSpan.FromSeconds(5));
-            page.Find("#layer-fields-tab").Click();
-            page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-domain-edit='elevation']")), TimeSpan.FromSeconds(5));
-            page.Find("[data-field-domain-edit='elevation']").Click();
-        }
-
-        page.WaitForAssertion(
-            () => Assert.NotEmpty(page.FindAll("[data-domain-save]")),
-            TimeSpan.FromSeconds(5));
+        OpenElevationDomainEditor(page, options);
 
         var registry = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>();
         Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        if (enabled)
-        {
-            var entity = Assert.Single(registry.Current.Selection);
-            Assert.Equal(ConsoleAgentEntityKind.Layer, entity.Kind);
-            Assert.Equal(LayerId.ToString(), entity.Id);
-            Assert.Equal(ResourceId, entity.ResourceId);
-            Assert.Equal($"/operate/layers/{ResourceId}", ConsoleAgentRoutes.ForEntity(entity));
-            Assert.Equal(ConsoleAgentRoutes.ForEntity(entity), registry.Current.Route);
-            Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
-        }
-        else Assert.Empty(registry.Current.Selection);
+        AssertRangeSelection(registry, options);
 
-        // Author a RANGE domain with min/max, merge/split policy, and a numeric default value.
-        if (!enabled)
-        {
-            page.Find("[data-domain-field]").Change("elevation");
-        }
-        page.Find("[data-domain-type]").Change(ConsoleDomainKind.Range.ToString());
-        page.Find("[data-domain-name]").Change("elevation_range");
-        page.Find("[data-domain-range-min]").Change("0");
-        page.Find("[data-domain-range-max]").Change("8848");
-        page.Find("[data-domain-merge-policy]").Change("esriMPTDefaultValue");
-        page.Find("[data-domain-split-policy]").Change("esriSPTDuplicate");
-        page.Find("[data-domain-default-value]").Change("0");
+        FillElevationRangeDomain(page, options);
         if (enabled)
         {
             Assert.True(registry.Current.Unsaved.ChangedFieldCount >= 2);
@@ -86,26 +53,10 @@ public sealed class OperateLayerFieldRangeDomainTests
         }
         page.Find("[data-domain-save]").Click();
 
-        // (1) The Save issued exactly one domain authoring update carrying the range bounds, policies, default.
-        page.WaitForAssertion(
-            () => Assert.Single(fields.DomainUpdates),
-            TimeSpan.FromSeconds(5));
-        var authoring = fields.DomainUpdates[0].Authoring;
-        Assert.Equal(LayerId, fields.DomainUpdates[0].LayerId);
-        Assert.Equal("elevation", authoring.FieldName);
-        Assert.Equal(ConsoleDomainKind.Range, authoring.Kind);
-        Assert.Equal("elevation_range", authoring.DomainName);
-        Assert.Equal(0, authoring.RangeMin);
-        Assert.Equal(8848, authoring.RangeMax);
-        Assert.Equal("esriMPTDefaultValue", authoring.MergePolicy);
-        Assert.Equal("esriSPTDuplicate", authoring.SplitPolicy);
-        Assert.Equal(ConsoleDefaultValueIntent.Set, authoring.DefaultValueIntent);
-        Assert.Equal("0", authoring.DefaultValueText);
-
-        // (2) The page re-read fields after the successful save (round-trip).
+        page.WaitForAssertion(() => Assert.Single(fields.DomainUpdates), TimeSpan.FromSeconds(5));
+        AssertRangeDomainRequest(fields.DomainUpdates[0]);
         Assert.Equal(2, fields.GetCount);
 
-        // The re-read reflects the new range domain + default in the fields table.
         page.WaitForAssertion(
             () => Assert.Contains("range", page.Find("[data-field-domain]").TextContent, StringComparison.OrdinalIgnoreCase),
             TimeSpan.FromSeconds(5));
@@ -117,6 +68,67 @@ public sealed class OperateLayerFieldRangeDomainTests
             Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount);
             CatalogAdminPreview.Capture("data-layer-detail-domain-saved", page.Markup);
         }
+    }
+
+    private static void OpenElevationDomainEditor(
+        IRenderedComponent<OperateLayerDetailPage> page,
+        ConsoleV4Options options)
+    {
+        if (options.Enabled)
+        {
+            page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-fields-tab")), TimeSpan.FromSeconds(5));
+            page.Find("#layer-fields-tab").Click();
+            page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-field-domain-edit='elevation']")), TimeSpan.FromSeconds(5));
+            page.Find("[data-field-domain-edit='elevation']").Click();
+        }
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-domain-save]")), TimeSpan.FromSeconds(5));
+    }
+
+    private static void AssertRangeSelection(ConsoleAgentContextRegistry registry, ConsoleV4Options options)
+    {
+        if (!options.Enabled)
+        {
+            Assert.Empty(registry.Current.Selection);
+            return;
+        }
+
+        var entity = Assert.Single(registry.Current.Selection);
+        Assert.Equal(ConsoleAgentEntityKind.Layer, entity.Kind);
+        Assert.Equal(LayerId.ToString(), entity.Id);
+        Assert.Equal(ResourceId, entity.ResourceId);
+        Assert.Equal($"/operate/layers/{ResourceId}", ConsoleAgentRoutes.ForEntity(entity));
+        Assert.Equal(ConsoleAgentRoutes.ForEntity(entity), registry.Current.Route);
+        Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
+    }
+
+    private static void FillElevationRangeDomain(
+        IRenderedComponent<OperateLayerDetailPage> page,
+        ConsoleV4Options options)
+    {
+        if (!options.Enabled) page.Find("[data-domain-field]").Change("elevation");
+        page.Find("[data-domain-type]").Change(ConsoleDomainKind.Range.ToString());
+        page.Find("[data-domain-name]").Change("elevation_range");
+        page.Find("[data-domain-range-min]").Change("0");
+        page.Find("[data-domain-range-max]").Change("8848");
+        page.Find("[data-domain-merge-policy]").Change("esriMPTDefaultValue");
+        page.Find("[data-domain-split-policy]").Change("esriSPTDuplicate");
+        page.Find("[data-domain-default-value]").Change("0");
+    }
+
+    private static void AssertRangeDomainRequest((int LayerId, ConsoleDomainAuthoring Authoring) update)
+    {
+        var authoring = update.Authoring;
+        Assert.Equal(LayerId, update.LayerId);
+        Assert.Equal("elevation", authoring.FieldName);
+        Assert.Equal(ConsoleDomainKind.Range, authoring.Kind);
+        Assert.Equal("elevation_range", authoring.DomainName);
+        Assert.Equal(0, authoring.RangeMin);
+        Assert.Equal(8848, authoring.RangeMax);
+        Assert.Equal("esriMPTDefaultValue", authoring.MergePolicy);
+        Assert.Equal("esriSPTDuplicate", authoring.SplitPolicy);
+        Assert.Equal(ConsoleDefaultValueIntent.Set, authoring.DefaultValueIntent);
+        Assert.Equal("0", authoring.DefaultValueText);
     }
 
     [Fact]

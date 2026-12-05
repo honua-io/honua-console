@@ -31,99 +31,113 @@ public sealed class OperateLayerFieldAliasHiddenTests
             ],
         });
 
+        var options = new ConsoleV4Options { Enabled = enabled };
         using var ctx = new Bunit.BunitContext();
         ctx.Services.AddSingleton<Microsoft.AspNetCore.Components.NavigationManager>(new MountedNavigationManager(mount));
         ctx.AddConsoleNotifications();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        ctx.Services.AddSingleton(options);
         ctx.Services.AddSingleton<ConsoleAgentContextRegistry>();
-        // The page hosts a <MapPreview/> that imports a JS module on render; the fields panel under test
-        // needs no JS, so let unmatched interop calls no-op instead of failing the render.
         ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(LayerData(ResourceId, LayerId));
         ctx.Services.AddSingleton<IConsoleLayerFieldsOperation>(fields);
 
         var page = ctx.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, layerReference));
+        var run = new AliasRun { Page = page, Registry = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>(), Options = options, Mount = mount };
+        OpenFieldsSection(run);
 
-        if (enabled)
-        {
-            page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-fields-tab")), TimeSpan.FromSeconds(5));
-            Assert.NotNull(page.Find("#layer-style-tab"));
-            page.Find("#layer-fields-tab").Click();
-        }
-        else
-        {
-            page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-layer-style-link]")), TimeSpan.FromSeconds(5));
-            Assert.Equal($"{mount}operate/layers/{ResourceId}/style", page.Find("[data-layer-style-link]").GetAttribute("href"));
-        }
-
-        page.WaitForAssertion(
-            () => Assert.NotEmpty(page.FindAll("[data-field-row]")),
-            TimeSpan.FromSeconds(5));
-
-        var registry = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>();
         Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        if (enabled)
-        {
-            var entity = Assert.Single(registry.Current.Selection);
-            Assert.Equal(ConsoleAgentEntityKind.Layer, entity.Kind);
-            Assert.Equal(LayerId.ToString(), entity.Id);
-            Assert.Equal(ResourceId, entity.ResourceId);
-            Assert.Equal($"/operate/layers/{ResourceId}", ConsoleAgentRoutes.ForEntity(entity));
-            Assert.Equal(ConsoleAgentRoutes.ForEntity(entity), registry.Current.Route);
-            Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
-            if (mount == "/console/") CatalogAdminPreview.Capture("data-layer-detail", page.Markup);
-        }
-        else Assert.Empty(registry.Current.Selection);
+        AssertInitialSelection(run);
+        AuthorAliasAndHideField(run);
 
-        // Author a new alias + hide the field, then Save.
-        page.Find("[data-field-alias]").Change("Status code");
-        if (enabled)
-        {
-            page.Find("[data-field-visible]").Change(false);
-        }
-        else
-        {
-            page.Find("[data-field-hidden]").Change(true);
-        }
-        if (enabled)
-        {
-            Assert.Equal(2, registry.Current.Unsaved.ChangedFieldCount);
-            Assert.DoesNotContain("Status code", System.Text.Json.JsonSerializer.Serialize(registry.Current.Unsaved), StringComparison.Ordinal);
-        }
-        page.Find(enabled ? "[data-fields-save-all]" : "[data-field-save]").Click();
-
-        // (1) The Save issued exactly one configuration update with Alias/Hidden populated.
-        page.WaitForAssertion(
-            () => Assert.Single(fields.ConfigurationUpdates),
-            TimeSpan.FromSeconds(5));
+        page.WaitForAssertion(() => Assert.Single(fields.ConfigurationUpdates), TimeSpan.FromSeconds(5));
         var update = fields.ConfigurationUpdates[0];
         Assert.Equal(LayerId, update.LayerId);
         Assert.Equal("status", update.FieldName);
         Assert.Equal("Status code", update.Alias);
         Assert.True(update.Hidden);
-
-        // (2) The page re-read fields after the successful save (round-trip).
         Assert.Equal(2, fields.GetCount);
 
-        // The re-read reflects the new alias/hidden state in the fields table.
-        page.WaitForAssertion(
-            () => Assert.Contains("Status code", page.Find("[data-field-alias]").GetAttribute("value")!, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-        if (enabled)
+        AssertSavedFieldState(run);
+    }
+
+    private sealed class AliasRun
+    {
+        public required IRenderedComponent<OperateLayerDetailPage> Page { get; init; }
+        public required ConsoleAgentContextRegistry Registry { get; init; }
+        public required ConsoleV4Options Options { get; init; }
+        public required string Mount { get; init; }
+    }
+
+    private static void OpenFieldsSection(AliasRun run)
+    {
+        if (run.Options.Enabled)
         {
-            Assert.False(page.Find("[data-field-visible]").HasAttribute("checked"));
-            Assert.Equal("true", page.Find("[data-field-visible]").GetAttribute("data-field-hidden"));
+            run.Page.WaitForAssertion(() => Assert.NotNull(run.Page.Find("#layer-fields-tab")), TimeSpan.FromSeconds(5));
+            Assert.NotNull(run.Page.Find("#layer-style-tab"));
+            run.Page.Find("#layer-fields-tab").Click();
         }
         else
         {
-            Assert.True(page.Find("[data-field-hidden]").HasAttribute("checked"));
+            run.Page.WaitForAssertion(() => Assert.NotNull(run.Page.Find("[data-layer-style-link]")), TimeSpan.FromSeconds(5));
+            Assert.Equal($"{run.Mount}operate/layers/{ResourceId}/style", run.Page.Find("[data-layer-style-link]").GetAttribute("href"));
         }
-        Assert.Contains("Updated", page.Find("[data-field-result]").TextContent, StringComparison.Ordinal);
-        if (enabled)
+
+        run.Page.WaitForAssertion(() => Assert.NotEmpty(run.Page.FindAll("[data-field-row]")), TimeSpan.FromSeconds(5));
+    }
+
+    private static void AssertInitialSelection(AliasRun run)
+    {
+        if (!run.Options.Enabled)
         {
-            page.WaitForAssertion(() => Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount));
-            Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount);
-            if (mount == "/console/") CatalogAdminPreview.Capture("data-layer-detail-alias-saved", page.Markup);
+            Assert.Empty(run.Registry.Current.Selection);
+            return;
+        }
+
+        var entity = Assert.Single(run.Registry.Current.Selection);
+        Assert.Equal(ConsoleAgentEntityKind.Layer, entity.Kind);
+        Assert.Equal(LayerId.ToString(), entity.Id);
+        Assert.Equal(ResourceId, entity.ResourceId);
+        Assert.Equal($"/operate/layers/{ResourceId}", ConsoleAgentRoutes.ForEntity(entity));
+        Assert.Equal(ConsoleAgentRoutes.ForEntity(entity), run.Registry.Current.Route);
+        Assert.Equal(0, run.Registry.Current.Unsaved.ChangedFieldCount);
+        if (run.Mount == "/console/") CatalogAdminPreview.Capture("data-layer-detail", run.Page.Markup);
+    }
+
+    private static void AuthorAliasAndHideField(AliasRun run)
+    {
+        run.Page.Find("[data-field-alias]").Change("Status code");
+        if (run.Options.Enabled)
+        {
+            run.Page.Find("[data-field-visible]").Change(false);
+            Assert.Equal(2, run.Registry.Current.Unsaved.ChangedFieldCount);
+            Assert.DoesNotContain("Status code", System.Text.Json.JsonSerializer.Serialize(run.Registry.Current.Unsaved), StringComparison.Ordinal);
+            run.Page.Find("[data-fields-save-all]").Click();
+        }
+        else
+        {
+            run.Page.Find("[data-field-hidden]").Change(true);
+            run.Page.Find("[data-field-save]").Click();
+        }
+    }
+
+    private static void AssertSavedFieldState(AliasRun run)
+    {
+        run.Page.WaitForAssertion(
+            () => Assert.Contains("Status code", run.Page.Find("[data-field-alias]").GetAttribute("value")!, StringComparison.Ordinal),
+            TimeSpan.FromSeconds(5));
+        if (run.Options.Enabled)
+        {
+            Assert.False(run.Page.Find("[data-field-visible]").HasAttribute("checked"));
+            Assert.Equal("true", run.Page.Find("[data-field-visible]").GetAttribute("data-field-hidden"));
+            Assert.Contains("Updated", run.Page.Find("[data-field-result]").TextContent, StringComparison.Ordinal);
+            run.Page.WaitForAssertion(() => Assert.Equal(0, run.Registry.Current.Unsaved.ChangedFieldCount));
+            Assert.Equal(0, run.Registry.Current.Unsaved.PendingOperationCount);
+            if (run.Mount == "/console/") CatalogAdminPreview.Capture("data-layer-detail-alias-saved", run.Page.Markup);
+        }
+        else
+        {
+            Assert.True(run.Page.Find("[data-field-hidden]").HasAttribute("checked"));
+            Assert.Contains("Updated", run.Page.Find("[data-field-result]").TextContent, StringComparison.Ordinal);
         }
     }
 

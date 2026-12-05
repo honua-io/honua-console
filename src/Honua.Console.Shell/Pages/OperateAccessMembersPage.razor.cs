@@ -139,10 +139,7 @@ public partial class OperateAccessMembersPage
         var client = AdminAccess;
         if (client is null)
         {
-            _bound = false;
-            _loadErrorState = "Missing binding";
-            _loadError = "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL to manage users on honua-server.";
-            _loading = false;
+            ApplyUnboundState();
             return;
         }
 
@@ -151,10 +148,19 @@ public partial class OperateAccessMembersPage
         await Task.WhenAll(usersTask, rolesTask);
 
         if (!IsCurrent(generation)) return;
+        ApplyLoadedAccess(usersTask.Result, rolesTask.Result);
+    }
 
-        var usersResult = usersTask.Result;
-        var rolesResult = rolesTask.Result;
+    private void ApplyUnboundState()
+    {
+        _bound = false;
+        _loadErrorState = "Missing binding";
+        _loadError = "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL to manage users on honua-server.";
+        _loading = false;
+    }
 
+    private void ApplyLoadedAccess(AdminUserListResult usersResult, AdminRoleListResult rolesResult)
+    {
         _bound = usersResult.Bound;
         if (!usersResult.Succeeded)
         {
@@ -299,27 +305,38 @@ public partial class OperateAccessMembersPage
         if (_busy || AdminAccess is null) return;
         _modalError = null;
 
+        var request = TryBuildCreateUserRequest();
+        if (request is null) return;
+
+        var generation = _generation;
+        await Notifications.RunGuardedAsync(
+            () => ExecuteCreateUserAsync(request, generation),
+            setBusy: busy => { if (IsCurrent(generation)) { _busy = busy; StateHasChanged(); } },
+            failureMessage: "Couldn't create user");
+    }
+
+    private CreateAdminUserRequest? TryBuildCreateUserRequest()
+    {
         var username = _newUsername.Trim();
         if (string.IsNullOrWhiteSpace(username))
         {
             _modalError = "Username is required.";
-            return;
+            return null;
         }
 
         if (string.Equals(username, "admin", StringComparison.OrdinalIgnoreCase))
         {
             _modalError = "The username 'admin' is reserved for the built-in administrator account.";
-            return;
+            return null;
         }
 
         if (_newPassword.Length < 8)
         {
             _modalError = "Password must be at least 8 characters.";
-            return;
+            return null;
         }
 
-        var generation = _generation;
-        var request = new CreateAdminUserRequest
+        return new CreateAdminUserRequest
         {
             Username = username,
             DisplayName = string.IsNullOrWhiteSpace(_newDisplayName) ? username : _newDisplayName.Trim(),
@@ -327,27 +344,24 @@ public partial class OperateAccessMembersPage
             Password = _newPassword,
             Roles = _newUserRoles.Count > 0 ? _newUserRoles.ToArray() : ["viewer"],
         };
+    }
 
-        await Notifications.RunGuardedAsync(
-            async () =>
-            {
-                var result = await AdminAccess.CreateUserAsync(request);
-                if (!IsCurrent(generation)) return;
+    private async Task ExecuteCreateUserAsync(CreateAdminUserRequest request, int generation)
+    {
+        var result = await AdminAccess!.CreateUserAsync(request);
+        if (!IsCurrent(generation)) return;
 
-                if (!result.Succeeded)
-                {
-                    _modalError = result.Detail;
-                    return;
-                }
+        if (!result.Succeeded)
+        {
+            _modalError = result.Detail;
+            return;
+        }
 
-                CloseModals();
-                _statusBannerError = false;
-                _statusBanner = result.Detail;
-                Notifications.Success(result.Detail);
-                await RefreshUsersOnlyAsync(generation);
-            },
-            setBusy: busy => { if (IsCurrent(generation)) { _busy = busy; StateHasChanged(); } },
-            failureMessage: "Couldn't create user");
+        CloseModals();
+        _statusBannerError = false;
+        _statusBanner = result.Detail;
+        Notifications.Success(result.Detail);
+        await RefreshUsersOnlyAsync(generation);
     }
 
     private async Task SubmitEditRolesAsync()
@@ -386,41 +400,50 @@ public partial class OperateAccessMembersPage
         if (_busy || _resetPasswordTarget is null || AdminAccess is null) return;
         _modalError = null;
 
-        if (_resetPassword.Length < 8)
-        {
-            _modalError = "Password must be at least 8 characters.";
-            return;
-        }
-
-        if (!string.Equals(_resetPassword, _resetPasswordConfirm, StringComparison.Ordinal))
-        {
-            _modalError = "Passwords do not match.";
-            return;
-        }
+        if (!ValidateResetPassword()) return;
 
         var generation = _generation;
         var userId = _resetPasswordTarget.UserId;
         var password = _resetPassword;
 
         await Notifications.RunGuardedAsync(
-            async () =>
-            {
-                var result = await AdminAccess.ResetUserPasswordAsync(userId, password);
-                if (!IsCurrent(generation)) return;
-
-                if (!result.Succeeded)
-                {
-                    _modalError = result.Detail;
-                    return;
-                }
-
-                CloseModals();
-                _statusBannerError = false;
-                _statusBanner = result.Detail;
-                Notifications.Success(result.Detail);
-            },
+            () => ExecuteResetPasswordAsync(userId, password, generation),
             setBusy: busy => { if (IsCurrent(generation)) { _busy = busy; StateHasChanged(); } },
             failureMessage: "Couldn't reset password");
+    }
+
+    private bool ValidateResetPassword()
+    {
+        if (_resetPassword.Length < 8)
+        {
+            _modalError = "Password must be at least 8 characters.";
+            return false;
+        }
+
+        if (!string.Equals(_resetPassword, _resetPasswordConfirm, StringComparison.Ordinal))
+        {
+            _modalError = "Passwords do not match.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task ExecuteResetPasswordAsync(string userId, string password, int generation)
+    {
+        var result = await AdminAccess!.ResetUserPasswordAsync(userId, password);
+        if (!IsCurrent(generation)) return;
+
+        if (!result.Succeeded)
+        {
+            _modalError = result.Detail;
+            return;
+        }
+
+        CloseModals();
+        _statusBannerError = false;
+        _statusBanner = result.Detail;
+        Notifications.Success(result.Detail);
     }
 
     private void ConfirmDeprovision(AdminUserSummary user)

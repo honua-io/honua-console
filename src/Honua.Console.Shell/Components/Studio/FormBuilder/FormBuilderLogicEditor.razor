@@ -97,7 +97,7 @@
 
             <div class="sfb-logic-preview" data-sfb-logic-summary>
                 <span class="sfb-logic-preview-label">Rule</span>
-                <span>@FormBuilderLogicEvaluator.FormatRuleSummary(DependsOn, EffectiveOperator, Value, AllFields)</span>
+                <span>@FormBuilderLogicEvaluator.FormatRuleSummary(new FormBuilderVisibilitySpec(DependsOn, EffectiveOperator, Value), AllFields)</span>
             </div>
         }
     </div>

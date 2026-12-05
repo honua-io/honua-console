@@ -1,0 +1,332 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+@{
+    var hasError = HasValidationErrors;
+    var appearance = FormBuilderDesignerCatalog.ResolveEffectiveAppearance(Field);
+    var displayLabel = DisplayLabel;
+    var ruleSummary = FormBuilderLogicEvaluator.FormatRuleSummary(
+        new FormBuilderVisibilitySpec(Field.VisibilityDependsOn, Field.VisibilityOperator, Field.VisibilityValue),
+        AllFields);
+    var choices = FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices);
+}
+
+<div class="sfb-field-card @(IsSelected ? "is-selected" : null) @(hasError ? "has-error" : null) @(Field.Hidden ? "is-hidden-field" : null)"
+     draggable="@((!Disabled && !ReadOnly).ToString().ToLowerInvariant())"
+     data-canvas-field-index="@FieldIndex"
+     data-canvas-field-id="@Field.FieldId"
+     data-field-appearance="@appearance"
+     data-selected="@(IsSelected ? "true" : "false")"
+     @onclick:stopPropagation
+     @onclick="() => OnSelect.InvokeAsync(FieldIndex)"
+     @ondragstart:stopPropagation
+     @ondragstart="() => OnDragStart.InvokeAsync(FieldIndex)"
+     @ondragover:preventDefault
+     @ondrop:stopPropagation
+     @ondrop="() => OnDropBefore.InvokeAsync(FieldIndex)">
+
+    <div class="sfb-field-card-top">
+        <div class="sfb-field-card-label-wrap">
+            <span class="sfb-drag-grip" aria-hidden="true">
+                <FormBuilderIcon Name="grip" Size="14" />
+            </span>
+            <span class="sfb-field-card-label">
+                @displayLabel
+                @if (Field.Required)
+                {
+                    <span class="sfb-required-star" aria-label="Required">*</span>
+                }
+            </span>
+        </div>
+
+        <div class="sfb-field-card-badges">
+            @if (!string.IsNullOrEmpty(ruleSummary))
+            {
+                <span class="sfb-logic-badge" data-sfb-card-logic title="@ruleSummary">
+                    <FormBuilderIcon Name="branch" Size="11" />
+                    <span>@ruleSummary</span>
+                </span>
+            }
+            @if (Field.Hidden)
+            {
+                <span class="sfb-meta-chip">Hidden</span>
+            }
+            @if (Field.ReadOnly)
+            {
+                <span class="sfb-meta-chip">Read-only</span>
+            }
+            @if (Field.Private)
+            {
+                <span class="sfb-meta-chip sfb-meta-chip--private">Private</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(Field.DefaultValue))
+            {
+                <span class="sfb-meta-chip sfb-meta-chip--default" title="Default value">=@Field.DefaultValue</span>
+            }
+            <span class="sfb-type-chip">@FormBuilderDesignerCatalog.DisplayTypeLabel(Field)</span>
+        </div>
+    </div>
+
+    <div class="sfb-field-preview-mock">
+        @switch (appearance)
+        {
+            case "multiline":
+                <textarea class="sfb-mock-input sfb-mock-textarea"
+                          rows="2"
+                          disabled
+                          tabindex="-1"
+                          placeholder="@PlaceholderText(displayLabel)"></textarea>
+                break;
+
+            case "number":
+            case "decimal":
+                <div class="sfb-mock-number-row">
+                    <input type="text"
+                           class="sfb-mock-input"
+                           disabled
+                           tabindex="-1"
+                           placeholder="@(string.IsNullOrWhiteSpace(Field.Placeholder) ? (appearance == "decimal" ? "0.00" : "0") : Field.Placeholder)" />
+                    @if (HasRangeBounds)
+                    {
+                        <span class="sfb-mock-range-pill">@($"{(string.IsNullOrWhiteSpace(Field.RangeMin) ? "−∞" : Field.RangeMin)} .. {(string.IsNullOrWhiteSpace(Field.RangeMax) ? "+∞" : Field.RangeMax)}")</span>
+                    }
+                </div>
+                break;
+
+            case "date":
+            case "datetime":
+                <div class="sfb-mock-icon-input">
+                    <input type="text"
+                           class="sfb-mock-input"
+                           disabled
+                           tabindex="-1"
+                           placeholder="@(appearance == "datetime" ? "YYYY-MM-DD HH:MM" : "YYYY-MM-DD")" />
+                    <span class="sfb-mock-input-addon"><FormBuilderIcon Name="@appearance" Size="14" /></span>
+                </div>
+                break;
+
+            case "toggle":
+                <div class="sfb-mock-toggle-group">
+                    <span class="sfb-mock-toggle-pill is-on">Yes</span>
+                    <span class="sfb-mock-toggle-pill">No</span>
+                </div>
+                break;
+
+            case "radio":
+            case "checkboxes":
+                <div class="sfb-mock-choice-list">
+                    @if (choices.Count == 0)
+                    {
+                        <span class="sfb-mock-muted">No options configured yet — add choices in the inspector.</span>
+                    }
+                    else
+                    {
+                        @foreach (var choice in choices.Take(6))
+                        {
+                            <span class="@(appearance == "radio" ? "sfb-mock-radio-item" : "sfb-mock-check-item")">
+                                <span class="@(appearance == "radio" ? "sfb-mock-radio-dot" : "sfb-mock-check-box")"></span>
+                                <span>@choice.Label</span>
+                            </span>
+                        }
+                        @if (choices.Count > 6)
+                        {
+                            <span class="sfb-mock-more">+@(choices.Count - 6) more</span>
+                        }
+                    }
+                </div>
+                break;
+
+            case "dropdown":
+                <select class="sfb-mock-input" disabled tabindex="-1">
+                    <option>@(choices.Count > 0 ? $"Select {displayLabel.ToLowerInvariant()} ({choices.Count} options)..." : "Select an option...")</option>
+                </select>
+                break;
+
+            case "photo":
+                <div class="sfb-mock-media-zone">
+                    <FormBuilderIcon Name="photo" Size="20" />
+                    <div class="sfb-mock-media-copy">
+                        <strong>Tap to capture photo or attach file</strong>
+                        <span>
+                            @(Field.AttachmentMaxCount is { } max ? $"Up to {max} files" : "Multiple photos")
+                            · @FormBuilderDesignerCatalog.FormatPhotoFilenamePreview(Field.PhotoNamingPattern, Field.FieldId)
+                        </span>
+                    </div>
+                </div>
+                break;
+
+            case "signature":
+                <div class="sfb-mock-signature-pad">
+                    <FormBuilderIcon Name="signature" Size="18" />
+                    <span>Sign on line</span>
+                    <div class="sfb-mock-signature-line"></div>
+                </div>
+                break;
+
+            case "barcode":
+                <div class="sfb-mock-icon-input">
+                    <input type="text"
+                           class="sfb-mock-input"
+                           disabled
+                           tabindex="-1"
+                           placeholder="@(string.IsNullOrWhiteSpace(Field.Placeholder) ? "Scan QR / barcode or type ID..." : Field.Placeholder)" />
+                    <span class="sfb-mock-input-addon"><FormBuilderIcon Name="barcode" Size="15" /></span>
+                </div>
+                break;
+
+            case "gps":
+                <div class="sfb-mock-gps-box">
+                    <FormBuilderIcon Name="gps" Size="18" />
+                    <div>
+                        <strong>Capture GPS location</strong>
+                        <span>Records GNSS coordinates &amp; horizontal accuracy</span>
+                    </div>
+                </div>
+                break;
+
+            case "calculated":
+                <div class="sfb-mock-calculated">
+                    <FormBuilderIcon Name="calculated" Size="15" />
+                    <span>@(string.IsNullOrWhiteSpace(Field.DefaultValue) ? "Auto-calculated on device" : $"Calculated: {Field.DefaultValue}")</span>
+                </div>
+                break;
+
+            case "info":
+                <div class="sfb-mock-info-banner">
+                    <FormBuilderIcon Name="info" Size="16" />
+                    <span>@(string.IsNullOrWhiteSpace(Field.Hint) ? "Informational guidance shown to field workers." : Field.Hint)</span>
+                </div>
+                break;
+
+            default:
+                <input type="text"
+                       class="sfb-mock-input"
+                       disabled
+                       tabindex="-1"
+                       placeholder="@PlaceholderText(displayLabel)" />
+                break;
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Field.Hint) && appearance != "info")
+    {
+        <p class="sfb-field-card-hint">@Field.Hint</p>
+    }
+
+    @if (hasError)
+    {
+        <div class="sfb-field-card-errors">
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldId(FieldIndex)" State="Validation" />
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldRangeMin(FieldIndex)" State="Validation" />
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldAttachmentMaxCount(FieldIndex)" State="Validation" />
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldVisibilityDependsOn(FieldIndex)" State="Validation" />
+        </div>
+    }
+
+    @if (!ReadOnly)
+    {
+        <div class="sfb-field-actions" @onclick:stopPropagation>
+            <button type="button"
+                    class="sfb-field-action-btn"
+                    title="Move up"
+                    aria-label="@($"Move {displayLabel} up")"
+                    disabled="@(Disabled || FieldIndex == 0)"
+                    data-sfb-action="move-up"
+                    @onclick="() => OnMove.InvokeAsync((FieldIndex, -1))">
+                <FormBuilderIcon Name="up" Size="13" />
+            </button>
+            <button type="button"
+                    class="sfb-field-action-btn"
+                    title="Move down"
+                    aria-label="@($"Move {displayLabel} down")"
+                    disabled="@(Disabled || FieldIndex == TotalFieldCount - 1)"
+                    data-sfb-action="move-down"
+                    @onclick="() => OnMove.InvokeAsync((FieldIndex, 1))">
+                <FormBuilderIcon Name="down" Size="13" />
+            </button>
+            <button type="button"
+                    class="sfb-field-action-btn"
+                    title="Duplicate field"
+                    aria-label="@($"Duplicate {displayLabel}")"
+                    disabled="@Disabled"
+                    data-sfb-action="duplicate"
+                    @onclick="() => OnDuplicate.InvokeAsync(FieldIndex)">
+                <FormBuilderIcon Name="duplicate" Size="13" />
+            </button>
+            <button type="button"
+                    class="sfb-field-action-btn is-danger"
+                    title="Delete field"
+                    aria-label="@($"Delete {displayLabel}")"
+                    disabled="@Disabled"
+                    data-sfb-action="delete"
+                    @onclick="() => OnDelete.InvokeAsync(FieldIndex)">
+                <FormBuilderIcon Name="trash" Size="13" />
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public StudioFormFieldEditor Field { get; set; } = default!;
+
+    [Parameter]
+    public int FieldIndex { get; set; }
+
+    [Parameter]
+    public int TotalFieldCount { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<StudioFormFieldEditor> AllFields { get; set; } = [];
+
+    [Parameter]
+    public bool IsSelected { get; set; }
+
+    [Parameter, EditorRequired]
+    public ValidationState Validation { get; set; } = new();
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnSelect { get; set; }
+
+    [Parameter]
+    public EventCallback<(int FromIndex, int Delta)> OnMove { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnDuplicate { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnDelete { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnDragStart { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnDropBefore { get; set; }
+
+    private string DisplayLabel =>
+        !string.IsNullOrWhiteSpace(Field.Label)
+            ? Field.Label
+            : !string.IsNullOrWhiteSpace(Field.FieldId)
+                ? Field.FieldId
+                : "Untitled field";
+
+    private bool HasRangeBounds =>
+        string.Equals(Field.DomainKind, "range", StringComparison.OrdinalIgnoreCase)
+        && (!string.IsNullOrWhiteSpace(Field.RangeMin) || !string.IsNullOrWhiteSpace(Field.RangeMax));
+
+    private bool HasValidationErrors =>
+        Validation.Errors(StudioFormFieldKeys.FieldId(FieldIndex)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldRangeMin(FieldIndex)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldRangeMax(FieldIndex)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldAttachmentMaxCount(FieldIndex)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldVisibilityDependsOn(FieldIndex)).Count > 0;
+
+    private string PlaceholderText(string label) =>
+        string.IsNullOrWhiteSpace(Field.Placeholder) ? $"Enter {label.ToLowerInvariant()}..." : Field.Placeholder;
+}

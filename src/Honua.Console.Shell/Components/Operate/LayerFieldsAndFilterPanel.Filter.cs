@@ -1,0 +1,190 @@
+using Honua.Console.Shell.Components;
+using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Services;
+using Microsoft.AspNetCore.Components;
+
+namespace Honua.Console.Shell.Components.Operate;
+
+public partial class LayerFieldsAndFilterPanel
+{
+    private ConsoleLayerFilter _filter = ConsoleLayerFilter.Unbound("Loading…");
+    private string _editFilterExpression = string.Empty;
+    private string _editFilterLanguage = "arcgis-sql";
+    private string _baselineFilterExpression = string.Empty;
+    private string _baselineFilterLanguage = "arcgis-sql";
+    private bool _savingFilter;
+    private ConsoleSetLayerFilterResult? _filterResult;
+    private ConsoleConfirmDialog? _confirmDialog;
+
+    private int FilterChangedCount => ShowFilter && _filter.Bound
+        ? (_editFilterExpression == _baselineFilterExpression ? 0 : 1)
+            + (_editFilterLanguage == _baselineFilterLanguage ? 0 : 1)
+        : 0;
+
+    private void ResetFilterState()
+    {
+        _filter = ConsoleLayerFilter.Unbound("Loading…");
+        _editFilterExpression = _baselineFilterExpression = string.Empty;
+        _editFilterLanguage = _baselineFilterLanguage = "arcgis-sql";
+        _savingFilter = false;
+        _filterResult = null;
+    }
+
+    private void ApplyLoadedFilter(ConsoleLayerFilter filter)
+    {
+        _filter = filter;
+        if (filter.Bound)
+        {
+            _editFilterExpression = _baselineFilterExpression = filter.Expression;
+            _editFilterLanguage = _baselineFilterLanguage = filter.Language;
+        }
+    }
+
+    private Task OnFilterLanguageChangedAsync(ChangeEventArgs args)
+    {
+        _editFilterLanguage = args.Value?.ToString() ?? "arcgis-sql";
+        return EmitCountsAsync();
+    }
+
+    private Task OnFilterExpressionChangedAsync(ChangeEventArgs args)
+    {
+        _editFilterExpression = args.Value?.ToString() ?? string.Empty;
+        return EmitCountsAsync();
+    }
+
+    private Task InsertFieldChipAsync(string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(fieldName)) return Task.CompletedTask;
+        if (string.IsNullOrWhiteSpace(_editFilterExpression)) _editFilterExpression = fieldName;
+        else if (char.IsWhiteSpace(_editFilterExpression[^1]) || _editFilterExpression[^1] == '(') _editFilterExpression += fieldName;
+        else _editFilterExpression += " " + fieldName;
+        return EmitCountsAsync();
+    }
+
+    private enum FilterWriteOperation { Save, Clear }
+
+    private Task SaveFilterAsync() => WriteFilterAsync(FilterWriteOperation.Save);
+
+    private void ConfirmClearFilter()
+    {
+        if (_confirmDialog is null || !_filter.HasFilter) return;
+        var generation = _generation;
+        _confirmDialog.Open(
+            title: "Clear the permanent filter?",
+            onConfirm: () => generation == _generation ? WriteFilterAsync(FilterWriteOperation.Clear) : Task.CompletedTask,
+            body: "This removes the server-enforced query filter from this layer. All reads will be unrestricted until a new filter is set. This cannot be undone.",
+            confirmLabel: "Clear filter");
+    }
+
+    private sealed record FilterWriteSnapshot(long Generation, string Expression, string Language);
+
+    private Task WriteFilterAsync(FilterWriteOperation operation)
+    {
+        if (LayerFilter is not { } filterOp || _savingFilter) return Task.CompletedTask;
+        var layerId = LayerId;
+        var snapshot = new FilterWriteSnapshot(_generation, _editFilterExpression, _editFilterLanguage);
+        _filterResult = null;
+        var failureMessage = operation == FilterWriteOperation.Clear ? "Couldn't clear the filter" : "Couldn't save the filter";
+        return RunGuardedAsync(
+            async () =>
+            {
+                var result = operation == FilterWriteOperation.Clear
+                    ? await filterOp.ClearFilterAsync(layerId)
+                    : await filterOp.SaveFilterAsync(layerId, snapshot.Expression, snapshot.Language);
+                if (snapshot.Generation != _generation) return;
+                _filterResult = result;
+                if (!result.Succeeded) return;
+                await RefreshFilterAfterWriteAsync(filterOp, snapshot);
+            },
+            BusySetter(snapshot.Generation, busy => _savingFilter = busy),
+            failureMessage);
+    }
+
+    private async Task RefreshFilterAfterWriteAsync(IConsoleLayerFilterOperation filterOp, FilterWriteSnapshot snapshot)
+    {
+        var refreshed = await filterOp.GetFilterAsync(LayerId);
+        if (snapshot.Generation != _generation) return;
+        _filter = refreshed;
+        if (!refreshed.Bound) return;
+        if (_editFilterExpression == snapshot.Expression) _editFilterExpression = refreshed.Expression;
+        if (_editFilterLanguage == snapshot.Language) _editFilterLanguage = refreshed.Language;
+        _baselineFilterExpression = refreshed.Expression;
+        _baselineFilterLanguage = refreshed.Language;
+        await EmitCountsAsync();
+    }
+
+    private Task RunGuardedAsync(Func<Task> operation, Action<bool> setBusy, string failureMessage) =>
+        Notifications is { } notifications
+            ? notifications.RunGuardedAsync(operation, setBusy: setBusy, failureMessage: failureMessage)
+            : RunDirectAsync(operation, setBusy);
+
+    private static async Task RunDirectAsync(Func<Task> operation, Action<bool> setBusy)
+    {
+        setBusy(true);
+        try { await operation(); }
+        finally { setBusy(false); }
+    }
+
+    private async Task EmitCountsAsync()
+    {
+        var unsaved = TotalUnsavedCount;
+        if (unsaved != _lastReportedUnsaved)
+        {
+            _lastReportedUnsaved = unsaved;
+            await UnsavedCountChanged.InvokeAsync(unsaved);
+        }
+
+        var pending = TotalPendingCount;
+        if (pending != _lastReportedPending)
+        {
+            _lastReportedPending = pending;
+            await PendingCountChanged.InvokeAsync(pending);
+        }
+    }
+
+    private void EmitCountsSynchronously()
+    {
+        var unsaved = TotalUnsavedCount;
+        if (unsaved != _lastReportedUnsaved)
+        {
+            _lastReportedUnsaved = unsaved;
+            _ = UnsavedCountChanged.InvokeAsync(unsaved);
+        }
+
+        var pending = TotalPendingCount;
+        if (pending != _lastReportedPending)
+        {
+            _lastReportedPending = pending;
+            _ = PendingCountChanged.InvokeAsync(pending);
+        }
+    }
+
+    private static bool IsFieldDirty(ConsoleLayerField layerField, FieldEdit edit) =>
+        FieldChangeCount(layerField, edit) > 0;
+
+    private static int FieldChangeCount(ConsoleLayerField layerField, FieldEdit edit) =>
+        (NormalizeAlias(edit.Alias) != NormalizeAlias(layerField.Alias) ? 1 : 0)
+        + (edit.Hidden != layerField.Hidden ? 1 : 0);
+
+    private static string? NormalizeAlias(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value;
+
+    private static string FormatDomainPill(ConsoleLayerField layerField) => layerField.DomainKind switch
+    {
+        ConsoleDomainKind.CodedValue => $"Coded value ({layerField.CodedValues.Count})",
+        ConsoleDomainKind.Range => $"Range ({layerField.RangeMin}–{layerField.RangeMax})",
+        _ => "None",
+    };
+
+    private static string DomainTooltip(ConsoleLayerField layerField) => layerField.DomainKind switch
+    {
+        ConsoleDomainKind.CodedValue => $"Edit coded-value domain '{layerField.DomainName ?? layerField.Name}' ({layerField.CodedValues.Count} values)",
+        ConsoleDomainKind.Range => $"Edit range domain '{layerField.DomainName ?? layerField.Name}' ({layerField.RangeMin} to {layerField.RangeMax})",
+        _ => $"Configure domain or default value for '{layerField.Name}'",
+    };
+
+    private static string ChipTooltip(ConsoleLayerField layerField) =>
+        string.IsNullOrWhiteSpace(layerField.Alias)
+            ? $"Insert {layerField.Name} ({ConsoleLayerFieldTypeFormatter.Format(layerField.Type)})"
+            : $"Insert {layerField.Name} — {layerField.Alias} ({ConsoleLayerFieldTypeFormatter.Format(layerField.Type)})";
+}

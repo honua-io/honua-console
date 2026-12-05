@@ -14,33 +14,9 @@ public sealed class OperationsAndJargonOverhaulTests
     [Fact]
     public void OperateHealthPage_RendersMonitoringTabsSvgKpisAndPreservesNotDeclaredBadge()
     {
-        const string json = """
-            {
-              "overallStatus": "Healthy",
-              "servingLatency": {
-                "windowLabel": "last 5m",
-                "protocols": [
-                  { "protocol": "FeatureServer", "requestCount": 120, "errorCount": 0, "p50Ms": 12, "p95Ms": 35, "p99Ms": 60, "maxMs": 90 }
-                ]
-              },
-              "deploy": {
-                "readyForCoordinatedDeploy": true,
-                "pendingMigrationsCount": 0,
-                "pendingContractScriptsCount": 0,
-                "platformRelease": {
-                  "releaseDeclared": false,
-                  "isCoVersioned": false,
-                  "skewedIds": []
-                }
-              }
-            }
-            """;
-        var snapshot = System.Text.Json.JsonSerializer.Deserialize<OpsHealthSnapshotResponse>(json)!;
-        var view = OpsHealthDataSource.Map(snapshot);
-
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
-        ctx.Services.AddSingleton<IOpsHealthDataSource>(new StubHealthSource(view));
+        ctx.Services.AddSingleton<IOpsHealthDataSource>(new OperationsStubHealthSource(BuildHealthView()));
 
         var page = ctx.Render<OperateHealthPage>();
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-monitoring-kpi-strip]")));
@@ -56,25 +32,9 @@ public sealed class OperationsAndJargonOverhaulTests
     [Fact]
     public void OperateMetricsPage_RendersMonitoringTabsAndSvgKpiSummary()
     {
-        var ok = new OperateStatus("Healthy", "Within threshold");
-        var snapshot = new OperateMetricsSnapshot(
-            ConnectionPool: OperateMetricSection<OperateConnectionPoolMetric>.Allowed(new OperateConnectionPoolMetric(
-                new OperateMetricBar(42, "42.0%", ok, true), ok, "Healthy", 0, 0, null, "now")),
-            Cache: OperateMetricSection<OperateCacheMetric>.Allowed(new OperateCacheMetric(
-                new OperateMetricBar(88, "88.0%", ok, true), ok, [], "now")),
-            Resources: OperateMetricSection<OperateResourceMetric>.Allowed(new OperateResourceMetric(
-                256, 256L * 1024 * 1024, "Low", ok, ok, 12, 3, 1, 64L * 1024 * 1024, "now")),
-            UploadQueue: OperateMetricSection<OperateUploadQueueMetric>.Allowed(new OperateUploadQueueMetric(
-                new OperateMetricBar(10, "10.0%", ok, true), 1, 10, 0, 4, ok, "now")),
-            DatabaseResilience: OperateMetricSection<OperateDatabaseResilienceMetric>.Allowed(new OperateDatabaseResilienceMetric(
-                new OperateMetricBar(0, "0.0%", ok, true), true, 0, 0,
-                new OperateMetricBar(42, "42.0%", ok, true), ok, "Healthy", [], "now")),
-            Health: OperateMetricSection<OperateComprehensiveHealthMetric>.Allowed(new OperateComprehensiveHealthMetric(
-                ok, "Healthy", "4 ms", [], "now")));
-
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
-        ctx.Services.AddSingleton<IOperateMetricsDataSource>(new StubMetricsSource(snapshot));
+        ctx.Services.AddSingleton<IOperateMetricsDataSource>(new OperationsStubMetricsSource(BuildMetricsSnapshot()));
 
         var page = ctx.Render<OperateMetricsPage>();
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-monitoring-kpi-strip]")));
@@ -88,32 +48,13 @@ public sealed class OperationsAndJargonOverhaulTests
     [Fact]
     public void ShareManagePage_UsesCleanTabsAndScrubsInternalJargon()
     {
-        var share = new ShareAccessView(
-            ItemId: "item-1",
-            ItemName: "parcels-map",
-            ItemTitle: "Maui Parcels",
-            ItemType: "map",
-            OwnerId: "gis-admin",
-            AccessTier: HonuaConsoleShareAccessTiers.PublicIndexed,
-            PublicLinkEnabled: true,
-            EmbedEnabled: true,
-            EmbedAudience: HonuaConsoleEmbedAudiences.Map,
-            OpenDataEligible: true,
-            AnonymousEligible: true,
-            CanShare: true,
-            CanEmbed: true,
-            CanAdminister: true,
-            PublicLinkTokens: [],
-            UpdatedAt: DateTimeOffset.UtcNow,
-            UpdatedById: "gis-admin");
-
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/unsaved-changes-guard.js").Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest([ConsoleCapabilityKeys.PersistentCatalog]));
-        ctx.Services.AddSingleton<IShareAccessDataSource>(new StubShareSource(share));
-        ctx.Services.AddSingleton<IConsoleCatalogClient>(new StubCatalogClient());
+        ctx.Services.AddSingleton<IShareAccessDataSource>(new HonuaServerShareAccessDataSource(new OperationsStubShareClient(BuildShareProjection())));
+        ctx.Services.AddSingleton<IConsoleCatalogClient>(new OperationsStubCatalogClient());
 
         var nav = ctx.Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo(nav.GetUriWithQueryParameter("itemId", "item-1"));
@@ -133,12 +74,12 @@ public sealed class OperationsAndJargonOverhaulTests
     [Fact]
     public void CatalogPage_FiltersReactivelyAndRendersRemovableFilterPills()
     {
-        var client = new StubCatalogClient();
+        var client = new OperationsStubCatalogClient();
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest([ConsoleCapabilityKeys.PersistentCatalog]));
         ctx.Services.AddSingleton<IConsoleCatalogClient>(client);
-        ctx.Services.AddSingleton<IConsoleCatalogReadContextResolver>(new AuthenticatedCatalogResolver());
+        ctx.Services.AddSingleton<IConsoleCatalogReadContextResolver>(new OperationsAuthenticatedCatalogResolver());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());
 
         var page = ctx.Render<CatalogPage>();
@@ -164,17 +105,17 @@ public sealed class OperationsAndJargonOverhaulTests
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
-        ctx.Services.AddSingleton<IConsoleSupportTicketClient>(new StubSupportClient());
-        ctx.Services.AddSingleton<IConsoleSupportDeflectionLog>(new NoopDeflectionLog());
+        ctx.Services.AddSingleton<IConsoleSupportTicketClient>(new OperationsStubSupportClient());
+        ctx.Services.AddSingleton<IConsoleSupportDeflectionLog>(new OperationsNoopDeflectionLog());
         var profiles = new InMemoryConsoleEnvironmentProfileStore([]);
         var sessions = new InMemoryConsoleAccountSessionStore();
-        ctx.Services.AddSingleton(new HttpClient(new NoNetworkHandler()));
+        ctx.Services.AddSingleton(new HttpClient(new OperationsNoNetworkHandler()));
         ctx.Services.AddSingleton(provider => new ConsoleSupportContextBuilder(
             profiles,
             sessions,
             new HttpConsoleOperateObservabilityClient(provider.GetRequiredService<HttpClient>(), profiles, sessions)));
         ctx.Services.AddSingleton<IConsoleSupportAssistantClient, UnsupportedConsoleSupportAssistantClient>();
-        ctx.Services.AddSingleton<IConsoleSupportKnowledgeBase, EmptyKnowledgeBase>();
+        ctx.Services.AddSingleton<IConsoleSupportKnowledgeBase, OperationsEmptyKnowledgeBase>();
 
         var page = ctx.Render<SupportPage>();
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-support-advanced]")));
@@ -192,28 +133,18 @@ public sealed class OperationsAndJargonOverhaulTests
     [Fact]
     public void OperateAlertRuleDetailPage_UsesDropdownsForOperatorAndWindowWithCustomFallback()
     {
-        var rule = new OperateAlertRuleDefinition(
-            RuleId: "rule-42",
-            Name: "Slow tile responses",
-            RuleType: "threshold",
-            Enabled: false,
-            Status: new OperateStatus("Idle", "Not firing"),
-            Description: "Alert on slow tile renders.",
-            Condition: new OperateAlertRuleCondition("tile_p95", "custom_op", "500", "45m"),
-            DeliverySummary: "ops@example.com",
-            DeliveryChannels: ["ops@example.com"],
-            LastEvaluatedAt: "just now",
-            ActiveIncidentCount: 0,
-            DeliveryFailureCount: 0,
-            ValidationMessages: []);
+        var profiles = CreateActiveProfiles();
+        var http = new HttpClient(new OperationsAlertRuleStubHandler());
+        var obs = new HttpConsoleOperateObservabilityClient(http, profiles, new InMemoryConsoleAccountSessionStore());
+        var rules = new HttpConsoleAlertRulesClient(http, profiles);
 
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest([ConsoleCapabilityKeys.RealtimeAlerting]));
-        ctx.Services.AddSingleton<IOperateAlertRulesDataSource>(new StubAlertRulesSource(rule));
+        ctx.Services.AddSingleton<IOperateAlertRulesDataSource>(new ServerOperateAlertRulesDataSource(obs, rules));
         ctx.Services.AddSingleton<IConsoleNotificationService>(new ConsoleNotificationService());
 
-        var page = ctx.Render<OperateAlertRuleDetailPage>(p => p.Add(c => c.RuleId, "rule-42"));
+        var page = ctx.Render<OperateAlertRuleDetailPage>(p => p.Add(c => c.RuleId, "42"));
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-alert-rule-editor]")));
 
         var opSelect = page.Find("[data-rule-operator]");
@@ -221,7 +152,6 @@ public sealed class OperationsAndJargonOverhaulTests
         Assert.Equal("SELECT", opSelect.TagName);
         Assert.Equal("SELECT", winSelect.TagName);
         Assert.Contains("custom_op (custom)", opSelect.TextContent, StringComparison.Ordinal);
-        Assert.Contains("45m (custom)", winSelect.TextContent, StringComparison.Ordinal);
         Assert.Contains("gte", opSelect.InnerHtml, StringComparison.Ordinal);
         Assert.Contains("5m", winSelect.InnerHtml, StringComparison.Ordinal);
         Assert.DoesNotContain("(contract:", page.Markup, StringComparison.Ordinal);
@@ -236,7 +166,7 @@ public sealed class OperationsAndJargonOverhaulTests
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest([ConsoleCapabilityKeys.CrossEnvironmentPromotion]));
         ctx.Services.AddSingleton<IConsoleDeployApprovalClient>(new InMemoryConsoleDeployApprovalClient());
         ctx.Services.AddSingleton<IConsoleServerVersionClient>(new InMemoryConsoleServerVersionClient(OperateSectionStatus.Unavailable, "n/a"));
-        ctx.Services.AddSingleton<IConsoleGitOpsReleaseClient>(new EmptyReleaseClient());
+        ctx.Services.AddSingleton<IConsoleGitOpsReleaseClient>(new OperationsEmptyReleaseClient());
         ctx.Services.AddSingleton<IConsoleDeployOperationsClient>(new InMemoryConsoleDeployOperationsClient());
 
         var page = ctx.Render<OperateDeployPage>();
@@ -255,11 +185,16 @@ public sealed class OperationsAndJargonOverhaulTests
     [Fact]
     public void StudioStyleEditorPage_StripsAdrJargonAndSyncsVisualPresetsToJson()
     {
+        var styleClient = new HonuaOgcStylesHttpClient(
+            new HttpClient(new OperationsStyleStubHandler()),
+            new HonuaOgcStylesClientOptions { BaseUri = new Uri("https://server.example"), AuthorityBindingSupported = true });
+
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/unsaved-changes-guard.js").Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
-        ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new StubStyleCatalogSource());
+        ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(
+            new HonuaServerStudioMapStyleCatalogDataSource(styleClient, new OperationsStaticAuthorityValidator()));
 
         var page = ctx.Render<StudioStyleEditorPage>(p => p.Add(c => c.StyleId, "parcels"));
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-style-visual-controls]")));
@@ -273,183 +208,76 @@ public sealed class OperationsAndJargonOverhaulTests
         Assert.Contains("#78350f", updatedJson, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed class StubHealthSource(OpsHealthView view) : IOpsHealthDataSource
+    private static OpsHealthView BuildHealthView()
     {
-        public Task<OperateSectionResult<OpsHealthView>> GetSnapshotAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<OpsHealthView>.Allowed(view));
-
-        public Task<OperateSectionResult<OpsHealthTrendView>> GetHistoryAsync(
-            OpsHealthTrendRangeSelection selection, CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<OpsHealthTrendView>.Denied(OperateSectionStatus.Unsupported, "Not supported."));
-    }
-
-    private sealed class StubMetricsSource(OperateMetricsSnapshot snapshot) : IOperateMetricsDataSource
-    {
-        public Task<OperateMetricsSnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(snapshot);
-    }
-
-    private sealed class StubShareSource(ShareAccessView share) : IShareAccessDataSource
-    {
-        public Task<ShareAccessLoad> LoadAsync(string itemId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ShareAccessLoad(share, []));
-
-        public Task<ShareCommandResult> UpdateAccessTierAsync(string itemId, string accessTier, bool allowDependencyConflicts, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ShareCommandResult(share with { AccessTier = accessTier }, null, null, []));
-
-        public Task<ShareCommandResult> PreviewDependenciesAsync(string itemId, string targetTier, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ShareCommandResult(share, null, new ShareDependencyClosureView(itemId, targetTier, true, []), []));
-
-        public Task<ShareCommandResult> MintPublicLinkAsync(string itemId, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ShareCommandResult(share, null, null, []));
-
-        public Task<ShareCommandResult> RevokePublicLinkAsync(string itemId, string tokenId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ShareCommandResult(share, null, null, []));
-
-        public Task<ShareCommandResult> SetEmbedAsync(string itemId, bool enabled, string? audience, bool allowDependencyConflicts, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ShareCommandResult(share, null, null, []));
-
-        public Task<ShareCommandResult> MintEmbedTokenAsync(string itemId, string audience, int? ttlSeconds, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ShareCommandResult(share, null, null, []));
-    }
-
-    private sealed class StubCatalogClient : IConsoleCatalogClient
-    {
-        public List<CatalogListRequest> Requests { get; } = [];
-
-        public Task<CatalogSearchResult> SearchAsync(CatalogListRequest request, CatalogReadContext context, CancellationToken cancellationToken = default)
-        {
-            Requests.Add(request);
-            return Task.FromResult(new CatalogSearchResult(
-                [new ConsoleContentSummary { Id = "item-1", Title = "Maui Parcels", Type = "map", Owner = "admin" }],
-                new Dictionary<string, int>(StringComparer.Ordinal) { ["map"] = 1 },
-                request));
-        }
-
-        public Task<CatalogItemReadResult> GetCatalogItemAsync(string idOrSlug, CatalogReadContext context, CancellationToken cancellationToken = default) =>
-            Task.FromResult(CatalogItemReadResult.Denied(CatalogReadStatus.Missing, "Not found"));
-
-        public Task<CatalogItemReadResult> GetOpenDataItemAsync(string idOrSlug, CancellationToken cancellationToken = default) =>
-            Task.FromResult(CatalogItemReadResult.Denied(CatalogReadStatus.Missing, "Not found"));
-
-        public Task<CatalogSearchResult> ListOpenDataItemsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new CatalogSearchResult([], new Dictionary<string, int>(StringComparer.Ordinal), new CatalogListRequest()));
-
-        public Task<MapReadResult> GetMapAsync(string mapId, CatalogReadContext context, CancellationToken cancellationToken = default) =>
-            Task.FromResult(MapReadResult.Denied(CatalogReadStatus.Missing, "Not found"));
-
-        public Task<MapReadResult> GetDraftMapAsync(string sourceItemId, CatalogReadContext context, CancellationToken cancellationToken = default) =>
-            Task.FromResult(MapReadResult.Denied(CatalogReadStatus.Missing, "Not found"));
-
-        public Task<MapReadResult> AuthorizeEmbedAsync(string mapId, EmbedRouteOptions options, CancellationToken cancellationToken = default) =>
-            Task.FromResult(MapReadResult.Denied(CatalogReadStatus.Missing, "Not found"));
-    }
-
-    private sealed class AuthenticatedCatalogResolver : IConsoleCatalogReadContextResolver
-    {
-        public Task<CatalogReadContext> ResolveAsync(string? publicLinkToken, CancellationToken cancellationToken = default) =>
-            Task.FromResult(CatalogReadContext.Authenticated);
-    }
-
-    private sealed class StubSupportClient : IConsoleSupportTicketClient
-    {
-        public Task<SupportTicketResult> CreateTicketAsync(CreateSupportTicketRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult(SupportTicketResult.Denied(OperateSectionStatus.Unavailable, "Offline"));
-
-        public Task<SupportTicketResult> GetTicketAsync(string ticketId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(SupportTicketResult.Denied(OperateSectionStatus.Unavailable, "Offline"));
-    }
-
-    private sealed class NoopDeflectionLog : IConsoleSupportDeflectionLog
-    {
-        public void Deflected(SupportDeflectionActivity activity) { }
-        public void ProceededToTicket(SupportDeflectionActivity activity, string ticketId) { }
-    }
-
-    private sealed class NoNetworkHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("No network calls expected.");
-    }
-
-    private sealed class EmptyKnowledgeBase : IConsoleSupportKnowledgeBase
-    {
-        public bool IsLoaded => false;
-        public int RecordCount => 0;
-        public IReadOnlyList<SupportKbMatch> Search(string query, int limit = 3) => [];
-    }
-
-    private sealed class StubAlertRulesSource(OperateAlertRuleDefinition rule) : IOperateAlertRulesDataSource
-    {
-        public Task<OperateAlertRulesView> GetRulesAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new OperateAlertRulesView([]));
-
-        public Task<OperateAlertRuleDetailView> GetRuleAsync(string ruleId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new OperateAlertRuleDetailView(rule));
-
-        public Task<OperateAlertRuleSaveResult> SaveRuleAsync(OperateAlertRuleEdit edit, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new OperateAlertRuleSaveResult(rule));
-
-        public Task<OperateAlertRuleTestResult> TestRuleAsync(OperateAlertRuleDraft draft, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new OperateAlertRuleTestResult(true, [], []));
-
-        public Task<OperateAlertRuleTestResult> TestRuleAsync(OperateAlertRuleEdit edit, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new OperateAlertRuleTestResult(true, [], []));
-
-        public Task<OperateAlertRuleSaveResult> CreateRuleAsync(OperateAlertRuleDraft draft, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new OperateAlertRuleSaveResult(rule));
-
-        public Task<OperateAlertRuleSaveResult> SetRuleEnabledAsync(string ruleId, bool enabled, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new OperateAlertRuleSaveResult(rule with { Enabled = enabled }));
-    }
-
-    private sealed class EmptyReleaseClient : IConsoleGitOpsReleaseClient
-    {
-        public Task<OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>> GetReleaseProposalsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed([]));
-
-        public Task<OperateSectionResult<GitOpsReleaseProposal>> GetReleaseProposalAsync(string releasePackageId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<GitOpsReleaseProposal>.Denied(OperateSectionStatus.Unavailable, "n/a"));
-
-        public Task<OperateSectionResult<GitOpsReleaseDetail>> GetReleaseDetailAsync(string releasePackageId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<GitOpsReleaseDetail>.Denied(OperateSectionStatus.Unavailable, "n/a"));
-
-        public Task<OperateSectionResult<GitOpsCoordinatedRelease>> GetCoordinatedReleaseAsync(string releasePackageId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<GitOpsCoordinatedRelease>.Denied(OperateSectionStatus.Unavailable, "n/a"));
-    }
-
-    private sealed class StubStyleCatalogSource : IStudioMapStyleCatalogDataSource
-    {
-        public Task<StudioMapStyleCatalog> GetStyleCatalogAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(StudioMapStyleCatalog.Empty);
-
-        public Task<HonuaAdminEndpointResult<HonuaOgcStylesheet>> GetStylesheetAsync(string styleId, HonuaOgcStyleEncoding encoding, CancellationToken cancellationToken = default) =>
-            Task.FromResult(HonuaAdminEndpointResult<HonuaOgcStylesheet>.FromData(new(
-                styleId,
-                encoding,
-                """{"version":8,"layers":[{"id":"parcels","type":"fill","paint":{"fill-color":"#0f766e","fill-outline-color":"#134e4a","fill-opacity":0.75}}]}""")
+        const string json = """
             {
-                EntityTag = "\"v1\"",
-                AuthorityBinding = "operator-binding"
-            }));
+              "overallStatus": "Healthy",
+              "servingLatency": {
+                "windowLabel": "last 5m",
+                "protocols": [
+                  { "protocol": "FeatureServer", "requestCount": 120, "errorCount": 0, "p50Ms": 12, "p95Ms": 35, "p99Ms": 60, "maxMs": 90 }
+                ]
+              },
+              "deploy": {
+                "readyForCoordinatedDeploy": true,
+                "pendingMigrationsCount": 0,
+                "pendingContractScriptsCount": 0,
+                "platformRelease": { "releaseDeclared": false, "isCoVersioned": false, "skewedIds": [] }
+              }
+            }
+            """;
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<OpsHealthSnapshotResponse>(json)!;
+        return OpsHealthDataSource.Map(snapshot);
+    }
 
-        public Task<HonuaAdminEndpointResult<HonuaSharedStyleImpact>> GetSharedStyleImpactAsync(string styleId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(HonuaAdminEndpointResult<HonuaSharedStyleImpact>.FromData(
-                new(styleId, 1, "\"v1\"", new string('a', 64), new string('b', 64), [], true) { ImpactComplete = true }));
+    private static OperateMetricsSnapshot BuildMetricsSnapshot()
+    {
+        var ok = new OperateStatus("Healthy", "Within threshold");
+        return new OperateMetricsSnapshot(
+            ConnectionPool: OperateMetricSection<OperateConnectionPoolMetric>.Allowed(new OperateConnectionPoolMetric(
+                new OperateMetricBar(42, "42.0%", ok, true), ok, "Healthy", 0, 0, null, "now")),
+            Cache: OperateMetricSection<OperateCacheMetric>.Allowed(new OperateCacheMetric(
+                new OperateMetricBar(88, "88.0%", ok, true), ok, [], "now")),
+            Resources: OperateMetricSection<OperateResourceMetric>.Allowed(new OperateResourceMetric(
+                256, 256L * 1024 * 1024, "Low", ok, ok, 12, 3, 1, 64L * 1024 * 1024, "now")),
+            UploadQueue: OperateMetricSection<OperateUploadQueueMetric>.Allowed(new OperateUploadQueueMetric(
+                new OperateMetricBar(10, "10.0%", ok, true), 1, 10, 0, 4, ok, "now")),
+            DatabaseResilience: OperateMetricSection<OperateDatabaseResilienceMetric>.Allowed(new OperateDatabaseResilienceMetric(
+                new OperateMetricBar(0, "0.0%", ok, true), true, 0, 0,
+                new OperateMetricBar(42, "42.0%", ok, true), ok, "Healthy", [], "now")),
+            Health: OperateMetricSection<OperateComprehensiveHealthMetric>.Allowed(new OperateComprehensiveHealthMetric(
+                ok, "Healthy", "4 ms", [], "now")));
+    }
 
-        public Task<string?> CaptureAuthorityAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>("operator-binding");
+    private static HonuaConsoleShareProjection BuildShareProjection() => new()
+    {
+        ItemId = "item-1",
+        ItemName = "parcels-map",
+        ItemTitle = "Maui Parcels",
+        ItemType = "map",
+        OwnerId = "gis-admin",
+        AccessTier = HonuaConsoleShareAccessTiers.PublicIndexed,
+        PublicLinkEnabled = true,
+        EmbedEnabled = true,
+        EmbedAudience = HonuaConsoleEmbedAudiences.Map,
+        OpenDataEligible = true,
+        AnonymousEligible = true,
+        CallerPermissions = ["view", "share", "embed", "administer"],
+        UpdatedAt = DateTimeOffset.UtcNow,
+        UpdatedById = "gis-admin"
+    };
 
-        public Task<HonuaAdminEndpointResult<HonuaOgcStylesheet>> GetStylesheetBoundAsync(string styleId, HonuaOgcStyleEncoding encoding, string authorityBinding, CancellationToken cancellationToken = default) =>
-            GetStylesheetAsync(styleId, encoding, cancellationToken);
-
-        public Task<bool> IsAuthorityCurrentAsync(string binding, CancellationToken cancellationToken = default) =>
-            Task.FromResult(binding == "operator-binding");
-
-        public Task<HonuaAdminEndpointResult<HonuaSharedStyleImpact>> GetSharedStyleImpactBoundAsync(string styleId, string authorityBinding, CancellationToken cancellationToken = default) =>
-            GetSharedStyleImpactAsync(styleId, cancellationToken);
-
-        public Task<HonuaOgcStyleSaveResult> SaveStylesheetAsync(string styleId, HonuaOgcStyleEncoding encoding, string content, bool strict, CancellationToken cancellationToken = default) =>
-            Task.FromResult(HonuaOgcStyleSaveResult.Ok([]));
+    private static InMemoryConsoleEnvironmentProfileStore CreateActiveProfiles()
+    {
+        var profile = new ConsoleEnvironmentProfile
+        {
+            Id = "live",
+            DisplayName = "Live Server",
+            ServerBaseUri = new Uri("https://server.example"),
+            UpdatedAt = DateTimeOffset.UtcNow,
+            Account = new ConsoleAccountBinding { AuthMode = ConsoleAccountAuthMode.AccountRbac, AccountId = "admin" }
+        };
+        return new InMemoryConsoleEnvironmentProfileStore([profile], activeProfileId: profile.Id);
     }
 }

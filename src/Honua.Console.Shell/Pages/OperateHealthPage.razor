@@ -1,3 +1,4 @@
+@using Honua.Console.Shell.Components.Operate
 @inject NavigationManager ConsoleNavigation
 @page "/operate/health"
 @inject IOpsHealthDataSource HealthData
@@ -58,71 +59,7 @@
     }
     else
     {
-        <div class="console-panel-grid operate-monitoring-kpis" data-monitoring-kpi-strip aria-label="Health summary">
-            <article class="console-panel operate-kpi-card" data-kpi="overall-health">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">System status</p>
-                        <h3>@_view.Overall.Label</h3>
-                    </div>
-                    <span class="console-status @_view.Overall.CssClass">@HealthyCheckCount / @_view.Health.Entries.Count checks</span>
-                </div>
-                <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Healthy check ratio">
-                    <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
-                    <rect x="0" y="2" width="@HealthyCheckBarWidth" height="8" rx="4" fill="var(--c-accent, #0f766e)" />
-                </svg>
-                <p class="console-muted">@(_view.BreachCount == 0 ? "All monitored signals within target." : $"{_view.BreachCount} signal(s) need attention.")</p>
-            </article>
-
-            <article class="console-panel operate-kpi-card" data-kpi="protocol-latency">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Serving requests</p>
-                        <h3>@TotalProtocolRequests.ToString("N0")</h3>
-                    </div>
-                    <span class="console-status @(_view.ServingLatency.HasBreach ? "console-state-warning" : "console-state-success")">@_view.ServingLatency.Rows.Count protocols</span>
-                </div>
-                <svg class="operate-kpi-spark" viewBox="0 0 120 24" width="120" height="24" role="img" aria-label="Protocol request volume bars">
-                    @foreach (var bar in ProtocolRequestBars)
-                    {
-                        <rect x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" rx="2" fill="@bar.Fill" />
-                    }
-                </svg>
-                <p class="console-muted">Window: @_view.ServingLatency.WindowLabel</p>
-            </article>
-
-            <article class="console-panel operate-kpi-card" data-kpi="database-vitals">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Database &amp; cache</p>
-                        <h3>@_view.Database.PoolUtilization.DisplayValue pool</h3>
-                    </div>
-                    <span class="console-status @_view.Database.CacheHitRatio.Status.CssClass">@_view.Database.CacheHitRatio.DisplayValue cache</span>
-                </div>
-                <svg class="operate-kpi-spark" viewBox="0 0 120 20" width="120" height="20" role="img" aria-label="Pool utilization and cache hit ratio bars">
-                    <rect x="0" y="1" width="120" height="7" rx="3" fill="var(--c-surface-2, #eef2f0)" />
-                    <rect x="0" y="1" width="@ScaleBar(_view.Database.PoolUtilization.ClampedWidth)" height="7" rx="3" fill="var(--viz-3, #2563eb)" />
-                    <rect x="0" y="11" width="120" height="7" rx="3" fill="var(--c-surface-2, #eef2f0)" />
-                    <rect x="0" y="11" width="@ScaleBar(_view.Database.CacheHitRatio.ClampedWidth)" height="7" rx="3" fill="var(--viz-1, #0d9488)" />
-                </svg>
-                <p class="console-muted">@_view.Database.ActiveConnections active connections · @_view.Database.ErrorRate.DisplayValue errors</p>
-            </article>
-
-            <article class="console-panel operate-kpi-card" data-kpi="queues">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Jobs &amp; alerts</p>
-                        <h3>@_view.Geoprocessing.TotalActive active jobs</h3>
-                    </div>
-                    <span class="console-status @_view.AlertDispatch.Status.CssClass">@_view.AlertDispatch.Status.Label</span>
-                </div>
-                <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Job queue activity indicator">
-                    <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
-                    <rect x="0" y="2" width="@JobActivityBarWidth" height="8" rx="4" fill="@(_view.Geoprocessing.Status.IsBreach ? "var(--c-warn, #b45f06)" : "var(--viz-1, #0d9488)")" />
-                </svg>
-                <p class="console-muted">Pending alerts: @_view.AlertDispatch.PendingLabel · Dead-lettered: @_view.AlertDispatch.DeadLetteredLabel</p>
-            </article>
-        </div>
+        <OperateHealthKpiStrip View="_view" />
 
         <nav class="operate-section-nav" aria-label="Ops health sections">
             <a href="#serving-latency">Serving latency</a>
@@ -579,56 +516,6 @@
 
 @code {
     private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-
-    private sealed record KpiSparkBar(int X, int Y, int Width, int Height, string Fill);
-
-    private int HealthyCheckCount => _view?.Health.Entries.Count(e => !e.Status.IsFailure && e.Status.NormalizedState != "warning") ?? 0;
-
-    private int HealthyCheckBarWidth
-    {
-        get
-        {
-            var total = _view?.Health.Entries.Count ?? 0;
-            if (total == 0) return _view?.Overall.IsFailure == true ? 12 : 120;
-            return (int)Math.Round(HealthyCheckCount * 120.0 / total);
-        }
-    }
-
-    private long TotalProtocolRequests => _view?.ServingLatency.Rows.Sum(r => r.RequestCount) ?? 0;
-
-    private int JobActivityBarWidth => _view is null ? 0 : Math.Min(120, Math.Max(_view.Geoprocessing.TotalActive > 0 ? 18 : 6, _view.Geoprocessing.TotalActive * 12));
-
-    private static int ScaleBar(int percent) => (int)Math.Round(Math.Clamp(percent, 0, 100) * 1.2);
-
-    private IReadOnlyList<KpiSparkBar> ProtocolRequestBars
-    {
-        get
-        {
-            var rows = _view?.ServingLatency.Rows;
-            if (rows is null || rows.Count == 0)
-            {
-                return [new KpiSparkBar(0, 18, 120, 4, "var(--c-surface-2, #eef2f0)")];
-            }
-
-            var slice = rows.Take(6).ToArray();
-            var max = Math.Max(1L, slice.Max(r => r.RequestCount));
-            var slotWidth = Math.Max(8, 120 / slice.Length);
-            var barWidth = Math.Max(6, slotWidth - 4);
-            var bars = new KpiSparkBar[slice.Length];
-            for (var i = 0; i < slice.Length; i++)
-            {
-                var height = Math.Max(4, (int)Math.Round(slice[i].RequestCount * 22.0 / max));
-                var fill = slice[i].Status.IsFailure
-                    ? "var(--c-danger, #b3261e)"
-                    : slice[i].Status.NormalizedState == "warning"
-                        ? "var(--c-warn, #b45f06)"
-                        : "var(--viz-1, #0d9488)";
-                bars[i] = new KpiSparkBar(i * slotWidth, 24 - height, barWidth, height, fill);
-            }
-
-            return bars;
-        }
-    }
 
     // Re-fetch the trend history on this cadence so the live band (held at native 30-60s cadence
     // per the pinned reconnect-seam choice) never grows without bound and is regularly subsumed

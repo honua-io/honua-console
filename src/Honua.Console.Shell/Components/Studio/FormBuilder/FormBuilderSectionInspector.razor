@@ -1,0 +1,113 @@
+@using Honua.Console.Shell.Models
+
+@{
+    var sectionMeta = SectionMetadata.TryGetValue(SectionName, out var existingMeta)
+        ? existingMeta
+        : new FormBuilderSectionMeta { Name = SectionName };
+    var sectionDesc = Editor.SectionDescriptions.TryGetValue(SectionName, out var desc) ? desc : string.Empty;
+}
+
+<div class="sfb-pane-scroll">
+    <div class="sfb-inspector-stack" data-sfb-section-inspector>
+        <h3 class="sfb-inspector-heading">Section settings</h3>
+
+        <label class="sfb-field-group">
+            <span class="sfb-field-label">Section title</span>
+            <input class="sfb-input"
+                   value="@SectionName"
+                   disabled="@(Disabled || ReadOnly)"
+                   placeholder="Section title"
+                   data-sfb-section-title
+                   @onchange="e => OnRenameSection.InvokeAsync((SectionName, e.Value?.ToString() ?? string.Empty))" />
+        </label>
+
+        <label class="sfb-field-group">
+            <span class="sfb-field-label">Description</span>
+            <textarea class="sfb-input"
+                      rows="3"
+                      value="@sectionDesc"
+                      disabled="@(Disabled || ReadOnly)"
+                      placeholder="Optional section instructions shown to field workers"
+                      data-sfb-section-desc
+                      @onchange="e => OnUpdateSectionDescription.InvokeAsync((SectionName, e.Value?.ToString() ?? string.Empty))"></textarea>
+        </label>
+
+        <div class="sfb-toggle-list">
+            <label class="sfb-switch-row">
+                <span>
+                    <strong>Collapsible group</strong>
+                    <small>Allow workers to expand/collapse on mobile</small>
+                </span>
+                <input type="checkbox"
+                       checked="@sectionMeta.Collapsible"
+                       disabled="@(Disabled || ReadOnly)"
+                       @onchange="e => OnUpdateSectionMeta.InvokeAsync(sectionMeta with { Collapsible = (bool)(e.Value ?? true) })" />
+            </label>
+            <label class="sfb-switch-row">
+                <span>
+                    <strong>Start collapsed</strong>
+                    <small>Keep long forms compact on open</small>
+                </span>
+                <input type="checkbox"
+                       checked="@sectionMeta.CollapsedByDefault"
+                       disabled="@(Disabled || ReadOnly || !sectionMeta.Collapsible)"
+                       @onchange="e => OnUpdateSectionMeta.InvokeAsync(sectionMeta with { CollapsedByDefault = (bool)(e.Value ?? false) })" />
+            </label>
+        </div>
+
+        <FormBuilderLogicEditor Heading="Section visibility rule"
+                                TargetNoun="section"
+                                AllFields="Editor.Fields.Where(f => !string.Equals(f.Group?.Trim(), SectionName, StringComparison.Ordinal)).ToArray()"
+                                DependsOn="@sectionMeta.VisibilityDependsOn"
+                                Operator="@sectionMeta.VisibilityOperator"
+                                Value="@sectionMeta.VisibilityValue"
+                                Disabled="@Disabled"
+                                ReadOnly="@ReadOnly"
+                                OnRuleChanged="rule => OnUpdateSectionVisibility.InvokeAsync((SectionName, rule.DependsOn, rule.Operator, rule.Value))" />
+
+        @if (!ReadOnly)
+        {
+            <div class="sfb-danger-zone">
+                <button type="button"
+                        class="sfb-btn sfb-btn-danger-outline sfb-btn-sm sfb-btn-block"
+                        disabled="@Disabled"
+                        @onclick="() => OnDeleteSection.InvokeAsync(SectionName)">
+                    Remove section grouping
+                </button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public StudioFormEditorState Editor { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string SectionName { get; set; } = string.Empty;
+
+    [Parameter]
+    public IReadOnlyDictionary<string, FormBuilderSectionMeta> SectionMetadata { get; set; } =
+        new Dictionary<string, FormBuilderSectionMeta>(StringComparer.Ordinal);
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public EventCallback<(string OldName, string NewName)> OnRenameSection { get; set; }
+
+    [Parameter]
+    public EventCallback<(string SectionName, string Description)> OnUpdateSectionDescription { get; set; }
+
+    [Parameter]
+    public EventCallback<FormBuilderSectionMeta> OnUpdateSectionMeta { get; set; }
+
+    [Parameter]
+    public EventCallback<(string SectionName, string DependsOn, string Operator, string Value)> OnUpdateSectionVisibility { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnDeleteSection { get; set; }
+}

@@ -96,39 +96,18 @@ public partial class OperateServiceDetailPage
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!string.Equals(_loadedServiceName, ServiceName, StringComparison.OrdinalIgnoreCase))
-        {
-            _loadedServiceName = ServiceName;
-            _serviceGeneration++;
-            _service = null;
-            _states = [];
-            _readFailure = null;
-            _settings = ServiceSettingsView.Unbound(ServiceName, "Loading…");
-            _configResult = null;
-            _savingProtocols = false;
-            _savingAccess = false;
-            _folderUnsaved = new();
-            _metadataUnsaved = new();
-            _copiedEndpoint = null;
-            _customReadRoleInput = string.Empty;
-            _customWriteRoleInput = string.Empty;
-        }
+        ResetServiceStateIfChanged();
 
         var serviceName = ServiceName;
         var generation = _serviceGeneration;
         var load = ++_loadGeneration;
         _loading = true;
         var view = await OperateData.GetServiceViewAsync(serviceName);
-        if (generation != _serviceGeneration || load != _loadGeneration)
-        {
-            return;
-        }
+        if (generation != _serviceGeneration || load != _loadGeneration) return;
 
         _service = view.Services.FirstOrDefault(
             service => string.Equals(service.Name, serviceName, StringComparison.OrdinalIgnoreCase));
         _states = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Services", "Layers");
-        // A service missing from a failed read may still exist (services are also found through connection
-        // layers), so the failure is shown instead of "not found".
         _readFailure = _service is null ? view.CapabilityStates.ReadFailure() : null;
 
         await LoadSettingsAsync(serviceName, generation);
@@ -136,6 +115,26 @@ public partial class OperateServiceDetailPage
         {
             _loading = false;
         }
+    }
+
+    private void ResetServiceStateIfChanged()
+    {
+        if (string.Equals(_loadedServiceName, ServiceName, StringComparison.OrdinalIgnoreCase)) return;
+
+        _loadedServiceName = ServiceName;
+        _serviceGeneration++;
+        _service = null;
+        _states = [];
+        _readFailure = null;
+        _settings = ServiceSettingsView.Unbound(ServiceName, "Loading…");
+        _configResult = null;
+        _savingProtocols = false;
+        _savingAccess = false;
+        _folderUnsaved = new();
+        _metadataUnsaved = new();
+        _copiedEndpoint = null;
+        _customReadRoleInput = string.Empty;
+        _customWriteRoleInput = string.Empty;
     }
 
     private async Task LoadSettingsAsync(string serviceName, int generation, ServiceSettingsView? expected = null)

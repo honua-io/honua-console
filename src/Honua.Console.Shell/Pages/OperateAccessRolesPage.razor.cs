@@ -33,7 +33,11 @@ public partial class OperateAccessRolesPage
 
     private bool _editorOpen;
     private bool _editorReadOnly;
+    private bool _loadingPermissions;
+    private bool _permissionsLoadFailed;
+    private string? _permissionsLoadError;
     private AdminRoleSummary? _editingRole;
+    private AdminRoleSummary? _permissionsSourceRole;
     private string _editorName = string.Empty;
     private string _editorDescription = string.Empty;
     private readonly List<AdminPermissionGrant> _editorGrants = [];
@@ -176,6 +180,10 @@ public partial class OperateAccessRolesPage
         _editorOpen = true;
         _editorReadOnly = false;
         _editingRole = null;
+        _permissionsSourceRole = null;
+        _loadingPermissions = false;
+        _permissionsLoadFailed = false;
+        _permissionsLoadError = null;
         _editorName = string.Empty;
         _editorDescription = string.Empty;
         _editorGrants.Clear();
@@ -188,6 +196,7 @@ public partial class OperateAccessRolesPage
         _editorOpen = true;
         _editorReadOnly = false;
         _editingRole = role;
+        _permissionsSourceRole = role;
         _editorName = role.Name;
         _editorDescription = role.Description ?? string.Empty;
         _editorGrants.Clear();
@@ -202,6 +211,7 @@ public partial class OperateAccessRolesPage
         _editorOpen = true;
         _editorReadOnly = true;
         _editingRole = role;
+        _permissionsSourceRole = role;
         _editorName = role.Name;
         _editorDescription = role.Description ?? string.Empty;
         _editorGrants.Clear();
@@ -221,6 +231,7 @@ public partial class OperateAccessRolesPage
         _editorOpen = true;
         _editorReadOnly = false;
         _editingRole = null;
+        _permissionsSourceRole = role;
         _editorName = $"{role.Name}-custom";
         _editorDescription = string.IsNullOrWhiteSpace(role.Description)
             ? $"Cloned from {role.Name}"
@@ -228,6 +239,9 @@ public partial class OperateAccessRolesPage
         _editorGrants.Clear();
         _editorGrants.AddRange(role.Permissions);
         _editorError = null;
+        _loadingPermissions = false;
+        _permissionsLoadFailed = false;
+        _permissionsLoadError = null;
         ResetGrantBuilder();
     }
 
@@ -237,26 +251,56 @@ public partial class OperateAccessRolesPage
         {
             _editorGrants.Clear();
             _editorGrants.AddRange(role.Permissions);
+            _loadingPermissions = false;
+            _permissionsLoadFailed = false;
+            _permissionsLoadError = null;
             return;
         }
 
-        if (AdminAccess is null) return;
+        if (AdminAccess is null)
+        {
+            MarkPermissionsLoadFailed("No Honua server connection is bound.");
+            return;
+        }
+
         var generation = _generation;
+        _loadingPermissions = true;
+        _permissionsLoadFailed = false;
+        _permissionsLoadError = null;
+
         var permResult = await AdminAccess.GetRolePermissionsAsync(role.RoleId);
         if (!IsCurrent(generation) || !_editorOpen) return;
 
+        _loadingPermissions = false;
         if (permResult.Succeeded && permResult.Data is not null)
         {
             _editorGrants.Clear();
             _editorGrants.AddRange(permResult.Data);
+            return;
         }
+
+        MarkPermissionsLoadFailed(permResult.Detail);
+    }
+
+    private Task RetryLoadEditorPermissionsAsync() =>
+        _permissionsSourceRole is { } role ? PopulateEditorGrantsAsync(role) : Task.CompletedTask;
+
+    private void MarkPermissionsLoadFailed(string detail)
+    {
+        _loadingPermissions = false;
+        _permissionsLoadFailed = true;
+        _permissionsLoadError = $"Existing permissions could not be loaded ({detail}). Saving is disabled to protect existing grants.";
     }
 
     private void CloseEditor()
     {
         _editorOpen = false;
         _editorReadOnly = false;
+        _loadingPermissions = false;
+        _permissionsLoadFailed = false;
+        _permissionsLoadError = null;
         _editingRole = null;
+        _permissionsSourceRole = null;
         _editorError = null;
     }
 
@@ -361,7 +405,7 @@ public partial class OperateAccessRolesPage
 
     private async Task SaveRoleAsync()
     {
-        if (_saving || _editorReadOnly || AdminAccess is null) return;
+        if (_saving || _editorReadOnly || _loadingPermissions || _permissionsLoadFailed || AdminAccess is null) return;
         _editorError = null;
 
         var name = _editorName.Trim();
@@ -371,58 +415,72 @@ public partial class OperateAccessRolesPage
             return;
         }
 
-        var description = string.IsNullOrWhiteSpace(_editorDescription) ? null : _editorDescription.Trim();
-        var grants = _editorGrants.ToArray();
+        var draft = new RoleSaveDraft(
+            name,
+            string.IsNullOrWhiteSpace(_editorDescription) ? null : _editorDescription.Trim(),
+            _editorGrants.ToArray());
         var generation = _generation;
 
         await Notifications.RunGuardedAsync(
-            async () =>
-            {
-                Guid targetRoleId;
-                if (_editingRole is null)
-                {
-                    var createResult = await AdminAccess.CreateRoleAsync(name, description);
-                    if (!IsCurrent(generation)) return;
-                    if (!createResult.Succeeded || createResult.Data is null)
-                    {
-                        _editorError = createResult.Detail;
-                        return;
-                    }
-                    targetRoleId = createResult.Data.RoleId;
-                }
-                else
-                {
-                    targetRoleId = _editingRole.RoleId;
-                    var updateResult = await AdminAccess.UpdateRoleAsync(targetRoleId, name, description);
-                    if (!IsCurrent(generation)) return;
-                    if (!updateResult.Succeeded)
-                    {
-                        _editorError = updateResult.Detail;
-                        return;
-                    }
-                }
-
-                var permResult = await AdminAccess.SetRolePermissionsAsync(targetRoleId, grants);
-                if (!IsCurrent(generation)) return;
-                if (!permResult.Succeeded)
-                {
-                    _editorError = permResult.Detail;
-                    return;
-                }
-
-                var message = _editingRole is null
-                    ? $"Created role '{name}' with {grants.Length} permission grant(s)."
-                    : $"Saved role '{name}' with {grants.Length} permission grant(s).";
-
-                CloseEditor();
-                _statusBannerError = false;
-                _statusBanner = message;
-                Notifications.Success(message);
-                await RefreshRolesOnlyAsync(generation);
-            },
+            () => PersistRoleAndPermissionsAsync(draft, generation),
             setBusy: busy => { if (IsCurrent(generation)) { _saving = busy; StateHasChanged(); } },
             failureMessage: "Couldn't save role");
     }
+
+    private async Task PersistRoleAndPermissionsAsync(RoleSaveDraft draft, int generation)
+    {
+        var targetRoleId = await UpsertRoleDefinitionAsync(draft, generation);
+        if (targetRoleId is null || !IsCurrent(generation)) return;
+
+        var permResult = await AdminAccess!.SetRolePermissionsAsync(targetRoleId.Value, draft.Grants);
+        if (!IsCurrent(generation)) return;
+        if (!permResult.Succeeded)
+        {
+            _editorError = permResult.Detail;
+            return;
+        }
+
+        var message = _editingRole is null
+            ? $"Created role '{draft.Name}' with {draft.Grants.Length} permission grant(s)."
+            : $"Saved role '{draft.Name}' with {draft.Grants.Length} permission grant(s).";
+
+        CloseEditor();
+        _statusBannerError = false;
+        _statusBanner = message;
+        Notifications.Success(message);
+        await RefreshRolesOnlyAsync(generation);
+    }
+
+    private async Task<Guid?> UpsertRoleDefinitionAsync(RoleSaveDraft draft, int generation)
+    {
+        if (_editingRole is null)
+        {
+            var createResult = await AdminAccess!.CreateRoleAsync(draft.Name, draft.Description);
+            if (!IsCurrent(generation)) return null;
+            if (!createResult.Succeeded || createResult.Data is null)
+            {
+                _editorError = createResult.Detail;
+                return null;
+            }
+            return createResult.Data.RoleId;
+        }
+
+        var updateResult = await AdminAccess!.UpdateRoleAsync(new AdminRoleUpdateRequest
+        {
+            RoleId = _editingRole.RoleId,
+            Name = draft.Name,
+            Description = draft.Description,
+        });
+        if (!IsCurrent(generation)) return null;
+        if (!updateResult.Succeeded)
+        {
+            _editorError = updateResult.Detail;
+            return null;
+        }
+        return _editingRole.RoleId;
+    }
+
+    private sealed record RoleSaveDraft(string Name, string? Description, AdminPermissionGrant[] Grants);
 
     private void ConfirmDeleteRole(AdminRoleSummary role)
     {

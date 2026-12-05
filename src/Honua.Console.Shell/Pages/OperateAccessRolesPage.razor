@@ -208,7 +208,24 @@
 
                 <div class="access-grants-list-section">
                     <h3>Configured grants (@_editorGrants.Count)</h3>
-                    @if (_editorGrants.Count == 0)
+                    @if (_loadingPermissions)
+                    {
+                        <p class="console-muted" role="status" data-role-permissions-loading>Loading existing permissions…</p>
+                    }
+                    else if (_permissionsLoadFailed)
+                    {
+                        <div class="console-state console-state-danger" role="alert" data-role-permissions-error>
+                            <p>@_permissionsLoadError</p>
+                            <button class="console-button console-button-secondary console-button-small"
+                                    type="button"
+                                    disabled="@_saving"
+                                    @onclick="RetryLoadEditorPermissionsAsync"
+                                    data-role-permissions-retry>
+                                Retry loading permissions
+                            </button>
+                        </div>
+                    }
+                    else if (_editorGrants.Count == 0)
                     {
                         <p class="console-muted" data-role-grants-empty>No grants added yet. Choose a service, layer, and operations above.</p>
                     }
@@ -269,7 +286,7 @@
                     {
                         <button class="console-button"
                                 type="button"
-                                disabled="@(_saving || string.IsNullOrWhiteSpace(_editorName))"
+                                disabled="@(_saving || _loadingPermissions || _permissionsLoadFailed || string.IsNullOrWhiteSpace(_editorName))"
                                 @onclick="SaveRoleAsync"
                                 data-role-save>
                             @(_saving ? "Saving…" : (_editingRole is null ? "Create role" : "Save changes"))

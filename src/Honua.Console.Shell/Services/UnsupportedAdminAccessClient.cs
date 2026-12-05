@@ -8,9 +8,7 @@ public sealed class UnsupportedAdminAccessClient : IAdminAccessClient
         "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL to manage users and roles on honua-server.";
 
     public Task<AdminUserListResult> ListUsersAsync(
-        string? source = null,
-        string? role = null,
-        bool? isActive = null,
+        AdminUserQuery? query = null,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(AdminUserListResult.Unbound(BindingDetail));
 
@@ -51,9 +49,7 @@ public sealed class UnsupportedAdminAccessClient : IAdminAccessClient
         Task.FromResult(AdminAccessOperationResult<AdminRoleSummary>.Fail("Missing binding", BindingDetail));
 
     public Task<AdminAccessOperationResult<AdminRoleSummary>> UpdateRoleAsync(
-        Guid roleId,
-        string name,
-        string? description,
+        AdminRoleUpdateRequest request,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(AdminAccessOperationResult<AdminRoleSummary>.Fail("Missing binding", BindingDetail));
 
