@@ -37,6 +37,25 @@ public sealed class ServiceAccessAndSignInTests
         Assert.Contains("editor", saved.AllowedWriteRoles);
     }
 
+    [Theory]
+    [InlineData(true, ConsoleNotificationLevel.Success, "Copied!")]
+    [InlineData(false, ConsoleNotificationLevel.Warning, "Copy URL")]
+    public void ServiceDetailPage_ReportsCopiedOnlyWhenTheClipboardAccepted(bool accepted, ConsoleNotificationLevel level, string label)
+    {
+        var (ctx, _) = CreateServiceDetailContext();
+        using var _ = ctx;
+        ctx.JSInterop.SetupModule(Honua.Console.Shell.Components.ConsoleCopyButton.ClipboardModulePath)
+            .Setup<bool>("copyText", "https://honua.test/rest/services/maui/FeatureServer").SetResult(accepted);
+        var cut = ctx.Render<OperateServiceDetailPage>(p => p.Add(x => x.ServiceName, "maui"));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-copy-endpoint-url='FeatureServer']")));
+
+        cut.Find("[data-copy-endpoint-url='FeatureServer']").Click();
+
+        var notifications = ctx.Services.GetRequiredService<IConsoleNotificationService>().Notifications;
+        Assert.Equal(level, Assert.Single(notifications, notification => notification.Message.Contains("FeatureServer", StringComparison.Ordinal)).Level);
+        cut.WaitForAssertion(() => Assert.Equal(label, cut.Find("[data-copy-endpoint-url='FeatureServer']").TextContent.Trim()));
+    }
+
     [Fact]
     public async Task AuthSignInPage_AllowsEditingUsernameAndForwardsUsernameAndPassword()
     {

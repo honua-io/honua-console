@@ -9,6 +9,8 @@
 </button>
 
 @code {
+    public const string ClipboardModulePath = "./_content/Honua.Console.Shell/catalog-item-editor.js";
+
     private IJSObjectReference? _module;
     private bool _copied;
 
@@ -21,7 +23,7 @@
     {
         try
         {
-            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./_content/Honua.Console.Shell/catalog-item-editor.js");
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", ClipboardModulePath);
             _copied = await _module.InvokeAsync<bool>("copyText", Text);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)

@@ -1,3 +1,4 @@
+using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
@@ -283,21 +284,29 @@ public partial class OperateServiceDetailPage
 
     private async Task CopyEndpointUrlAsync(string endpointName, string url)
     {
-        var js = Services.GetService<IJSRuntime>();
-        if (js is not null)
+        if (await CopyTextAsync(url))
         {
-            try
-            {
-                await js.InvokeVoidAsync("navigator.clipboard.writeText", url);
-            }
-            catch
-            {
-                // Clipboard API may be unavailable in non-secure or headless test contexts.
-            }
+            _copiedEndpoint = endpointName;
+            Notifications.Success($"Copied {endpointName} endpoint URL.");
+            return;
         }
 
-        _copiedEndpoint = endpointName;
-        Notifications.Success($"Copied {endpointName} endpoint URL.");
+        _copiedEndpoint = null;
+        Notifications.Warning($"The browser did not allow copying. Select and copy the {endpointName} URL yourself: {url}");
+    }
+
+    private async Task<bool> CopyTextAsync(string text)
+    {
+        if (Services.GetService<IJSRuntime>() is not { } js) return false;
+        try
+        {
+            await using var clipboard = await js.InvokeAsync<IJSObjectReference>("import", ConsoleCopyButton.ClipboardModulePath);
+            return await clipboard.InvokeAsync<bool>("copyText", text);
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
+        {
+            return false;
+        }
     }
 
     private Task SaveProtocolsAsync()
