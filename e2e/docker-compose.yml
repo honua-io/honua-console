@@ -2,10 +2,10 @@
 #
 # Topology (shared-network-namespace pattern):
 #   postgis   — owns the network namespace; exposes all ports to the host.
-#   redis     — joins postgis's namespace (network_mode: service:postgis).
+#   kms       — creates two disposable AWS KMS wrapping keys.
 #   honua-server — joins postgis's namespace (network_mode: service:postgis).
 #
-# Result: inside honua-server, localhost:5544 = PostGIS and localhost:6379 = Redis.
+# Result: inside honua-server, localhost:5544 = PostGIS.
 # This matches the hardcoded host/port the live specs fill into the connection form.
 #
 # Host-visible ports (for Playwright running on the host):
@@ -35,37 +35,28 @@ services:
       retries: 20
       start_period: 10s
 
-  redis:
-    image: redis:7-alpine
-    # Joins postgis's network namespace so honua-server can reach localhost:6379.
-    network_mode: "service:postgis"
-    depends_on:
-      postgis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 3s
-      timeout: 3s
-      retries: 15
+  kms:
+    extends:
+      file: ./kms/compose.yaml
+      service: kms
 
   honua-server:
     image: ${HONUA_CONSOLE_E2E_SERVER_IMAGE:?Set an explicit honua-server image for this journey}
-    # Shares postgis's network namespace: localhost:5544 = PostGIS, localhost:6379 = Redis.
+    # Shares postgis's network namespace: localhost:5544 = PostGIS.
     network_mode: "service:postgis"
     depends_on:
       postgis:
         condition: service_healthy
-      redis:
+      kms:
         condition: service_healthy
+    env_file: ./kms/environment
     environment:
       # --- Required connections ---
       # Host=localhost because we share the postgis network namespace.
       ConnectionStrings__DefaultConnection: "Host=localhost;Port=5544;Database=honua_dev;Username=honua_user;Password=honua_password"
-      ConnectionStrings__Redis: "localhost:6379"
 
       # --- Auth & security ---
       HONUA_ADMIN_PASSWORD: "honua-console-dev-key"
-      Security__ConnectionEncryption__MasterKey: "0000000000000000000000000000000000000000000000000000000000000001"
 
       # --- Environment ---
       ASPNETCORE_ENVIRONMENT: Development
