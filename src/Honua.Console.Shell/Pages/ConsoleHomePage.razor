@@ -1,90 +1,80 @@
 @inject NavigationManager ConsoleNavigation
 @page "/"
-@using Honua.Console.Contracts
 @using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @using Microsoft.AspNetCore.Components.Authorization
-@using Microsoft.Extensions.DependencyInjection
 @inject IConsoleEnvironmentProfileStore Profiles
 @inject IServiceProvider Services
 @implements IDisposable
 
-<section class="console-page console-home-page console-home-overhaul" data-home-dashboard>
+<section class="console-page console-home-page">
     @if (!_loaded)
     {
-        <div class="console-page-heading"><h1>Overview</h1></div>
-        <p class="console-muted" role="status">Reading the selected environment…</p>
+        <div class="console-page-heading"><h1>Welcome</h1></div>
+        <p role="status">Reading the selected environment…</p>
     }
     else if (_profile is { } profile)
     {
-        <ConsolePageHeading Title="Overview">
-            <ChildContent>
-                <p class="console-home-subtitle" data-home-environment>
-                    <strong>@profile.DisplayName</strong> · <code class="console-mono">@profile.ServerBaseUri.GetLeftPart(UriPartial.Authority)</code>
-                </p>
-            </ChildContent>
-            <Actions>
-                <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/data/new")">+ Add Data</a>
-            </Actions>
-        </ConsolePageHeading>
-
-        <section class="console-kpi-grid" aria-label="Server summary" data-home-kpis>
-            <a class="console-kpi-card" href="@ConsoleNavigation.ToConsoleHref("/operate/services")" data-kpi="services">
-                <span class="console-kpi-label">Services</span>
-                <strong class="console-kpi-value">@FormatCount(_serviceCount)</strong>
-                <span class="console-kpi-meta">Published GIS services</span>
-            </a>
-            <a class="console-kpi-card" href="@ConsoleNavigation.ToConsoleHref("/operate/services")" data-kpi="layers">
-                <span class="console-kpi-label">Layers</span>
-                <strong class="console-kpi-value">@FormatCount(_layerCount)</strong>
-                <span class="console-kpi-meta">Served feature &amp; map layers</span>
-            </a>
-            <a class="console-kpi-card" href="@ConsoleNavigation.ToConsoleHref("/operate/connections")" data-kpi="connections">
-                <span class="console-kpi-label">Connections</span>
-                <strong class="console-kpi-value">@FormatCount(_connectionCount)</strong>
-                <span class="console-kpi-meta">Database &amp; storage sources</span>
-            </a>
-            <a class="console-kpi-card @(_pendingApprovalCount > 0 ? "console-kpi-card--attention" : null)"
-               href="@ConsoleNavigation.ToConsoleHref("/approvals")"
-               data-kpi="approvals">
-                <span class="console-kpi-label">Pending Approvals</span>
-                <strong class="console-kpi-value">@FormatCount(_pendingApprovalCount)</strong>
-                <span class="console-kpi-meta">@(_pendingApprovalCount > 0 ? "Awaiting review" : "Queue clear")</span>
-            </a>
-        </section>
-
-        <section class="console-quick-actions-bar" aria-label="Quick actions" data-home-quick-actions>
-            <h2 class="console-quick-actions-title">Quick actions</h2>
-            <div class="console-quick-actions-row">
-                <a class="console-button-link console-button-secondary" href="@ConsoleNavigation.ToConsoleHref("/operate/connections/new")" data-home-cta="add-connection">Add Connection</a>
-                <a class="console-button-link console-button-secondary" href="@ConsoleNavigation.ToConsoleHref("/operate/data/new")" data-home-cta="add-data">Add Data</a>
-                <a class="console-button-link console-button-secondary" href="@ConsoleNavigation.ToConsoleHref("/operate/settings/api-keys")" data-home-cta="create-api-key">Create API Key</a>
-                <a class="console-button-link console-button-secondary" href="@ConsoleNavigation.ToConsoleHref("/operate/access/members")" data-home-cta="add-user">Add User</a>
+        @if (V4Enabled)
+        {
+            <ConsolePageHeading Title="Welcome">
+                @EnvironmentDescription(profile)
+            </ConsolePageHeading>
+        }
+        else
+        {
+            <div class="console-page-heading">
+                <h1>Welcome</h1>
+                @EnvironmentDescription(profile)
             </div>
-        </section>
-
+        }
         @Operations
+        @if (V4Enabled)
+        {
+            <ConsolePanel Title="Administration" HeadingId="home-admin-heading" Class="console-home-administration">
+                @Administration
+            </ConsolePanel>
+        }
+        else
+        {
+            <section class="console-panel console-home-administration" aria-labelledby="home-admin-heading">
+                <h2 id="home-admin-heading">Administration</h2>
+                @Administration
+            </section>
+        }
+        <details class="console-home-setup"><summary>Set up another deployment</summary><ConsoleHomeSetup /></details>
     }
     else
     {
         <div class="console-page-heading">
-            <h1>Connect your spatial server and publish.</h1>
-            <p>Connect a Honua server, register data sources, manage access, and publish OGC and GeoServices endpoints.</p>
+            @if (ConversationEnabled)
+            {
+                <h1>Start with your data. Keep the conversation.</h1>
+                <p>Connect Honua, add a dataset, and build a map. Work through the forms or ask in the shared conversation.</p>
+            }
+            else
+            {
+                <h1>Connect your spatial server and publish.</h1>
+                <p>Connect a Honua server, register data sources, and expose OGC and GeoServices endpoints.</p>
+            }
         </div>
         <ConsoleHomeSetup />
         @if (!_environment.IsAllowed)
         {
             <article class="console-panel console-state-info" data-home-connection-state role="status">
                 <h2>Review the selected environment</h2>
-                <p>The active environment could not be read. Choose a saved environment or review its connection settings.</p>
-                <div class="console-action-row">
-                    <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/environments")">Review environment</a>
-                    <button class="console-button console-button-secondary" type="button" @onclick="RefreshEnvironmentAsync">Retry</button>
-                </div>
+                <p>The active environment could not be read. Choose a saved environment or review its environment settings.</p>
+                <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/environments")">Review environment</a>
+                <button class="console-button console-button-secondary" type="button" @onclick="RefreshEnvironmentAsync">Retry</button>
             </article>
         }
-        @Operations
+        <details class="console-home-operations">
+            <summary>Operations, approvals and work areas</summary>
+            @Operations
+            <h2>Work areas</h2>
+            <ConsoleHomeWorkAreas />
+        </details>
     }
 </section>
 
@@ -100,15 +90,27 @@
     private bool _loaded;
     private bool _disposed;
 
-    private int? _serviceCount;
-    private int? _layerCount;
-    private int? _connectionCount;
-    private int? _pendingApprovalCount;
+    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
+    private bool ConversationEnabled => Services.GetService<ConsoleConversationOptions>()?.Enabled ?? true;
+
+    private static RenderFragment EnvironmentDescription(ConsoleEnvironmentProfile profile) => @<text>
+        <p data-home-environment><strong>@profile.DisplayName</strong> · @profile.ServerBaseUri.GetLeftPart(UriPartial.Authority)</p>
+        <p>Review pending decisions, inspect server health, or choose a service in the tree to browse its layers.</p>
+    </text>;
+
+    private RenderFragment Administration => @<text>
+        <ConsoleHomeWorkAreas />
+        <a href="@ConsoleNavigation.ToConsoleHref("/environments")">Manage environments</a>
+    </text>;
 
     private RenderFragment Operations => @<div class="console-home-workload" @key="_displayGeneration">
+        @if (V4Enabled && _profile is not null)
+        {
+            <ConsoleHomeInventory LoadBudget="LoadBudget" />
+        }
         <ConsoleHomeWorkQueue LoadBudget="LoadBudget" ServerName="@(_profile?.DisplayName ?? "the selected server")" />
-        <section class="console-home-health-section" aria-labelledby="home-health-heading">
-            <h2 id="home-health-heading">Server health</h2>
+        <section aria-labelledby="home-health-heading">
+            <h2 id="home-health-heading">Health and findings</h2>
             <OpsSummaryStrip LoadBudget="LoadBudget" />
         </section>
         <ConsoleHomeRecentVisits />
@@ -127,7 +129,6 @@
     {
         if (_disposed) return;
         _loaded = false;
-        _serviceCount = _layerCount = _connectionCount = _pendingApprovalCount = null;
         await InvokeAsync(StateHasChanged);
         await Task.Yield();
         if (_disposed || generation != _generation) return;
@@ -139,73 +140,7 @@
         _profile = environment.IsAllowed ? environment.Value : null;
         _loaded = true;
         await InvokeAsync(StateHasChanged);
-
-        if (_profile is not null)
-        {
-            _ = LoadDashboardKpisAsync(generation);
-        }
     }
-
-    private async Task LoadDashboardKpisAsync(int generation)
-    {
-        try
-        {
-            var navSource = Services.GetService<IConsolePublicationNavigationSource>();
-            var operateData = Services.GetService<IOperateTransitionDataSource>();
-            var inboxClient = Services.GetService<IConsoleApprovalInboxClient>();
-
-            var servicesTask = navSource is not null
-                ? ConsoleReadBudget.RunAsync(token => navSource.ReadServicesAsync(HonuaAdminCatalogQuery.First, token), LoadBudget, "Services unavailable", _lifetime.Token)
-                : Task.FromResult(OperateSectionResult<HonuaAdminServicePage>.Denied(OperateSectionStatus.Missing, string.Empty));
-
-            var connectionsTask = operateData is not null
-                ? ReadConnectionCountAsync(operateData, _lifetime.Token)
-                : Task.FromResult<int?>(null);
-
-            var approvalsTask = inboxClient is not null
-                ? ConsoleReadBudget.RunAsync(token => inboxClient.GetInboxAsync(status: "pending", cancellationToken: token), LoadBudget, "Approvals unavailable", _lifetime.Token)
-                : Task.FromResult(OperateSectionResult<ApprovalInboxSnapshot>.Denied(OperateSectionStatus.Missing, string.Empty));
-
-            await Task.WhenAll(servicesTask, connectionsTask, approvalsTask);
-            if (_disposed || generation != _generation) return;
-
-            var svcResult = await servicesTask;
-            if (svcResult.IsAllowed && svcResult.Value is { } page)
-            {
-                _serviceCount = page.Total;
-                _layerCount = page.LayerTotal;
-            }
-
-            _connectionCount = await connectionsTask;
-
-            var approvalsResult = await approvalsTask;
-            if (approvalsResult.IsAllowed && approvalsResult.Value is { } snapshot)
-            {
-                _pendingApprovalCount = snapshot.Items.Count;
-            }
-
-            await InvokeAsync(StateHasChanged);
-        }
-        catch
-        {
-            // Non-fatal dashboard summary read.
-        }
-    }
-
-    private static async Task<int?> ReadConnectionCountAsync(IOperateTransitionDataSource operateData, CancellationToken token)
-    {
-        try
-        {
-            var view = await operateData.GetConnectionsViewAsync(token);
-            return view.Connections.Count;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static string FormatCount(int? value) => value.HasValue ? value.Value.ToString("N0") : "—";
 
     private async Task<OperateSectionResult<ConsoleEnvironmentProfile?>> ReadEnvironmentAsync(CancellationToken token) =>
         OperateSectionResult<ConsoleEnvironmentProfile?>.Allowed(await Profiles.GetActiveProfileAsync(token));

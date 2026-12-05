@@ -33,7 +33,15 @@ public partial class ApiKeyPermissionBuilder
     private string _scopeProcess = string.Empty;
     private string? _scopeError;
 
-    private string RawPermissionsText => string.Join(", ", Permissions);
+    private string _rawPermissionsText = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        if (!ParseRawPermissions(_rawPermissionsText).SequenceEqual(Permissions, StringComparer.OrdinalIgnoreCase))
+        {
+            _rawPermissionsText = string.Join(", ", Permissions);
+        }
+    }
 
     private IReadOnlyList<OperateServiceLayer> SelectedServiceLayers
     {
@@ -203,14 +211,17 @@ public partial class ApiKeyPermissionBuilder
         return $"execute:{service}/{process}";
     }
 
-    private Task OnRawPermissionsChangedAsync(ChangeEventArgs args)
+    // Applied on every keystroke so the selected-permission list has settled before the submit
+    // button is clicked; a blur-time update would shift the button away from the pointer.
+    private Task OnRawPermissionsInputAsync(ChangeEventArgs args)
     {
         _scopeError = null;
-        var raw = args.Value?.ToString() ?? string.Empty;
-        var parsed = raw
-            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        return PermissionsChanged.InvokeAsync(parsed);
+        _rawPermissionsText = args.Value?.ToString() ?? string.Empty;
+        return PermissionsChanged.InvokeAsync(ParseRawPermissions(_rawPermissionsText));
     }
+
+    private static string[] ParseRawPermissions(string raw) => raw
+        .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
 }

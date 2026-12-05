@@ -6,81 +6,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Tests;
 
-public sealed class UsersRolesAndServiceAccessTests
+public sealed class ServiceAccessAndSignInTests
 {
     private static readonly Uri BaseAddress = new("https://honua.test");
     private static readonly Guid ViewerRoleId = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid EditorRoleId = Guid.Parse("22222222-2222-4222-8222-222222222222");
-
-    [Fact]
-    public void UsersPage_RendersRealUsersFiltersAndCrudModals_WithoutDeadButtons()
-    {
-        var (ctx, access) = CreateAccessContext();
-        using var _ = ctx;
-        var cut = ctx.Render<OperateAccessMembersPage>();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-users-table]")));
-
-        Assert.DoesNotContain("Send invite", cut.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Save as template", cut.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("Export CSV", cut.Markup, StringComparison.OrdinalIgnoreCase);
-
-        Assert.Equal(2, cut.FindAll("[data-user-row]").Count);
-        cut.Find("[data-users-search]").Input("alice");
-        Assert.Single(cut.FindAll("[data-user-row]"));
-        cut.Find("[data-users-clear-filters]").Click();
-        Assert.Equal(2, cut.FindAll("[data-user-row]").Count);
-
-        ExerciseUserModals(cut, access);
-    }
-
-    [Fact]
-    public void RolesPage_ClonesBuiltInRoleAndAddsCanonicalGranularGrants()
-    {
-        var (ctx, access) = CreateAccessContext();
-        using var _ = ctx;
-        var cut = ctx.Render<OperateAccessRolesPage>();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-roles-table]")));
-
-        cut.Find($"[data-role-clone='{ViewerRoleId}']").Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-role-editor]")));
-        Assert.Equal("viewer-custom", cut.Find("[data-role-name]").GetAttribute("value"));
-
-        cut.Find("[data-grant-op='insert']").Change(true);
-        cut.Find("[data-grant-op='update']").Change(true);
-        cut.Find("[data-grant-add]").Click();
-        cut.Find("[data-role-save]").Click();
-
-        cut.WaitForAssertion(() => Assert.Single(access.CreatedRoles));
-        Assert.Equal("viewer-custom", access.CreatedRoles[0].Name);
-        var savedGrants = Assert.Single(access.SavedPermissions).Permissions;
-        Assert.Contains(savedGrants, g => g.Operation == "query");
-        Assert.Contains(savedGrants, g => g.Operation == "insert");
-        Assert.Contains(savedGrants, g => g.Operation == "update");
-    }
-
-    [Fact]
-    public void RolesPage_BlocksSaveWhenExistingPermissionsFailToLoad_AndAllowsRetry()
-    {
-        var (ctx, access) = CreateAccessContext();
-        using var _ = ctx;
-        access.SeedRoleWithoutInlinePermissions();
-        access.FailPermissionLoad = true;
-
-        var cut = ctx.Render<OperateAccessRolesPage>();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-role-edit='{EditorRoleId}']")));
-        cut.Find($"[data-role-edit='{EditorRoleId}']").Click();
-
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-role-permissions-error]")));
-        Assert.True(cut.Find("[data-role-save]").HasAttribute("disabled"));
-        Assert.Empty(access.SavedPermissions);
-
-        access.FailPermissionLoad = false;
-        cut.Find("[data-role-permissions-retry]").Click();
-
-        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-role-permissions-error]")));
-        Assert.False(cut.Find("[data-role-save]").HasAttribute("disabled"));
-        Assert.Single(cut.FindAll("[data-role-grant-row]"));
-    }
 
     [Fact]
     public void ServiceDetailPage_UsesRoleMultiSelectPickerHidesUnsupportedMapServerAndHasCopyButtons()
@@ -132,38 +62,6 @@ public sealed class UsersRolesAndServiceAccessTests
 
         Assert.Equal("alice", browserAuth.LastUsername);
         Assert.Equal("alice-secret-2026", browserAuth.LastPassword);
-    }
-
-    private static void ExerciseUserModals(IRenderedComponent<OperateAccessMembersPage> cut, FakeAdminAccessClient access)
-    {
-        cut.Find("[data-users-add-open]").Click();
-        cut.Find("[data-user-create-username]").Input("charlie");
-        cut.Find("[data-user-create-displayname]").Input("Charlie Field");
-        cut.Find("[data-user-create-password]").Input("secure-pass-2026");
-        cut.Find("[data-user-create-role='editor']").Change(true);
-        cut.Find("[data-user-create-modal] form").Submit();
-        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[data-user-row]").Count));
-        Assert.Equal("charlie", access.CreatedUsers.Single().Username);
-
-        cut.Find("[data-user-edit-roles='alice']").Click();
-        cut.Find("[data-user-edit-role-option='editor']").Change(true);
-        cut.Find("[data-user-roles-modal] form").Submit();
-        cut.WaitForAssertion(() => Assert.Single(access.RoleUpdates));
-        Assert.Contains("editor", access.RoleUpdates[0].Roles);
-
-        cut.Find("[data-user-effective-perms='alice']").Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-user-permissions-table]")));
-        Assert.Contains("parcels", cut.Find("[data-user-permissions-table]").TextContent, StringComparison.Ordinal);
-    }
-
-    private static (BunitContext Context, FakeAdminAccessClient Access) CreateAccessContext()
-    {
-        var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
-        var access = new FakeAdminAccessClient();
-        ctx.Services.AddSingleton<IAdminAccessClient>(access);
-        return (ctx, access);
     }
 
     private static (BunitContext Context, FakeServiceConfigurationOperation ServiceConfig) CreateServiceDetailContext()
@@ -229,12 +127,6 @@ public sealed class UsersRolesAndServiceAccessTests
         public List<(string UserId, IReadOnlyList<string> Roles)> RoleUpdates { get; } = [];
         public List<AdminRoleSummary> CreatedRoles { get; } = [];
         public List<(Guid RoleId, IReadOnlyList<AdminPermissionGrant> Permissions)> SavedPermissions { get; } = [];
-
-        public void SeedRoleWithoutInlinePermissions()
-        {
-            var idx = _roles.FindIndex(r => r.RoleId == EditorRoleId);
-            if (idx >= 0) _roles[idx] = _roles[idx] with { Permissions = [] };
-        }
 
         public Task<AdminUserListResult> ListUsersAsync(AdminUserQuery? query = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(new AdminUserListResult { Bound = true, Succeeded = true, Users = _users.ToArray(), TotalCount = _users.Count });

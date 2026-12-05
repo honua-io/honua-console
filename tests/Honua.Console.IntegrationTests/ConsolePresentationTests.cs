@@ -38,7 +38,7 @@ public sealed class ConsolePresentationTests
     [Theory]
     [InlineData("full")]
     [InlineData("witness")]
-    public void ModesKeepFocusedNavigationAndShowPreviewBannerOutsideFocusedRoutes(string mode)
+    public void ModesKeepFocusedNavigationWithoutPreviewBanner(string mode)
     {
         using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -52,7 +52,7 @@ public sealed class ConsolePresentationTests
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/scenes");
         var page = context.Render<ConsoleLayout>();
         Assert.Equal(mode, page.Find("[data-console-mode]").GetAttribute("data-console-mode"));
-        Assert.NotEmpty(page.FindAll("a[href='/approvals']"));
+        Assert.NotEmpty(page.FindAll("a[href='/inbox']"));
         Assert.NotEmpty(page.FindAll("a[href='/operate/connections']"));
         Assert.Empty(page.FindAll("[data-focused-preview]"));
     }

@@ -1,399 +1,263 @@
 @page "/operate/access"
-@using Honua.Console.Shell.Components
+@using Honua.Console.Contracts
 @using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Services
 @using Microsoft.Extensions.DependencyInjection
-@implements IDisposable
-@inject IConsoleNotificationService Notifications
+@inject IRbacAccessDataSource RbacData
 @inject IServiceProvider Services
+@inject IConsoleNotificationService Notifications
+@implements IDisposable
 
-<section class="console-page rbac-overview access-roles-page" data-rbac-overview data-roles-page>
-    <ConsolePageHeading Title="Roles and permissions">
-        <ChildContent>
-            <p class="console-muted rbac-lede">Define reusable roles with granular service, layer, and operation permissions.</p>
-        </ChildContent>
-        <Actions>
-            <button class="console-button"
-                    type="button"
-                    data-rbac-custom-role
-                    data-roles-create-open
-                    disabled="@(_loading || !_bound || _saving)"
-                    @onclick="OpenCreateRole">
-                + Custom role
-            </button>
-        </Actions>
-    </ConsolePageHeading>
+@* Settings > Access · roles & permissions: the four-level scope
+   hierarchy strip, the role × permission matrix with the granted/scoped/env-scoped/custom legend, and the
+   roles-audit / + Custom role actions. Binds to the server-owned Console metadata/RBAC contract
+   (honua-server#1162); renders an explicit missing-binding surface when unconfigured (Charter section 11). *@
 
-    <nav class="console-chip-row rbac-navigation" aria-label="Access settings">
-        <a href="@AccessHref("operate/access/members")" aria-current="false">Users</a>
-        <a href="@AccessHref("operate/access")" aria-current="page">Roles and permissions</a>
-    </nav>
+<section class="console-page rbac-overview" data-rbac-overview>
+    @if (V4Enabled)
+    {
+        <ConsolePageHeading Title="Roles and permissions">
+            <ChildContent><p class="console-muted rbac-lede">Roles define permissions for users and automation. The environment enforces grants and object policies.</p></ChildContent>
+            <Actions>@HeaderActions</Actions>
+        </ConsolePageHeading>
+        <nav class="console-chip-row rbac-navigation" aria-label="Access settings">
+            <a href="@AccessHref("operate/access")" aria-current="page">Roles and permissions</a>
+            <a href="@AccessHref("operate/access/members")" aria-current="false">Users</a>
+        </nav>
+    }
+    else
+    {
+        <div class="console-detail-heading">
+            <div>
+                <p class="console-kicker">Settings <span class="console-crumb-sep">/</span> Access · RBAC</p>
+                <h1>Access · roles &amp; permissions</h1>
+                <p class="console-muted rbac-lede">Roles define permissions for users and automation. The environment enforces grants and object policies.</p>
+            </div>
+            <div class="console-detail-actions">@HeaderActions</div>
+        </div>
+    }
+
+    @if (_showCreate && _overview is { } createOverview)
+    {
+        <form class="console-panel rbac-create-form" data-rbac-create-form @onsubmit="SubmitCreateAsync" @onsubmit:preventDefault>
+            <h2 class="rbac-section-title">New custom role</h2>
+            <div class="studio-field-grid">
+                <label>
+                    <span>Name</span>
+                    <input class="console-input" disabled="@_saving" @bind="_newRoleName" @bind:event="oninput" placeholder="Content editor" data-rbac-new-role-name />
+                </label>
+                <label>
+                    <span>Description (optional)</span>
+                    <input class="console-input" disabled="@_saving" @bind="_newRoleDescription" @bind:event="oninput" placeholder="Can edit and publish content" />
+                </label>
+            </div>
+            <fieldset class="rbac-create-grants" disabled="@_saving">
+                <legend>Permissions</legend>
+                @foreach (var permission in createOverview.Permissions)
+                {
+                    <label class="rbac-create-grant">
+                        <input type="checkbox"
+                               checked="@_newRoleGrants.Contains(permission.Key)"
+                               @onchange="e => OnGrantChanged(permission.Key, e)" />
+                        <span>@permission.Label</span>
+                    </label>
+                }
+            </fieldset>
+            @if (!string.IsNullOrEmpty(_mutationError))
+            {
+                <div class="console-validation-summary" role="alert"><ul><li>@_mutationError</li></ul></div>
+            }
+            <div class="console-detail-actions">
+                <button class="console-button console-button-secondary" type="button" @onclick="ToggleCreate" disabled="@_saving">Cancel</button>
+                <button class="console-button" type="submit" disabled="@(_saving || string.IsNullOrWhiteSpace(_newRoleName))">@(_saving ? "Creating…" : "Create role")</button>
+            </div>
+        </form>
+    }
+
+    @if (_showAudit)
+    {
+        <div class="console-panel rbac-audit-panel" data-rbac-audit-panel>
+            <h2 class="rbac-section-title">Role change audit</h2>
+            @if (_auditIssue is not null)
+            {
+                <p class="console-muted">@_auditIssue.State: @_auditIssue.Detail</p>
+            }
+            else if (_audit.Count == 0)
+            {
+                <p class="console-muted">No role changes have been recorded yet.</p>
+            }
+            else
+            {
+                <ConsoleTableRegion Label="Role change audit">
+                    <table class="console-table" data-rbac-audit-table>
+                        <thead><tr><th scope="col">When</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Role</th><th scope="col">Outcome</th></tr></thead>
+                        <tbody>
+                            @foreach (var entry in _audit)
+                            {
+                                <tr>
+                                    <td>@entry.Timestamp</td>
+                                    <td>@entry.Actor</td>
+                                    <td>@entry.Action</td>
+                                    <td>@entry.RoleId</td>
+                                    <td>@entry.Outcome</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </ConsoleTableRegion>
+            }
+        </div>
+    }
 
     @if (_loading)
     {
         <ConsoleStateView HeadingLevel="2" Kind="loading"
-                          Title="Loading roles & permissions"
-                          Message="Reading roles and permission grants from honua-server." />
+                          Kicker="Access (RBAC)"
+                          Title="Loading roles &amp; permissions"
+                          Message="Reading roles and permissions from the environment." />
     }
     else if (_retiredEnvironmentLink)
     {
         <ConsoleStateView HeadingLevel="2" Kind="error"
                           Title="This link is out of date"
-                          Message="Open Roles and permissions from the sidebar to manage the active environment." />
+                          Message="It names a workspace. Open Access again and choose the environment. Nothing was changed." />
     }
-    else if (!string.IsNullOrWhiteSpace(_loadError))
+    else if (_bindingState is not null)
     {
-        <ConsoleStateView HeadingLevel="2" Kind="@(_bound ? "error" : "empty")"
-                          Title="@(_loadErrorState ?? "Unavailable")"
-                          Message="@_loadError">
-            @if (_bound)
+        var presentation = _bindingState.ToPresentation();
+        <ConsoleStateView HeadingLevel="2" Kind="@presentation.Kind"
+                          Kicker="@(V4Enabled ? string.Empty : _bindingState.State)"
+                          Title="@presentation.Title"
+                          Message="@_bindingState.Detail">
+            @if (presentation.CanRetry)
             {
-                <button class="console-button" type="button" data-rbac-retry @onclick="LoadAsync">Retry</button>
+                <button class="console-button" type="button" data-rbac-retry @onclick="RetryAsync">Retry</button>
             }
         </ConsoleStateView>
     }
-    else
+    else if (_overview is { } overview)
     {
-        <div class="access-metrics-strip">
-            <ConsoleMetricTile Label="Roles" Value="@_roles.Count">
-                <p class="console-muted">@BuiltInCount built-in · @CustomCount custom</p>
+        @if (V4Enabled)
+        {
+            <ConsoleMetricTile Label="Roles" Value="@(overview.BuiltInRoleCount + overview.CustomRoleCount)">
+                <p class="console-muted">@overview.BuiltInRoleCount built-in roles · @overview.CustomRoleCount custom · @overview.MembersAffected users affected</p>
             </ConsoleMetricTile>
+        }
+
+        <div class="rbac-scope-strip" data-rbac-scope-strip>
+            <h2 class="rbac-section-title">Permission scope hierarchy</h2>
+            <ol class="rbac-scope-row">
+                @foreach (var (scope, index) in overview.Scopes.Select((scope, index) => (scope, index)))
+                {
+                    <li class="rbac-scope-cell rbac-scope-@scope.Level" data-rbac-scope="@scope.Level">
+                        <span class="rbac-scope-label">@scope.Label</span>
+                        @if (!string.IsNullOrWhiteSpace(scope.Description))
+                        {
+                            <span class="rbac-scope-desc">@scope.Description</span>
+                        }
+                    </li>
+                    @if (index < overview.Scopes.Count - 1)
+                    {
+                        <li class="rbac-scope-arrow" aria-hidden="true">›</li>
+                    }
+                }
+            </ol>
+            <p class="console-muted rbac-scope-note">Default flows top → bottom. Overrides at any level take precedence.</p>
         </div>
 
-        @if (!string.IsNullOrWhiteSpace(_statusBanner))
+        @if (!V4Enabled)
         {
-            <div class="console-state @(_statusBannerError ? "console-state-danger" : "console-state-success")" role="status" data-roles-status>
-                <p>@_statusBanner</p>
+            <div class="console-toolbar console-toolbar-spread" data-rbac-toolbar>
+                <div class="console-chip-row">
+                    <span class="console-status console-state-neutral">built-in only</span>
+                    <span class="console-status console-state-neutral">custom</span>
+                </div>
+                <span class="console-muted" data-rbac-counts>
+                    @overview.BuiltInRoleCount built-in roles · @overview.CustomRoleCount custom · @overview.MembersAffected users affected
+                </span>
             </div>
         }
 
-        @if (_editorOpen)
-        {
-            <section class="console-panel access-role-editor" data-role-editor data-rbac-create-form>
-                <header class="access-editor-header">
-                    <div>
-                        <h2 class="rbac-section-title">@EditorHeading</h2>
-                        @if (_editorReadOnly)
-                        {
-                            <p class="console-muted">Built-in roles cannot be edited directly. Clone this role to customize its permissions.</p>
-                        }
-                    </div>
-                    @if (_editorReadOnly && _editingRole is { } builtIn)
-                    {
-                        <button class="console-button" type="button" data-role-clone-from-view @onclick="() => OpenCloneRole(builtIn)">
-                            Clone as custom role
-                        </button>
-                    }
-                </header>
-
-                <div class="access-role-meta-grid">
-                    <label class="console-field">
-                        <span>Role name</span>
-                        <input class="console-input"
-                               type="text"
-                               placeholder="gis-editor"
-                               disabled="@(_saving || _editorReadOnly)"
-                               @bind="_editorName"
-                               @bind:event="oninput"
-                               data-role-name
-                               data-rbac-new-role-name />
-                    </label>
-                    <label class="console-field">
-                        <span>Description (optional)</span>
-                        <input class="console-input"
-                               type="text"
-                               placeholder="Can query and edit Maui parcel layers"
-                               disabled="@(_saving || _editorReadOnly)"
-                               @bind="_editorDescription"
-                               @bind:event="oninput"
-                               data-role-description />
-                    </label>
-                </div>
-
-                @if (!_editorReadOnly)
-                {
-                    <div class="access-grant-builder" data-role-grant-builder>
-                        <div class="access-grant-builder-head">
-                            <h3>Add permission grants</h3>
-                            <div class="console-chip-row access-preset-row">
-                                <span class="console-muted">Quick presets:</span>
-                                <button class="console-button console-button-secondary console-button-small" type="button"
-                                        disabled="@_saving" @onclick="ApplyReadOnlyPreset" data-role-preset="readonly">Read-only</button>
-                                <button class="console-button console-button-secondary console-button-small" type="button"
-                                        disabled="@_saving" @onclick="ApplyEditorPreset" data-role-preset="editor">GIS editor</button>
-                                <button class="console-button console-button-secondary console-button-small" type="button"
-                                        disabled="@_saving" @onclick="ApplyAdminPreset" data-role-preset="admin">Full admin</button>
-                            </div>
-                        </div>
-
-                        <div class="access-grant-target-grid">
-                            <label class="console-field">
-                                <span>Service</span>
-                                <select class="console-input"
-                                        value="@ServiceSelectValue"
-                                        disabled="@_saving"
-                                        @onchange="OnGrantServiceChanged"
-                                        data-grant-service>
-                                    <option value="*">All services (*)</option>
-                                    @foreach (var svc in _catalogServices)
-                                    {
-                                        <option value="@svc.Name">@svc.DisplayName (@svc.Name)</option>
-                                    }
-                                    <option value="@CustomValue">Custom service name…</option>
-                                </select>
-                                @if (_customServiceMode)
-                                {
-                                    <input class="console-input"
-                                           type="text"
-                                           placeholder="service_name"
-                                           disabled="@_saving"
-                                           @bind="_grantService"
-                                           data-grant-service-custom />
-                                }
-                            </label>
-
-                            <label class="console-field">
-                                <span>Layer</span>
-                                <select class="console-input"
-                                        value="@LayerSelectValue"
-                                        disabled="@_saving"
-                                        @onchange="OnGrantLayerChanged"
-                                        data-grant-layer>
-                                    <option value="*">All layers (*)</option>
-                                    @foreach (var layer in LayersForSelectedService)
-                                    {
-                                        <option value="@layer.Name">@layer.Name (#@layer.LayerId)</option>
-                                    }
-                                    <option value="@CustomValue">Custom layer name…</option>
-                                </select>
-                                @if (_customLayerMode)
-                                {
-                                    <input class="console-input"
-                                           type="text"
-                                           placeholder="layer_name"
-                                           disabled="@_saving"
-                                           @bind="_grantLayer"
-                                           data-grant-layer-custom />
-                                }
-                            </label>
-                        </div>
-
-                        <fieldset class="access-checkbox-fieldset" disabled="@_saving">
-                            <legend>Operations</legend>
-                            <div class="console-check-grid access-ops-grid">
-                                @foreach (var op in AdminAuthorizationOperations.All)
-                                {
-                                    <label class="console-inline-check" title="@op.Description">
-                                        <input type="checkbox"
-                                               checked="@_selectedOperations.Contains(op.WireName)"
-                                               @onchange="e => ToggleOperation(op.WireName, e)"
-                                               data-grant-op="@op.WireName" />
-                                        <span>@op.Label <code>@op.WireName</code></span>
-                                    </label>
-                                }
-                            </div>
-                        </fieldset>
-
-                        <div class="console-action-row">
-                            <button class="console-button console-button-secondary"
-                                    type="button"
-                                    disabled="@(_saving || _selectedOperations.Count == 0)"
-                                    @onclick="AddSelectedGrants"
-                                    data-grant-add>
-                                + Add grant(s)
-                            </button>
-                        </div>
-                    </div>
-                }
-
-                <div class="access-grants-list-section">
-                    <h3>Configured grants (@_editorGrants.Count)</h3>
-                    @if (_loadingPermissions)
-                    {
-                        <p class="console-muted" role="status" data-role-permissions-loading>Loading existing permissions…</p>
-                    }
-                    else if (_permissionsLoadFailed)
-                    {
-                        <div class="console-state console-state-danger" role="alert" data-role-permissions-error>
-                            <p>@_permissionsLoadError</p>
-                            <button class="console-button console-button-secondary console-button-small"
-                                    type="button"
-                                    disabled="@_saving"
-                                    @onclick="RetryLoadEditorPermissionsAsync"
-                                    data-role-permissions-retry>
-                                Retry loading permissions
-                            </button>
-                        </div>
-                    }
-                    else if (_editorGrants.Count == 0)
-                    {
-                        <p class="console-muted" data-role-grants-empty>No grants added yet. Choose a service, layer, and operations above.</p>
-                    }
-                    else
-                    {
-                        <ConsoleTableRegion Class="console-table-wrap" Label="Role permission grants">
-                            <table class="console-table" data-role-grants-table>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Service</th>
-                                        <th scope="col">Layer</th>
-                                        <th scope="col">Operation</th>
-                                        @if (!_editorReadOnly)
-                                        {
-                                            <th scope="col">Action</th>
-                                        }
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var grant in _editorGrants)
-                                    {
-                                        <tr data-role-grant-row>
-                                            <td><code>@grant.Service</code></td>
-                                            <td><code>@grant.Layer</code></td>
-                                            <td>@AdminAuthorizationOperations.LabelFor(grant.Operation) (<code>@grant.Operation</code>)</td>
-                                            @if (!_editorReadOnly)
-                                            {
-                                                <td>
-                                                    <button class="console-button console-button-secondary console-button-small"
-                                                            type="button"
-                                                            disabled="@_saving"
-                                                            @onclick="() => RemoveGrant(grant)"
-                                                            data-grant-remove>
-                                                        Remove
-                                                    </button>
-                                                </td>
-                                            }
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </ConsoleTableRegion>
-                    }
-                </div>
-
-                @if (!string.IsNullOrWhiteSpace(_editorError))
-                {
-                    <div class="console-state console-state-danger" role="alert" data-role-editor-error>
-                        <p>@_editorError</p>
-                    </div>
-                }
-
-                <footer class="console-action-row">
-                    <button class="console-button console-button-secondary" type="button" disabled="@_saving" @onclick="CloseEditor">
-                        @(_editorReadOnly ? "Close" : "Cancel")
-                    </button>
-                    @if (!_editorReadOnly)
-                    {
-                        <button class="console-button"
-                                type="button"
-                                disabled="@(_saving || _loadingPermissions || _permissionsLoadFailed || string.IsNullOrWhiteSpace(_editorName))"
-                                @onclick="SaveRoleAsync"
-                                data-role-save>
-                            @(_saving ? "Saving…" : (_editingRole is null ? "Create role" : "Save changes"))
-                        </button>
-                    }
-                </footer>
-            </section>
-        }
-
-        <ConsoleTableRegion Class="console-table-wrap" Label="Roles and permissions">
-            <table class="console-table rbac-matrix" data-rbac-matrix data-roles-table>
+        <ConsoleTableRegion Class="console-table-wrap rbac-matrix-wrap" Label="Roles and permissions">
+            <table class="console-table rbac-matrix" data-rbac-matrix>
                 <thead>
                     <tr>
                         <th scope="col">Role</th>
-                        <th scope="col">Permissions</th>
-                        <th scope="col">Actions</th>
+                        @foreach (var permission in overview.Permissions)
+                        {
+                            <th scope="col" data-rbac-permission="@permission.Key">@permission.Label</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
-                    @if (_roles.Count == 0)
+                    @foreach (var role in overview.Roles)
                     {
-                        <tr data-roles-empty>
-                            <td colspan="3" class="console-muted">No roles returned by honua-server.</td>
+                        <tr data-rbac-role="@role.Id" class="@(role.IsCustom ? "rbac-role-custom" : null)">
+                            <td>
+                                <strong>@role.Name</strong>
+                                @if (role.IsCustom)
+                                {
+                                    <span class="console-status console-state-info rbac-role-tag" data-rbac-role-kind="custom">custom</span>
+                                    <button class="console-button console-button-secondary console-button-small rbac-role-delete"
+                                            type="button" data-rbac-delete-role="@role.Id"
+                                            disabled="@(_saving || !overview.CanManageRoles)"
+                                            title="Delete this custom role"
+                                            @onclick="() => ConfirmDeleteRole(role.Id, role.Name)">Delete</button>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(role.Description))
+                                {
+                                    <small>@role.Description</small>
+                                }
+                            </td>
+                            @foreach (var permission in overview.Permissions)
+                            {
+                                var grant = role.GrantFor(permission.Key);
+                                <td data-rbac-grant="@grant.Grant">
+                                    @RenderGrant(grant)
+                                </td>
+                            }
                         </tr>
-                    }
-                    else
-                    {
-                        @foreach (var role in _roles)
-                        {
-                            <tr data-rbac-role="@role.RoleId" data-role-row="@role.Name" class="@(!role.IsBuiltIn ? "rbac-role-custom" : null)">
-                                <td>
-                                    <div class="access-role-name-cell">
-                                        <strong>@role.Name</strong>
-                                        <span class="console-status @(role.IsBuiltIn ? "console-state-neutral" : "console-state-info")"
-                                              data-rbac-role-kind="@(role.IsBuiltIn ? "builtin" : "custom")">
-                                            @(role.IsBuiltIn ? "Built-in" : "Custom")
-                                        </span>
-                                    </div>
-                                    @if (!string.IsNullOrWhiteSpace(role.Description))
-                                    {
-                                        <small class="console-muted">@role.Description</small>
-                                    }
-                                </td>
-                                <td>
-                                    @if (role.Permissions.Count == 0)
-                                    {
-                                        <span class="console-muted">No explicit grants</span>
-                                    }
-                                    else
-                                    {
-                                        <div class="console-chip-row access-grant-summary">
-                                            @foreach (var summary in SummarizeGrants(role.Permissions))
-                                            {
-                                                <span class="console-status console-state-neutral">@summary</span>
-                                            }
-                                        </div>
-                                    }
-                                </td>
-                                <td>
-                                    <div class="access-row-actions">
-                                        @if (role.IsBuiltIn)
-                                        {
-                                            <button class="console-button console-button-secondary console-button-small"
-                                                    type="button"
-                                                    disabled="@_saving"
-                                                    data-role-view="@role.RoleId"
-                                                    @onclick="() => OpenViewRoleAsync(role)">
-                                                View grants
-                                            </button>
-                                        }
-                                        else
-                                        {
-                                            <button class="console-button console-button-secondary console-button-small"
-                                                    type="button"
-                                                    disabled="@_saving"
-                                                    data-role-edit="@role.RoleId"
-                                                    @onclick="() => OpenEditRoleAsync(role)">
-                                                Edit
-                                            </button>
-                                        }
-                                        <button class="console-button console-button-secondary console-button-small"
-                                                type="button"
-                                                disabled="@_saving"
-                                                data-role-clone="@role.RoleId"
-                                                @onclick="() => OpenCloneRoleAsync(role)">
-                                            Clone
-                                        </button>
-                                        @if (!role.IsBuiltIn)
-                                        {
-                                            <button class="console-button console-button-secondary console-button-small"
-                                                    type="button"
-                                                    disabled="@_saving"
-                                                    data-role-delete="@role.RoleId"
-                                                    data-rbac-delete-role="@role.RoleId"
-                                                    @onclick="() => ConfirmDeleteRole(role)">
-                                                Delete
-                                            </button>
-                                        }
-                                    </div>
-                                </td>
-                            </tr>
-                        }
                     }
                 </tbody>
             </table>
         </ConsoleTableRegion>
-    }
 
-    <ConsoleConfirmDialog @key="_generation" @ref="_confirm" />
+        <div class="rbac-legend" data-rbac-legend>
+            <span class="rbac-legend-item"><span class="rbac-dot rbac-dot-granted"></span> granted</span>
+            <span class="rbac-legend-item"><span class="rbac-dot rbac-dot-custom"></span> custom · conditional</span>
+            <span class="rbac-legend-item"><span class="console-status console-state-info rbac-badge-scoped">scoped</span> per-content scope only</span>
+            <span class="rbac-legend-item"><span class="console-status console-state-neutral rbac-badge-env">env-scoped</span> grants only in chosen envs</span>
+            <span class="rbac-legend-item"><span class="rbac-dash">—</span> not granted</span>
+            <span class="console-muted rbac-legend-note">Built-in roles can't be modified. Clone to create a custom variant.</span>
+        </div>
+    }
+    else
+    {
+        <ConsoleStateView HeadingLevel="2" Kind="empty"
+                          Kicker="Access (RBAC)"
+                          Title="No roles to show"
+                          Message="The Console metadata/RBAC API returned no roles for this environment." />
+    }
+<ConsoleConfirmDialog @key="_generation" @ref="_confirm" />
 </section>
+
+@code {
+    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
+
+    private RenderFragment HeaderActions => @<text>
+            @* Bound to honua-server's Console Access (RBAC) authoring + audit contract (honua-server#1162):
+               role create/delete and the role-change audit trail. Enabled once the overview loads and the
+               caller may manage roles; otherwise honestly disabled with the reason. *@
+            <button class="console-button console-button-secondary" type="button" data-rbac-audit
+                    disabled="@(_overview is null)"
+                    title="@(_overview is null ? "Available once the RBAC overview loads." : "View the role-change audit trail.")"
+                    @onclick="ToggleAuditAsync">Roles audit</button>
+            <button class="console-button" type="button" data-rbac-custom-role
+                    disabled="@(_saving || _overview is null || !_overview.CanManageRoles)"
+                    title="@(_overview is null ? "Available once the RBAC overview loads." : (_overview.CanManageRoles ? "Author a custom role." : "You lack the manage-roles permission for this scope."))"
+                    @onclick="ToggleCreate">+ Custom role</button>
+
+    </text>;
+
+}

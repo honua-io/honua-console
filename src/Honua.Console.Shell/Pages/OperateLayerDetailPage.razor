@@ -70,6 +70,9 @@
                         </div>
                     </ConsolePanel>
                     <LayerOverviewV4 Exposures="_exposures" ShowExportAction="false" />
+                    <nav class="console-action-row" aria-label="Layer pages" data-layer-page-links>
+                        @LayerPageLinks
+                    </nav>
                     <DiscoveryMetadataEditor Address="@Honua.Console.Contracts.DiscoveryMetadataAddress.ForLayer(_exposures[0].Layer.LayerId)"
                                              UnsavedChanged="@(summary => _metadataUnsaved = summary)" />
                 </section>
@@ -186,11 +189,17 @@
 
 @code {
 
+    private string LayerPageHref(string page) => Navigation.ToConsoleHref($"/operate/layers/{Uri.EscapeDataString(CanonicalResourceId)}/{page}");
+
+    private RenderFragment LayerPageLinks => @<text>
+        <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@LayerPageHref("style")" data-layer-style-link>Resource presentation / style</a>
+        <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@LayerPageHref("relationships")" data-layer-relationships-link>Relationships</a>
+        <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@LayerPageHref("filter")" data-layer-filter-link>Permanent filter</a>
+        <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@LayerPageHref("metadata")" data-layer-metadata-link>Editing policy →</a>
+    </text>;
+
     private RenderFragment LayerActions => @<text>            <div class="console-detail-actions">
-                <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@Navigation.ToConsoleHref($"/operate/layers/{Uri.EscapeDataString(CanonicalResourceId)}/style")" data-layer-style-link>Resource presentation / style</a>
-                <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@Navigation.ToConsoleHref($"/operate/layers/{Uri.EscapeDataString(CanonicalResourceId)}/relationships")" data-layer-relationships-link>Relationships</a>
-                <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@Navigation.ToConsoleHref($"/operate/layers/{Uri.EscapeDataString(CanonicalResourceId)}/filter")" data-layer-filter-link>Permanent filter</a>
-                <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@Navigation.ToConsoleHref($"/operate/layers/{Uri.EscapeDataString(CanonicalResourceId)}/metadata")" data-layer-metadata-link>Editing policy →</a>
+                @LayerPageLinks
                 @if (_exposures[0].Layer.ServiceLayerIndex is { } exportedLayer)
                 {
                     <a class="console-button-link @(V4Enabled ? "console-button-secondary" : null)" href="@Navigation.ToConsoleHref(ExportPresentation.NewExportRoute(_exposures[0].Service.Name, exportedLayer, _exposures[0].Layer.Name))" data-layer-export-link>Export as files</a>

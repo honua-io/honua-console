@@ -82,7 +82,7 @@ public sealed class ConsoleSignInGateTests
 
         var shell = context.Render<ConsoleLayout>();
 
-        shell.WaitForAssertion(() => Assert.NotEmpty(shell.FindAll(".console-sidebar a")));
+        shell.WaitForAssertion(() => Assert.NotEmpty(shell.FindAll(".console-topnav a")));
         Assert.Null(shell.Find(".console-shell").GetAttribute("data-console-signed-out"));
     }
 
@@ -101,7 +101,7 @@ public sealed class ConsoleSignInGateTests
 
         authorization.SetAuthorized("synthetic-operator");
 
-        shell.WaitForAssertion(() => Assert.NotEmpty(shell.FindAll(".console-sidebar a")));
+        shell.WaitForAssertion(() => Assert.NotEmpty(shell.FindAll(".console-topnav a")));
         Assert.Same(before, shell.FindComponent<InstanceProbe>().Instance);
     }
 

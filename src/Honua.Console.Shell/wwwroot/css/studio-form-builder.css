@@ -1535,8 +1535,8 @@
 
 .console-shell[data-console-v4="true"] .studio-form-builder .sfb-offline-review-check input[type="checkbox"],
 .console-shell[data-console-v4="true"] .studio-form-builder .sfb-switch-row input[type="checkbox"] {
-    width: 17px;
-    height: 17px;
+    width: 24px;
+    height: 24px;
     accent-color: var(--c-accent);
     cursor: pointer;
 }
@@ -2315,4 +2315,14 @@
     .sfb-palette-grid {
         grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
     }
+}
+
+/* Every interactive control in the designer keeps a 24px minimum target (WCAG 2.2 target size). */
+[data-form-builder] :is(button, select, summary, input:not([type="checkbox"], [type="radio"])) {
+    min-height: 24px;
+}
+
+[data-form-builder] input:is([type="checkbox"], [type="radio"]) {
+    width: 24px;
+    height: 24px;
 }

@@ -212,11 +212,11 @@
             <span class="console-label">Permissions (comma-separated)</span>
             <input id="api-key-permissions"
                    class="console-input console-mono"
-                   value="@RawPermissionsText"
+                   value="@_rawPermissionsText"
                    disabled="@Disabled"
                    placeholder="admin:read, read:parcels/*"
                    autocomplete="off"
-                   @onchange="OnRawPermissionsChangedAsync" />
+                   @oninput="OnRawPermissionsInputAsync" />
         </label>
     </details>
 </div>

@@ -79,7 +79,7 @@ public sealed class LayerWorkbenchTabTests
         var overviewPanel = page.Find("[data-layer-tab-panel='overview']");
         Assert.False(overviewPanel.HasAttribute("hidden"));
         Assert.NotNull(overviewPanel.QuerySelector("[data-layer-preview]"));
-        Assert.Empty(page.FindAll("[data-layer-style-link], [data-layer-relationships-link], [data-layer-filter-link], [data-layer-metadata-link]"));
+        Assert.Equal(4, overviewPanel.QuerySelectorAll("[data-layer-style-link], [data-layer-relationships-link], [data-layer-filter-link], [data-layer-metadata-link]").Length);
 
         var endpoints = page.FindAll("[data-layer-endpoint]");
         Assert.Equal(4, endpoints.Count);

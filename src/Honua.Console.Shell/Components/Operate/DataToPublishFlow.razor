@@ -1,9 +1,11 @@
 @namespace Honua.Console.Shell.Components.Operate
 @using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Pages
 @using Honua.Console.Shell.Services
 @inject IConsoleFileImportOperation FileImport
 @inject IOperateTransitionDataSource OperateData
+@inject IStudioMapStyleCatalogDataSource StyleData
 @inject NavigationManager Nav
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject IServiceProvider ServiceProvider
@@ -12,26 +14,40 @@
     @if (V4Enabled)
     {
         <ConsolePageHeading Title="Add data">
-            <ChildContent><p>Choose how to bring geospatial data into Honua: publish a database table, upload a file, or import from an external GIS service.</p></ChildContent>
-            <Actions>
-                <a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref("/operate/services")">View services</a>
-            </Actions>
+            <p>Add data as a dataset, publish it through the protocols you choose, style it and go live.</p>
         </ConsolePageHeading>
     }
     else
     {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operate / Add data</p>
-            <h1>Add data &amp; publish</h1>
-            <p>Choose how to bring geospatial data into Honua: publish a database table, upload a file, or import from an external GIS service.</p>
-        </div>
+    <div class="console-page-heading">
+        <p class="console-kicker">Operate / Add data</p>
+        <h1>Add data &amp; publish</h1>
+        <p>One journey: add data → it becomes a dataset → publish it as the services/protocols you choose → style → live.</p>
+    </div>
     }
+
+    <div class="data-publish-flow__header">
+        <ol class="data-publish-flow__rail" data-step-rail>
+            @foreach (var step in RailSteps)
+            {
+                <li class="data-publish-flow__rail-step @RailStateClass(step)" data-step="@step.ToString()">
+                    <span class="data-publish-flow__rail-dot"></span>
+                    <span class="data-publish-flow__rail-label">@StepLabel(step)</span>
+                </li>
+            }
+        </ol>
+
+        @if (ConversationEnabled)
+        {
+            <button type="button" class="console-button console-button-secondary" data-workspace-open>Ask in the conversation</button>
+        }
+    </div>
 
     @if (_missingBinding is { } binding)
     {
         <article class="console-panel console-state-warning" role="note" data-flow-missing-binding>
-            <p class="console-kicker">Connection required</p>
-            <h2>Check your server connection</h2>
+            <p class="console-kicker">Connect to your data</p>
+            <h2>Check the data connection</h2>
             <p>@binding</p>
             <a class="console-button-link" href="@Nav.ToConsoleHref("/environments")">Review environment</a>
         </article>
@@ -40,107 +56,86 @@
     @switch (_flow.Step)
     {
         case FlowStep.AddData:
-            <div class="console-add-data-hub" data-add-data-hub>
-                <article class="console-panel console-add-data-card" data-add-data-card="table">
-                    <p class="console-kicker">Database</p>
-                    <h2>Publish from Database Table</h2>
-                    <p>Select a spatial table from any connected PostgreSQL/PostGIS, SQL Server, MySQL, or Oracle database and publish it to a new or existing GIS service.</p>
-                    <p class="console-muted">
-                        @if (_connectionOptions.Count > 0)
-                        {
-                            <text>@_connectionOptions.Count connected database@(_connectionOptions.Count == 1 ? string.Empty : "s") ready.</text>
-                        }
-                        else
-                        {
-                            <text>No database connections yet — add one first or publish as soon as a connection is configured.</text>
-                        }
-                    </p>
-                    <div class="console-action-row">
-                        <a class="console-button-link" href="@Nav.ToConsoleHref("/operate/publishing/quick")" data-add-data-action="table">
-                            Publish database table →
-                        </a>
-                        @if (_connectionOptions.Count == 0)
-                        {
-                            <a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref("/operate/connections/new")">
-                                Add connection
-                            </a>
-                        }
+            @StepShell(FlowStep.AddData, new(null, null, "Choose data"), @<text>
+                <AddDataIntake Connections="_connectionOptions"
+                               ExistingResources="_resourceOptions"
+                               SupportedExtensions="_supportedExtensions"
+                               InitialMode="_flow.Source.Mode"
+                               Loaded="@_intakeLoaded"
+                               OnSourceChosen="OnSourceChosen" />
+                @if (_flow.Source.Mode == AddDataMode.File)
+                {
+                    <p>Choose the original file to preview its coordinate system and import a dataset.</p>
+                    <a class="console-button" href="@Nav.ToConsoleHref(ConsoleWorkspaceFeatures.IsEnabled(Configuration) ? "/operate/resources/import/task" : "/operate/resources/import")">Choose dataset file</a>
+                }
+                @if (_flow.Source.Mode == AddDataMode.RemoteService)
+                {
+                    <div data-remote-service-import>
+                        <OperateImportServicePage />
+                        <p class="console-muted">Imported services create datasets — <a href="@Nav.ToConsoleHref("/operate/data")">open the dataset tree</a> to publish them as the protocols you want.</p>
                     </div>
-                </article>
-
-                <article class="console-panel console-add-data-card" data-add-data-card="file">
-                    <p class="console-kicker">File Upload</p>
-                    <h2>Upload Geospatial File</h2>
-                    <p>Upload GeoPackage, GeoJSON, Shapefile (ZIP), FlatGeobuf, or CSV files with automatic coordinate system inspection and table creation.</p>
-                    @if (_supportedExtensions.Count > 0)
+                }
+                <div class="console-action-row">
+                    <a href="@Nav.ToConsoleHref("/operate/data")">Cancel</a>
+                    @if (_flow.Source.Mode is AddDataMode.Table or AddDataMode.ExistingResource)
                     {
-                        <ul class="console-chip-row" aria-label="Supported file formats">
-                            @foreach (var ext in _supportedExtensions)
-                            {
-                                <li><span class="console-status console-state-neutral">@ext</span></li>
-                            }
-                        </ul>
+                        <button type="button" class="console-button" disabled="@(!CanContinueToPublish)" @onclick="ContinueToPublish">
+                            Continue →
+                        </button>
                     }
-                    <div class="console-action-row">
-                        <a class="console-button-link" href="@Nav.ToConsoleHref(FileImportHref)" data-add-data-action="file">
-                            Upload geospatial file →
-                        </a>
-                    </div>
-                </article>
-
-                <article class="console-panel console-add-data-card" data-add-data-card="remote">
-                    <p class="console-kicker">External Service</p>
-                    <h2>Import from Remote Service</h2>
-                    <p>Discover and import layers from an ArcGIS FeatureServer/MapServer or OGC API service, complete with credentials and per-layer selection.</p>
-                    <div class="console-action-row">
-                        <a class="console-button-link" href="@Nav.ToConsoleHref("/operate/import/service")" data-add-data-action="remote">
-                            Import from service →
-                        </a>
-                    </div>
-                </article>
-            </div>
-
-            @if (_resourceOptions.Count > 0)
-            {
-                <section class="console-section" data-existing-dataset-publish>
-                    @if (V4Enabled)
-                    {
-                        <ConsolePanel Title="Configure protocols for an existing layer" HeadingId="data-flow-existing-heading">
-                            @ExistingDatasetForm
-                        </ConsolePanel>
-                    }
-                    else
-                    {
-                        <article class="console-panel">
-                            <p class="console-kicker">Existing layer</p>
-                            <h2>Configure protocols for an existing layer</h2>
-                            @ExistingDatasetForm
-                        </article>
-                    }
-                </section>
-            }
+                </div>
+            </text>)
             break;
 
         case FlowStep.Publish:
-            @StepShell(FlowStep.Publish, new($"Configure protocols for \"{_flow.Resource.Name}\"", "Choose service protocols", $"Configure protocols: {_flow.Resource.Name}"), @<text>
+            @StepShell(FlowStep.Publish, new($"③ Publish \"{_flow.Resource.Name}\"", "Choose how to expose this dataset", $"Publish {_flow.Resource.Name}"), @<text>
                 <PublishProtocolPicker Enabled="_flow.EnabledProtocols"
                                        EnabledChanged="OnProtocolsChanged"
                                        ServiceName="@_flow.ServiceName" />
                 <p class="console-muted" data-service-fixed>
-                    Protocols apply to service <code>@_flow.ServiceName</code>. Need to publish a table into a new service?
-                    <a href="@Nav.ToConsoleHref("/operate/publishing/quick")">Publish a database table</a>.
+                    honua-server serves a source table through one layer in one service, so this flow configures the
+                    service the dataset is already in. To serve the data from a new service,
+                    <a href="@Nav.ToConsoleHref("/operate/publishing/quick")">publish a table</a> into it.
                 </p>
                 <div class="console-action-row">
                     <button type="button" class="console-button console-button-secondary" @onclick="() => GoToStep(FlowStep.AddData)">Back</button>
-                    <button type="button" class="console-button" disabled="@(_flow.EnabledProtocols.Count == 0)" @onclick="() => GoToStep(FlowStep.GoLive)" data-continue-golive>
-                        Review &amp; publish →
-                    </button>
+                    <button type="button" class="console-button" disabled="@(_flow.EnabledProtocols.Count == 0)" @onclick="() => GoToStep(FlowStep.Style)">Continue to style →</button>
+                </div>
+            </text>)
+            break;
+
+        case FlowStep.Style:
+            @StepShell(FlowStep.Style, new("④ Style", "Style this dataset", "Style this dataset"), @<text>
+                <p class="console-muted">Go live does not apply the style you pick here: honua-server has no operation that binds a catalog style to a layer. Pick a shared style to open it in the style editor, or skip this step.</p>
+                <div class="studio-field-grid">
+                    <label class="studio-form-label">
+                        <span>Style</span>
+                        <select class="console-input" @bind="_flow.StyleId">
+                            <option value="">Default style</option>
+                            @foreach (var style in _styles)
+                            {
+                                <option value="@style.StyleId">@style.Label</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+                @if (_styleBinding is { } sb)
+                {
+                    <p class="console-muted" data-style-binding>@sb</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(_flow.StyleId))
+                {
+                    <p><a class="console-link" href="@Nav.ToConsoleLinkHref(StyleEditorHref)">Edit this shared catalog style →</a></p>
+                }
+                <div class="console-action-row">
+                    <button type="button" class="console-button console-button-secondary" @onclick="() => GoToStep(FlowStep.Publish)">Back</button>
+                    <button type="button" class="console-button" @onclick="() => GoToStep(FlowStep.GoLive)">Continue to go live →</button>
                 </div>
             </text>)
             break;
 
         case FlowStep.GoLive:
-            <GoLiveStep Flow="_flow" OnBack="() => GoToStep(FlowStep.Publish)" />
+            <GoLiveStep Flow="_flow" OnBack="() => GoToStep(FlowStep.Style)" />
             break;
     }
 </section>
@@ -151,9 +146,7 @@
     [Parameter] public string? InitialStep { get; set; }
 
     private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-    private string FileImportHref => ConsoleWorkspaceFeatures.IsEnabled(Configuration)
-        ? "/operate/resources/import/task"
-        : "/operate/resources/import";
+    private bool ConversationEnabled => ServiceProvider.GetService<ConsoleConversationOptions>()?.Enabled ?? true;
 
     private sealed record StepFrame(string? LegacyKicker, string? LegacyTitle, string V4Title);
 
@@ -168,35 +161,20 @@
                   @body
               </article>;
 
-    private RenderFragment ExistingDatasetForm => @<text>
-        <p class="console-muted">Already published a layer? Pick it below to update its enabled protocols and visibility.</p>
-        <div class="studio-field-grid">
-            <label>
-                <span>Published layer</span>
-                <select class="console-input" aria-label="Published layer" @bind="_selectedExistingResource" data-existing-resource-select>
-                    <option value="">Select a layer…</option>
-                    @foreach (var resource in _resourceOptions)
-                    {
-                        <option value="@resource.Id">@resource.Label</option>
-                    }
-                </select>
-            </label>
-        </div>
-        <div class="console-action-row">
-            <button type="button" class="console-button console-button-secondary" disabled="@string.IsNullOrWhiteSpace(_selectedExistingResource)" @onclick="ContinueExistingResource" data-existing-resource-continue>
-                Configure protocols →
-            </button>
-        </div>
-    </text>;
-
     private readonly DataToPublishFlowState _flow = new();
 
     private IReadOnlyList<AddDataIntake.IntakeOption> _connectionOptions = [];
     private IReadOnlyList<AddDataIntake.IntakeOption> _resourceOptions = [];
     private IReadOnlyList<string> _supportedExtensions = [];
-    private string _selectedExistingResource = string.Empty;
+    private IReadOnlyList<StudioMapStyleOption> _styles = [];
+    private bool _intakeLoaded;
+
     private string? _missingBinding;
+    private string? _styleBinding;
     private OperateServicesView _layers = new([], []);
+
+    private static readonly FlowStep[] RailSteps =
+        [FlowStep.AddData, FlowStep.Resource, FlowStep.Publish, FlowStep.Style, FlowStep.GoLive];
 
     protected override async Task OnInitializedAsync()
     {
@@ -216,20 +194,24 @@
             .Select(layer => new AddDataIntake.IntakeOption(layer.CanonicalResourceId, layer.CanonicalResourceName))
             .ToArray();
 
-        if (connectionsView.CapabilityStates.Count > 0 || _layers.CapabilityStates.Count > 0)
-        {
-            _missingBinding = "Some data sources could not be read. Review your environment connection or sign in again.";
-        }
+        _intakeLoaded = connectionsView.CapabilityStates.Count == 0 && _layers.CapabilityStates.Count == 0;
+        if (!_intakeLoaded) _missingBinding = "The data sources could not be read. Review your connection or sign in again before choosing data.";
 
         if (!string.IsNullOrWhiteSpace(InitialResource))
         {
-            _selectedExistingResource = InitialResource.Trim();
             _flow.Source.Mode = AddDataMode.ExistingResource;
-            _flow.Source.Reference = _selectedExistingResource;
+            _flow.Source.Reference = InitialResource.Trim();
             if (string.Equals(InitialStep, "publish", StringComparison.OrdinalIgnoreCase))
             {
                 ContinueToPublish();
             }
+        }
+
+        var styleCatalog = await StyleData.GetStyleCatalogAsync();
+        _styles = styleCatalog.Styles;
+        if (styleCatalog.Issue is { } issue)
+        {
+            _styleBinding = $"{issue.State}: {issue.Detail}";
         }
     }
 
@@ -245,20 +227,28 @@
         };
     }
 
-    private void ContinueExistingResource()
+    private void OnSourceChosen(AddDataIntake.DataSourceIntake intake)
     {
-        if (string.IsNullOrWhiteSpace(_selectedExistingResource)) return;
-        _flow.Source.Mode = AddDataMode.ExistingResource;
-        _flow.Source.Reference = _selectedExistingResource;
-        ContinueToPublish();
+        if (intake.Mode == AddDataMode.Table)
+        {
+            // The canonical publish-layer form is bound to the same server draft as chat.
+            Nav.NavigateTo(Nav.ToConsoleHref("/operate/publishing/quick"));
+            return;
+        }
+
+        _flow.Source.Mode = intake.Mode;
+        _flow.Source.Reference = intake.Reference;
     }
+
+    private bool CanContinueToPublish =>
+        _flow.Source.Mode == AddDataMode.ExistingResource && !string.IsNullOrWhiteSpace(_flow.Source.Reference);
 
     private void ContinueToPublish()
     {
         var resourceId = _flow.Source.Reference!;
         if (_layers.FindExposures(resourceId).FirstOrDefault() is not { } current)
         {
-            _missingBinding = "No published layer was found for this dataset.";
+            _missingBinding = "honua-server reports no published layer for this dataset, so it cannot go live from here.";
             return;
         }
 
@@ -288,4 +278,31 @@
     }
 
     private void GoToStep(FlowStep step) => _flow.Step = step;
+
+    private string StyleEditorHref =>
+        string.IsNullOrWhiteSpace(_flow.StyleId)
+            ? "/studio/styles"
+            : $"/studio/styles/{Uri.EscapeDataString(_flow.StyleId)}";
+
+    private string RailStateClass(FlowStep step)
+    {
+        var currentIndex = Array.IndexOf(RailSteps, _flow.Step);
+        var stepIndex = Array.IndexOf(RailSteps, step);
+        if (stepIndex < currentIndex)
+        {
+            return "data-publish-flow__rail-step--done";
+        }
+
+        return step == _flow.Step ? "data-publish-flow__rail-step--current" : string.Empty;
+    }
+
+    private static string StepLabel(FlowStep step) => step switch
+    {
+        FlowStep.AddData => "Add data",
+        FlowStep.Resource => "Dataset",
+        FlowStep.Publish => "Publish",
+        FlowStep.Style => "Style",
+        FlowStep.GoLive => "Go live",
+        _ => step.ToString(),
+    };
 }

@@ -84,7 +84,8 @@ public sealed class OperationsAndJargonOverhaulTests
 
         var page = ctx.Render<CatalogPage>();
         page.WaitForAssertion(() => Assert.Single(client.Requests));
-        Assert.Null(page.Find("[data-catalog-filter-form]").GetAttribute("method"));
+        Assert.Equal("get", page.Find("[data-catalog-filter-form]").GetAttribute("method"));
+        Assert.Equal("/catalog", page.Find("[data-catalog-filter-form]").GetAttribute("action"));
 
         page.Find("[data-catalog-filter='q']").Input("parcels");
         page.WaitForAssertion(() => Assert.Equal("parcels", client.Requests[^1].Query));

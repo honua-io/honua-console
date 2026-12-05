@@ -202,8 +202,8 @@
             else
             {
                 <div class="console-panel @(test.Succeeded ? "console-state-success" : "console-state-warning")" role="status" data-rule-test-result>
-                    <p class="console-kicker">Dry-run test</p>
-                    <p>@(test.Succeeded ? "Validation passed. No alert was sent and the rule remains disabled." : "Validation failed. The rule was not enabled.")</p>
+                    <p class="console-kicker">Non-production test</p>
+                    <p>@(test.Succeeded ? "Draft validation passed. No event was emitted and the rule remains disabled." : "Draft validation failed. The rule was not enabled.")</p>
                     @foreach (var error in test.Errors) { <p>@error</p> }
                     @foreach (var warning in test.Warnings) { <p>@warning</p> }
                 </div>

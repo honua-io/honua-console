@@ -64,16 +64,17 @@ async function supportFixture(options: { v4Enabled: boolean }) {
 }
 
 async function checkPendingSubmission(page: Page, fixture: Awaited<ReturnType<typeof supportFixture>>, context: { v4Enabled: boolean; testInfo: TestInfo }) {
-  await page.getByLabel('Requested action', { exact: true }).fill('Diagnose synthetic errors');
-  await page.getByLabel('Symptoms', { exact: true }).fill('Synthetic failure');
-  await page.getByLabel('Symptoms', { exact: true }).blur();
+  await page.getByLabel('Summary', { exact: true }).fill('Diagnose synthetic errors');
+  await page.getByLabel('Details', { exact: true }).fill('Synthetic failure');
+  await page.getByLabel('Details', { exact: true }).blur();
   await expect(page.getByRole('button', { name: 'Submit ticket', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Submit ticket', exact: true }).click();
   await expect.poll(fixture.captureCount).toBe(2);
+  await page.locator('[data-support-advanced] > summary').click();
   for (const [role, name] of [
-    ['combobox', 'Severity'], ['textbox', 'Service'], ['textbox', 'Requested action'],
-    ['combobox', 'Allowed access mode'], ['spinbutton', 'Access TTL (minutes)'],
-    ['textbox', 'Scoped telemetry key (optional)'], ['textbox', 'Symptoms'],
+    ['combobox', 'Urgency'], ['textbox', 'Affected area or service'], ['textbox', 'Summary'],
+    ['combobox', 'Remote support access'], ['spinbutton', 'Access duration (minutes)'],
+    ['textbox', 'Diagnostic telemetry key (optional)'], ['textbox', 'Details'],
   ] as const) {
     await expect(page.getByRole(role, { name, exact: true })).toBeDisabled();
   }
@@ -83,9 +84,9 @@ async function checkPendingSubmission(page: Page, fixture: Awaited<ReturnType<ty
   });
   fixture.releaseCapture();
   await expect(page.getByRole('alert')).toContainText('In-product support is not configured');
-  await expect(page.getByLabel('Requested action', { exact: true })).toBeEnabled();
-  await expect(page.getByLabel('Requested action', { exact: true })).toHaveValue('Diagnose synthetic errors');
-  await expect(page.getByLabel('Symptoms', { exact: true })).toHaveValue('Synthetic failure');
+  await expect(page.getByLabel('Summary', { exact: true })).toBeEnabled();
+  await expect(page.getByLabel('Summary', { exact: true })).toHaveValue('Diagnose synthetic errors');
+  await expect(page.getByLabel('Details', { exact: true })).toHaveValue('Synthetic failure');
 }
 
 for (const v4Enabled of [false, true]) {

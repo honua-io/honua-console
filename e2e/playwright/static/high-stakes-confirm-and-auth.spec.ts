@@ -66,14 +66,15 @@ function createdApiKeyPayload() {
 
 class HighStakesApiFixture {
   accessPutCount = 0;
+  createdKeyPermissions: string[] = [];
 
   async attach(page: Page) {
     await page.route(`${origin}/api/v1/admin/services**`, route => this.handleService(route));
-    await page.route(`${origin}/api/v1/admin/api-keys**`, route => route.fulfill(
-      route.request().method() === 'POST'
-        ? { status: 201, json: createdApiKeyPayload() }
-        : { json: { success: true, data: [] } },
-    ));
+    await page.route(`${origin}/api/v1/admin/api-keys**`, route => {
+      if (route.request().method() !== 'POST') return route.fulfill({ json: { success: true, data: [] } });
+      this.createdKeyPermissions = route.request().postDataJSON().permissions;
+      return route.fulfill({ status: 201, json: createdApiKeyPayload() });
+    });
   }
 
   private async handleService(route: Route) {
@@ -113,13 +114,15 @@ async function verifyAnonymousWriteConfirmation(page: Page, api: HighStakesApiFi
   await expect.poll(() => api.accessPutCount).toBe(1);
 }
 
-async function verifyApiKeyCopyReveal(page: Page) {
+async function verifyApiKeyCopyReveal(page: Page, api: HighStakesApiFixture) {
   await page.goto(`${origin}/console/operate/settings/api-keys`);
   await page.getByLabel('Name', { exact: true }).fill('CI Deploy');
-  await page.getByLabel('Permissions', { exact: true }).fill('admin:read');
+  await page.locator('[data-apikey-custom-details] > summary').click();
+  await page.getByLabel('Permissions (comma-separated)', { exact: true }).pressSequentially('admin:read');
   await page.getByRole('button', { name: 'Create key', exact: true }).click();
   await expect(page.locator('#api-key-secret')).toHaveValue('hn_live_secret_value_12345');
   await expect(page.locator('[data-console-copy]')).toBeVisible();
+  expect(api.createdKeyPermissions).toEqual(['admin:read']);
 }
 
 test('anonymous /environments/new avoids redirect loops and /console/catalog preserves pathbase', async ({ page }) => {
@@ -143,5 +146,5 @@ test('high-stakes anonymous write requires confirmation and API key secret offer
   const api = new HighStakesApiFixture();
   await api.attach(page);
   await verifyAnonymousWriteConfirmation(page, api);
-  await verifyApiKeyCopyReveal(page);
+  await verifyApiKeyCopyReveal(page, api);
 });

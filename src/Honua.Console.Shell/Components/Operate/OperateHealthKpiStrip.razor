@@ -5,7 +5,7 @@
         <div class="console-panel-heading">
             <div>
                 <p class="console-kicker">System status</p>
-                <h3>@View.Overall.Label</h3>
+                <h2>@View.Overall.Label</h2>
             </div>
             <span class="console-status @View.Overall.CssClass">@HealthyCheckCount / @View.Health.Entries.Count checks</span>
         </div>
@@ -20,7 +20,7 @@
         <div class="console-panel-heading">
             <div>
                 <p class="console-kicker">Serving requests</p>
-                <h3>@TotalProtocolRequests.ToString("N0")</h3>
+                <h2>@TotalProtocolRequests.ToString("N0")</h2>
             </div>
             <span class="console-status @(View.ServingLatency.HasBreach ? "console-state-warning" : "console-state-success")">@View.ServingLatency.Rows.Count protocols</span>
         </div>
@@ -37,7 +37,7 @@
         <div class="console-panel-heading">
             <div>
                 <p class="console-kicker">Database &amp; cache</p>
-                <h3>@View.Database.PoolUtilization.DisplayValue pool</h3>
+                <h2>@View.Database.PoolUtilization.DisplayValue pool</h2>
             </div>
             <span class="console-status @View.Database.CacheHitRatio.Status.CssClass">@View.Database.CacheHitRatio.DisplayValue cache</span>
         </div>
@@ -54,7 +54,7 @@
         <div class="console-panel-heading">
             <div>
                 <p class="console-kicker">Jobs &amp; alerts</p>
-                <h3>@View.Geoprocessing.TotalActive active jobs</h3>
+                <h2>@View.Geoprocessing.TotalActive active jobs</h2>
             </div>
             <span class="console-status @View.AlertDispatch.Status.CssClass">@View.AlertDispatch.Status.Label</span>
         </div>

@@ -8,7 +8,7 @@ public sealed class ConsoleNavigationContextTests
     [InlineData("environments", "Environments")]
     [InlineData("support", "Support")]
     [InlineData("release-notes", "Release notes")]
-    [InlineData("operate/health", "Health & Metrics")]
+    [InlineData("operate/health", "Health")]
     [InlineData("operate/jobs/job-abc", "job-abc")]
     [InlineData("studio/styles", "Styles")]
     [InlineData("operate/connections/new/object-storage", "Object storage")]

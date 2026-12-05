@@ -92,7 +92,7 @@
                         <li>In the trust policy, allow this installation's AWS principal to call <code>sts:AssumeRole</code> with condition <code>sts:ExternalId</code> equal to <code>@setup.ExternalId</code>.</li>
                         <li>Grant read-only permissions: <code>s3:GetObject</code> on <code>@ObjectResourceArn</code>, plus <code>s3:ListBucket</code>, <code>s3:GetBucketLocation</code>, and <code>s3:GetBucketRequestPayment</code> on <code>@BucketResourceArn</code>.</li>
                     </ol>
-                    <p>To enable the one-click role link, ask your Honua administrator to configure an HTTPS CloudFormation role template URL in server settings.</p>
+                    <p>To enable the quick-create link, an administrator can set <code>Connections__ObjectStorage__QuickCreateTemplateUrl</code> to an HTTPS CloudFormation template URL.</p>
                 </div>
             }
         }

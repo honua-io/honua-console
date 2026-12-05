@@ -16,7 +16,7 @@ public sealed class ConsoleSettingsV4Tests
     {
         using var context = Context(new ConsoleV4Options { Enabled = enabled }, new([new("api", "Server", "Admin API version", "1", "Server runtime", false, "None", "/api/v1/admin/version")], []));
         var page = context.Render<OperateSettingsPage>();
-        Assert.Equal("Server Settings", page.Find("h1").TextContent);
+        Assert.Equal("Settings", page.Find("h1").TextContent);
         Assert.Equal(["Category", "Setting", "Current value", "Scope"], page.FindAll("[data-server-info-table] th").Select(cell => cell.TextContent));
         Assert.All(page.FindAll("[data-server-info-table] thead th"), header => Assert.Equal("col", header.GetAttribute("scope")));
         Assert.Equal(["Server", "Admin API version", "1", "Server runtime"], page.FindAll("[data-server-info-table] tbody td").Select(cell => cell.TextContent));

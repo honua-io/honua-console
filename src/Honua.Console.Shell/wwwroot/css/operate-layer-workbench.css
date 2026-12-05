@@ -121,11 +121,11 @@
     box-shadow: var(--c-focus-ring);
 }
 
-:is(.layer-fields-panel, .layer-style-builder, .layer-settings-panel, .layer-relationships-panel) input[type="checkbox"],
-:is(.layer-fields-panel, .layer-style-builder, .layer-settings-panel, .layer-relationships-panel) input[type="radio"] {
+:is(.layer-fields-panel, .layer-style-builder, .layer-style-card, .layer-settings-panel, .layer-relationships-panel) input[type="checkbox"],
+:is(.layer-fields-panel, .layer-style-builder, .layer-style-card, .layer-settings-panel, .layer-relationships-panel) input[type="radio"] {
     accent-color: var(--c-accent);
-    width: 16px;
-    height: 16px;
+    width: 24px;
+    height: 24px;
     flex-shrink: 0;
     cursor: pointer;
 }

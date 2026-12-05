@@ -1,7 +1,7 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Validation
 
-<main class="sfb-canvas-pane" aria-label="Form design canvas" data-sfb-canvas>
+<section class="sfb-canvas-pane" aria-label="Form design canvas" data-sfb-canvas>
     <div class="sfb-canvas-scroll">
         <div class="sfb-canvas-sheet @(Selection.Kind == FormBuilderSelectionKind.Form ? "is-form-selected" : null)"
              @ondragover:preventDefault
@@ -196,7 +196,7 @@
                                OnEdited="OnEdited"
                                OnOpenFormPolicySettings="OnOpenFormPolicySettings" />
     </div>
-</main>
+</section>
 
 @code {
     private RenderFragment FieldCards(IReadOnlyList<CanvasFieldItem> items) => @<text>

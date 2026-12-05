@@ -13,24 +13,6 @@ namespace Honua.Console.Shell.Tests;
 public sealed class PublishAndExportOverhaulTests
 {
     [Fact]
-    public void AddDataHub_RendersThreeCleanCardsWithoutDeadStyleStep()
-    {
-        using var ctx = new BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
-        ctx.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-        ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
-        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new OverhaulOperateDataSource());
-
-        var cut = ctx.Render<DataToPublishFlow>();
-
-        Assert.NotNull(cut.Find("[data-add-data-card='table']"));
-        Assert.NotNull(cut.Find("[data-add-data-card='file']"));
-        Assert.NotNull(cut.Find("[data-add-data-card='remote']"));
-        Assert.DoesNotContain("Go live does not apply the style", cut.Markup, StringComparison.Ordinal);
-        Assert.Empty(cut.FindAll("[data-step-rail]"));
-    }
-
-    [Fact]
     public void PublishLayerPage_ProvidesExistingServiceDropdownRemovesSaveDraftAndPreselectsConnectionTable()
     {
         using var ctx = new BunitContext();

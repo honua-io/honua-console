@@ -18,7 +18,7 @@ await runV4PagePresentation({
       assert.ok(await page.getByRole("heading", { name: "Layer overrides are not available", level: 3 }).isVisible());
     } else {
       assert.equal(await page.locator("[data-layer-style-popup], [data-layer-style-drawing]").count(), 2);
-      assert.equal(await page.getByRole("button", { name: "Save override" }).count(), 1);
+      assert.equal(await page.getByRole("button", { name: "Save style & popups" }).count(), 1);
       assert.equal(await page.locator("[data-layer-style].console-panel").count(), 0);
       if (name.endsWith("-saved")) assert.ok(await page.locator("[data-layer-style-saved]").isVisible());
     }

@@ -105,6 +105,11 @@ public sealed class ConsoleUxWalkthroughTests
         ctx.Services.AddSingleton<IConsoleAlertInboxClient>(new StubAlertInboxClient());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
 
+        var nav = ctx.Render<ConsoleTopNavigation>(parameters => parameters.Add(p => p.Groups, ConsoleNavigation.Groups));
+        var releasesLink = nav.Find("a[href='/operate/releases']");
+        Assert.Equal("opt-in-off", releasesLink.GetAttribute("data-capability-state"));
+        Assert.Contains("Preview · Off", releasesLink.TextContent, StringComparison.Ordinal);
+
         var alertsPage = ctx.Render<OperateAlertRulesPage>();
         Assert.Contains("Preview feature (off by default)", alertsPage.Markup, StringComparison.Ordinal);
         Assert.Contains("alerts.geofence", alertsPage.Markup, StringComparison.Ordinal);

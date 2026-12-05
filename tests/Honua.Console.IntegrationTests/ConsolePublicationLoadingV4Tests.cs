@@ -108,19 +108,15 @@ public sealed class ConsolePublicationLoadingV4Tests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.V4)]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    public void EnvironmentNameUnderV4HasItsOwnElementInsideTheConversationHeaderTarget(ConsolePresentationMode mode)
+    [InlineData(ConsolePresentationMode.V4, 1)]
+    [InlineData(ConsolePresentationMode.Legacy, 0)]
+    public void EnvironmentNameUnderV4HasItsOwnElementInsideTheConversationHeaderTarget(ConsolePresentationMode mode, int nameElements)
     {
         using var context = ConsolePublicationRenderFixture.PublicationLayoutContext(new PublicationNavigationSource());
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = mode == ConsolePresentationMode.V4 });
-        context.Services.AddSingleton<IConsoleEnvironmentProfileStore>(new InMemoryConsoleEnvironmentProfileStore([
-            new ConsoleEnvironmentProfile { Id = "prod", DisplayName = "Production", ServerBaseUri = new Uri("https://prod.example/") },
-            new ConsoleEnvironmentProfile { Id = "stage", DisplayName = "Staging", ServerBaseUri = new Uri("https://stage.example/") }
-        ]));
         var header = context.Render<ConsoleTopNavigation>();
         var target = header.Find("[data-workspace-header-target]");
-        Assert.Single(target.QuerySelectorAll("[data-environment-name]"));
-        Assert.Equal("Production", target.TextContent.Trim());
+        Assert.Equal(nameElements, target.QuerySelectorAll("[data-environment-name]").Length);
+        Assert.Equal("Choose an environment", target.TextContent.Trim());
     }
 }

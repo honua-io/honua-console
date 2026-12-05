@@ -32,7 +32,10 @@ public sealed class RemovedOperateEntryPointsRenderTests
         Assert.DoesNotContain(hrefs, href => href!.EndsWith("/extrusion") || href.EndsWith("/subtypes") || href.EndsWith("/discovery"));
         Assert.Equal("/console/operate/exports/new?serviceId=cadastre&layerId=0&name=Parcels",
             page.Find("[data-layer-export-link]").GetAttribute("href"));
-        if (enabled) CatalogAdminPreview.Capture("data-layer-detail-unbound", page.Markup);
+        if (!enabled) return;
+        page.Find("#layer-fields-tab").Click();
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-fields-unbound]")));
+        CatalogAdminPreview.Capture("data-layer-detail-unbound", page.Markup);
     }
 
     [Theory]

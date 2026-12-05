@@ -110,9 +110,9 @@ public sealed class ConsoleHomeInventoryRenderTests
         var home = context.Render<ConsoleHomePage>();
         home.WaitForAssertion(() => Assert.Equal(1, source.ServiceReads));
         await profiles.ActivateProfileAsync("second");
-        home.WaitForAssertion(() => Assert.Equal("500", home.Find("[data-kpi='services'] .console-kpi-value").TextContent.Trim()));
+        home.WaitForAssertion(() => Assert.Equal("500", home.Find(".console-home-inventory .console-metric-value").TextContent.Trim()));
         source.ReleaseNext(OperateSectionResult<HonuaAdminServicePage>.Allowed(new() { Total = 99 }));
-        home.WaitForAssertion(() => Assert.Equal("500", home.Find("[data-kpi='services'] .console-kpi-value").TextContent.Trim()));
+        home.WaitForAssertion(() => Assert.Equal("500", home.Find(".console-home-inventory .console-metric-value").TextContent.Trim()));
         Assert.Equal(2, source.ServiceReads);
     }
 
@@ -123,8 +123,8 @@ public sealed class ConsoleHomeInventoryRenderTests
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(new PublicationNavigationSource());
         context.Services.AddSingleton<IConsoleFolderClient>(new FolderReads());
         var home = context.Render<ConsoleHomePage>();
-        home.WaitForAssertion(() => Assert.Equal("500", home.Find("[data-kpi='services'] .console-kpi-value").TextContent.Trim()));
-        Assert.True(home.Markup.IndexOf("data-home-kpis", StringComparison.Ordinal)
+        home.WaitForAssertion(() => Assert.Equal("500", home.Find(".console-home-inventory .console-metric-value").TextContent.Trim()));
+        Assert.True(home.Markup.IndexOf("home-inventory-heading", StringComparison.Ordinal)
             < home.Markup.IndexOf("data-open-inbox", StringComparison.Ordinal));
         CatalogAdminPreview.Capture("home-inventory-v4", home.Markup);
     }
@@ -137,8 +137,9 @@ public sealed class ConsoleHomeInventoryRenderTests
         var source = new PublicationNavigationSource();
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var home = context.Render<ConsoleHomePage>();
-        home.WaitForAssertion(() => Assert.Equal("Overview", home.Find("h1").TextContent.Trim()));
-        Assert.Single(home.FindAll("[data-home-kpis]"));
+        home.WaitForAssertion(() => Assert.Equal("Welcome", home.Find("h1").TextContent.Trim()));
+        Assert.Empty(home.FindAll(".console-home-inventory"));
+        Assert.Equal(0, source.ServiceReads);
         CatalogAdminPreview.Capture("home-inventory-legacy", home.Markup);
     }
 

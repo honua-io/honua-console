@@ -109,10 +109,10 @@ public sealed class ConsoleVocabularyRenderTests
     public void Navigation_UsesDatasetsConnectionsUsersAndRoles()
     {
         var entries = ConsoleNavigation.Groups.SelectMany(group => group.Destinations).ToArray();
-        Assert.Equal("Services & Layers", Assert.Single(entries, entry => entry.Path == "/operate/services").Label);
+        Assert.Equal("Datasets", Assert.Single(entries, entry => entry.Path == "/operate/data").Label);
         Assert.Equal("Connections", Assert.Single(entries, entry => entry.Path == "/operate/connections").Label);
         Assert.Equal("Users", Assert.Single(entries, entry => entry.Path == "/operate/access/members").Label);
-        Assert.Equal("Roles & Permissions", Assert.Single(entries, entry => entry.Path == "/operate/access").Label);
+        Assert.Equal("Roles", Assert.Single(entries, entry => entry.Path == "/operate/access").Label);
     }
 
     [Fact]

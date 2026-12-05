@@ -14,19 +14,26 @@ public partial class OperatePublishLayerPage
     [SupplyParameterFromQuery(Name = "table")]
     public string? ImportedTable { get; set; }
 
-    private (string? ConnectionId, string? Schema, string? Table)? _importSelection;
+    private (string? ConnectionId, string? Schema, string? Table) _importSelection;
+    private bool _importSelectionApplied;
     private string? _importSelectionNotice;
     private int _connectionChoiceVersion;
 
+    private (string? ConnectionId, string? Schema, string? Table) QueryImportSelection =>
+        (InitialConnectionId, ImportedSchema, ImportedTable);
+
+    // Recorded before the connection load yields, so a query change during that load is still seen as a change.
+    protected override void OnInitialized() => _importSelection = QueryImportSelection;
+
     protected override Task OnParametersSetAsync()
     {
-        var selection = (ConnectionId: InitialConnectionId, Schema: ImportedSchema, Table: ImportedTable);
-        if (_importSelection == selection) return Task.CompletedTask;
+        var selection = QueryImportSelection;
+        if (_importSelectionApplied && _importSelection == selection) return Task.CompletedTask;
+        var queryChanged = _importSelection != selection;
         _importSelection = selection;
-        _connectionChoiceVersion++;
-        _connectionId = string.Empty;
-        ClearTableChoice();
-        _tableLoad.Reset();
+        _importSelectionApplied = true;
+        if (queryChanged) ResetConnectionChoice();
+        if (!string.IsNullOrEmpty(_connectionId)) return Task.CompletedTask;
         _importSelectionNotice = string.IsNullOrWhiteSpace(selection.Schema) || string.IsNullOrWhiteSpace(selection.Table)
             ? null
             : string.IsNullOrWhiteSpace(selection.ConnectionId)
@@ -35,16 +42,24 @@ public partial class OperatePublishLayerPage
         return ApplyInitialConnectionSelectionAsync();
     }
 
+    private void ResetConnectionChoice()
+    {
+        _connectionChoiceVersion++;
+        _connectionId = string.Empty;
+        ClearTableChoice();
+        _tableLoad.Reset();
+    }
+
     private async Task ApplyInitialConnectionSelectionAsync()
     {
-        if (string.IsNullOrWhiteSpace(InitialConnectionId) || _connections.Count == 0)
+        if (string.IsNullOrWhiteSpace(InitialConnectionId) || _connections.Count == 0 || !string.IsNullOrEmpty(_connectionId))
         {
             return;
         }
 
         var match = _connections.FirstOrDefault(connection =>
             string.Equals(connection.Id, InitialConnectionId, StringComparison.OrdinalIgnoreCase));
-        if (match is null || string.Equals(_connectionId, match.Id, StringComparison.OrdinalIgnoreCase))
+        if (match is null)
         {
             return;
         }
