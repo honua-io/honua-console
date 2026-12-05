@@ -214,7 +214,9 @@ public sealed class ConsoleNavigationRenderTests
         var groups = ConsoleNavigation.VisibleGroups(new ConfiguredConsoleProductMode(ConsoleProductMode.Full),
             new ConsoleCapabilityManifest([ConsoleCapabilityKeys.PersistentCatalog]),
             ConsoleNavigation.Definitions(new CatalogAdminOptions { Enabled = true }));
-        Assert.Equal(["Overview", "Data & Services", "Catalogs", "Operations", "Security & Access", "Settings"], groups.Select(group => group.Name));
+        Assert.Equal(["Overview", "Data & Services", "Studio", "Catalogs", "Operations", "Security & Access", "Settings"], groups.Select(group => group.Name));
+        Assert.Contains(groups.Single(group => group.Name == "Catalogs").Destinations, entry => entry.Path == "/share/manage");
+        Assert.DoesNotContain(groups.Single(group => group.Name == "Data & Services").Destinations, entry => entry.Path == "/share/manage");
         Assert.Equal("Content", groups.SelectMany(group => group.Destinations).First(entry => entry.Path == "/catalog").Label);
         Assert.Contains(groups.Single(group => group.Name == "Catalogs").Destinations, entry => entry.Path == "/operate/catalogs");
     }

@@ -13,17 +13,20 @@ namespace Honua.Console.Shell.Tests;
 public sealed class ConsoleOverhaulShellAndSettingsTests
 {
     [Fact]
-    public void NavigationGroups_HaveFiveCleanNonOverlappingSectionsIncludingFormBuilderAndSecurity()
+    public void NavigationGroups_HaveCleanNonOverlappingSectionsIncludingFormBuilderAndSecurity()
     {
         var groups = ConsoleNavigation.Groups;
         Assert.Equal(
-            ["Overview", "Data & Services", "Operations", "Security & Access", "Settings"],
+            ["Overview", "Data & Services", "Studio", "Operations", "Security & Access", "Settings"],
             groups.Select(group => group.Name).ToArray());
+        Assert.DoesNotContain(ConsoleNavigation.EnabledGroups(new CatalogAdminOptions(), configuration: null), group => group.Name == "Studio");
 
         var allPaths = groups.SelectMany(group => group.Destinations).Select(destination => destination.Path).ToArray();
         Assert.Equal(allPaths.Length, allPaths.Distinct(StringComparer.OrdinalIgnoreCase).Count());
 
         Assert.Contains("/studio/form", allPaths);
+        Assert.Contains("/studio/processes", allPaths);
+        Assert.Contains("/share/public", allPaths);
         Assert.Contains("/operate/access/members", allPaths);
         Assert.Contains("/operate/access", allPaths);
         Assert.Contains("/operate/settings/api-keys", allPaths);
