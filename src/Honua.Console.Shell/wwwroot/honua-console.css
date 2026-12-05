@@ -9569,3 +9569,8 @@ button.console-chip:focus-visible {
     font-weight: 600;
     margin-bottom: 1rem;
 }
+
+:where(.console-tabs) [role="tab"] {
+    min-height: 32px;
+    padding: 6px 14px;
+}
