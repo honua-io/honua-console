@@ -470,10 +470,6 @@
             }
             else
             {
-                @* Scope item 6 (console#292): an informational finding still gets a next
-                   step — it just is not proposable through the approval gateway. Route to
-                   the deploy operation it pins when known, else the correlated evidence
-                   timeline, so no finding is a dead end. *@
                 <section class="operate-metric-recommendations">
                     <a class="console-button console-button-secondary" data-investigate-finding="@finding.Id"
                        href="@ConsoleNavigation.ToConsoleLinkHref(finding.InvestigateHref)">
@@ -1033,7 +1029,7 @@
     {
         true => "Durable override",
         false => "Default settings (not yet changed)",
-        null => "Default settings"
+        null => "Not reported by the server"
     };
 
     private static bool IsKnownMode(string? mode) =>

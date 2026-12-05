@@ -7,9 +7,8 @@
 @inject IRbacAccessDataSource RbacData
 @inject IServiceProvider Services
 
-@* Settings > Access > Members: the members table (role/scope/
-   last-active/source) and the pending-invitations list. People are added in the identity provider, not here. Binds to the server-owned Console
-   metadata/RBAC contract (honua-server#1162); renders missing-binding when unconfigured (Charter §11). *@
+@* Settings > Access > Members: the members table and pending invitations. People are added in the
+   identity provider, not here. Renders missing-binding when no server is configured. *@
 
 <section class="console-page rbac-members" data-rbac-members>
     @if (V4Enabled)

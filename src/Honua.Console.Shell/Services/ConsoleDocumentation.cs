@@ -7,6 +7,6 @@ public static class ConsoleDocumentation
     public const string Home = "https://honua.io/docs/";
 
     public static string ConsoleVersion { get; } =
-        (typeof(ConsoleDocumentation).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown")
+        ((Assembly.GetEntryAssembly() ?? typeof(ConsoleDocumentation).Assembly).GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown")
             .Split('+')[0];
 }

@@ -64,7 +64,7 @@ public sealed class ConsoleActivityPresentationTests
     }
 
     [Fact]
-    public void ImportCompletedReadsAsASentenceWithTheReportLink()
+    public void ImportCompletedReadsAsASentence()
     {
         var import = Row("UserId") with
         {
@@ -80,7 +80,7 @@ public sealed class ConsoleActivityPresentationTests
         Assert.Equal("oidc|abc123", actor.Subject);
         Assert.Equal("Imported", ConsoleActivityPresentation.ActionText(import));
         Assert.Equal("parks.geojson into honua_data.imported_parks: 3 stored, 0 rejected", ConsoleActivityPresentation.What(import));
-        Assert.Equal(("operate/data/imports/r-1", "import report"), ConsoleActivityPresentation.Reference(import));
+        Assert.DoesNotContain("operate/data/imports", ConsoleActivityPresentation.Reference(import)?.Href ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -230,6 +230,9 @@ public sealed record DeployPreflightBackupHookResponse
     [JsonPropertyName("configured")]
     public bool Configured { get; init; }
 
+    [JsonPropertyName("requiredForPendingSet")]
+    public bool RequiredForPendingSet { get; init; }
+
     [JsonPropertyName("ranForPendingSet")]
     public bool RanForPendingSet { get; init; }
 

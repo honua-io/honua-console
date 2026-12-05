@@ -17,7 +17,10 @@ public sealed record ConsoleActivityFeedQuery(ConsoleActivityActorFilter Actor, 
 
 public sealed record ConsoleActivityFeedPage(IReadOnlyList<ObservabilityAuditRecordResponse> Items, string? NextCursor);
 
-public sealed record ConsoleActivityActor(string Name, string Channel, string Kind, string? Subject = null);
+public sealed record ConsoleActivityActor(string Name, string Channel, string Kind)
+{
+    public string? Subject { get; init; }
+}
 
 public static class ConsoleActivityPresentation
 {
@@ -82,7 +85,7 @@ public static class ConsoleActivityPresentation
             ConsoleActivityActorFilter.ApiKey => new("API key", principal, "key"),
             ConsoleActivityActorFilter.System => new(principal, "System", "system"),
             _ when row.ActorType == "Anonymous" => new("Anonymous", "Not signed in", "person"),
-            _ => new(principal, "Person", "person", subject),
+            _ => new(principal, "Person", "person") { Subject = subject },
         };
     }
 
@@ -165,11 +168,6 @@ public static class ConsoleActivityPresentation
         row is not { Action: "operation.rejected", Outcome: "Denied" };
 
     public static (string Href, string Label)? Reference(ObservabilityAuditRecordResponse row) =>
-        DetailText(row, "reportId") is { } reportId
-            ? ($"operate/data/imports/{Uri.EscapeDataString(reportId)}", "import report")
-            : RecordReference(row);
-
-    private static (string Href, string Label)? RecordReference(ObservabilityAuditRecordResponse row) =>
         (row.ResourceType, Clean(row.ResourceId), Clean(row.CorrelationId)) switch
         {
             (ProposalResource, { } proposal, _) => (CorrelationIdRoutes.Resolve(CorrelationIdKind.ProposalId, proposal) + "&source=serving", "proposal"),

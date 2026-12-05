@@ -22,10 +22,10 @@ public sealed class ServiceReadAccessWarningTests
     }
 
     [Fact]
-    public void RolesThatDoNotExistLeaveOnlyAdministrators()
+    public void RolesThatDoNotExistDependOnTheIdentityProvider()
     {
         var warning = ServiceReadAccessWarning.Describe(false, ["gis-editor"], ExistingRoles);
 
-        Assert.Equal("None of these roles exists in this environment, so only administrators will be able to read this service.", warning);
+        Assert.Equal("None of these roles exists in Honua. Only administrators and users whose identity provider sends one of these roles will be able to read this service.", warning);
     }
 }

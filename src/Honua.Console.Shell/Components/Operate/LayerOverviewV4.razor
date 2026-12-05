@@ -4,7 +4,10 @@
 <ConsolePanel Title="Web services for this layer" HeadingId="layer-web-services-heading" Class="console-layer-web-services">
     <Actions><span class="console-muted">Service URLs · copy or open</span></Actions>
     <ChildContent>
-        <p class="console-muted" data-layer-endpoint-access>@AccessText</p>
+        @if (AccessText is { } accessText)
+        {
+            <p class="console-muted" data-layer-endpoint-access>@accessText</p>
+        }
         @if (Endpoints.Count == 0)
         {
             <p>No protocol endpoints were reported for the services that serve this layer.</p>
@@ -93,11 +96,11 @@
             .Where(endpoint => ConsoleServiceKind.ServesLayer(endpoint.Name, exposure.Layer))
             .Select(endpoint => (exposure.Service, endpoint))).ToArray();
 
-    private string AccessText => Exposures.Select(exposure => exposure.Service.AnonymousRead).Distinct().ToArray() switch
+    private string? AccessText => Exposures.Select(exposure => exposure.Service.AnonymousRead).Distinct().ToArray() switch
     {
         [true] => "Anyone can use these.",
         [false] => "Requires sign-in or an API key.",
-        [null] => "The server did not report who can use these.",
+        [] or [null] => null,
         _ => "Access differs by service; open each service's settings to check.",
     };
 

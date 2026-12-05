@@ -68,10 +68,10 @@ public sealed record DeployPreflightView(
 
 public static class DeployBackupHookPresentation
 {
-    public static string Describe(DeployPreflightBackupHookResponse? hook) => hook switch
+    public static string Describe(DeployPreflightBackupHookResponse hook) => hook switch
     {
-        null => "The server reports backup status when contract migrations are pending. None are pending now.",
         { Configured: false } => "No pre-migration backup command is configured on the server, so pending contract migrations run without a backup.",
+        { RequiredForPendingSet: false } => "A backup command is configured, but the server does not require it for the pending contract migrations.",
         { RanForPendingSet: false } => "A backup runs before the pending contract migrations.",
         { Succeeded: true } => "The backup for the pending contract migrations succeeded.",
         _ => $"The backup for the pending contract migrations failed ({hook.Outcome ?? "no reason reported"}). The migrations do not run until a backup succeeds.",

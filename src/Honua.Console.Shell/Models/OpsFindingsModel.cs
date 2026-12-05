@@ -20,7 +20,7 @@ public sealed record OpsFindingView(
 {
     public bool HasAction => RecommendedAction is not null;
 
-    public bool IsOpen => Severity.State is "critical" or "warning";
+    public bool IsOpen => Severity.State is not ("info" or "success" or "neutral");
 
     public string RuleLabel => OpsFindingsMapper.Humanize(Rule);
 
@@ -142,7 +142,7 @@ public static partial class OpsFindingsMapper
             "warning" => new OperateStatus("warning", "Warning: a condition that may degrade service if unaddressed."),
             "info" => new OperateStatus("info", "Informational: an observation with no urgency."),
             null or "" => new OperateStatus("unknown", "Severity not reported."),
-            _ => new OperateStatus("info", severity!)
+            _ => new OperateStatus("unknown", severity!)
         };
 
     private static string FormatTimestamp(DateTimeOffset timestamp) =>

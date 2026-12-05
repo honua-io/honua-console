@@ -157,7 +157,7 @@ public sealed class ConsoleOpsHealthClientTests
 
     [Theory]
     [InlineData(0L)]
-    [InlineData(null)]
+    [InlineData(199L)]
     public void IdleCacheIsNeutralAndNotABreach(long? lookups)
     {
         var view = OpsHealthDataSource.Map(new OpsHealthSnapshotResponse

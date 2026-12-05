@@ -73,11 +73,11 @@
             <OperateDeployPreflightPanel Result="_preflight" />
         }
 
-        @if (_preflight is { IsAllowed: true, Value: { } preflightView })
+        @if (_preflight is { IsAllowed: true, Value.BackupHook: { } backupHook })
         {
             <div class="console-usage-callout operate-upgrade-backup-status" data-backup-status>
                 <strong>Backup safety.</strong>
-                <span>@DeployBackupHookPresentation.Describe(preflightView.BackupHook)</span>
+                <span>@DeployBackupHookPresentation.Describe(backupHook)</span>
             </div>
         }
 

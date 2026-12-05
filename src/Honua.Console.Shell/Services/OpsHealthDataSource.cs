@@ -323,10 +323,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
 
     private static OperateMetricBar CacheBar(OpsDatabaseResponse database)
     {
-        var tooFewLookups = database.CacheLookups is { } lookups
-            ? lookups < MinCacheLookupsForRatio
-            : database.CacheHitRatio <= 0;
-        if (tooFewLookups)
+        if (database.CacheLookups is { } lookups && lookups < MinCacheLookupsForRatio)
             return new(0, "Not enough traffic yet", Neutral("The cache has not served enough requests to judge its hit ratio."), HasData: false);
         var ratio = database.CacheHitRatio;
         var status = ratio >= 0.8

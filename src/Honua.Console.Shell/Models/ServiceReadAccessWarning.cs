@@ -12,7 +12,7 @@ public static class ServiceReadAccessWarning
         var existing = new HashSet<string>(existingRoles, StringComparer.OrdinalIgnoreCase);
         if (existing.Count > 0 && !readRoles.Any(existing.Contains))
         {
-            return "None of these roles exists in this environment, so only administrators will be able to read this service.";
+            return "None of these roles exists in Honua. Only administrators and users whose identity provider sends one of these roles will be able to read this service.";
         }
 
         var names = string.Join(", ", readRoles.OrderBy(role => role, StringComparer.OrdinalIgnoreCase));

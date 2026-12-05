@@ -277,14 +277,14 @@ public sealed class OperateServerUpgradeCardTests
     }
 
     [Theory]
-    [InlineData(null, "None are pending now")]
     [InlineData("""{"configured":false}""", "No pre-migration backup command is configured")]
-    [InlineData("""{"configured":true,"ranForPendingSet":false}""", "A backup runs before")]
-    [InlineData("""{"configured":true,"ranForPendingSet":true,"succeeded":true}""", "succeeded")]
-    [InlineData("""{"configured":true,"ranForPendingSet":true,"succeeded":false,"outcome":"exit 2"}""", "failed (exit 2)")]
-    public void BackupStatus_DescribesTheServersBackupHook(string? hookJson, string expected)
+    [InlineData("""{"configured":true,"requiredForPendingSet":false}""", "does not require it")]
+    [InlineData("""{"configured":true,"requiredForPendingSet":true,"ranForPendingSet":false}""", "A backup runs before")]
+    [InlineData("""{"configured":true,"requiredForPendingSet":true,"ranForPendingSet":true,"succeeded":true}""", "succeeded")]
+    [InlineData("""{"configured":true,"requiredForPendingSet":true,"ranForPendingSet":true,"succeeded":false,"outcome":"exit 2"}""", "failed (exit 2)")]
+    public void BackupStatus_DescribesTheServersBackupHook(string hookJson, string expected)
     {
-        var hook = hookJson is null ? null : System.Text.Json.JsonSerializer.Deserialize<Honua.Console.Contracts.DeployPreflightBackupHookResponse>(hookJson);
+        var hook = System.Text.Json.JsonSerializer.Deserialize<Honua.Console.Contracts.DeployPreflightBackupHookResponse>(hookJson)!;
 
         Assert.Contains(expected, DeployBackupHookPresentation.Describe(hook), StringComparison.Ordinal);
     }
