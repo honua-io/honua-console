@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests;
 
-public sealed class ImportCoordinateSystemRenderTests
+public sealed partial class ImportCoordinateSystemRenderTests
 {
     [Fact]
     public void DetectedSystemDefaultsToKeepSource()
@@ -140,7 +140,7 @@ public sealed class ImportCoordinateSystemRenderTests
         page.WaitForAssertion(() => Assert.Single(page.FindAll("[aria-label='Import warnings'] li")));
         Assert.Equal("<b>One feature has no optional name.</b>", page.Find("[aria-label='Import warnings'] li").TextContent);
         Assert.Empty(page.FindAll("[aria-label='Import warnings'] b"));
-        Assert.Equal("projected", page.Find("[data-imported-table]").TextContent);
+        Assert.Equal("import & data.physical+projected", page.Find("[data-imported-table]").TextContent);
         Assert.EndsWith("/operate/publishing/quick?schema=import%20%26%20data&table=physical%2Bprojected",
             page.FindAll("a").Single(link => link.TextContent == "Publish this table").GetAttribute("href"));
     }
@@ -218,7 +218,7 @@ public sealed class ImportCoordinateSystemRenderTests
         page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("projected", "projected.gpkg"));
         page.Find("button.console-button").Click();
         page.WaitForAssertion(() => Assert.Contains(ConsoleWriteOutcome.UnverifiedDetail, page.Markup));
-        page.Find("input[placeholder=parcels]").Input("another_name");
+        page.Find("[data-import-table-name]").Input("another_name");
         Assert.Contains(ConsoleWriteOutcome.UnverifiedDetail, page.Markup);
         Assert.True(page.Find("button.console-button").HasAttribute("disabled"));
     }
@@ -310,7 +310,7 @@ public sealed class ImportCoordinateSystemRenderTests
         page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("projected", "projected.gpkg"));
         page.Find("button.console-button").Click();
         page.WaitForAssertion(() => Assert.Contains("Check the imported coordinate system", page.Markup));
-        page.Find("input[placeholder=parcels]").Input("another_name");
+        page.Find("[data-import-table-name]").Input("another_name");
 
         Assert.Contains("Read the original environment", page.Markup);
         Assert.Equal("EPSG:3857", page.Find("[data-import-stored-system]").TextContent);

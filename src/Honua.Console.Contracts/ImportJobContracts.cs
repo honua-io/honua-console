@@ -38,6 +38,8 @@ public sealed record HonuaAdminImportJob
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
+    public string? ReportUrl { get; init; }
+
     public string StatusName => Status.ValueKind switch
     {
         JsonValueKind.Number when Status.TryGetInt32(out var ordinal) && ordinal >= 0 && ordinal < StatusNames.Length => StatusNames[ordinal],
