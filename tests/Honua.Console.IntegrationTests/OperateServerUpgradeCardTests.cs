@@ -29,6 +29,23 @@ public sealed class OperateServerUpgradeCardTests
         Assert.DoesNotContain("configured-only", panel.Markup);
     }
 
+    [Fact]
+    public void Preflight_ShowsTheOneTimeApprovalCodeAndNoEnforcementSwitch()
+    {
+        const string json = """
+            {"status":"blocked","readyForCoordinatedDeploy":false,"message":"blocked",
+             "migration":{"pendingScripts":["094_Contract"],"contractApprovalNonce":"approve-7f3a"}}
+            """;
+        var wire = System.Text.Json.JsonSerializer.Deserialize<Honua.Console.Contracts.DeployPreflightResponse>(json)!;
+        var result = OperateSectionResult<DeployPreflightView>.Allowed(DeployPreflightMapper.Map(wire));
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var panel = ctx.Render<OperateDeployPreflightPanel>(parameters => parameters.Add(p => p.Result, result));
+        Assert.Equal("approve-7f3a", panel.Find("[data-preflight-approval-code] code").TextContent);
+        Assert.DoesNotContain("Enforce=false", panel.Markup);
+        Assert.DoesNotContain("=true", panel.Markup);
+    }
+
     private static ServerVersionInfo Version(string version) => new(
         ServerVersion: version,
         ApiVersion: "v1",
@@ -250,22 +267,26 @@ public sealed class OperateServerUpgradeCardTests
     }
 
     [Fact]
-    public void BackupStatus_RendersHonestNotYetExposedState_NeverFabricated()
+    public void BackupStatus_IsHiddenWithoutAPreflightRead()
     {
-        // console#290 addendum item 1a: honua-server exposes no admin-API signal for backup
-        // hook configuration/outcome today; the card must not fabricate a status.
         using var ctx = NewContext(new InMemoryConsoleServerVersionClient(Version("1.4.2")));
 
         var card = ctx.Render<OperateServerUpgradeCard>();
 
-        card.WaitForAssertion(
-            () =>
-            {
-                var callout = card.Find("[data-backup-status]");
-                Assert.Contains("not yet exposed", callout.TextContent, StringComparison.OrdinalIgnoreCase);
-                Assert.Contains("honua-server#2565", callout.TextContent, StringComparison.Ordinal);
-            },
-            TimeSpan.FromSeconds(5));
+        card.WaitForAssertion(() => Assert.Empty(card.FindAll("[data-backup-status]")), TimeSpan.FromSeconds(5));
+    }
+
+    [Theory]
+    [InlineData(null, "None are pending now")]
+    [InlineData("""{"configured":false}""", "No pre-migration backup command is configured")]
+    [InlineData("""{"configured":true,"ranForPendingSet":false}""", "A backup runs before")]
+    [InlineData("""{"configured":true,"ranForPendingSet":true,"succeeded":true}""", "succeeded")]
+    [InlineData("""{"configured":true,"ranForPendingSet":true,"succeeded":false,"outcome":"exit 2"}""", "failed (exit 2)")]
+    public void BackupStatus_DescribesTheServersBackupHook(string? hookJson, string expected)
+    {
+        var hook = hookJson is null ? null : System.Text.Json.JsonSerializer.Deserialize<Honua.Console.Contracts.DeployPreflightBackupHookResponse>(hookJson);
+
+        Assert.Contains(expected, DeployBackupHookPresentation.Describe(hook), StringComparison.Ordinal);
     }
 
     [Fact]

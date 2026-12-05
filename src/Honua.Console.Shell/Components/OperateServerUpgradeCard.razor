@@ -73,24 +73,13 @@
             <OperateDeployPreflightPanel Result="_preflight" />
         }
 
-        @* BACKUP SAFETY — console#290 addendum item 1a: whether the pre-migration backup hook
-           (honua-server#2565, Database:MigrationSafety:BackupCommand) is configured for this
-           instance, and whether it ran/succeeded after an upgrade. honua-server does not expose
-           this over any admin API today (BackupCommand is configuration-source-only and
-           deliberately never surfaced, to avoid leaking a shell command that may embed
-           credentials/paths; no audit event distinguishes "ran" from "not configured" either).
-           Rather than fabricate a status, this renders the honest "not yet exposed" state — the
-           anti-ArcGIS credibility layer this codebase does not regress on. This is a documented
-           deviation from the issue body's literal wording; see the PR description. *@
-        <div class="console-usage-callout operate-upgrade-backup-status" data-backup-status>
-            <strong>Backup safety.</strong>
-            <span>
-                Whether a pre-migration backup hook is configured, and whether it ran/succeeded, is not yet exposed
-                by the connected server's admin API (see honua-server#2565). This section will populate once the
-                server surfaces it; until then the migration itself still fails closed when a configured backup
-                hook errors.
-            </span>
-        </div>
+        @if (_preflight is { IsAllowed: true, Value: { } preflightView })
+        {
+            <div class="console-usage-callout operate-upgrade-backup-status" data-backup-status>
+                <strong>Backup safety.</strong>
+                <span>@DeployBackupHookPresentation.Describe(preflightView.BackupHook)</span>
+            </div>
+        }
 
         @* POST-UPGRADE VERIFY — console#290 addendum item 1b: a before/after health-snapshot
            diff once the governed upgrade operation reaches a terminal state, so the operator

@@ -21,6 +21,8 @@ public sealed record DeployPreflightView(
     IReadOnlyList<ServingRevisionView>? ObservedServing = null)
 {
     public IReadOnlyList<ServingRevisionView> Serving => ObservedServing ?? [];
+    public string? ContractApprovalNonce { get; init; }
+    public DeployPreflightBackupHookResponse? BackupHook { get; init; }
     public bool BlocksSubmit => !ReadyForCoordinatedDeploy;
 
     public IReadOnlyList<string> BlockingReasons
@@ -62,6 +64,18 @@ public sealed record DeployPreflightView(
             return reasons;
         }
     }
+}
+
+public static class DeployBackupHookPresentation
+{
+    public static string Describe(DeployPreflightBackupHookResponse? hook) => hook switch
+    {
+        null => "The server reports backup status when contract migrations are pending. None are pending now.",
+        { Configured: false } => "No pre-migration backup command is configured on the server, so pending contract migrations run without a backup.",
+        { RanForPendingSet: false } => "A backup runs before the pending contract migrations.",
+        { Succeeded: true } => "The backup for the pending contract migrations succeeded.",
+        _ => $"The backup for the pending contract migrations failed ({hook.Outcome ?? "no reason reported"}). The migrations do not run until a backup succeeds.",
+    };
 }
 
 public sealed record ServingRevisionView(
@@ -108,7 +122,11 @@ public static class DeployPreflightMapper
                     observed ? plane.ObservedImageId : null,
                     observed ? plane.ServerVersion : null,
                     observed ? plane.ObservedAt : null);
-            }).ToArray() ?? []);
+            }).ToArray() ?? [])
+        {
+            ContractApprovalNonce = string.IsNullOrWhiteSpace(migration?.ContractApprovalNonce) ? null : migration.ContractApprovalNonce.Trim(),
+            BackupHook = migration?.BackupHook
+        };
     }
 
     private static OperateStatus StatusFor(string rawStatus, bool ready) =>

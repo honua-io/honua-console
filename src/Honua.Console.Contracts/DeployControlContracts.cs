@@ -212,11 +212,32 @@ public sealed record DeployPreflightMigrationResponse
     [JsonPropertyName("pendingScripts")]
     public IReadOnlyList<string> PendingScripts { get; init; } = [];
 
+    [JsonPropertyName("contractApprovalNonce")]
+    public string? ContractApprovalNonce { get; init; }
+
+    [JsonPropertyName("backupHook")]
+    public DeployPreflightBackupHookResponse? BackupHook { get; init; }
+
     [JsonPropertyName("executedButNotDiscoveredScripts")]
     public IReadOnlyList<string> ExecutedButNotDiscoveredScripts { get; init; } = [];
 
     [JsonPropertyName("planError")]
     public string? PlanError { get; init; }
+}
+
+public sealed record DeployPreflightBackupHookResponse
+{
+    [JsonPropertyName("configured")]
+    public bool Configured { get; init; }
+
+    [JsonPropertyName("ranForPendingSet")]
+    public bool RanForPendingSet { get; init; }
+
+    [JsonPropertyName("succeeded")]
+    public bool? Succeeded { get; init; }
+
+    [JsonPropertyName("outcome")]
+    public string? Outcome { get; init; }
 }
 
 public sealed record DeployPreflightDatabaseCompatibilityResponse

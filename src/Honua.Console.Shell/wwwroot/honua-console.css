@@ -7037,18 +7037,11 @@ p {
     margin-left: auto;
 }
 
-/* Members layout: roster + invite drawer */
 .rbac-members-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 380px;
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
     align-items: start;
-}
-
-@media (max-width: 1100px) {
-    .rbac-members-layout {
-        grid-template-columns: minmax(0, 1fr);
-    }
 }
 
 .rbac-members-main {
@@ -7104,121 +7097,6 @@ p {
 }
 
 /* Scoped-invite drawer */
-.rbac-invite-drawer {
-    display: flex;
-    flex-direction: column;
-    background: var(--honua-surface);
-    border: 1px solid var(--honua-border);
-    border-radius: 8px;
-    overflow: hidden;
-}
-
-.rbac-invite-head {
-    overflow-wrap: anywhere;
-    padding: 12px 14px;
-    background: var(--honua-surface-strong);
-    border-bottom: 1px solid var(--honua-border);
-}
-
-.rbac-invite-head p {
-    margin: 2px 0 0;
-    font-size: 0.78rem;
-}
-
-.rbac-invite-body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 14px;
-}
-
-.rbac-invite-group {
-    border: 1px solid var(--honua-border);
-    border-radius: 6px;
-    padding: 10px 12px;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.rbac-invite-group legend {
-    font-weight: 600;
-    font-size: 0.8rem;
-    color: var(--honua-accent-strong);
-    padding: 0 4px;
-}
-
-.rbac-invite-grants {
-    background: var(--honua-surface-strong);
-    border-radius: 6px;
-    padding: 8px 10px;
-}
-
-.rbac-grants-caption {
-    display: block;
-    font-size: 0.76rem;
-    margin-bottom: 4px;
-}
-
-.rbac-grants-caption small {
-    color: var(--honua-muted);
-}
-
-.rbac-grants-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    font-size: 0.78rem;
-}
-
-.rbac-grant-dot {
-    font-size: 0.64rem;
-    padding: 0 5px;
-    margin-right: 4px;
-}
-
-.rbac-invite-scope {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    font-size: 0.82rem;
-}
-
-.rbac-check {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.82rem;
-}
-
-.rbac-invite-callout {
-    margin: 0;
-    padding: 10px 12px;
-    font-size: 0.78rem;
-    line-height: 1.45;
-    background: var(--honua-surface-strong);
-    border-left: 3px solid var(--honua-accent);
-    border-radius: 4px;
-    color: var(--honua-text);
-}
-
-.rbac-invite-foot {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 12px 14px;
-    border-top: 1px solid var(--honua-border);
-    background: var(--honua-surface-strong);
-}
-
-.rbac-invite-foot .console-button:last-child {
-    margin-left: auto;
-}
-
 /* Operate > Catalogs discovery-endpoints surface (honua-console#125). */
 .catalogs-grid {
     display: grid;
