@@ -2,9 +2,9 @@ namespace Honua.Console.Shell.Models;
 
 public static class ServiceReadAccessWarning
 {
-    public static string? Describe(bool allowAnonymous, IReadOnlyCollection<string> readRoles, IReadOnlyCollection<string> existingRoles)
+    public static string? Describe(IReadOnlyCollection<string> readRoles, IReadOnlyCollection<string> existingRoles)
     {
-        if (allowAnonymous || readRoles.Count == 0)
+        if (readRoles.Count == 0)
         {
             return null;
         }

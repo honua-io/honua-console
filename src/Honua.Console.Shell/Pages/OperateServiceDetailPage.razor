@@ -392,7 +392,7 @@
                         @onclick="AddCustomReadRole"
                         data-allowed-roles-add>Add</button>
             </div>
-            @if (ServiceReadAccessWarning.Describe(_allowAnonymous, SelectedReadRoles, _catalogRoleNames) is { } readWarning)
+            @if (!_allowAnonymous && ServiceReadAccessWarning.Describe(SelectedReadRoles, _catalogRoleNames) is { } readWarning)
             {
                 <p class="console-state-warning" role="status" data-allowed-roles-warning>@readWarning</p>
             }
