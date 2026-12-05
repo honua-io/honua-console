@@ -196,7 +196,7 @@ public sealed class LayerWorkbenchTabTests
 
         Assert.DoesNotContain("Public URLs", overview.Markup, StringComparison.Ordinal);
         Assert.Contains("Requires sign-in", overview.Find("[data-layer-endpoint-access]").TextContent, StringComparison.Ordinal);
-        var protocols = overview.FindAll("[data-layer-endpoint]").Select(item => item.GetAttribute("data-layer-endpoint")).ToArray();
+        var protocols = overview.FindAll("[data-layer-endpoint]").Select(item => item.GetAttribute("data-layer-endpoint")!).ToArray();
         Assert.Equal(["FeatureServer", "MapServer", "OgcFeatures", "Grpc"], protocols);
     }
 

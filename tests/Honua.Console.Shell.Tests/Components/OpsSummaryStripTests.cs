@@ -98,7 +98,7 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         {
             Result = OperateSectionResult<OpsFindingsListResponse>.Allowed(new OpsFindingsListResponse
             {
-                Findings = [new OpsFindingResponse { Id = "f-1" }, new OpsFindingResponse { Id = "f-2" }],
+                Findings = [new OpsFindingResponse { Id = "f-1", Severity = "Warning" }, new OpsFindingResponse { Id = "f-2", Severity = "Critical" }],
             }),
         });
         Services.AddSingleton<IConsoleApprovalInboxClient>(new StubInboxClient
@@ -123,7 +123,7 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         Assert.Equal("2", cut.Find("[data-summary-value='findings']").TextContent.Trim());
         Assert.Equal("/operate/copilot", cut.Find("[data-summary-tile='findings']").GetAttribute("href"));
 
-        Assert.Equal("/operate/health", cut.Find("[data-summary-tile='breaches']").GetAttribute("href"));
+        Assert.Equal("/operate/health#health-breaches", cut.Find("[data-summary-tile='breaches']").GetAttribute("href"));
     }
 
     [Fact]
@@ -186,7 +186,6 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         var cut = Render<OpsSummaryStrip>();
 
         Assert.Equal("1", cut.Find("[data-summary-value='findings']").TextContent.Trim());
-        Assert.EndsWith("operate/health#health-breaches", cut.Find("[data-summary-tile='breaches']").GetAttribute("href"));
     }
 
     [Fact]
