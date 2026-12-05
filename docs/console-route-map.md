@@ -67,6 +67,7 @@ routes. Path prefixes are frozen for downstream tickets:
 /operate/ai                    Omni-prompt AI console — one free-text prompt routes Studio (GIS authoring) vs DevOps (ops → deploy approval queue #197); AI infers intent, human approves (honua-console#203). Alias: /studio/ai
 /operate/data                  Datasets — dataset and layer tree with preview; Services and Layers also have dedicated lists
 /operate/data/new              Add data → publish flow host (?source=file|table|remoteservice|existingresource; console-ux-redesign §5.2/§5.4)
+/operate/data/imports/:id      Import report — rows read, stored, rejected and repaired, the rows with problems, rejected-rows download
 /operate/resources             REDIRECT → /operate/data (resources fold into the treeview)
 /operate/resources/new         REDIRECT → /operate/data/new (the five entry points fold into one flow)
 /operate/resources/:id         Resource detail, validation, publish, access, presentation, and advanced tabs
@@ -199,6 +200,12 @@ Analytics, Legacy.
 Services and Layers lists at `/operate/services` and `/operate/layers`,
 and Connections at `/operate/connections`. The old `/operate/resources`
 list route redirects into `/operate/data`.
+
+A Dataset page lists the newest imports into its table with the saved import report, the rows that
+were rejected or repaired, and a rejected-rows download for fix-and-append. The home work queue
+lists imports that failed or left rows behind, the caller's own first, with Acknowledge. Both stay
+hidden on a server without import reports (404); the work queue also stays hidden for a caller
+without admin access.
 
 Catalog discovery routes use `?environment=<id>` for the registry selection and preserve it through endpoint/item links and breadcrumbs. An omitted selection keeps the `current` default. Configured identifiers and item handles are unchanged.
 
@@ -769,6 +776,7 @@ surface as in-page capability states rather than seeded rows.
 | `/operate/connections/:id/diagnostics` | — | missing-item | forbidden | operate |
 | `/operate/data` | — | empty-operate (no resources → tree empty-state launches the flow) | forbidden | operate |
 | `/operate/data/new` | — | — (flow host; missing-binding surfaces per step as first-class "unsupported") | forbidden | operate |
+| `/operate/data/imports/:id` | — | missing-item (also on a server without import reports) | forbidden | operate |
 | `/operate/resources` | — | REDIRECT → `/operate/data` | forbidden | operate |
 | `/operate/resources/new` | — | REDIRECT → `/operate/data/new` | forbidden | operate |
 | `/operate/resources/:id` | — | missing-item | forbidden | operate |

@@ -717,7 +717,11 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
                 ShareLinks: [],
                 GeneratedApps: []),
             [],
-            ["Overview", "Source", "Fields", "Validation"]);
+            ["Overview", "Source", "Fields", "Validation"])
+        {
+            TableName = layer.Table,
+            SchemaName = layer.Schema
+        };
     }
 
     private static string FormatTarget(HonuaAdminConnectionSummary connection)
