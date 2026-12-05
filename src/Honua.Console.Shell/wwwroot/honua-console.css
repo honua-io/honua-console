@@ -9574,3 +9574,9 @@ button.console-chip:focus-visible {
     min-height: 32px;
     padding: 6px 14px;
 }
+
+:is([data-finding-details], [data-recent-notices]) > summary {
+    min-height: 24px;
+    line-height: 24px;
+    cursor: pointer;
+}
