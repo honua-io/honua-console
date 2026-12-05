@@ -4,9 +4,15 @@
 @if (!_hidden)
 {
 <ConsolePanel Title="Imports" HeadingId="dataset-imports-heading" Class="console-section">
-    @if (_reports is null)
+    @if (_loading)
     {
-        <p class="console-muted" role="status">@(_message ?? "Reading the imports into this Dataset…")</p>
+        <p class="console-muted" role="status">Reading the imports into this Dataset…</p>
+    }
+    else if (_reports is null)
+    {
+        <OperateSectionStatusPanel Heading="Imports" HeadingLevel="3"
+                                   Status="@ImportReportPresentation.SectionStatus(_issue)"
+                                   Message="@(_issue?.Detail ?? string.Empty)" />
     }
     else if (_reports.Length == 0)
     {
@@ -66,7 +72,8 @@
 
     private HonuaImportReport[]? _reports;
     private HonuaImportReport? _selected;
-    private string? _message;
+    private HonuaAdminEndpointIssue? _issue;
+    private bool _loading;
     private bool _hidden;
     private string? _loadedFor;
 
@@ -77,18 +84,27 @@
         _loadedFor = key;
         _reports = null;
         _selected = null;
-        _message = null;
+        _issue = null;
+        _hidden = false;
         if (Services.GetService<IHonuaImportReportClient>() is not { } client || string.IsNullOrWhiteSpace(Table))
         {
             _hidden = true;
             return;
         }
 
-        var result = await client.ListReportsAsync(new HonuaImportDataset { Schema = Schema, Table = Table });
-        if (_loadedFor != key) return;
-        _hidden = ImportReportPresentation.IsMissingRoute(result.Issue);
-        _reports = result.Data;
-        _selected = _reports?.FirstOrDefault();
-        _message = result.Issue?.Detail;
+        _loading = true;
+        try
+        {
+            var result = await client.ListReportsAsync(new HonuaImportDataset { Schema = Schema, Table = Table });
+            if (_loadedFor != key) return;
+            _hidden = ImportReportPresentation.IsMissingRoute(result.Issue);
+            _reports = result.Data;
+            _selected = _reports?.FirstOrDefault();
+            _issue = result.Issue;
+        }
+        finally
+        {
+            if (_loadedFor == key) _loading = false;
+        }
     }
 }

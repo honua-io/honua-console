@@ -24,7 +24,7 @@
     else
     {
         <OperateSectionStatusPanel Heading="Operate / Datasets" HeadingLevel="1"
-                                   Status="@(ImportReportPresentation.IsForbidden(_issue) ? OperateSectionStatus.Forbidden : OperateSectionStatus.Unavailable)"
+                                   Status="@ImportReportPresentation.SectionStatus(_issue)"
                                    Message="@(_issue?.Detail ?? "This Console is not connected to a Honua server.")" />
     }
 </section>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Services;
 
 namespace Honua.Console.Shell.Models;
 
@@ -41,4 +42,7 @@ public static class ImportReportPresentation
     public static bool IsMissingRoute(HonuaAdminEndpointIssue? issue) => issue?.StatusCode == 404;
 
     public static bool IsForbidden(HonuaAdminEndpointIssue? issue) => issue?.StatusCode is 401 or 403;
+
+    public static OperateSectionStatus SectionStatus(HonuaAdminEndpointIssue? issue) =>
+        IsForbidden(issue) ? OperateSectionStatus.Forbidden : OperateSectionStatus.Unavailable;
 }

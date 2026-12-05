@@ -47,6 +47,21 @@ public sealed class ImportReportComponentTests : ConsoleComponentTestBase
         Assert.Equal(string.Empty, section.Markup.Trim());
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "Permission required")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "Temporarily unavailable")]
+    public void DatasetImports_WhenTheReportsReadFails_ShowsTheSharedStatusPanel(HttpStatusCode status, string title)
+    {
+        _client.Reports = HonuaAdminEndpointResult<HonuaImportReport[]>.FromIssue(
+            AdminEndpointIssueFactory.CreateIssue("GET reports", status));
+
+        var section = RenderDataset();
+
+        section.WaitForAssertion(() => Assert.NotEmpty(section.FindAll(".operate-status-panel")));
+        Assert.Contains(title, section.Find(".operate-status-panel").TextContent, StringComparison.Ordinal);
+        Assert.Empty(section.FindAll("[data-import-reports]"));
+    }
+
     [Fact]
     public void DatasetImports_SelectingAnOlderReportShowsIt_AndCleanImportsOfferNoDownload()
     {
