@@ -36,6 +36,8 @@ public sealed record HonuaAdminImportJob
 
     public string? ErrorMessage { get; init; }
 
+    public string? ErrorCode { get; init; }
+
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
     public string? ReportUrl { get; init; }

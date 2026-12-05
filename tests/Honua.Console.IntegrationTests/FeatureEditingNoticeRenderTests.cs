@@ -31,7 +31,7 @@ public sealed class FeatureEditingNoticeRenderTests
             .Add(component => component.Settings, EditableSettings));
 
         Assert.Contains("edited in GIS desktop and mobile clients", notice.Markup);
-        Assert.StartsWith("Editing is on", notice.Find("[data-feature-editing-state]").TextContent);
+        Assert.StartsWith("FeatureServer editing is on", notice.Find("[data-feature-editing-state]").TextContent);
         var urls = notice.FindAll("[data-feature-editing-urls] code").Select(code => code.TextContent).ToArray();
         Assert.Equal([$"{FeatureServerUrl}/0", "https://honua.test/ogc/features"], urls);
         Assert.Equal(2, notice.FindAll("[data-console-copy]").Count);
@@ -48,7 +48,7 @@ public sealed class FeatureEditingNoticeRenderTests
             .Add(component => component.Settings, ReadOnlySettings));
 
         var state = notice.Find("[data-feature-editing-state]").TextContent;
-        Assert.StartsWith("Editing is off", state);
+        Assert.StartsWith("FeatureServer editing is off", state);
         Assert.Contains("Allow update", state);
         Assert.Contains("Settings & Editing", state);
     }

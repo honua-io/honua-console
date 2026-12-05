@@ -36,7 +36,7 @@ public sealed partial class ImportCoordinateSystemRenderTests
 
         page.Find("button.console-button").Click();
 
-        page.WaitForAssertion(() => Assert.Equal("honua_data.imported_parks", page.Find("[data-imported-table]").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("honua_data.imported_parks", page.Find("[data-imported-stored-table]").TextContent));
         Assert.EndsWith("/operate/data/imports/rpt-7", page.Find("[data-import-report-link]").GetAttribute("href"));
     }
 

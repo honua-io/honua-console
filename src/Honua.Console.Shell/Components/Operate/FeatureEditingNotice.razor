@@ -5,6 +5,10 @@
     <h3 id="@_headingId" class="layer-settings-section-title">Editing features</h3>
     <p>Features in this layer are edited in GIS desktop and mobile clients, in apps built with the Honua SDK, or through the API. The Console manages the layer, not its features.</p>
     <p data-feature-editing-state="@State.ToString().ToLowerInvariant()">@StateText</p>
+    @if (Urls.Any(url => url.Label == FeatureEditingPresentation.OgcFeaturesLabel))
+    {
+        <p data-feature-editing-ogc>Editing through OGC API Features is allowed or refused by that service's own OGC API Features edit permissions, not by the FeatureServer policy.</p>
+    }
     @if (Urls.Count > 0)
     {
         <dl class="console-definition-list" data-feature-editing-urls>
@@ -27,9 +31,9 @@
 
     private string StateText => State switch
     {
-        FeatureEditingState.On => "Editing is on. Clients can edit features through the URLs below.",
-        FeatureEditingState.Off => "Editing is off. To turn it on, choose Allow create, Allow update or Allow delete under FeatureServer Editing Policy on the layer's Settings & Editing tab, then save.",
-        FeatureEditingState.NoFeatureService => "Editing is off: no FeatureServer service serves this layer. Add FeatureServer to a service that serves it, then turn editing on in the layer's Settings & Editing tab.",
-        _ => "Whether editing is on could not be read. Check FeatureServer Editing Policy on the layer's Settings & Editing tab."
+        FeatureEditingState.On => "FeatureServer editing is on. Clients can edit features through the FeatureServer layer URL.",
+        FeatureEditingState.Off => "FeatureServer editing is off. To turn it on, choose Allow create, Allow update or Allow delete under FeatureServer Editing Policy on the layer's Settings & Editing tab, then save.",
+        FeatureEditingState.NoFeatureService => "No FeatureServer service serves this layer. To edit it from FeatureServer clients, add FeatureServer to a service that serves it, then turn editing on in the layer's Settings & Editing tab.",
+        _ => "Whether FeatureServer editing is on could not be read. Check FeatureServer Editing Policy on the layer's Settings & Editing tab."
     };
 }

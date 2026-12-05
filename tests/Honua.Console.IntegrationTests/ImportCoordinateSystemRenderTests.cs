@@ -140,7 +140,8 @@ public sealed partial class ImportCoordinateSystemRenderTests
         page.WaitForAssertion(() => Assert.Single(page.FindAll("[aria-label='Import warnings'] li")));
         Assert.Equal("<b>One feature has no optional name.</b>", page.Find("[aria-label='Import warnings'] li").TextContent);
         Assert.Empty(page.FindAll("[aria-label='Import warnings'] b"));
-        Assert.Equal("import & data.physical+projected", page.Find("[data-imported-table]").TextContent);
+        Assert.Equal("projected", page.Find("[data-imported-table]").TextContent);
+        Assert.Equal("import & data.physical+projected", page.Find("[data-imported-stored-table]").TextContent);
         Assert.EndsWith("/operate/publishing/quick?schema=import%20%26%20data&table=physical%2Bprojected",
             page.FindAll("a").Single(link => link.TextContent == "Publish this table").GetAttribute("href"));
     }

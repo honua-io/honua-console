@@ -1,4 +1,3 @@
-using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
@@ -295,19 +294,8 @@ public partial class OperateServiceDetailPage
         Notifications.Warning($"The browser did not allow copying. Select and copy the {endpointName} URL yourself: {url}");
     }
 
-    private async Task<bool> CopyTextAsync(string text)
-    {
-        if (Services.GetService<IJSRuntime>() is not { } js) return false;
-        try
-        {
-            await using var clipboard = await js.InvokeAsync<IJSObjectReference>("import", ConsoleCopyButton.ClipboardModulePath);
-            return await clipboard.InvokeAsync<bool>("copyText", text);
-        }
-        catch (Exception exception) when (exception is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException)
-        {
-            return false;
-        }
-    }
+    private Task<bool> CopyTextAsync(string text) =>
+        Services.GetService<IJSRuntime>() is { } js ? ConsoleClipboard.CopyAsync(js, text) : Task.FromResult(false);
 
     private Task SaveProtocolsAsync()
     {

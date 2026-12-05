@@ -92,11 +92,7 @@
     private bool NeedsReview => _resource?.ValidationIssues.Count > 0;
 
     private RenderFragment ValidationIssues => @<div>
-        @if (_resource is { ValidationIssues.Count: 0 })
-        {
-            <p class="console-muted" data-validation-clear>No validation issues.</p>
-        }
-        else if (_resource is { })
+        @if (_resource is { ValidationIssues.Count: > 0 })
         {
                 <ConsoleTableRegion Class="console-table-wrap" Label="Dataset validation issues">
                     <table class="console-table">

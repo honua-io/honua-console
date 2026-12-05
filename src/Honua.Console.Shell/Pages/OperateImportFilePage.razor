@@ -179,7 +179,12 @@
                 {
                     <dl class="console-definition-list">
                         <dt>Table</dt>
-                        <dd data-imported-table>@r.StoredTableName</dd>
+                        <dd data-imported-table>@r.TableName</dd>
+                        @if (r.StoredTableName != r.TableName)
+                        {
+                            <dt>Stored as</dt>
+                            <dd data-imported-stored-table>@r.StoredTableName</dd>
+                        }
                         <dt>Stored coordinate system</dt>
                         <dd data-import-stored-system>@(r.StoredSrid is { } srid ? $"EPSG:{srid}" : "Not reported")</dd>
                         <dt>Reprojected</dt>

@@ -24,6 +24,8 @@ public static class ConsoleFileImportJobProgress
     private static ConsoleFileImportResult FromStatus(ConsoleFileImportResult pending, HonuaAdminImportJob job) => job.StatusName switch
     {
         HonuaAdminImportJob.Completed => Verified(Completed(job, pending.TableName), pending.ExpectedCoordinates),
+        HonuaAdminImportJob.Failed when job.ErrorCode == HonuaAdminImportProblemCodes.TargetExists =>
+            ConsoleFileImportResult.TargetExists(pending.TableName ?? string.Empty),
         HonuaAdminImportJob.Failed => new()
         {
             State = "Rejected",

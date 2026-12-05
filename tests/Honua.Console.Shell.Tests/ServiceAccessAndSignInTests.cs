@@ -44,7 +44,7 @@ public sealed class ServiceAccessAndSignInTests
     {
         var (ctx, _) = CreateServiceDetailContext();
         using var _ = ctx;
-        ctx.JSInterop.SetupModule(Honua.Console.Shell.Components.ConsoleCopyButton.ClipboardModulePath)
+        ctx.JSInterop.SetupModule(Honua.Console.Shell.Services.ConsoleClipboard.ModulePath)
             .Setup<bool>("copyText", "https://honua.test/rest/services/maui/FeatureServer").SetResult(accepted);
         var cut = ctx.Render<OperateServiceDetailPage>(p => p.Add(x => x.ServiceName, "maui"));
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-copy-endpoint-url='FeatureServer']")));

@@ -114,7 +114,8 @@ public sealed class HonuaServerConsoleFileImportOperation(
         var result = await ConsoleBoundWrite.SendAsync(
             () => client.ImportFileBoundAsync(new(command.FileContent, command.FileName, command.TableName,
                 command.TargetSchema, command.SourceSrid, command.TargetSrid,
-                string.IsNullOrWhiteSpace(command.SourceLayer) ? null : command.SourceLayer.Trim()) { LoadMode = command.LoadMode },
+                string.IsNullOrWhiteSpace(command.SourceLayer) ? null : command.SourceLayer.Trim())
+            { LoadMode = command.LoadMode },
                 command.AuthorityBinding, cancellationToken),
             () => bindingValidator.IsCurrentAsync(command.AuthorityBinding, CancellationToken.None)).ConfigureAwait(false);
         if (result.Issue is { State: ConsoleWriteOutcome.UnverifiedState } or { StatusCode: 502 or 504 })

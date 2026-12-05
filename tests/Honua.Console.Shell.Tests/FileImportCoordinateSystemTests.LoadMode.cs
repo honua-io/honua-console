@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
@@ -81,12 +82,34 @@ public sealed partial class FileImportCoordinateSystemTests
     public void ReportIdComesOnlyFromTheServerReportRoute(string? reportUrl, string? expected) =>
         Assert.Equal(expected, ConsoleFileImportResult.ReportIdFrom(reportUrl));
 
+    [Fact]
+    public void BackgroundImportIntoAnExistingTableOffersTheSameChoice()
+    {
+        var job = new HonuaAdminImportJob
+        {
+            Status = JsonDocument.Parse("\"Failed\"").RootElement,
+            ErrorCode = HonuaAdminImportProblemCodes.TargetExists,
+            ErrorMessage = "The target table already exists."
+        };
+
+        var result = ConsoleFileImportJobProgress.From(ConsoleFileImportResult.Queued("parks", "job-1"), new(job, null));
+
+        Assert.Equal(ConsoleFileImportResult.TargetExistsState, result.State);
+        Assert.Equal("parks", result.TableName);
+    }
+
     [Theory]
     [InlineData("parks.geojson", "parks")]
     [InlineData("City Parks 2026.csv", "city_parks_2026")]
     [InlineData("....gpkg", "imported_table")]
+    [InlineData("2025-roads.gpkg", "t_2025_roads")]
+    [InlineData("table.gpkg", "table_data")]
     public void TableNameComesFromTheFileName(string fileName, string expected) =>
         Assert.Equal(expected, ConsoleImportTableNaming.FromFileName(fileName));
+
+    [Fact]
+    public void LongFileNamesAreCutToTheServerLimit() =>
+        Assert.Equal(63, ConsoleImportTableNaming.FromFileName(new string('a', 80) + ".csv").Length);
 
     [Theory]
     [InlineData("parks", null, "Will be stored as honua_data.imported_parks")]

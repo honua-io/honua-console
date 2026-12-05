@@ -13,6 +13,8 @@ public sealed record FeatureEditingUrl(string Label, string Url);
 // Where a layer's features are edited: the Console manages the layer, and clients edit its features.
 public static class FeatureEditingPresentation
 {
+    public const string OgcFeaturesLabel = "OGC API Features";
+
     public static FeatureEditingState StateOf(IReadOnlyList<OperateLayerExposure> exposures, ConsoleLayerSettingsSnapshot? settings)
     {
         if (!exposures.Any(exposure => exposure.Service.Serves(PublishProtocolCatalog.Protocols.FeatureServer)))
@@ -32,7 +34,7 @@ public static class FeatureEditingPresentation
         if (featureServer is not null && exposure.Layer.ServiceLayerIndex is { } index)
             yield return new("FeatureServer layer", $"{featureServer.TrimEnd('/')}/{index.Value}");
         if (EndpointUrl(exposure.Service, PublishProtocolCatalog.Protocols.OgcFeatures) is { } ogcFeatures)
-            yield return new("OGC API Features", ogcFeatures);
+            yield return new(OgcFeaturesLabel, ogcFeatures);
     }
 
     public static bool HasFeatureServerLayer(OperateLayerExposure exposure) =>

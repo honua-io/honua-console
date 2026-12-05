@@ -8,10 +8,22 @@ public static class ConsoleImportTableNaming
     private const int MaxStoredNameLength = 40;
     private const int ShortenedPrefixLength = 27;
 
+    private const int MaxTableNameLength = 63;
+    private const string FallbackTableName = "imported_table";
+
+    private static readonly HashSet<string> ReservedWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "select", "insert", "update", "delete", "drop", "create", "alter", "table", "index", "view", "database", "schema"
+    };
+
+    // Suggests a name that passes the server's table-name rule: starts with a letter, at most 63 characters, not a reserved word.
     public static string FromFileName(string fileName)
     {
-        var sanitized = Sanitize(Path.GetFileNameWithoutExtension(fileName).Trim().ToLowerInvariant());
-        return sanitized.Trim('_').Length == 0 ? "imported_table" : sanitized;
+        var sanitized = Sanitize(Path.GetFileNameWithoutExtension(fileName).Trim().ToLowerInvariant()).Trim('_');
+        if (sanitized.Length == 0) return FallbackTableName;
+        var named = char.IsAsciiLetter(sanitized[0]) ? sanitized : "t_" + sanitized;
+        if (ReservedWords.Contains(named)) named += "_data";
+        return named.Length <= MaxTableNameLength ? named : named[..MaxTableNameLength].TrimEnd('_');
     }
 
     public static string Describe(string tableName, string? schema)
