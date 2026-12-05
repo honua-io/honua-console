@@ -200,7 +200,7 @@ public sealed class OperationsAndJargonOverhaulTests
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-style-visual-controls]")));
 
         Assert.DoesNotContain("ADR-0002", page.Markup, StringComparison.Ordinal);
-        Assert.Equal(1, page.FindAll(".console-panel").Count);
+        Assert.Single(page.FindAll(".console-panel"));
 
         page.Find("[data-style-preset='amber']").Click();
         var updatedJson = page.Find("[data-style-content]").GetAttribute("value") ?? page.Find("[data-style-content]").TextContent;
