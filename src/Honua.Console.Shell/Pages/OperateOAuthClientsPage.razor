@@ -1,0 +1,259 @@
+@page "/operate/settings/oauth"
+@using System.Globalization
+@using Honua.Console.Contracts
+@using Honua.Console.Shell.Components
+@inject NavigationManager Navigation
+
+<section class="console-page" data-oauth-clients-page>
+    <ConsolePageHeading Title="OAuth2 clients">
+        <ChildContent>
+            <p><a href="@Navigation.ToConsoleHref("/operate/settings")">Settings</a> / OAuth2 Clients</p>
+            <p>Register OAuth2 applications and MCP operator clients with explicit grant types and scopes.</p>
+        </ChildContent>
+        <Actions>
+            <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="LoadAsync" data-oauth-refresh>Refresh</button>
+        </Actions>
+    </ConsolePageHeading>
+
+    @if (_readIssue is not null)
+    {
+        <OperateSectionStatusPanel Heading="OAuth2 clients" HeadingLevel="2" Status="@MapStatus(_readIssue)" Message="@_readIssue.Detail" />
+    }
+    @if (_issue is not null)
+    {
+        <ConsoleStateView Kind="error" HeadingLevel="2" Title="@_issue.State" Message="@_issue.Detail" />
+    }
+    @if (_statusMessage is not null)
+    {
+        <div class="console-state console-state-success" role="status" data-oauth-status>
+            <p>@_statusMessage</p>
+        </div>
+    }
+
+    @if (_createdSecret is { } created)
+    {
+        <ConsolePanel Title="@($"Save credentials · {created.Client.Name}")" HeadingId="oauth-secret-heading" Class="apikey-secret-panel">
+            <p>Save these credentials now. The client secret is displayed only once.</p>
+            <div class="studio-field-grid">
+                <div class="console-field">
+                    <label class="console-label" for="oauth-created-client-id">Client ID</label>
+                    <div class="console-action-row">
+                        <input id="oauth-created-client-id" class="console-input console-mono" readonly value="@created.Client.ClientId" />
+                        <ConsoleCopyButton Text="@created.Client.ClientId" Label="Copy ID" />
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(created.ClientSecret))
+                {
+                    <div class="console-field">
+                        <label class="console-label" for="oauth-created-secret">Client Secret</label>
+                        <div class="console-action-row">
+                            <input id="oauth-created-secret" class="console-input console-mono" readonly value="@created.ClientSecret" data-oauth-secret-value />
+                            <ConsoleCopyButton Text="@created.ClientSecret" Label="Copy secret" />
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="console-action-row">
+                <button type="button" class="console-button" @onclick="DismissSecret" data-oauth-secret-dismiss>I saved the credentials</button>
+            </div>
+        </ConsolePanel>
+    }
+
+    @if (_loading)
+    {
+        <ConsoleStateView Kind="loading" HeadingLevel="2" Title="Loading OAuth2 clients" Message="Reading registered OAuth2 clients from the server." />
+    }
+    else if (_readIssue is null && _client is not null)
+    {
+        @if (_clients.Count == 0)
+        {
+            <ConsoleStateView HeadingLevel="2" Title="No OAuth2 clients registered" Message="Register an OAuth2 client below to grant scoped token access." />
+        }
+        else
+        {
+            <ConsolePanel Title="Registered clients" HeadingId="oauth-list-heading">
+                <ConsoleTableRegion Class="console-table-wrap" Label="OAuth2 clients">
+                    <table class="console-table" data-oauth-table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Name</th>
+                                <th scope="col">Client ID</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Grants</th>
+                                <th scope="col">Allowed scopes</th>
+                                <th scope="col">Expires</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in _clients)
+                            {
+                                <tr @key="item.Id" data-oauth-row="@item.Id">
+                                    <td><strong>@item.Name</strong></td>
+                                    <td class="console-mono">@item.ClientId</td>
+                                    <td>@item.ClientType</td>
+                                    <td>@string.Join(", ", item.AllowedGrantTypes)</td>
+                                    <td>
+                                        <div class="apikey-pill-list">
+                                            @foreach (var scope in item.AllowedScopes)
+                                            {
+                                                <span class="apikey-permission-pill"><code>@scope</code></span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td>@(item.ExpiresAt?.ToUniversalTime().ToString("u", CultureInfo.InvariantCulture) ?? "Never")</td>
+                                    <td>
+                                        <span class="console-status @(string.Equals(item.Status, "active", StringComparison.OrdinalIgnoreCase) ? "console-status-ok" : "console-status-neutral")">
+                                            @item.Status
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <button type="button" class="console-button console-button-secondary" disabled="@_busy"
+                                                data-oauth-delete="@item.Id" @onclick="() => ConfirmDelete(item)">Delete</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </ConsoleTableRegion>
+            </ConsolePanel>
+        }
+
+        <ConsolePanel Title="Register OAuth2 client" HeadingId="oauth-create-heading">
+            <form @onsubmit="CreateAsync" @onsubmit:preventDefault data-oauth-form>
+                <div class="studio-field-grid">
+                    <label class="console-field" for="oauth-name">
+                        <span class="console-label">Client name</span>
+                        <input id="oauth-name" class="console-input" @bind="_name" required maxlength="120" disabled="@_busy" placeholder="MCP GIS Assistant" data-oauth-name />
+                    </label>
+
+                    <label class="console-field" for="oauth-client-type">
+                        <span class="console-label">Client type</span>
+                        <select id="oauth-client-type" class="console-input" @bind="_clientType" disabled="@_busy" data-oauth-client-type>
+                            <option value="confidential">Confidential (issues client secret)</option>
+                            <option value="public">Public (PKCE / browser / mobile — no secret)</option>
+                        </select>
+                    </label>
+
+                    <label class="console-field" for="oauth-expiry-preset">
+                        <span class="console-label">Expiration</span>
+                        <select id="oauth-expiry-preset" class="console-input" @bind="_expiryPreset" disabled="@_busy" data-oauth-expiry-preset>
+                            <option value="never">Never expires</option>
+                            <option value="30d">30 days</option>
+                            <option value="90d">90 days</option>
+                            <option value="365d">1 year</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="apikey-builder-section">
+                    <p class="console-label">Allowed grant types</p>
+                    <div class="apikey-preset-row" data-oauth-grant-types>
+                        @foreach (var grant in StandardGrantTypes)
+                        {
+                            var isChecked = _selectedGrantTypes.Contains(grant.Value);
+                            <label class="console-checkbox-label">
+                                <input type="checkbox"
+                                       checked="@isChecked"
+                                       disabled="@_busy"
+                                       data-oauth-grant="@grant.Value"
+                                       @onchange="e => ToggleGrantType(grant.Value, e)" />
+                                <span>@grant.Label (<code>@grant.Value</code>)</span>
+                            </label>
+                        }
+                    </div>
+                </div>
+
+                @if (_selectedGrantTypes.Contains("authorization_code"))
+                {
+                    <div class="console-field">
+                        <span class="console-label">Redirect URIs</span>
+                        <div class="console-action-row">
+                            <input class="console-input console-mono"
+                                   value="@_redirectUriInput"
+                                   disabled="@_busy"
+                                   placeholder="https://app.example.com/callback"
+                                   aria-label="Redirect URI"
+                                   data-oauth-redirect-input
+                                   @oninput="e => _redirectUriInput = e.Value?.ToString() ?? string.Empty"
+                                   @onchange="e => _redirectUriInput = e.Value?.ToString() ?? string.Empty" />
+                            <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-oauth-redirect-add @onclick="AddRedirectUri">+ Add URI</button>
+                        </div>
+                        <div class="apikey-pill-list">
+                            @foreach (var uri in _redirectUris)
+                            {
+                                <span class="apikey-permission-pill">
+                                    <code>@uri</code>
+                                    <button type="button" class="apikey-pill-remove" disabled="@_busy" aria-label="@($"Remove {uri}")" @onclick="() => _redirectUris.Remove(uri)">×</button>
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div class="apikey-builder-section" data-oauth-scope-picker>
+                    <div class="console-panel-heading">
+                        <p class="console-label">Operator scopes (@_selectedScopes.Count selected)</p>
+                        <div class="console-action-row">
+                            <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-oauth-scopes-readonly @onclick="SelectReadOnlyScopes">Read-only</button>
+                            <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-oauth-scopes-all @onclick="SelectAllScopes">Select all</button>
+                            <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-oauth-scopes-clear @onclick="ClearScopes">Clear</button>
+                        </div>
+                    </div>
+
+                    <div class="apikey-checkbox-grid">
+                        @foreach (var scopeDef in AdminOperatorScopeCatalog.SupportedScopes)
+                        {
+                            var isChecked = _selectedScopes.Contains(scopeDef.Scope);
+                            <label class="apikey-grant-option" data-oauth-scope-option="@scopeDef.Scope">
+                                <input type="checkbox"
+                                       checked="@isChecked"
+                                       disabled="@_busy"
+                                       data-oauth-scope="@scopeDef.Scope"
+                                       @onchange="e => ToggleScope(scopeDef.Scope, e)" />
+                                <span>
+                                    <strong>@scopeDef.Label</strong> · <code>@scopeDef.Scope</code>
+                                    <small class="console-muted">@scopeDef.Description</small>
+                                </span>
+                            </label>
+                        }
+                    </div>
+
+                    <div class="console-field">
+                        <span class="console-label">Add custom scope</span>
+                        <div class="console-action-row">
+                            <input class="console-input console-mono"
+                                   value="@_customScopeInput"
+                                   disabled="@_busy"
+                                   placeholder="custom.scope.read"
+                                   aria-label="Custom scope"
+                                   data-oauth-custom-scope-input
+                                   @oninput="e => _customScopeInput = e.Value?.ToString() ?? string.Empty"
+                                   @onchange="e => _customScopeInput = e.Value?.ToString() ?? string.Empty" />
+                            <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-oauth-custom-scope-add @onclick="AddCustomScope">+ Add scope</button>
+                        </div>
+                        @if (CustomScopes.Count > 0)
+                        {
+                            <div class="apikey-pill-list" data-oauth-custom-scope-pills>
+                                @foreach (var custom in CustomScopes)
+                                {
+                                    <span class="apikey-permission-pill">
+                                        <code>@custom</code>
+                                        <button type="button" class="apikey-pill-remove" disabled="@_busy" aria-label="@($"Remove {custom}")" @onclick="() => _selectedScopes.Remove(custom)">×</button>
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="console-action-row">
+                    <button type="submit" class="console-button" disabled="@(_busy || _createdSecret is not null)" data-oauth-create>Register client</button>
+                </div>
+            </form>
+        </ConsolePanel>
+    }
+
+    <ConsoleConfirmDialog @ref="_confirm" />
+</section>

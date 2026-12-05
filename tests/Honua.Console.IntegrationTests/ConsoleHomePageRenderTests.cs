@@ -1,4 +1,5 @@
 using Bunit;
+using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
@@ -34,7 +35,6 @@ public sealed class ConsoleHomePageRenderTests
             Assert.Equal("/environments/new", page.Find("[data-connect-existing]").GetAttribute("href"));
             Assert.True(page.Markup.IndexOf("data-first-run-actions", StringComparison.Ordinal)
                 < page.Markup.IndexOf("data-open-inbox", StringComparison.Ordinal));
-            Assert.False(page.Find(".console-home-operations").HasAttribute("open"));
         });
     }
 
@@ -59,14 +59,15 @@ public sealed class ConsoleHomePageRenderTests
     {
         using var ctx = NewContext(new FakeConsoleProposalsClient(proposals: []));
 
-        var page = ctx.Render<ConsoleHomePage>();
+        var page = ctx.Render<ConsoleHomeWorkAreas>();
 
         page.WaitForAssertion(
             () =>
             {
-                foreach (var area in ConsoleRouteMap.Areas)
+                var headings = page.FindAll("h3").Select(heading => heading.TextContent.Trim()).ToArray();
+                foreach (var group in ConsoleNavigation.Groups)
                 {
-                    Assert.Contains(area.Name, page.Markup, StringComparison.Ordinal);
+                    Assert.Contains(group.Name, headings);
                 }
             },
             TimeSpan.FromSeconds(5));

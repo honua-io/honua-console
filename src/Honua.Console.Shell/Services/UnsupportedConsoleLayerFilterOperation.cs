@@ -12,8 +12,7 @@ public sealed class UnsupportedConsoleLayerFilterOperation : IConsoleLayerFilter
 
     public Task<ConsoleSetLayerFilterResult> SaveFilterAsync(
         int layerId,
-        string expression,
-        string language,
+        ConsoleLayerFilterDraft draft,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleSetLayerFilterResult.MissingBinding(BindingDetail));
 

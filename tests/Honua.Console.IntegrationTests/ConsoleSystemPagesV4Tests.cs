@@ -15,7 +15,7 @@ public sealed class ConsoleSystemPagesV4Tests
     [InlineData(true, "environment-new", "Add environment")]
     [InlineData(false, "environment-detail", "Production")]
     [InlineData(true, "environment-detail", "Production")]
-    [InlineData(false, "signin", "Sign In")]
+    [InlineData(false, "signin", "Sign in")]
     [InlineData(true, "signin", "Sign in")]
     public void SharedHeadingPreservesPageContent(bool enabled, string name, string title)
     {
@@ -46,7 +46,7 @@ public sealed class ConsoleSystemPagesV4Tests
             builder.CloseComponent();
         });
         Assert.Equal(title, page.Find("h1").TextContent);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Equal(enabled && name != "signin" ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
         switch (name)
         {
             case "environments":

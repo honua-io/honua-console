@@ -55,7 +55,7 @@ public sealed class ConsoleLayoutErrorBoundaryTests : ConsoleComponentTestBase
             parameters.Add(component => component.Selection, safeSelection));
 
         var link = safePane.Find("[data-preview-open-route]");
-        Assert.Equal("/rest/services/cadastre/FeatureServer/7", link.GetAttribute("href"));
+        Assert.Equal("/rest/services/cadastre/FeatureServer/7?f=pjson", link.GetAttribute("href"));
         Assert.Equal("noopener noreferrer", link.GetAttribute("rel"));
     }
 

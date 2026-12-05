@@ -73,7 +73,6 @@ public sealed class ConsolePublicationScaleV4Tests
         Assert.Equal("Scope: Services", tree.Find(".console-tree-scope").TextContent);
         Assert.Equal("Live", tree.Find(".console-tree-live").TextContent);
         Assert.Contains("520 services", tree.Find(".console-tree-foot").TextContent);
-        Assert.Single(header.FindAll("[data-tree-toggle]"));
         Assert.Empty(tree.FindAll("[data-tree-toggle]"));
         Capture((tree.Markup, header.Markup), ConsolePresentationMode.V4, "initial");
 

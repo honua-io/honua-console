@@ -1,0 +1,134 @@
+@using Honua.Console.Shell.Models
+
+@if (IsOpen)
+{
+    var json = FormBuilderInspectHelper.SerializePackageJson(Editor);
+    var (surveyRows, choiceRows) = FormBuilderInspectHelper.BuildXlsFormPreview(Editor);
+
+    <div class="sfb-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sfb-inspect-title" data-sfb-inspect-modal>
+        <div class="sfb-modal sfb-inspect-modal">
+            <header class="sfb-modal-header">
+                <div class="sfb-modal-title-wrap">
+                    <h2 id="sfb-inspect-title">Inspect Schema</h2>
+                    <span class="sfb-modal-sub">Live <code>honua.form-package.v1</code> JSON and XLSForm workbook projection.</span>
+                </div>
+                <div class="sfb-preview-toolbar">
+                    <div class="sfb-segmented" role="tablist" aria-label="Schema format">
+                        <button type="button"
+                                role="tab"
+                                class="sfb-seg-btn @(_tab == FormBuilderInspectTab.Json ? "is-active" : null)"
+                                aria-selected="@(_tab == FormBuilderInspectTab.Json ? "true" : "false")"
+                                data-inspect-tab="json"
+                                @onclick="() => _tab = FormBuilderInspectTab.Json">
+                            Form JSON
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                class="sfb-seg-btn @(_tab == FormBuilderInspectTab.XlsForm ? "is-active" : null)"
+                                aria-selected="@(_tab == FormBuilderInspectTab.XlsForm ? "true" : "false")"
+                                data-inspect-tab="xlsform"
+                                @onclick="() => _tab = FormBuilderInspectTab.XlsForm">
+                            XLSForm Preview
+                        </button>
+                    </div>
+                    <button type="button" class="sfb-icon-btn" aria-label="Close inspector" @onclick="() => OnClose.InvokeAsync()">
+                        <FormBuilderIcon Name="close" Size="16" />
+                    </button>
+                </div>
+            </header>
+
+            <div class="sfb-inspect-body">
+                @if (_tab == FormBuilderInspectTab.Json)
+                {
+                    <div class="sfb-inspect-meta-strip">
+                        <span>Schema: <code>honua.form-package.v1</code></span>
+                        <span>Fields: <strong>@Editor.Fields.Count</strong></span>
+                        <span>Target: <code>@(string.IsNullOrWhiteSpace(Editor.ServiceId) ? "unset" : $"{Editor.ServiceId}/{Editor.LayerId}")</code></span>
+                    </div>
+                    <pre class="sfb-code-block sfb-code-block-lg" data-sfb-inspect-json>@json</pre>
+                }
+                else
+                {
+                    <div class="sfb-xls-section" data-sfb-inspect-xlsform>
+                        <h3>survey sheet (@surveyRows.Count rows)</h3>
+                        @if (surveyRows.Count == 0)
+                        {
+                            <p class="sfb-help-text">Add fields to preview the XLSForm survey sheet.</p>
+                        }
+                        else
+                        {
+                            <div class="sfb-table-wrap">
+                                <table class="sfb-xls-table">
+                                    <thead>
+                                        <tr>
+                                            <th>type</th>
+                                            <th>name</th>
+                                            <th>label</th>
+                                            <th>hint</th>
+                                            <th>required</th>
+                                            <th>relevant</th>
+                                            <th>appearance</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var row in surveyRows)
+                                        {
+                                            <tr class="@(row.Type is "begin_group" or "end_group" ? "is-group-row" : null)">
+                                                <td><code>@row.Type</code></td>
+                                                <td><code>@row.Name</code></td>
+                                                <td>@row.Label</td>
+                                                <td>@row.Hint</td>
+                                                <td>@row.Required</td>
+                                                <td><code>@row.Relevant</code></td>
+                                                <td><code>@row.Appearance</code></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+
+                        @if (choiceRows.Count > 0)
+                        {
+                            <h3>choices sheet (@choiceRows.Count rows)</h3>
+                            <div class="sfb-table-wrap">
+                                <table class="sfb-xls-table">
+                                    <thead>
+                                        <tr>
+                                            <th>list_name</th>
+                                            <th>name</th>
+                                            <th>label</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var row in choiceRows)
+                                        {
+                                            <tr>
+                                                <td><code>@row.ListName</code></td>
+                                                <td><code>@row.Name</code></td>
+                                                <td>@row.Label</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private FormBuilderInspectTab _tab = FormBuilderInspectTab.Json;
+
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter, EditorRequired]
+    public StudioFormEditorState Editor { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+}

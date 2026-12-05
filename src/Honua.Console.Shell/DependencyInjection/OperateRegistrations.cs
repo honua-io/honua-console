@@ -54,10 +54,40 @@ internal static class OperateRegistrations
         services.AddServerBound<IServiceLayerPublishOperation, HonuaServerServiceLayerPublishOperation, UnsupportedServiceLayerPublishOperation>(server);
         services.AddServerBound<IServiceConfigurationOperation, HonuaServerServiceConfigurationOperation, UnsupportedServiceConfigurationOperation>(server);
         services.AddServerBound<IConsoleTimeInfoOperation, HonuaServerConsoleTimeInfoOperation, UnsupportedConsoleTimeInfoOperation>(server);
-        services.AddServerBound<IConsoleLayerFieldsOperation, HonuaServerConsoleLayerFieldsOperation, UnsupportedConsoleLayerFieldsOperation>(server);
-        services.AddServerBound<IConsoleLayerMetadataOperation, HonuaServerConsoleLayerMetadataOperation, UnsupportedConsoleLayerMetadataOperation>(server);
-        services.AddServerBound<IConsoleLayerRelationshipsOperation, HonuaServerConsoleLayerRelationshipsOperation, UnsupportedConsoleLayerRelationshipsOperation>(server);
+        AddServerBoundLayerAndAccessOperations(services, server);
         services.AddServerBound<IConsoleLayerFilterOperation, HonuaServerConsoleLayerFilterOperation, UnsupportedConsoleLayerFilterOperation>(server);
+        if (server.BaseUri is { } runtimeBaseUri)
+        {
+            services.TryAddSingleton<IConsoleServerRuntimeSettingsOperation>(provider =>
+                HonuaServerRuntimeSettingsOperation.CreateOwned(
+                    HonuaServerClientFactory.Create(provider, runtimeBaseUri),
+                    server.AdminApiKey));
+        }
+        else
+        {
+            services.TryAddSingleton<IConsoleServerRuntimeSettingsOperation, UnsupportedConsoleServerRuntimeSettingsOperation>();
+        }
+    }
+
+    private static void AddServerBoundLayerAndAccessOperations(IServiceCollection services, HonuaServerBinding server)
+    {
+        if (!server.IsLive)
+        {
+            services.TryAddSingleton<IConsoleLayerFieldsOperation, UnsupportedConsoleLayerFieldsOperation>();
+            services.TryAddSingleton<IConsoleLayerMetadataOperation, UnsupportedConsoleLayerMetadataOperation>();
+            services.TryAddSingleton<IConsoleLayerRelationshipsOperation, UnsupportedConsoleLayerRelationshipsOperation>();
+            services.TryAddSingleton<IAdminAccessClient, UnsupportedAdminAccessClient>();
+            return;
+        }
+
+        services.TryAddSingleton<IConsoleLayerFieldsOperation>(provider =>
+            new HonuaServerConsoleLayerFieldsOperation(provider.GetRequiredService<IHonuaAdminOperateClient>(), provider));
+        services.TryAddSingleton<IConsoleLayerMetadataOperation>(provider =>
+            new HonuaServerConsoleLayerMetadataOperation(provider.GetRequiredService<IHonuaAdminOperateClient>(), provider));
+        services.TryAddSingleton<IConsoleLayerRelationshipsOperation>(provider =>
+            new HonuaServerConsoleLayerRelationshipsOperation(provider.GetRequiredService<IHonuaAdminOperateClient>(), provider));
+        services.TryAddSingleton<IAdminAccessClient>(provider =>
+            new HttpAdminAccessClient(provider.GetRequiredService<IHonuaAdminOperateClient>(), provider));
     }
 
     // The temporal API has no enumeration verb, so the viewer reads a configured "serviceId:layerId" list.

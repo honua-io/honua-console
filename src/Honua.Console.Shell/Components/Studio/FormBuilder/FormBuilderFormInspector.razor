@@ -1,0 +1,260 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+<div class="sfb-pane-tabs sfb-inspector-tabs" role="tablist" aria-label="Form settings sections">
+    <button type="button"
+            role="tab"
+            class="sfb-pane-tab @(FormTab == FormBuilderFormSettingsTab.General ? "is-active" : null)"
+            aria-selected="@(FormTab == FormBuilderFormSettingsTab.General ? "true" : "false")"
+            data-form-tab="general"
+            @onclick="() => SelectFormTab(FormBuilderFormSettingsTab.General)">
+        Target
+    </button>
+    <button type="button"
+            role="tab"
+            class="sfb-pane-tab @(FormTab == FormBuilderFormSettingsTab.Offline ? "is-active" : null)"
+            aria-selected="@(FormTab == FormBuilderFormSettingsTab.Offline ? "true" : "false")"
+            data-form-tab="offline"
+            @onclick="() => SelectFormTab(FormBuilderFormSettingsTab.Offline)">
+        Offline
+    </button>
+    <button type="button"
+            role="tab"
+            class="sfb-pane-tab @(FormTab == FormBuilderFormSettingsTab.MediaPrivacy ? "is-active" : null)"
+            aria-selected="@(FormTab == FormBuilderFormSettingsTab.MediaPrivacy ? "true" : "false")"
+            data-form-tab="media"
+            @onclick="() => SelectFormTab(FormBuilderFormSettingsTab.MediaPrivacy)">
+        Media &amp; Privacy
+    </button>
+</div>
+
+<div class="sfb-pane-scroll" data-sfb-form-inspector>
+    @if (FormTab == FormBuilderFormSettingsTab.General)
+    {
+        <div class="sfb-inspector-stack">
+            @if (Editor.IsExistingPackage && !string.IsNullOrWhiteSpace(Editor.FormId))
+            {
+                <FieldStateRow State="FieldState.System" Label="Form id" Value="@Editor.FormId" Hint="@($"v{Editor.Version}")" />
+            }
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Description</span>
+                <textarea class="sfb-input"
+                          rows="3"
+                          @bind="Editor.Description"
+                          @bind:after="NotifyEdited"
+                          disabled="@(Disabled || ReadOnly)"
+                          placeholder="Explain when field teams should use this form"></textarea>
+            </label>
+
+            <div class="sfb-divider"></div>
+            <h4 class="sfb-inspector-subheading">Feature service submit target</h4>
+
+            <FieldStateRow State="FieldState.Input"
+                           Label="Service id"
+                           Errors="Validation.Errors(StudioFormFieldKeys.ServiceId)">
+                <input class="console-input"
+                       list="sfb-service-list"
+                       @bind="Editor.ServiceId"
+                       @bind:after="NotifyTargetChanged"
+                       disabled="@(Disabled || ReadOnly)"
+                       placeholder="inspections" />
+            </FieldStateRow>
+            <datalist id="sfb-service-list">
+                @foreach (var svc in AvailableServices)
+                {
+                    <option value="@svc"></option>
+                }
+            </datalist>
+
+            <FieldStateRow State="FieldState.Input" Label="Layer id">
+                <input class="console-input"
+                       type="number"
+                       min="0"
+                       @bind="Editor.LayerId"
+                       @bind:after="NotifyTargetChanged"
+                       disabled="@(Disabled || ReadOnly)" />
+            </FieldStateRow>
+
+            @if (CanLoadLayerSchema)
+            {
+                <button type="button"
+                        class="sfb-btn sfb-btn-secondary sfb-btn-sm sfb-btn-block"
+                        disabled="@(Disabled || LayerFieldsLoading)"
+                        @onclick="() => OnRefreshLayerFields.InvokeAsync()">
+                    <FormBuilderIcon Name="refresh" Size="13" />
+                    <span>@(LayerFieldsLoading ? "Loading schema…" : "Load layer schema columns")</span>
+                </button>
+            }
+
+            <div class="sfb-divider"></div>
+            <h4 class="sfb-inspector-subheading">Submission capabilities</h4>
+            <div class="sfb-toggle-list">
+                <label class="sfb-switch-row">
+                    <span><strong>Create features</strong></span>
+                    <input type="checkbox" @bind="Editor.AllowCreate" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Update existing</strong></span>
+                    <input type="checkbox" @bind="Editor.AllowUpdate" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Delete features</strong></span>
+                    <input type="checkbox" @bind="Editor.AllowDelete" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Requires geometry</strong></span>
+                    <input type="checkbox" @bind="Editor.RequiresGeometry" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Allow attachments</strong></span>
+                    <input type="checkbox" @bind="Editor.AllowAttachments" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+            </div>
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.SubmitOps" State="Validation" />
+        </div>
+    }
+    else if (FormTab == FormBuilderFormSettingsTab.Offline)
+    {
+        <div class="sfb-inspector-stack">
+            <h4 class="sfb-inspector-subheading">Offline &amp; sync transports</h4>
+            <p class="sfb-help-text">Field clients sync through honua-server transports. Review and confirm offline policy before publishing.</p>
+
+            <div class="sfb-toggle-list">
+                <label class="sfb-switch-row">
+                    <span><strong>Offline capture enabled</strong><small>Allow disconnected mobile data collection</small></span>
+                    <input type="checkbox" @bind="Editor.OfflineEnabled" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>FeatureServer replica</strong><small>Sync via replica checkout / upload</small></span>
+                    <input type="checkbox" @bind="Editor.ReplicaTransportEnabled" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>FieldCollection sync</strong><small>Sync via Honua Collect delta queue</small></span>
+                    <input type="checkbox" @bind="Editor.FieldCollectionTransportEnabled" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+            </div>
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.OfflineTransports" State="Validation" />
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Conflict review mode</span>
+                <select class="sfb-input"
+                        @bind="Editor.ConflictReviewMode"
+                        @bind:after="NotifyEdited"
+                        disabled="@(Disabled || ReadOnly)">
+                    @foreach (var mode in StudioFormConflictModes.All)
+                    {
+                        <option value="@mode">@mode</option>
+                    }
+                </select>
+            </label>
+        </div>
+    }
+    else
+    {
+        <div class="sfb-inspector-stack">
+            <h4 class="sfb-inspector-subheading">Attachment policy</h4>
+            <div class="sfb-toggle-list">
+                <label class="sfb-switch-row">
+                    <span><strong>Attachments enabled</strong></span>
+                    <input type="checkbox" @bind="Editor.AttachmentsEnabled" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Strip EXIF metadata</strong></span>
+                    <input type="checkbox" @bind="Editor.RequireExifStripping" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Require face blur</strong></span>
+                    <input type="checkbox" @bind="Editor.RequireFaceBlur" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Require redaction</strong></span>
+                    <input type="checkbox" @bind="Editor.RequireRedaction" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+            </div>
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Max attachments / submission</span>
+                <input class="sfb-input" type="number" @bind="Editor.MaxAttachmentsPerSubmission" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                <ValidationMessageInline FieldKey="@StudioFormFieldKeys.MaxAttachmentsPerSubmission" State="Validation" />
+            </label>
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Allowed MIME types</span>
+                <input class="sfb-input" @bind="Editor.AllowedContentTypes" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" placeholder="image/*, application/pdf" />
+            </label>
+
+            <div class="sfb-divider"></div>
+            <h4 class="sfb-inspector-subheading">Privacy policy</h4>
+            <div class="sfb-toggle-list">
+                <label class="sfb-switch-row">
+                    <span><strong>Capture actor</strong></span>
+                    <input type="checkbox" @bind="Editor.CaptureActor" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+                <label class="sfb-switch-row">
+                    <span><strong>Capture device id</strong></span>
+                    <input type="checkbox" @bind="Editor.CaptureDeviceId" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                </label>
+            </div>
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Retention (days)</span>
+                <input class="sfb-input" type="number" @bind="Editor.PrivacyRetentionDays" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
+                <ValidationMessageInline FieldKey="@StudioFormFieldKeys.PrivacyRetentionDays" State="Validation" />
+            </label>
+
+            <label class="sfb-field-group">
+                <span class="sfb-field-label">Required transformations</span>
+                <input class="sfb-input" @bind="Editor.RequiredTransformations" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" placeholder="auditOnly" />
+            </label>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public StudioFormEditorState Editor { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public ValidationState Validation { get; set; } = new();
+
+    [Parameter]
+    public FormBuilderFormSettingsTab FormTab { get; set; } = FormBuilderFormSettingsTab.General;
+
+    [Parameter]
+    public EventCallback<FormBuilderFormSettingsTab> FormTabChanged { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<string> AvailableServices { get; set; } = [];
+
+    [Parameter]
+    public bool CanLoadLayerSchema { get; set; }
+
+    [Parameter]
+    public bool LayerFieldsLoading { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public EventCallback OnEdited { get; set; }
+
+    [Parameter]
+    public EventCallback OnTargetChanged { get; set; }
+
+    [Parameter]
+    public EventCallback OnRefreshLayerFields { get; set; }
+
+    private Task NotifyEdited() => OnEdited.InvokeAsync();
+
+    private Task NotifyTargetChanged() => OnTargetChanged.InvokeAsync();
+
+    private Task SelectFormTab(FormBuilderFormSettingsTab tab)
+    {
+        FormTab = tab;
+        return FormTabChanged.InvokeAsync(tab);
+    }
+}

@@ -34,7 +34,7 @@
             </div>
         </div>
 
-        <p class="console-muted share-manage-lede">Manage an item's server-owned Share access: public/private visibility, public-link tokens with expiration, embed enablement and embed tokens, dependency-closure safety, and open-data eligibility. State is authored on honua-server's Console Share access API and is never resolved client-side.</p>
+        <p class="console-muted share-manage-lede">Manage public visibility, shareable links, map embeds, and open-data downloads for this item.</p>
     }
 
     @if (_share is not null)
@@ -57,21 +57,21 @@
         <ConsoleStateView HeadingLevel="2" Kind="loading"
                           Kicker="Share access"
                           Title="Loading share access"
-                          Message="Reading the Console Share access projection from honua-server." />
+                          Message="Loading sharing settings for this item." />
     }
     else if (_bindingState is not null)
     {
         <ConsoleStateView HeadingLevel="2" Kind="error"
                           Kicker="@_bindingState.State"
                           Title="Share access API is not bound"
-                          Message="@($"{_bindingState.Detail} (contract: {_bindingState.Contract})")" />
+                          Message="@_bindingState.Detail" />
     }
     else if (_notFoundState is not null)
     {
         <ConsoleStateView HeadingLevel="2" Kind="missing"
                           Kicker="@_notFoundState.State"
                           Title="Share access not found"
-                          Message="@($"{_notFoundState.Detail} (contract: {_notFoundState.Contract})")" />
+                          Message="@_notFoundState.Detail" />
     }
     else if (_share is null && !_attempted)
     {
@@ -85,8 +85,8 @@
         {
             <section class="console-section">
                 <div class="console-page-heading">
-                    <p class="console-kicker">Share binding</p>
-                    <h2>Server Capability States</h2>
+                    <p class="console-kicker">Sharing status</p>
+                    <h2>Sharing notices</h2>
                 </div>
                 <div class="console-panel-grid">
                     @foreach (var state in _commandStates)
@@ -99,10 +99,6 @@
                                 </div>
                             </div>
                             <p class="console-muted">@state.Detail</p>
-                            <dl class="console-definition-list">
-                                <dt>Contract</dt>
-                                <dd>@state.Contract</dd>
-                            </dl>
                         </article>
                     }
                 </div>
@@ -115,17 +111,17 @@
                 <article class="console-panel console-panel-warning">
                     <div class="console-panel-heading">
                         <div>
-                            <p class="console-kicker">Dependency closure</p>
-                            <h2>@($"Cannot share by '{blocked.TargetTier}'")</h2>
+                            <p class="console-kicker">Linked items</p>
+                            <h2>@($"Cannot share as '{TierLabel(blocked.TargetTier)}'")</h2>
                         </div>
                         <span class="console-status console-status-warning">blocked</span>
                     </div>
-                    <p class="console-muted">The item's provenance closure has dependencies that are not shareable by the target audience. Resolve or override the conflicts below before sharing.</p>
+                    <p class="console-muted">Some datasets or layers used by this item cannot be shared with that audience yet. Update the items below first.</p>
                     <ConsoleTableRegion Class="console-table-wrap" Label="Sharing dependency conflicts">
                         <table class="console-table">
                             <thead>
                                 <tr>
-                                    <th scope="col">Dependency</th>
+                                    <th scope="col">Linked item</th>
                                     <th scope="col">Type</th>
                                     <th scope="col">Reason</th>
                                 </tr>
@@ -160,7 +156,7 @@
                     <pre class="console-code" data-share-secret-value>@secret.Token</pre>
                     @if (secret.ExpiresAt is { } expiry)
                     {
-                        <p class="console-muted">Expires @expiry.ToString("yyyy-MM-dd HH:mm 'UTC'").</p>
+                        <p class="console-muted">Expires @ConsoleTimestampFormatter.FormatDateTime(expiry).</p>
                     }
                 </article>
             </section>
@@ -194,7 +190,7 @@
                         @if (share.UpdatedAt is { } updated)
                         {
                             <dt>Updated</dt>
-                            <dd>@updated.ToString("yyyy-MM-dd HH:mm 'UTC'") @(share.UpdatedById is null ? string.Empty : $"by {share.UpdatedById}")</dd>
+                            <dd>@ConsoleTimestampFormatter.FormatDateTime(updated) @(share.UpdatedById is null ? string.Empty : $"by {share.UpdatedById}")</dd>
                         }
                     </dl>
                 </article>
@@ -208,7 +204,7 @@
                                 <h3>Public / private state</h3>
                             </div>
                         </div>
-                        <p class="console-muted">Changing to public-link or public-indexed is dependency-closure validated. public-indexed makes the item publicly readable and open-data eligible.</p>
+                        <p class="console-muted">Public link and public indexed tiers verify that linked layers and datasets can also be shared. Public indexed enables open-data discovery and downloads.</p>
                         <div class="console-button-row">
                             @foreach (var tier in AccessTiers)
                             {
@@ -227,13 +223,13 @@
                                         type="button"
                                         disabled="@_busy"
                                         @onclick="() => PreviewDependencies(share.ItemId, tier)">
-                                    Preview closure for @TierLabel(tier)
+                                    Check linked items for @TierLabel(tier)
                                 </button>
                             }
                         </div>
                         @if (_lastClosure is { } closure && closure.IsCompatible)
                         {
-                            <p class="console-success" data-share-closure-ok="@closure.TargetTier">Provenance closure is shareable by @TierLabel(closure.TargetTier).</p>
+                            <p class="console-success" data-share-closure-ok="@closure.TargetTier">All linked items can be shared as @TierLabel(closure.TargetTier).</p>
                         }
                     </article>
                 }
@@ -277,8 +273,8 @@
                                         {
                                             <tr data-share-token="@token.TokenId">
                                                 <td><small>@token.TokenId</small></td>
-                                                <td>@token.CreatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</td>
-                                                <td>@(token.ExpiresAt is { } e ? e.ToString("yyyy-MM-dd HH:mm 'UTC'") : "never")</td>
+                                                <td>@ConsoleTimestampFormatter.FormatDateTime(token.CreatedAt)</td>
+                                                <td>@(token.ExpiresAt is { } e ? ConsoleTimestampFormatter.FormatDateTime(e) : "never")</td>
                                                 <td>@(token.IsExpired ? "expired/revoked" : "active")</td>
                                                 <td>
                                                     @if (!token.IsExpired)
@@ -310,7 +306,7 @@
                                 <h3>Embed status @(share.EmbedEnabled ? "(enabled)" : "(disabled)")</h3>
                             </div>
                         </div>
-                        <p class="console-muted">Enabling embedding exposes the item to an external surface and is dependency-closure validated at public-link strength. Embed tokens always carry a TTL and travel in the iframe URL fragment (#embedToken=), never the query string.</p>
+                        <p class="console-muted">Enabling embedding lets external websites display this item in an iframe. Embed tokens always expire automatically and are passed via the URL fragment (<code>#embedToken=</code>).</p>
                         @if (!share.EmbedEnabled)
                         {
                             <div class="console-button-row">
@@ -338,17 +334,17 @@
                             </div>
                             <span class="console-status @(share.OpenDataEligible ? "console-state-success" : "console-state-neutral")">@(share.OpenDataEligible ? "live" : "off")</span>
                         </div>
-                        <p class="console-muted">When the item is public-indexed, honua-server serves a public open-data landing page with description, license, contact, download links, DCAT metadata, and schema.org/Dataset JSON-LD. Eligibility, downloads, license, and discoverability are server-owned and follow the access tier — Console authors them here and never fabricates open-data content.</p>
+                        <p class="console-muted">When this item is set to Public indexed, the server publishes an open-data page with description, license, contact details, downloadable formats, and standard search metadata (DCAT and schema.org/Dataset).</p>
 
                         @if (!share.OpenDataEligible)
                         {
-                            <p class="console-muted">Set the access tier to <strong>public-indexed</strong> on the Public link tab to enable the open-data landing page editor.</p>
+                            <p class="console-muted">Set the access tier to <strong>Public indexed</strong> on the Public Access tab to enable the open-data landing page.</p>
                         }
                         else if (_detailMissingBinding)
                         {
                             <ConsoleStateView HeadingLevel="2" Kind="error"
-                                              Kicker="Missing binding"
-                                              Title="Open-data metadata is not bound to honua-server"
+                                              Kicker="Not connected"
+                                              Title="Open-data metadata is unavailable"
                                               Message="@OpenDataMissingBindingMessage" />
                         }
                         else if (_detail is null)
@@ -356,7 +352,7 @@
                             <ConsoleStateView HeadingLevel="2" Kind="loading"
                                               Kicker="Open data"
                                               Title="Loading open-data metadata"
-                                              Message="Reading the server-owned content metadata projection for this item." />
+                                              Message="Loading open-data details for this item." />
                         }
                         else
                         {
@@ -379,9 +375,9 @@
                                             <span>Page hero</span>
                                             <div class="console-button-row">
                                                 <button class="console-button console-button-ghost" type="button" disabled
-                                                        title="Open-data page hero authoring is not bound yet; no honua-server contract is exposed.">Upload…</button>
+                                                        title="Custom hero images are not supported on this server version yet.">Upload…</button>
                                                 <button class="console-button console-button-ghost" type="button" disabled
-                                                        title="Open-data page hero authoring is not bound yet; no honua-server contract is exposed.">Use map preview</button>
+                                                        title="Map preview hero images are not supported on this server version yet.">Use map preview</button>
                                             </div>
                                         </label>
                                         <label class="studio-form-label" data-share-opendata-intro>
@@ -408,7 +404,7 @@
                                             <dt>Generate strategy</dt>
                                             <dd>On-demand · cache for 7 days</dd>
                                             <dt>Last regenerated</dt>
-                                            <dd>@summary.Modified.ToString("yyyy-MM-dd HH:mm 'UTC'")</dd>
+                                            <dd>@ConsoleTimestampFormatter.FormatDateTime(summary.Modified)</dd>
                                         </dl>
                                     </section>
 
@@ -449,7 +445,7 @@
                                             <input type="checkbox" checked="@share.OpenDataEligible" disabled />
                                             <span>Publish STAC item / collection (SpatioTemporal Asset Catalog)</span>
                                         </label>
-                                        <p class="console-muted">DCAT, schema.org/Dataset JSON-LD, and STAC publication are server-owned and emitted by honua-server when the item is public-indexed. Toggles reflect the server projection.</p>
+                                        <p class="console-muted">DCAT, schema.org/Dataset JSON-LD, and STAC metadata are automatically published when this item is set to Public indexed.</p>
                                     </section>
 
                                     <div class="console-action-row">
@@ -511,12 +507,12 @@
                             </div>
                             <div class="console-button-row">
                                 <button class="console-button console-button-ghost" type="button" disabled
-                                        title="Scheduled exports are authored on honua-server; the export registry contract is not bound yet.">Run now</button>
+                                        title="Scheduled exports are not enabled on this server yet.">Run now</button>
                                 <button class="console-button" type="button" disabled
-                                        title="Scheduled exports are authored on honua-server; the export registry contract is not bound yet.">+ New export</button>
+                                        title="Scheduled exports are not enabled on this server yet.">+ New export</button>
                             </div>
                         </div>
-                        <p class="console-muted">Scheduled exports to S3, SFTP, webhook targets, and audit snapshots run as honua-server jobs. They are authored and monitored on the unified Console runtime; export runs and history surface in Operate jobs and the Event viewer. The scheduled-export registry is server-owned — Console renders it from honua-server and never fabricates export rows.</p>
+                        <p class="console-muted">Scheduled exports deliver datasets to S3, SFTP, or webhook destinations on a recurring schedule. Export runs appear under Operations.</p>
 
                         <ConsoleTableRegion Class="console-table-wrap" Label="Export jobs" data-share-exports-table>
                             <table class="console-table">
@@ -536,7 +532,7 @@
                                     @if (_exports.Count == 0)
                                     {
                                         <tr data-share-exports-empty>
-                                            <td colspan="8" class="console-muted">No scheduled exports are registered on honua-server for this item. Use “+ New export” to create one once the export registry contract is bound.</td>
+                                            <td colspan="8" class="console-muted">No scheduled exports are configured for this item.</td>
                                         </tr>
                                     }
                                     else
@@ -552,7 +548,7 @@
                                                 <td class="console-muted">@export.LastRun</td>
                                                 <td><span class="console-status @StateClass(export.State)" data-share-export-state="@export.State">@StateLabel(export.State)</span></td>
                                                 <td><button class="console-button console-button-ghost" type="button" disabled
-                                                        title="Scheduled exports are authored on honua-server; the export registry contract is not bound yet.">Edit</button></td>
+                                                        title="Scheduled exports are not enabled on this server yet.">Edit</button></td>
                                             </tr>
                                         }
                                     }
@@ -572,11 +568,11 @@
                     <article class="console-panel" data-share-panel="audit">
                         <div class="console-panel-heading">
                             <div>
-                                <p class="console-kicker">Audit &amp; traffic</p>
-                                <h3>Governed surface</h3>
+                                <p class="console-kicker">Activity &amp; audit</p>
+                                <h3>Sharing audit log</h3>
                             </div>
                         </div>
-                        <p class="console-muted">Share is a governed surface: every visibility, embed, and token change emits an audit event, and token links log the issuer. Request and traffic counters for shared content are server-owned and stream from honua-server.</p>
+                        <p class="console-muted">Every visibility, embed, and share-link change is recorded in the server audit log along with who made the change.</p>
                         <div class="console-action-row">
                             <a class="console-button console-button-secondary" data-share-audit-link href="@ConsoleNavigation.ToConsoleHref($"/operate/events?itemId={share.ItemId}")">Open audit events ↗</a>
                         </div>
@@ -590,11 +586,11 @@
             <article class="console-panel console-panel-emphasis">
                 <div class="console-panel-heading">
                     <div>
-                        <p class="console-kicker">Governance</p>
-                        <h3>Share is a governed surface</h3>
+                        <p class="console-kicker">Audit &amp; visibility</p>
+                        <h3>Changes take effect immediately</h3>
                     </div>
                 </div>
-                <p class="console-muted">Every change here emits an audit event and propagates immediately. Token links log the issuer and reason. Disable search-engine indexing by moving below the public-indexed tier to deindex on the next crawl.</p>
+                <p class="console-muted">Every visibility and token update is recorded in the audit log. Move an item below Public indexed to stop search engines from indexing it.</p>
             </article>
 
             @if (_share is { } sideShare)
@@ -677,16 +673,15 @@
 
     private static readonly (string Id, string Label)[] Tabs =
     [
-        ("link", "Public link"),
-        ("embed", "Embed"),
-        ("opendata", "Open-data page"),
+        ("link", "Public Access"),
+        ("embed", "Embed & Domains"),
+        ("opendata", "Open Data"),
         ("exports", "Exports"),
-        ("audit", "Audit & traffic")
+        ("audit", "Activity")
     ];
 
     // Canonical open-data download formats. A format's
-    // checkbox is checked only when the server-owned content projection actually publishes it; Console never
-    // invents downloads (Console Patterns Charter section 11).
+    // checkbox is checked only when the server-owned content projection actually publishes it.
     private static readonly (string Key, string Label, string Hint)[] OpenDataFormats =
     [
         ("geojson", "GeoJSON", "whole dataset"),
@@ -698,8 +693,7 @@
     ];
 
     internal const string OpenDataMissingBindingMessage =
-        "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL so Console can read the server-owned "
-        + "content metadata projection that drives the open-data page editor (Console Patterns Charter section 11).";
+        "Connect Console to a Honua server to view and manage open-data metadata for this item.";
 
     private ConsoleContentDetail? _detail;
     private bool _detailMissingBinding;

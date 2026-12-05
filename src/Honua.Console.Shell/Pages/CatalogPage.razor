@@ -33,58 +33,66 @@
         RenderFragment CatalogContent = @<text>
     @if (_accessResolved && !_requiresAuthentication)
     {
-        <form class="@(V4Enabled ? "console-filter-bar console-filter-bar-quiet" : "console-filter-bar")" method="get" action="@Navigation.ToConsoleHref("/catalog")">
+        <form class="@(V4Enabled ? "console-filter-bar console-filter-bar-quiet" : "console-filter-bar")" method="get" action="@Navigation.ToConsoleHref("/catalog")" @onsubmit="ApplyFiltersAsync" @onsubmit:preventDefault="true" data-catalog-filter-form>
             <label>
                 <span>Search</span>
-                <input name="q" value="@_search.Query" placeholder="Search title, summary, or tag" />
+                <input name="q" value="@_queryInput" @oninput="OnQueryInputAsync" placeholder="Search title, summary, or tag" data-catalog-filter="q" />
             </label>
             <label>
                 <span>Type</span>
-                <select name="type">
-                    <option value="" selected="@string.IsNullOrWhiteSpace(_search.Type)">All types</option>
+                <select name="type" value="@_typeInput" @onchange="OnTypeChangedAsync" data-catalog-filter="type">
+                    <option value="">All types</option>
                     @foreach (var type in CatalogContentTypes.All)
                     {
-                        <option value="@type.Key" selected="@string.Equals(type.Key, _search.Type, StringComparison.Ordinal)">
-                            @type.Label
-                        </option>
+                        <option value="@type.Key">@type.Label</option>
                     }
                 </select>
             </label>
             <label>
                 <span>Tag</span>
-                <input name="tag" value="@_search.Tag" />
+                <input name="tag" value="@_tagInput" @oninput="OnTagInputAsync" placeholder="Filter by tag" data-catalog-filter="tag" />
             </label>
             <label>
                 <span>Owner</span>
-                <input name="owner" value="@_search.Owner" />
+                <input name="owner" value="@_ownerInput" @oninput="OnOwnerInputAsync" placeholder="Filter by owner" data-catalog-filter="owner" />
             </label>
             <label>
                 <span>Visibility</span>
-                <select name="visibility">
-                    <option value="" selected="@string.IsNullOrWhiteSpace(_search.Visibility)">Any</option>
-                    <option value="private" selected="@IsVisibility(CatalogSharingTiers.Private)">Private</option>
-                    <option value="org" selected="@IsVisibility(CatalogSharingTiers.Organization)">Organization</option>
-                    <option value="group" selected="@IsVisibility(CatalogSharingTiers.Group)">Group</option>
-                    <option value="public-link" selected="@IsVisibility(CatalogSharingTiers.PublicLink)">Public link</option>
-                    <option value="public" selected="@IsVisibility(CatalogSharingTiers.Public)">Public</option>
+                <select name="visibility" value="@_visibilityInput" @onchange="OnVisibilityChangedAsync" data-catalog-filter="visibility">
+                    <option value="">Any</option>
+                    <option value="private">Private</option>
+                    <option value="org">Organization</option>
+                    <option value="group">Group</option>
+                    <option value="public-link">Public link</option>
+                    <option value="public">Public</option>
                 </select>
             </label>
             <label>
                 <span>Sort</span>
-                <select name="sort">
-                    <option value="relevance" selected="@IsSort(CatalogSortOptions.Relevance)">Relevance</option>
-                    <option value="modified-desc" selected="@IsSort(CatalogSortOptions.ModifiedDesc)">Modified</option>
-                    <option value="modified-asc" selected="@IsSort(CatalogSortOptions.ModifiedAsc)">Oldest</option>
-                    <option value="title-asc" selected="@IsSort(CatalogSortOptions.TitleAsc)">Title A-Z</option>
-                    <option value="title-desc" selected="@IsSort(CatalogSortOptions.TitleDesc)">Title Z-A</option>
+                <select name="sort" value="@_sortInput" @onchange="OnSortChangedAsync" data-catalog-filter="sort">
+                    <option value="relevance">Relevance</option>
+                    <option value="modified-desc">Modified</option>
+                    <option value="modified-asc">Oldest</option>
+                    <option value="title-asc">Title A-Z</option>
+                    <option value="title-desc">Title Z-A</option>
                 </select>
             </label>
-            @if (!string.IsNullOrWhiteSpace(_search.Cursor))
-            {
-                <input type="hidden" name="cursor" value="@_search.Cursor" />
-            }
             <button class="console-button" type="submit">Search</button>
         </form>
+
+        @if (ActiveFilters.Count > 0)
+        {
+            <div class="console-chip-row catalog-active-filters" role="group" aria-label="Active catalog filters" data-catalog-active-filters>
+                @foreach (var filter in ActiveFilters)
+                {
+                    <button type="button" class="console-chip is-selected" data-catalog-filter-pill="@filter.Key" @onclick="() => ClearFilterAsync(filter.Key)">
+                        <span>@filter.Label</span>
+                        <span aria-hidden="true">×</span>
+                    </button>
+                }
+                <button type="button" class="console-button-link" data-catalog-clear-filters @onclick="ClearAllFiltersAsync">Clear filters</button>
+            </div>
+        }
 
         @if (_result is null || _result.Succeeded)
         {
@@ -102,16 +110,17 @@
             }
 
             <nav class="console-type-strip" aria-label="Catalog content types">
-                <a class="@TypeStripClass(string.Empty)" href="@Navigation.ToConsoleLinkHref(BuildTypeHref(string.Empty))">
+                <a class="@TypeStripClass(string.Empty)" href="@Navigation.ToConsoleLinkHref(BuildTypeHref(string.Empty))" @onclick="() => SelectTypeAsync(string.Empty)" @onclick:preventDefault="true">
                     <span>All</span>
                     <small>@(_result?.Items.Count ?? 0)</small>
                 </a>
                 @foreach (var type in CatalogContentTypes.All)
                 {
-                    <a class="@TypeStripClass(type.Key)" href="@Navigation.ToConsoleLinkHref(BuildTypeHref(type.Key))" title="@type.Description">
+                    var key = type.Key;
+                    <a class="@TypeStripClass(key)" href="@Navigation.ToConsoleLinkHref(BuildTypeHref(key))" @onclick="() => SelectTypeAsync(key)" @onclick:preventDefault="true" title="@type.Description">
                         <span class="console-type-glyph" aria-hidden="true">@type.Glyph</span>
                         <span>@type.Label</span>
-                        <small>@TypeCount(type.Key)</small>
+                        <small>@TypeCount(key)</small>
                     </a>
                 }
             </nav>
@@ -238,20 +247,46 @@
 
 
     private CatalogSearchState _search = new();
+    private string _queryInput = string.Empty;
+    private string _typeInput = string.Empty;
+    private string _tagInput = string.Empty;
+    private string _ownerInput = string.Empty;
+    private string _visibilityInput = string.Empty;
+    private string _sortInput = CatalogSortOptions.Relevance;
     private CatalogSearchResult? _result;
+    private CatalogReadContext? _readContext;
     private bool _accessResolved;
     private bool _requiresAuthentication;
     private int? _liveResourceCount;
+    private long _searchGeneration;
+
+    private sealed record ActiveFilterPill(string Key, string Label);
+
+    private IReadOnlyList<ActiveFilterPill> ActiveFilters
+    {
+        get
+        {
+            var pills = new List<ActiveFilterPill>();
+            if (!string.IsNullOrWhiteSpace(_queryInput)) pills.Add(new("q", $"Search: {_queryInput.Trim()}"));
+            if (!string.IsNullOrWhiteSpace(_typeInput)) pills.Add(new("type", $"Type: {CatalogContentTypes.LabelFor(_typeInput)}"));
+            if (!string.IsNullOrWhiteSpace(_tagInput)) pills.Add(new("tag", $"Tag: {_tagInput.Trim()}"));
+            if (!string.IsNullOrWhiteSpace(_ownerInput)) pills.Add(new("owner", $"Owner: {_ownerInput.Trim()}"));
+            if (!string.IsNullOrWhiteSpace(_visibilityInput)) pills.Add(new("visibility", $"Visibility: {VisibilityLabel(_visibilityInput)}"));
+            return pills;
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         _search = CatalogSearchState.FromUri(Navigation.Uri);
+        SyncInputsFromSearch();
         _accessResolved = false;
         _requiresAuthentication = false;
         _result = null;
         _liveResourceCount = null;
 
         var context = await ReadContexts.ResolveAsync(publicLinkToken: null);
+        _readContext = context;
         _accessResolved = true;
         if (context.Anonymous)
         {
@@ -259,13 +294,123 @@
             return;
         }
 
-        _result = await Catalog.SearchAsync(_search.ToListRequest(), context);
+        await ExecuteSearchAsync(context);
+    }
+
+    private void SyncInputsFromSearch()
+    {
+        _queryInput = _search.Query;
+        _typeInput = _search.Type;
+        _tagInput = _search.Tag;
+        _ownerInput = _search.Owner;
+        _visibilityInput = _search.Visibility;
+        _sortInput = string.IsNullOrWhiteSpace(_search.Sort) ? CatalogSortOptions.Relevance : _search.Sort;
+    }
+
+    private Task OnQueryInputAsync(ChangeEventArgs e)
+    {
+        _queryInput = e.Value?.ToString() ?? string.Empty;
+        return ApplyFiltersAsync();
+    }
+
+    private Task OnTypeChangedAsync(ChangeEventArgs e)
+    {
+        _typeInput = e.Value?.ToString() ?? string.Empty;
+        return ApplyFiltersAsync();
+    }
+
+    private Task OnTagInputAsync(ChangeEventArgs e)
+    {
+        _tagInput = e.Value?.ToString() ?? string.Empty;
+        return ApplyFiltersAsync();
+    }
+
+    private Task OnOwnerInputAsync(ChangeEventArgs e)
+    {
+        _ownerInput = e.Value?.ToString() ?? string.Empty;
+        return ApplyFiltersAsync();
+    }
+
+    private Task OnVisibilityChangedAsync(ChangeEventArgs e)
+    {
+        _visibilityInput = e.Value?.ToString() ?? string.Empty;
+        return ApplyFiltersAsync();
+    }
+
+    private Task OnSortChangedAsync(ChangeEventArgs e)
+    {
+        _sortInput = e.Value?.ToString() ?? CatalogSortOptions.Relevance;
+        return ApplyFiltersAsync();
+    }
+
+    private Task SelectTypeAsync(string type)
+    {
+        _typeInput = type;
+        return ApplyFiltersAsync();
+    }
+
+    private Task ClearFilterAsync(string key)
+    {
+        switch (key)
+        {
+            case "q": _queryInput = string.Empty; break;
+            case "type": _typeInput = string.Empty; break;
+            case "tag": _tagInput = string.Empty; break;
+            case "owner": _ownerInput = string.Empty; break;
+            case "visibility": _visibilityInput = string.Empty; break;
+        }
+
+        return ApplyFiltersAsync();
+    }
+
+    private Task ClearAllFiltersAsync()
+    {
+        _queryInput = string.Empty;
+        _typeInput = string.Empty;
+        _tagInput = string.Empty;
+        _ownerInput = string.Empty;
+        _visibilityInput = string.Empty;
+        return ApplyFiltersAsync();
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        _search = _search with
+        {
+            Query = _queryInput.Trim(),
+            Type = _typeInput.Trim(),
+            Tag = _tagInput.Trim(),
+            Owner = _ownerInput.Trim(),
+            Visibility = _visibilityInput.Trim(),
+            Sort = string.IsNullOrWhiteSpace(_sortInput) ? CatalogSortOptions.Relevance : _sortInput.Trim(),
+            Cursor = string.Empty
+        };
+
+        var context = _readContext ?? await ReadContexts.ResolveAsync(publicLinkToken: null);
+        _readContext = context;
+        if (context.Anonymous)
+        {
+            _requiresAuthentication = true;
+            return;
+        }
+
+        await ExecuteSearchAsync(context);
+    }
+
+    private async Task ExecuteSearchAsync(CatalogReadContext context)
+    {
+        var generation = ++_searchGeneration;
+        var result = await Catalog.SearchAsync(_search.ToListRequest(), context);
+        if (generation != _searchGeneration) return;
+        _result = result;
+        _liveResourceCount = null;
 
         // Only the genuine, successful empty state bridges to the server's live resource count. A failed
         // read renders its own error/retry surface (never the bridge), and a populated catalog needs no bridge.
         if (_result is { Succeeded: true } && _result.Items.Count == 0)
         {
-            _liveResourceCount = await TryReadLiveResourceCountAsync();
+            var count = await TryReadLiveResourceCountAsync();
+            if (generation == _searchGeneration) _liveResourceCount = count;
         }
     }
 

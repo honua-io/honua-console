@@ -158,6 +158,7 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
       const detail = await row.locator('a').first().getAttribute('href');
       expect(detail).toBeTruthy();
       await page.goto(detail!);
+      await page.getByRole('tab', { name: /^Fields & Filter/ }).click();
       for (const [name, type] of Object.entries({ name: /^String$/, population: /^(SmallInteger|Integer|BigInteger)$/, rating: /^(Single|Double)$/ }))
         await expect(page.locator(`[data-field-row][data-field-name="${name}"]`).getByRole('cell', { name: type, exact: true })).toBeVisible();
       await scrollForMilestone(page.locator('[data-field-row][data-field-name="rating"]'));

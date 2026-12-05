@@ -546,7 +546,7 @@
                     }
                 </div>
                 <div class="operate-temporal-axis-ends">
-                    <span class="console-muted">@_checkpoints[^1].CreatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</span>
+                    <span class="console-muted">@ConsoleTimestampFormatter.FormatDateTime(_checkpoints[^1].CreatedAt)</span>
                     <span class="console-muted">now</span>
                 </div>
 
@@ -1315,7 +1315,7 @@
     private string DescribeCheckpoint(string checkpointId)
     {
         var checkpoint = _checkpoints.FirstOrDefault(c => string.Equals(c.CheckpointId, checkpointId, StringComparison.Ordinal));
-        return checkpoint is null ? checkpointId : $"{checkpoint.Label} · {checkpoint.CreatedAt:yyyy-MM-dd HH:mm 'UTC'}";
+        return checkpoint is null ? checkpointId : $"{checkpoint.Label} · {ConsoleTimestampFormatter.FormatDateTime(checkpoint.CreatedAt)}";
     }
 
     private static string ReplicaStatusClass(ReplicaStatus status) => status switch

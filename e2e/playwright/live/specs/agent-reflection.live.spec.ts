@@ -205,6 +205,7 @@ test('Console reflects agent changes in the customer quickstart', async ({ page 
         const detailPath = await link.getAttribute('href');
         expect(detailPath, 'the published layer must link to its detail').toBeTruthy();
         await go(detailPath!);
+        await page.getByRole('tab', { name: /^Fields & Filter/ }).click();
         for (const [name, type] of Object.entries({ name: 'String', population: 'BigInteger', rating: 'Double' }))
           await expect(page.locator(`[data-field-row][data-field-name="${name}"]`).getByRole('cell', { name: type, exact: true })).toBeVisible({ timeout: 30_000 });
         await scrollForMilestone(page.locator('[data-field-row][data-field-name="rating"]'));

@@ -1,0 +1,222 @@
+@namespace Honua.Console.Shell.Components.Operate
+
+<div class="apikey-permission-builder" data-apikey-permission-builder>
+    <div class="apikey-builder-section">
+        <p class="console-label">Quick presets</p>
+        <div class="apikey-preset-row" data-apikey-presets>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="readonly-admin" @onclick='() => ApplyPresetAsync(["admin:read"], "standard")'>
+                Read-Only Admin
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="full-admin" @onclick='() => ApplyPresetAsync(["admin:*"], "standard")'>
+                Full Admin
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="service-reader" @onclick='() => ApplyPresetAsync(["read:*"], "standard")'>
+                Service/Layer Reader
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="service-editor" @onclick="ApplyServiceEditorPresetAsync">
+                Service/Layer Editor
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="ops-observer" @onclick='() => ApplyPresetAsync(["ops:read"], "standard")'>
+                Ops Observer
+            </button>
+            <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
+                    data-apikey-preset="ai-agent" @onclick='() => ApplyPresetAsync(["ops:read", "ops:propose"], "agent")'>
+                AI Agent Key
+            </button>
+        </div>
+    </div>
+
+    <div class="apikey-builder-section">
+        <p class="console-label">Admin &amp; operations permissions</p>
+        <div class="apikey-checkbox-grid" data-apikey-checkboxes>
+            @foreach (var grant in StandardGrants)
+            {
+                var isChecked = HasPermission(grant.Code);
+                <label class="apikey-grant-option" data-apikey-grant-option="@grant.Code">
+                    <input type="checkbox"
+                           checked="@isChecked"
+                           disabled="@Disabled"
+                           data-apikey-grant="@grant.Code"
+                           @onchange="e => TogglePermissionAsync(grant.Code, e)" />
+                    <span>
+                        <strong><code>@grant.Code</code></strong>
+                        <small class="console-muted">@grant.Description</small>
+                    </span>
+                </label>
+            }
+        </div>
+    </div>
+
+    <div class="apikey-builder-section" data-apikey-scope-builder>
+        <p class="console-label">Resource-scoped data &amp; geoprocessing grants</p>
+        <p class="console-muted">Grant access to specific services, layers, or geoprocessing tools. Wildcards (<code>*</code>) are allowed for <code>read</code> only — <code>write</code> and <code>execute</code> require explicit targets.</p>
+
+        <div class="apikey-scope-controls">
+            <label class="console-field">
+                <span class="console-label">Action</span>
+                <select class="console-input"
+                        value="@_scopeAction"
+                        disabled="@Disabled"
+                        aria-label="Scope action"
+                        data-scope-action
+                        @onchange="OnScopeActionChanged">
+                    <option value="read">Read (read:)</option>
+                    <option value="write">Write (write:)</option>
+                    <option value="execute">Execute (execute:)</option>
+                </select>
+            </label>
+
+            <label class="console-field">
+                <span class="console-label">Service</span>
+                <select class="console-input"
+                        value="@_scopeServiceSelection"
+                        disabled="@Disabled"
+                        aria-label="Scope service"
+                        data-scope-service
+                        @onchange="OnScopeServiceChanged">
+                    @if (_scopeAction == "read")
+                    {
+                        <option value="*">All services (*)</option>
+                    }
+                    @foreach (var svc in Services)
+                    {
+                        <option value="@svc.Name">@svc.DisplayName (@svc.Name)</option>
+                    }
+                    <option value="__custom__">Custom service name…</option>
+                </select>
+            </label>
+
+            @if (_scopeServiceSelection == "__custom__")
+            {
+                <label class="console-field">
+                    <span class="console-label">Service name</span>
+                    <input class="console-input console-mono"
+                           value="@_customService"
+                           disabled="@Disabled"
+                           placeholder="parcels"
+                           aria-label="Custom service name"
+                           data-scope-service-custom
+                           @oninput="e => { _customService = e.Value?.ToString() ?? string.Empty; _scopeError = null; }"
+                           @onchange="e => { _customService = e.Value?.ToString() ?? string.Empty; _scopeError = null; }" />
+                </label>
+            }
+
+            @if (_scopeAction == "execute")
+            {
+                <label class="console-field">
+                    <span class="console-label">Process ID</span>
+                    <input class="console-input console-mono"
+                           value="@_scopeProcess"
+                           disabled="@Disabled"
+                           placeholder="buffer-analysis"
+                           aria-label="Geoprocessing process ID"
+                           data-scope-process
+                           @oninput="e => { _scopeProcess = e.Value?.ToString() ?? string.Empty; _scopeError = null; }"
+                           @onchange="e => { _scopeProcess = e.Value?.ToString() ?? string.Empty; _scopeError = null; }" />
+                </label>
+            }
+            else if (_scopeServiceSelection != "*")
+            {
+                <label class="console-field">
+                    <span class="console-label">Layer</span>
+                    <select class="console-input"
+                            value="@_scopeLayerSelection"
+                            disabled="@Disabled"
+                            aria-label="Scope layer"
+                            data-scope-layer
+                            @onchange="OnScopeLayerChanged">
+                        @if (_scopeAction == "read")
+                        {
+                            <option value="*">All layers (*)</option>
+                        }
+                        else
+                        {
+                            <option value="">Entire service (all layers)</option>
+                        }
+                        @foreach (var layer in SelectedServiceLayers)
+                        {
+                            <option value="@layer.Name">@layer.Name (#@layer.LayerId)</option>
+                        }
+                        <option value="__custom__">Custom layer name…</option>
+                    </select>
+                </label>
+
+                @if (_scopeLayerSelection == "__custom__")
+                {
+                    <label class="console-field">
+                        <span class="console-label">Layer name</span>
+                        <input class="console-input console-mono"
+                               value="@_customLayer"
+                               disabled="@Disabled"
+                               placeholder="parcels"
+                               aria-label="Custom layer name"
+                               data-scope-layer-custom
+                               @oninput="e => { _customLayer = e.Value?.ToString() ?? string.Empty; _scopeError = null; }"
+                               @onchange="e => { _customLayer = e.Value?.ToString() ?? string.Empty; _scopeError = null; }" />
+                    </label>
+                }
+            }
+
+            <div class="apikey-scope-add-wrap">
+                <button type="button"
+                        class="console-button console-button-secondary"
+                        disabled="@Disabled"
+                        data-scope-add
+                        @onclick="AddScopeAsync">
+                    + Add scope
+                </button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_scopeError))
+        {
+            <p class="console-state console-state-danger" role="alert" data-scope-error>@_scopeError</p>
+        }
+    </div>
+
+    <div class="apikey-builder-section">
+        <p class="console-label">Selected permissions (@Permissions.Count)</p>
+        @if (Permissions.Count == 0)
+        {
+            <p class="console-muted" data-apikey-pills-empty>No permissions selected yet. Pick a preset, check a grant, or add a resource scope above.</p>
+        }
+        else
+        {
+            <div class="apikey-pill-list" data-apikey-selected-pills>
+                @foreach (var permission in Permissions)
+                {
+                    <span class="apikey-permission-pill" data-apikey-pill="@permission">
+                        <code>@permission</code>
+                        <button type="button"
+                                class="apikey-pill-remove"
+                                disabled="@Disabled"
+                                aria-label="@($"Remove {permission}")"
+                                data-apikey-pill-remove="@permission"
+                                @onclick="() => RemovePermissionAsync(permission)">
+                            ×
+                        </button>
+                    </span>
+                }
+            </div>
+        }
+    </div>
+
+    <details class="apikey-advanced-details" data-apikey-custom-details>
+        <summary>Custom / raw permissions</summary>
+        <label class="console-field" for="api-key-permissions">
+            <span class="console-label">Permissions (comma-separated)</span>
+            <input id="api-key-permissions"
+                   class="console-input console-mono"
+                   value="@_rawPermissionsText"
+                   disabled="@Disabled"
+                   placeholder="admin:read, read:parcels/*"
+                   autocomplete="off"
+                   @oninput="OnRawPermissionsInputAsync" />
+        </label>
+    </details>
+</div>

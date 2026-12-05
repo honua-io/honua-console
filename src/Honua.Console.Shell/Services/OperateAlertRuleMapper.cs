@@ -340,7 +340,7 @@ public static class OperateAlertRuleMapper
 
     private static string FormatTimestamp(DateTimeOffset? value) =>
         value is { } resolved
-            ? resolved.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)
+            ? ConsoleTimestampFormatter.FormatDateTime(resolved)
             : "never";
 
     private static string NormalizeToken(string? value) =>

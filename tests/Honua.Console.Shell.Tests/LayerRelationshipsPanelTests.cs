@@ -1,0 +1,230 @@
+using System.Net;
+using System.Text;
+using Bunit;
+using Honua.Console.Contracts;
+using Honua.Console.Shell.Components.Operate;
+using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Services;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Honua.Console.Shell.Tests;
+
+public sealed class LayerRelationshipsPanelTests
+{
+    private static readonly Uri BaseAddress = new("https://honua.test");
+    private static readonly Uri PrefixedBaseAddress = new("https://honua.test/honua/");
+
+    private static readonly OperateServiceLayer ParcelsLayer =
+        new(5, "Maui Parcels", "Polygon", "conn-1-layer-5", "parcels");
+
+    private static readonly OperateServiceLayer OwnersLayer =
+        new(6, "Parcel Owners", "None", "conn-1-layer-6", "owners");
+
+    private static readonly ConsoleLayerField[] SampleFields =
+    [
+        new() { Name = "objectid", Type = "integer", Alias = "Object ID" },
+        new() { Name = "parcel_name", Type = "string", Alias = "Parcel Name" },
+    ];
+
+    private const string ForeignKeysJson = """
+        {
+          "success": true,
+          "data": {
+            "storageLayerId": 5,
+            "layerId": 5,
+            "schemaName": "public",
+            "tableName": "parcels",
+            "foreignKeys": [
+              {
+                "constraintName": "fk_owners_parcel_id",
+                "direction": "incoming",
+                "originField": "objectid",
+                "destinationField": "parcel_id",
+                "relatedSchemaName": "public",
+                "relatedTableName": "owners",
+                "relatedStorageLayerId": 6,
+                "relatedLayerId": 6,
+                "relatedLayerName": "Parcel Owners",
+                "suggestedRole": "origin",
+                "suggestedCardinality": "one-to-many",
+                "suggestedName": "parcels_owners",
+                "alreadyConfigured": false
+              }
+            ]
+          }
+        }
+        """;
+
+    [Fact]
+    public async Task GetForeignKeysAsync_ParsesDetectedPostGisForeignKeysAndPreservesPrefix()
+    {
+        string? path = null;
+        var httpClient = CreateHttpClient(PrefixedBaseAddress, request =>
+        {
+            path = request.RequestUri!.AbsolutePath;
+            return JsonResponse(HttpStatusCode.OK, ForeignKeysJson);
+        });
+
+        var operation = new HonuaServerConsoleLayerRelationshipsOperation(CreateOperateClient(), httpClient);
+        var result = await operation.GetForeignKeysAsync(5);
+
+        Assert.Equal("/honua/api/v1/admin/metadata/layers/5/foreign-keys", path);
+        Assert.True(result.Supported);
+        Assert.Equal("public", result.SchemaName);
+        Assert.Equal("parcels", result.TableName);
+        var fk = Assert.Single(result.ForeignKeys);
+        Assert.Equal("fk_owners_parcel_id", fk.ConstraintName);
+        Assert.Equal("objectid", fk.OriginField);
+        Assert.Equal("parcel_id", fk.DestinationField);
+        Assert.Equal(6, fk.EffectiveRelatedLayerId);
+        Assert.Equal("Parcel Owners", fk.RelatedLayerName);
+        Assert.Equal("parcels_owners", fk.SuggestedName);
+    }
+
+    [Fact]
+    public async Task GetForeignKeysAsync_On404_ReturnsUnsupportedGracefully()
+    {
+        var httpClient = CreateHttpClient(BaseAddress, _ => JsonResponse(HttpStatusCode.NotFound, """{"title":"Not Found"}"""));
+        var operation = new HonuaServerConsoleLayerRelationshipsOperation(CreateOperateClient(), httpClient);
+
+        var result = await operation.GetForeignKeysAsync(5);
+
+        Assert.False(result.Supported);
+        Assert.Empty(result.ForeignKeys);
+        Assert.False(string.IsNullOrWhiteSpace(result.Detail));
+    }
+
+    [Fact]
+    public void LayerRelationshipsPanel_OneClickFkSuggestionPrefillsRowAndTracksUnsaved()
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        var relOp = CreateFakeWithForeignKey();
+        ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(relOp);
+
+        var unsavedCounts = new List<int>();
+        var cut = RenderPanel(ctx, unsavedCounts);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-fk-add]")));
+
+        cut.Find("[data-fk-add]").Click();
+        Assert.NotNull(cut.Find("[data-fk-added]"));
+        Assert.Single(cut.FindAll("[data-relationship-row]"));
+        Assert.Equal("parcels_owners", cut.Find("[data-rel-name]").GetAttribute("value"));
+        Assert.Equal("parcel_id", cut.Find("[data-rel-destination]").GetAttribute("value"));
+        Assert.Equal(1, unsavedCounts.Last());
+        Assert.Contains("Parcel Owners (#6)", cut.FindAll("[data-rel-related] option").Select(o => o.TextContent));
+
+        cut.Find("[data-rel-save]").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-relationships-result]")));
+        var saved = Assert.Single(relOp.LastSaved!);
+        Assert.Equal("parcels_owners", saved.Name);
+        Assert.Equal(6, saved.RelatedLayerId);
+        Assert.Equal("objectid", saved.OriginField);
+        Assert.Equal("parcel_id", saved.DestinationField);
+        Assert.Equal(0, saved.EsriRelationshipId);
+    }
+
+    [Fact]
+    public void LayerRelationshipsPanel_WhenForeignKeysUnsupported_ShowsFriendlyInfoNote()
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new FakeRelationshipsOperation
+        {
+            Relationships = new ConsoleLayerRelationships { Bound = true, LayerId = 5, Relationships = [] },
+            ForeignKeys = ConsoleLayerForeignKeys.Unsupported("Foreign key detection is not supported on this server."),
+        });
+
+        var cut = RenderPanel(ctx, []);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-fk-unsupported]")));
+        Assert.Contains("not supported", cut.Find("[data-fk-unsupported]").TextContent, StringComparison.OrdinalIgnoreCase);
+
+        cut.Find("[data-rel-add]").Click();
+        cut.Find("[data-rel-add]").Click();
+        var esriInputs = cut.FindAll("[data-rel-esri]");
+        Assert.Equal(2, esriInputs.Count);
+        Assert.Equal("0", esriInputs[0].GetAttribute("value"));
+        Assert.Equal("1", esriInputs[1].GetAttribute("value"));
+    }
+
+    private static IRenderedComponent<LayerRelationshipsPanel> RenderPanel(BunitContext ctx, List<int> unsavedCounts) =>
+        ctx.Render<LayerRelationshipsPanel>(p => p
+            .Add(x => x.Layer, ParcelsLayer)
+            .Add(x => x.CatalogLayers, [ParcelsLayer, OwnersLayer])
+            .Add(x => x.Fields, SampleFields)
+            .Add(x => x.UnsavedCountChanged, count => unsavedCounts.Add(count)));
+
+    private static FakeRelationshipsOperation CreateFakeWithForeignKey() => new()
+    {
+        Relationships = new ConsoleLayerRelationships { Bound = true, LayerId = 5, Relationships = [] },
+        ForeignKeys = new ConsoleLayerForeignKeys
+        {
+            Supported = true,
+            LayerId = 5,
+            SchemaName = "public",
+            TableName = "parcels",
+            ForeignKeys =
+            [
+                new ConsoleLayerForeignKeySuggestion
+                {
+                    ConstraintName = "fk_owners_parcel",
+                    Direction = "incoming",
+                    OriginField = "objectid",
+                    DestinationField = "parcel_id",
+                    RelatedSchemaName = "public",
+                    RelatedTableName = "owners",
+                    RelatedStorageLayerId = 6,
+                    RelatedLayerName = "Parcel Owners",
+                    SuggestedRole = "origin",
+                    SuggestedCardinality = "one-to-many",
+                    SuggestedName = "parcels_owners",
+                },
+            ],
+        },
+    };
+
+    private static HttpResponseMessage JsonResponse(HttpStatusCode status, string json) =>
+        new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    private static HttpClient CreateHttpClient(Uri baseAddress, Func<HttpRequestMessage, HttpResponseMessage> responder) =>
+        new(new StubHandler(responder)) { BaseAddress = baseAddress };
+
+    private static IHonuaAdminOperateClient CreateOperateClient() =>
+        new HonuaAdminOperateHttpClient(
+            CreateHttpClient(BaseAddress, _ => JsonResponse(HttpStatusCode.OK, "{}")),
+            new HonuaAdminOperateClientOptions(BaseAddress, "test-key"));
+
+    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
+    }
+
+    private sealed class FakeRelationshipsOperation : IConsoleLayerRelationshipsOperation
+    {
+        public ConsoleLayerRelationships Relationships { get; set; } = ConsoleLayerRelationships.Unbound("test");
+        public ConsoleLayerForeignKeys ForeignKeys { get; set; } = ConsoleLayerForeignKeys.Unsupported();
+        public IReadOnlyList<ConsoleLayerRelationship>? LastSaved { get; private set; }
+
+        public Task<ConsoleLayerRelationships> GetRelationshipsAsync(int layerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Relationships);
+
+        public Task<ConsoleLayerForeignKeys> GetForeignKeysAsync(int layerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ForeignKeys);
+
+        public Task<ConsoleSetRelationshipsResult> SetRelationshipsAsync(
+            int layerId,
+            IReadOnlyList<ConsoleLayerRelationship> relationships,
+            CancellationToken cancellationToken = default)
+        {
+            LastSaved = relationships;
+            Relationships = Relationships with { Relationships = relationships };
+            return Task.FromResult(new ConsoleSetRelationshipsResult
+            {
+                Succeeded = true,
+                State = "Updated",
+                Detail = $"Saved {relationships.Count} relationship(s).",
+            });
+        }
+    }
+}

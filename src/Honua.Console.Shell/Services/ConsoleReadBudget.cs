@@ -64,5 +64,5 @@ public static class ConsoleFreshness
         lastSuccessUtc is { } at ? FormatTime(at) : "not yet";
 
     private static string FormatTime(DateTimeOffset at) =>
-        at.ToUniversalTime().ToString("HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
+        ConsoleTimestampFormatter.FormatTime(at);
 }

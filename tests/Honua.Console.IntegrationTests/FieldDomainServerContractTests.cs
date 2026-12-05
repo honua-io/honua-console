@@ -21,7 +21,7 @@ public sealed class FieldDomainServerContractTests
     {
         var server = new FieldsServer(serverType, domain: null);
 
-        var result = await Operation(server).SetCodedValueDomainAsync(7, "score", "score_codes", [new("1", "Low"), new("2", "High")]);
+        var result = await Operation(server).SetCodedValueDomainAsync(7, ScoreCodes([new("1", "Low"), new("2", "High")]));
 
         Assert.True(result.Succeeded, result.Detail);
         var codes = JsonDocument.Parse(server.UpdateBody!).RootElement.GetProperty("fields")[0].GetProperty("domain").GetProperty("codedValues");
@@ -33,7 +33,7 @@ public sealed class FieldDomainServerContractTests
     {
         var server = new FieldsServer("Integer", domain: null);
 
-        var result = await Operation(server).SetCodedValueDomainAsync(7, "score", "score_codes", [new("abc", "Unknown")]);
+        var result = await Operation(server).SetCodedValueDomainAsync(7, ScoreCodes([new("abc", "Unknown")]));
 
         Assert.False(result.Succeeded);
         Assert.Null(server.UpdateBody);
@@ -63,7 +63,8 @@ public sealed class FieldDomainServerContractTests
     {
         var server = new FieldsServer("Integer", domain: """{"name":"score_range","type":"range","range":[0,100]}""") { RefuseUpdate = true };
 
-        var result = await Operation(server).SetFieldConfigurationAsync(7, "score", "Score", hidden: true);
+        var result = await Operation(server).SetFieldConfigurationAsync(
+            7, new ConsoleFieldConfigurationChange { FieldName = "score", Alias = "Score", Hidden = true });
 
         Assert.False(result.Succeeded);
         Assert.Contains("range domain", result.Detail, StringComparison.Ordinal);
@@ -95,4 +96,7 @@ public sealed class FieldDomainServerContractTests
         private static HttpResponseMessage Json(HttpStatusCode status, string body, string mediaType) =>
             new(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) };
     }
+
+    private static ConsoleCodedValueDomainChange ScoreCodes(IReadOnlyList<ConsoleCodedValue> codedValues) =>
+        new() { FieldName = "score", DomainName = "score_codes", CodedValues = codedValues };
 }

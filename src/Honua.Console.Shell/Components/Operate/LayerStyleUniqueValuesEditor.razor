@@ -1,0 +1,117 @@
+@using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
+
+<div data-style-unique-editor>
+    <div class="layer-style-grid">
+        <label>
+            <span>Category field</span>
+            <LayerStyleFieldPicker Fields="AttributeFields" Value="@Draft.Drawing.UniqueValueField"
+                                   AriaLabel="Unique value field" Placeholder="e.g. zoning" DataAttribute="data-style-unique-field"
+                                   OnChange="value => Update(d => d.UniqueValueField = value)" />
+        </label>
+        <LayerStyleDefaultSymbolField Draft="Draft" ColorAriaLabel="Default symbol color" LabelAriaLabel="Default symbol label"
+                                      OnDrawingChanged="OnDrawingChanged" />
+    </div>
+
+    <div class="layer-style-value-table" data-style-unique-rows>
+        @if (Rows.Count == 0)
+        {
+            <p class="console-muted">No category values yet. Add values to assign distinct colors.</p>
+        }
+        else
+        {
+            <table class="console-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Symbol</th>
+                        <th scope="col">Value</th>
+                        <th scope="col">Legend label</th>
+                        <th scope="col"><span class="sr-only">Remove</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < Rows.Count; i++)
+                    {
+                        var index = i;
+                        var row = Rows[index];
+                        <tr data-style-unique-row="@index">
+                            <td>
+                                <span class="layer-style-swatch-cell">
+                                    @RenderSymbolPreviewSvg(Draft.Drawing, row.Symbol, 28)
+                                    <input type="color" value="@row.Symbol.FillColor"
+                                           aria-label="@($"Color for value {index + 1}")"
+                                           @onchange="e => UpdateRow(index, r => r.Symbol.FillColor = NormalizeHex(e.Value?.ToString(), r.Symbol.FillColor))" />
+                                </span>
+                            </td>
+                            <td>
+                                <input class="console-input" type="text" value="@row.Value" placeholder="Value"
+                                       aria-label="@($"Category value {index + 1}")"
+                                       @onchange="e => UpdateRow(index, r => r.Value = e.Value?.ToString() ?? string.Empty)" />
+                            </td>
+                            <td>
+                                <input class="console-input" type="text" value="@row.Label" placeholder="Display label"
+                                       aria-label="@($"Category label {index + 1}")"
+                                       @onchange="e => UpdateRow(index, r => r.Label = e.Value?.ToString() ?? string.Empty)" />
+                            </td>
+                            <td>
+                                <button type="button" class="console-button console-button-secondary console-button-small"
+                                        aria-label="@($"Remove unique value {index + 1}")"
+                                        data-style-remove-unique="@index"
+                                        @onclick="() => RemoveRow(index)">
+                                    Remove
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <div class="console-action-row">
+            <button type="button" class="console-button console-button-secondary console-button-small"
+                    data-style-add-unique
+                    @onclick="AddRow">
+                + Add value
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LayerStyleDraft Draft { get; set; } = new();
+
+    [Parameter] public IReadOnlyList<ConsoleLayerField> AttributeFields { get; set; } = [];
+
+    [Parameter] public EventCallback OnDrawingChanged { get; set; }
+
+    private List<LayerUniqueValueRow> Rows => Draft.Drawing.UniqueValues;
+
+    private Task Update(Action<LayerDrawingStyleModel> mutate)
+    {
+        mutate(Draft.Drawing);
+        return OnDrawingChanged.InvokeAsync();
+    }
+
+    private Task UpdateRow(int index, Action<LayerUniqueValueRow> mutate)
+    {
+        if (index >= 0 && index < Rows.Count) mutate(Rows[index]);
+        return OnDrawingChanged.InvokeAsync();
+    }
+
+    private Task AddRow()
+    {
+        var index = Rows.Count;
+        Rows.Add(new LayerUniqueValueRow
+        {
+            Value = string.Empty,
+            Label = $"Category {index + 1}",
+            Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(Draft.Drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(index))
+        });
+        return OnDrawingChanged.InvokeAsync();
+    }
+
+    private Task RemoveRow(int index)
+    {
+        if (index >= 0 && index < Rows.Count) Rows.RemoveAt(index);
+        return OnDrawingChanged.InvokeAsync();
+    }
+}

@@ -20,4 +20,30 @@ public interface IConsoleConnectionCreateOperation
     Task<ConsoleConnectionTestOutcome> TestExistingAsync(
         string connectionId,
         CancellationToken cancellationToken = default);
+
+    Task<ConsoleConnectionDetail?> GetDetailAsync(
+        string connectionId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<ConsoleConnectionDetail?>(null);
+
+    Task<ConsoleConnectionCreateResult> UpdateAsync(
+        string connectionId,
+        ConsoleConnectionUpdateCommand command,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleConnectionCreateResult.Fail(
+            "Unsupported",
+            "Updating connections is not supported by this server binding."));
+
+    Task<ConsoleConnectionDeleteResult> DeleteAsync(
+        string connectionId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleConnectionDeleteResult.Fail(
+            "Unsupported",
+            "Deleting connections is not supported by this server binding."));
+
+    Task<ConsoleDatabaseDiscoveryResult> DiscoverDatabasesAsync(
+        ConsoleConnectionCreateCommand command,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConsoleDatabaseDiscoveryResult.NotSupported(
+            "Database discovery is not supported by this server. Enter the database name manually."));
 }

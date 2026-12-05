@@ -349,5 +349,5 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
     private static string FormatTimestamp(DateTimeOffset timestamp) =>
         timestamp == default
             ? "unknown"
-            : timestamp.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
+            : ConsoleTimestampFormatter.FormatDateTimeWithSeconds(timestamp);
 }

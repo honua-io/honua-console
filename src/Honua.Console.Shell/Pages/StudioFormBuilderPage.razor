@@ -1,28 +1,24 @@
 @page "/studio/form"
 @implements IDisposable
+@using Honua.Console.Shell.Components.Studio.FormBuilder
 @using Honua.Console.Shell.Validation
-@using Microsoft.JSInterop
-@inject IStudioFormPackageDataSource FormData
-@inject IServiceProvider Services
-@inject NavigationManager Navigation
 
 <UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have unsaved form changes. Leave this page and discard them?" />
 
-<section class="console-page studio-form-builder">
+<section class="console-page studio-form-builder @(_editor is not null ? "sfb-editor-mode" : "sfb-list-mode")">
     @if (IsConsoleV4Enabled)
     {
         <ConsoleAgentContext Context="@AgentContext" />
         <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-builders-v4.css" />
         <ConsolePageHeading Title="Form builder">
-            <p>Edit form fields, review offline policy, and publish a validated form.</p>
+            <p>Design field collection forms visually, bind layer schema domains, test live conditional logic, and publish to honua-server.</p>
         </ConsolePageHeading>
     }
     else
     {
         <div class="console-page-heading">
-            <p class="console-kicker">Builder workflow</p>
             <h1>Form builder</h1>
-            <p>Author a server-owned form — fields, groups, validation, domains, conditional visibility, attachments, and privacy — then set an explicit offline/sync policy and a validated submit target before publishing to honua-server.</p>
+            <p>Design field collection forms visually — fields, sections, layer domains, validation, conditional visibility, attachments, and offline sync — then validate and publish to honua-server.</p>
         </div>
     }
 
@@ -46,20 +42,14 @@
     {
         @if (_states.Count > 0)
         {
-            <section class="console-section">
-                <div class="console-page-heading">
-                    <p class="console-kicker">Form binding</p>
-                    <h2>Server Capability States</h2>
-                </div>
+            <section class="console-section sfb-capability-strip">
                 <div class="console-panel-grid">
                     @foreach (var state in _states)
                     {
                         <article class="console-panel">
                             <div class="console-panel-heading">
-                                <div>
-                                    <p class="console-kicker">@state.State</p>
-                                    <h2>@state.Surface</h2>
-                                </div>
+                                <div><h2>@state.Surface</h2></div>
+                                <span class="sfb-status-pill sfb-status-pill--warn">@state.State</span>
                             </div>
                             <p class="console-muted">@state.Detail</p>
                             <dl class="console-definition-list">
@@ -74,54 +64,84 @@
 
         @if (_editor is null)
         {
-            <div class="console-toolbar">
-                <button class="console-button" type="button" disabled="@_busy" @onclick="NewForm">New form</button>
-                @if (XlsForm is not null)
+            <div class="sfb-list-shell">
+                <div class="sfb-list-toolbar">
+                    <div class="sfb-list-toolbar-left">
+                        <button class="console-button" type="button" disabled="@_busy" @onclick="NewForm">New form</button>
+                        @if (XlsForm is not null)
+                        {
+                            <button class="console-button console-button-secondary" type="button" disabled="@(_busy || _importBusy)" aria-expanded="@(_importOpen ? "true" : "false")" @onclick="ToggleImport">Import XLSForm</button>
+                        }
+                    </div>
+                    @if (_workspace.Packages.Count > 0)
+                    {
+                        <span class="sfb-list-count">@_workspace.Packages.Count @(_workspace.Packages.Count == 1 ? "form" : "forms")</span>
+                    }
+                </div>
+
+                @if (_importOpen && XlsForm is not null)
                 {
-                    <button class="console-button console-button-secondary" type="button" disabled="@(_busy || _importBusy)" aria-expanded="@(_importOpen ? "true" : "false")" @onclick="ToggleImport">Import XLSForm</button>
+                    <StudioFormXlsFormImportPanel DataSource="XlsForm" OnImported="OpenImportedForm" OnBusyChanged="busy => _importBusy = busy" OnClose="ToggleImport" />
+                }
+
+                @if (_workspace.Packages.Count == 0)
+                {
+                    <EmptyState Area="studio" Subject="forms" />
+                }
+                else
+                {
+                    <ConsoleTableRegion Class="console-table-wrap sfb-forms-table-wrap" Label="Forms">
+                        <table class="console-table sfb-forms-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Form</th>
+                                    <th scope="col">Submit target</th>
+                                    <th scope="col">Draft</th>
+                                    <th scope="col">Published</th>
+                                    <th scope="col">Updated</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var package in _workspace.Packages)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="sfb-form-list-title">
+                                                <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => OpenForm(package.FormId)">@package.Title</button>
+                                                <code class="sfb-form-list-id">@package.FormId</code>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="sfb-target-chip">@(string.IsNullOrWhiteSpace(package.ServiceId) ? "unset" : package.ServiceId) / layer @package.LayerId</span>
+                                        </td>
+                                        <td>
+                                            @if (package.DraftVersion is { } dv)
+                                            {
+                                                <span class="sfb-version-pill sfb-version-pill--draft">v@dv</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="console-muted">—</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (package.PublishedVersion is { } pv)
+                                            {
+                                                <span class="sfb-version-pill sfb-version-pill--published">v@pv</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="console-muted">—</span>
+                                            }
+                                        </td>
+                                        <td class="sfb-tabular">@ConsoleTimestampFormatter.FormatDateTime(package.UpdatedAt)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </ConsoleTableRegion>
                 }
             </div>
-
-            @if (_importOpen && XlsForm is not null)
-            {
-                <StudioFormXlsFormImportPanel DataSource="XlsForm" OnImported="OpenImportedForm" OnBusyChanged="busy => _importBusy = busy" OnClose="ToggleImport" />
-            }
-
-            @if (_workspace.Packages.Count == 0)
-            {
-                <EmptyState Area="studio" Subject="forms" />
-            }
-            else
-            {
-                <ConsoleTableRegion Class="console-table-wrap" Label="Forms">
-                    <table class="console-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Title</th>
-                                <th scope="col">Submit target</th>
-                                <th scope="col">Draft</th>
-                                <th scope="col">Published</th>
-                                <th scope="col">Updated</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var package in _workspace.Packages)
-                            {
-                                <tr>
-                                    <td>
-                                        <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => OpenForm(package.FormId)">@package.Title</button>
-                                        <small>@package.FormId</small>
-                                    </td>
-                                    <td>@(string.IsNullOrWhiteSpace(package.ServiceId) ? "unset" : package.ServiceId) / layer @package.LayerId</td>
-                                    <td>@(package.DraftVersion?.ToString() ?? "—")</td>
-                                    <td>@(package.PublishedVersion?.ToString() ?? "—")</td>
-                                    <td>@package.UpdatedAt.ToString("yyyy-MM-dd HH:mm 'UTC'")</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </ConsoleTableRegion>
-            }
         }
         else
         {
@@ -129,630 +149,207 @@
             var hasUnsavedEdits = StudioFormPackageMapper.HasUnsavedEdits(editor);
             var readiness = StudioFormPublishEvaluator.Evaluate(editor);
 
-            <div class="studio-form-editor" data-form-builder="form.package" data-form-status="@editor.Status">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">@(editor.IsExistingPackage ? $"{editor.FormId} · v{editor.Version}" : "New draft")</p>
-                        <h2>@(string.IsNullOrWhiteSpace(editor.Title) ? "Untitled form" : editor.Title)</h2>
-                    </div>
-                    <span class="console-status @(editor.IsPublished ? string.Empty : "console-status-warning")">@editor.Status</span>
-                </div>
+            <div class="studio-form-editor sfb-studio" data-form-builder="form.package" data-form-status="@editor.Status">
+                <header class="sfb-topbar" data-sfb-topbar>
+                    <div class="sfb-topbar-left">
+                        <button class="sfb-btn sfb-btn-ghost sfb-btn-sm" type="button" disabled="@_busy" @onclick="BackToList">Back to forms</button>
+                        <span class="sfb-topbar-sep" aria-hidden="true"></span>
 
-                <div class="console-action-row">
-                    <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="BackToList">Back to forms</button>
-                    <button class="console-button" type="button" disabled="@(_busy || editor.IsPublished || _validation.HasBlockingClientErrors)" @onclick="Save">Save draft</button>
-                    <button class="console-button console-button-secondary" type="button" disabled="@(_busy || !editor.IsExistingPackage || editor.IsPublished || hasUnsavedEdits)" @onclick="Validate">Validate</button>
-                    <button class="console-button" type="button" disabled="@(_busy || editor.IsPublished || !readiness.CanPublish)" @onclick="Publish">Publish</button>
-                    @if (editor.IsPublished)
-                    {
-                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="Reopen">Reopen as draft</button>
-                        @if (XlsForm is not null)
-                        {
-                            <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="ExportXlsForm">Export XLSForm</button>
-                        }
-                    }
-                </div>
+                        <div class="sfb-topbar-identity">
+                            <input class="sfb-title-input"
+                                   @bind="editor.Title"
+                                   @bind:after="OnEdit"
+                                   disabled="@_busy"
+                                   placeholder="Field inspection form"
+                                   aria-label="Form title" />
 
-                @if (!string.IsNullOrEmpty(_status))
-                {
-                    <p class="@(_statusFailed ? "console-warning" : "console-status")" role="status" aria-live="polite">@_status</p>
-                }
+                            <div class="sfb-topbar-meta">
+                                <button type="button"
+                                        class="sfb-meta-btn"
+                                        disabled="@_busy"
+                                        title="Configure target layer"
+                                        @onclick="OpenFormTargetSettings">
+                                    <FormBuilderIcon Name="layers" Size="12" />
+                                    <span>@(string.IsNullOrWhiteSpace(editor.ServiceId) ? "Unbound layer" : $"{editor.ServiceId} / layer {editor.LayerId}")</span>
+                                </button>
 
-                <StudioFormXlsFormDiagnostics Diagnostics="_exportDiagnostics" Caption="XLSForm cannot represent these parts of the published form." />
+                                <span class="sfb-status-pill @(editor.IsPublished ? "sfb-status-pill--ok" : "sfb-status-pill--draft")">
+                                    @editor.Status@(editor.IsExistingPackage ? $" · v{editor.Version}" : string.Empty)
+                                </span>
 
-                @if (_validation.HasBlockingClientErrors)
-                {
-                    <article class="console-panel" aria-labelledby="form-validation-blocking-heading" data-validation-summary="blocking">
-                        <p class="console-kicker">Validation</p>
-                        <h3 id="form-validation-blocking-heading">Resolve before saving</h3>
-                        <ul class="studio-compact-list">
-                            @foreach (var error in _validation.Summary.Where(e => e.IsBlocking))
-                            {
-                                <li>@error.Message</li>
-                            }
-                        </ul>
-                    </article>
-                }
-
-                @if (!editor.IsPublished && !readiness.CanPublish)
-                {
-                    <article class="console-panel" aria-labelledby="form-publish-readiness-heading">
-                        <p class="console-kicker">Pre-publish gate</p>
-                        <h3 id="form-publish-readiness-heading">Resolve before publish</h3>
-                        <ul class="studio-compact-list">
-                            @foreach (var requirement in readiness.UnmetRequirements)
-                            {
-                                <li>@requirement</li>
-                            }
-                        </ul>
-                    </article>
-                }
-
-                @if (hasUnsavedEdits && editor.LastValidation is not null)
-                {
-                    <p class="console-warning" role="status" aria-live="polite">Server validation is out of date after your latest edits. Save the draft and validate again before publish.</p>
-                }
-                else if (editor.LastValidation is { } validation)
-                {
-                    <article class="console-panel" aria-labelledby="form-validation-heading">
-                        <div class="console-panel-heading">
-                            <div>
-                                <p class="console-kicker">Server validation</p>
-                                <h3 id="form-validation-heading">@(validation.IsValid ? "Valid" : "Issues reported")</h3>
-                            </div>
-                            <span class="console-status @(validation.IsValid ? string.Empty : "console-status-danger")">@(validation.IsValid ? "valid" : $"{validation.Issues.Count} issue(s)")</span>
-                        </div>
-                        @if (validation.Issues.Count > 0)
-                        {
-                            <ul class="studio-compact-list">
-                                @foreach (var issue in validation.Issues)
+                                @if (hasUnsavedEdits)
                                 {
-                                    <li><strong>@issue.Severity</strong> @issue.Message @(string.IsNullOrWhiteSpace(issue.FieldId) ? string.Empty : $"({issue.FieldId})")</li>
-                                }
-                            </ul>
-                        }
-                    </article>
-                }
-
-                <div class="console-panel-grid">
-                    <article class="console-panel">
-                        <p class="console-kicker">Details</p>
-                        <h3>Form</h3>
-                        @if (editor.IsExistingPackage && !string.IsNullOrWhiteSpace(editor.FormId))
-                        {
-                            <FieldStateRow State="FieldState.System" Label="Form id" Value="@editor.FormId" Hint="@($"v{editor.Version}")" />
-                        }
-                        <FieldStateRow State="FieldState.Input" Label="Title" Errors="_validation.Errors(StudioFormFieldKeys.Title)">
-                            <input class="console-input" @bind="editor.Title" @bind:after="OnEdit" disabled="@_busy" placeholder="Field inspection form" />
-                        </FieldStateRow>
-                        <FieldStateRow State="FieldState.Input" Label="Description">
-                            <textarea class="console-input" rows="2" @bind="editor.Description" @bind:after="OnEdit" disabled="@_busy"></textarea>
-                        </FieldStateRow>
-                    </article>
-
-                    <article class="console-panel">
-                        <p class="console-kicker">Submit target</p>
-                        <h3>Feature service</h3>
-                        <p class="console-muted">The feature service and layer that accept submissions. Required and server-validated before publish.</p>
-                        <FieldStateRow State="FieldState.Input" Label="Service id" Errors="_validation.Errors(StudioFormFieldKeys.ServiceId)">
-                            <input class="console-input" @bind="editor.ServiceId" @bind:after="OnEdit" disabled="@_busy" placeholder="inspections" />
-                        </FieldStateRow>
-                        <FieldStateRow State="FieldState.Input" Label="Layer id">
-                            <input class="console-input" type="number" @bind="editor.LayerId" @bind:after="OnEdit" disabled="@_busy" />
-                        </FieldStateRow>
-                        <div class="console-chip-row studio-form-toggles">
-                            <label><input type="checkbox" @bind="editor.AllowCreate" @bind:after="OnEdit" disabled="@_busy" /> <span>Create</span></label>
-                            <label><input type="checkbox" @bind="editor.AllowUpdate" @bind:after="OnEdit" disabled="@_busy" /> <span>Update</span></label>
-                            <label><input type="checkbox" @bind="editor.AllowDelete" @bind:after="OnEdit" disabled="@_busy" /> <span>Delete</span></label>
-                            <label><input type="checkbox" @bind="editor.RequiresGeometry" @bind:after="OnEdit" disabled="@_busy" /> <span>Requires geometry</span></label>
-                            <label><input type="checkbox" @bind="editor.AllowAttachments" @bind:after="OnEdit" disabled="@_busy" /> <span>Allow attachments</span></label>
-                        </div>
-                        <ValidationMessageInline FieldKey="@StudioFormFieldKeys.SubmitOps" State="_validation" />
-                    </article>
-                </div>
-
-                <article class="console-panel">
-                    <div class="console-panel-heading">
-                        <div>
-                            <p class="console-kicker">Fields and groups</p>
-                            <h3>Fields</h3>
-                        </div>
-                        <button class="console-button console-button-secondary" type="button" disabled="@(_busy || editor.IsPublished)" @onclick="AddField">Add field</button>
-                    </div>
-
-                    @if (editor.Fields.Count == 0)
-                    {
-                        <p class="console-muted">No fields yet. Add at least one field before publishing.</p>
-                        <ValidationMessageInline FieldKey="@StudioFormFieldKeys.Fields" State="_validation" />
-                    }
-
-                    @for (var i = 0; i < editor.Fields.Count; i++)
-                    {
-                        var fieldIndex = i;
-                        var field = editor.Fields[fieldIndex];
-                        <fieldset class="studio-form-field" @key="field">
-                            <div class="console-panel-grid">
-                                <FieldStateRow State="FieldState.Input" Label="Field id" Errors="_validation.Errors(StudioFormFieldKeys.FieldId(fieldIndex))">
-                                    <input class="console-input" @bind="field.FieldId" @bind:after="OnEdit" disabled="@_busy" placeholder="asset_id" />
-                                </FieldStateRow>
-                                <FieldStateRow State="FieldState.Input" Label="Label">
-                                    <input class="console-input" @bind="field.Label" @bind:after="OnEdit" disabled="@_busy" placeholder="Asset ID" />
-                                </FieldStateRow>
-                                <FieldStateRow State="FieldState.Input" Label="Group / section">
-                                    <input class="console-input" @bind="field.Group" @bind:after="OnEdit" disabled="@_busy" placeholder="Identification" />
-                                </FieldStateRow>
-                                <FieldStateRow State="FieldState.Input" Label="Type">
-                                    <select class="console-input" @bind="field.Type" @bind:after="OnEdit" disabled="@_busy">
-                                        @foreach (var type in StudioFormFieldTypes.All)
-                                        {
-                                            <option value="@type">@type</option>
-                                        }
-                                    </select>
-                                </FieldStateRow>
-                                <FieldStateRow State="@(field.IsAttachment ? FieldState.System : string.IsNullOrWhiteSpace(field.TargetField) ? FieldState.Discovered : FieldState.Input)"
-                                               Label="Target field"
-                                               Hint="@(field.IsAttachment ? "managed by attachment store" : string.IsNullOrWhiteSpace(field.TargetField) ? "defaults to the field id" : null)">
-                                    <input class="console-input" @bind="field.TargetField" @bind:after="OnEdit" placeholder="asset_id" disabled="@(_busy || field.IsAttachment)" />
-                                </FieldStateRow>
-                                <FieldStateRow State="FieldState.Input" Label="Domain">
-                                    <select class="console-input" @bind="field.DomainKind" @bind:after="OnEdit" disabled="@_busy">
-                                        <option value="none">No domain</option>
-                                        <option value="coded">Coded values</option>
-                                        <option value="range">Range</option>
-                                    </select>
-                                </FieldStateRow>
-                            </div>
-
-                            <div class="console-chip-row studio-form-toggles">
-                                <label><input type="checkbox" @bind="field.Required" @bind:after="OnEdit" disabled="@_busy" /> <span>Required</span></label>
-                                <label><input type="checkbox" @bind="field.Private" @bind:after="OnEdit" disabled="@_busy" /> <span>Private</span></label>
-                                @if (field.IsAttachment)
-                                {
-                                    <label class="studio-form-label studio-form-inline"><span>Max attachments</span><input class="console-input" type="number" @bind="field.AttachmentMaxCount" @bind:after="OnEdit" disabled="@_busy" /></label>
+                                    <span class="sfb-dirty-pill" data-sfb-dirty="true">Unsaved</span>
                                 }
                             </div>
-                            @if (field.IsAttachment)
-                            {
-                                <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldAttachmentMaxCount(fieldIndex)" State="_validation" />
-                            }
+                        </div>
+                    </div>
 
-                            @if (string.Equals(field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase))
+                    <div class="sfb-topbar-actions">
+                        <button class="sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" data-sfb-open-preview @onclick="OpenPreview">
+                            <FormBuilderIcon Name="eye" Size="14" />
+                            <span>Preview</span>
+                        </button>
+
+                        <button class="sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" data-sfb-open-inspect @onclick="OpenInspect">
+                            <FormBuilderIcon Name="code" Size="14" />
+                            <span>Inspect JSON</span>
+                        </button>
+
+                        <span class="sfb-topbar-sep" aria-hidden="true"></span>
+
+                        <button class="console-button sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@(_busy || editor.IsPublished || _validation.HasBlockingClientErrors)" @onclick="Save">Save draft</button>
+                        <button class="console-button console-button-secondary sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@(_busy || !editor.IsExistingPackage || editor.IsPublished || hasUnsavedEdits)" @onclick="Validate">Validate</button>
+                        <button class="console-button sfb-btn sfb-btn-primary sfb-btn-sm" type="button" disabled="@(_busy || editor.IsPublished || !readiness.CanPublish)" @onclick="Publish">Publish</button>
+
+                        @if (editor.IsPublished)
+                        {
+                            <button class="console-button console-button-secondary sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" @onclick="Reopen">Reopen as draft</button>
+                            @if (XlsForm is not null)
                             {
-                                <label class="studio-form-label">
-                                    <span>Coded values (one per line, <code>code=label</code>)</span>
-                                    <textarea class="console-input" rows="2" @bind="field.Choices" @bind:after="OnEdit" disabled="@_busy" placeholder="good=Good&#10;needs-repair=Needs repair"></textarea>
-                                </label>
+                                <button class="console-button console-button-secondary sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" @onclick="ExportXlsForm">Export XLSForm</button>
                             }
-                            else if (string.Equals(field.DomainKind, "range", StringComparison.OrdinalIgnoreCase))
-                            {
-                                <div class="console-panel-grid">
-                                    <label class="studio-form-label"><span>Min</span><input class="console-input" @bind="field.RangeMin" @bind:after="OnEdit" disabled="@_busy" /></label>
-                                    <label class="studio-form-label"><span>Max</span><input class="console-input" @bind="field.RangeMax" @bind:after="OnEdit" disabled="@_busy" /></label>
+                        }
+                    </div>
+                </header>
+
+                @if (HasAnyBanner(editor, readiness))
+                {
+                    <div class="sfb-banners">
+                        @if (!string.IsNullOrEmpty(_status))
+                        {
+                            <p class="sfb-banner @(_statusFailed ? "sfb-banner--danger console-warning" : "sfb-banner--ok console-status")" role="status" aria-live="polite">@_status</p>
+                        }
+
+                        <StudioFormXlsFormDiagnostics Diagnostics="_exportDiagnostics" Caption="XLSForm cannot represent these parts of the published form." />
+
+                        @if (_validation.HasBlockingClientErrors)
+                        {
+                            <div class="sfb-banner sfb-banner--danger" role="region" aria-labelledby="form-validation-blocking-heading" data-validation-summary="blocking">
+                                <strong id="form-validation-blocking-heading">Resolve before saving:</strong>
+                                <ul class="sfb-banner-list">
+                                    @foreach (var error in _validation.Summary.Where(e => e.IsBlocking))
+                                    {
+                                        <li>@error.Message</li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+
+                        @if (!editor.IsPublished && !readiness.CanPublish)
+                        {
+                            <details class="sfb-banner sfb-banner--warn" open="@(_validation.HasBlockingClientErrors || editor.Fields.Count == 0)">
+                                <summary id="form-publish-readiness-heading">
+                                    <strong>Resolve before publish</strong>
+                                    <span class="sfb-banner-count">@readiness.UnmetRequirements.Count remaining</span>
+                                </summary>
+                                <ul class="sfb-banner-list">
+                                    @foreach (var requirement in readiness.UnmetRequirements)
+                                    {
+                                        <li>@requirement</li>
+                                    }
+                                </ul>
+                            </details>
+                        }
+
+                        @if (hasUnsavedEdits && editor.LastValidation is not null)
+                        {
+                            <p class="sfb-banner sfb-banner--warn console-warning" role="status" aria-live="polite">Server validation is out of date after your latest edits. Save the draft and validate again before publish.</p>
+                        }
+                        else if (editor.LastValidation is { } validation)
+                        {
+                            <div class="sfb-banner @(validation.IsValid ? "sfb-banner--ok" : "sfb-banner--danger")" aria-labelledby="form-validation-heading">
+                                <div class="sfb-banner-row">
+                                    <strong id="form-validation-heading">Server validation: @(validation.IsValid ? "Valid" : $"{validation.Issues.Count} issue(s) reported")</strong>
                                 </div>
-                                <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldRangeMin(fieldIndex)" State="_validation" />
-                            }
-
-                            <div class="console-panel-grid">
-                                <label class="studio-form-label">
-                                    <span>Validation</span>
-                                    <select class="console-input" @bind="field.ValidationType" @bind:after="OnEdit" disabled="@_busy">
-                                        <option value="none">None</option>
-                                        <option value="minLength">Min length</option>
-                                        <option value="maxLength">Max length</option>
-                                        <option value="min">Min value</option>
-                                        <option value="max">Max value</option>
-                                        <option value="regex">Regex</option>
-                                    </select>
-                                </label>
-                                @if (!string.Equals(field.ValidationType, "none", StringComparison.OrdinalIgnoreCase))
+                                @if (validation.Issues.Count > 0)
                                 {
-                                    <label class="studio-form-label"><span>Rule value</span><input class="console-input" @bind="field.ValidationValue" @bind:after="OnEdit" disabled="@_busy" /></label>
-                                    <label class="studio-form-label"><span>Message</span><input class="console-input" @bind="field.ValidationMessage" @bind:after="OnEdit" disabled="@_busy" placeholder="Enter a valid value" /></label>
+                                    <ul class="sfb-banner-list">
+                                        @foreach (var issue in validation.Issues)
+                                        {
+                                            <li><strong>@issue.Severity</strong> @issue.Message @(string.IsNullOrWhiteSpace(issue.FieldId) ? string.Empty : $"({issue.FieldId})")</li>
+                                        }
+                                    </ul>
                                 }
                             </div>
-
-                            <div class="console-panel-grid">
-                                <label class="studio-form-label"><span>Visible when field</span><input class="console-input" @bind="field.VisibilityDependsOn" @bind:after="OnEdit" disabled="@_busy" placeholder="condition" /></label>
-                                <label class="studio-form-label">
-                                    <span>Operator</span>
-                                    <select class="console-input" @bind="field.VisibilityOperator" @bind:after="OnEdit" disabled="@_busy">
-                                        @foreach (var op in StudioFormVisibilityOperators.All)
-                                        {
-                                            <option value="@op">@op</option>
-                                        }
-                                    </select>
-                                </label>
-                                <label class="studio-form-label"><span>Compares to</span><input class="console-input" @bind="field.VisibilityValue" @bind:after="OnEdit" disabled="@_busy" /></label>
-                            </div>
-                            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldVisibilityDependsOn(fieldIndex)" State="_validation" />
-
-                            <div class="console-action-row">
-                                <button class="console-button console-button-secondary" type="button" disabled="@(_busy || editor.IsPublished)" @onclick="() => RemoveField(field)">Remove field</button>
-                            </div>
-                        </fieldset>
-                    }
-                </article>
-
-                @* The result IS the form: a live preview of the authored controls as they render to a submitter. *@
-                <article class="console-panel studio-form-preview-panel">
-                    <div class="console-panel-heading">
-                        <div>
-                            <p class="console-kicker">Result</p>
-                            <h3>Live preview</h3>
-                        </div>
+                        }
                     </div>
-                    <FormPreview Fields="editor.Fields" Title="@editor.Title" Description="@editor.Description" />
-                </article>
+                }
 
-                <div class="console-panel-grid">
-                    <article class="console-panel">
-                        <p class="console-kicker">Attachments</p>
-                        <h3>Attachment policy</h3>
-                        <div class="console-chip-row studio-form-toggles">
-                            <label><input type="checkbox" @bind="editor.AttachmentsEnabled" @bind:after="OnEdit" disabled="@_busy" /> <span>Enabled</span></label>
-                            <label><input type="checkbox" @bind="editor.RequireExifStripping" @bind:after="OnEdit" disabled="@_busy" /> <span>Strip EXIF</span></label>
-                            <label><input type="checkbox" @bind="editor.RequireFaceBlur" @bind:after="OnEdit" disabled="@_busy" /> <span>Face blur</span></label>
-                            <label><input type="checkbox" @bind="editor.RequireRedaction" @bind:after="OnEdit" disabled="@_busy" /> <span>Redaction</span></label>
-                        </div>
-                        <label class="studio-form-label"><span>Max attachments / submission</span><input class="console-input" type="number" @bind="editor.MaxAttachmentsPerSubmission" @bind:after="OnEdit" disabled="@_busy" /></label>
-                        <ValidationMessageInline FieldKey="@StudioFormFieldKeys.MaxAttachmentsPerSubmission" State="_validation" />
-                        <label class="studio-form-label"><span>Allowed content types</span><input class="console-input" @bind="editor.AllowedContentTypes" @bind:after="OnEdit" disabled="@_busy" placeholder="image/*, application/pdf" /></label>
-                    </article>
+                <div class="sfb-workspace" data-sfb-workspace>
+                    <FormBuilderPalette ActiveTab="_paletteTab"
+                                        ActiveTabChanged="tab => _paletteTab = tab"
+                                        ServiceId="@editor.ServiceId"
+                                        LayerId="@editor.LayerId"
+                                        LayerFields="_layerFields"
+                                        LayerFieldsLoading="_layerFieldsLoading"
+                                        LayerFieldsDetail="@_layerFieldsDetail"
+                                        CanLoadLayerSchema="@(LayerFieldsOp is not null)"
+                                        PlacedFields="editor.Fields"
+                                        Disabled="@_busy"
+                                        ReadOnly="@editor.IsPublished"
+                                        OnAddPreset="AddPreset"
+                                        OnDragPresetStart="StartDragPreset"
+                                        OnLayerFieldClicked="OnLayerColumnClicked"
+                                        OnDragLayerFieldStart="StartDragLayerColumn"
+                                        OnAddAllUnplacedLayerFields="AddAllUnplacedLayerColumns"
+                                        OnRefreshLayerFields="RefreshLayerSchemaAsync"
+                                        OnConfigureTarget="OpenFormTargetSettings" />
 
-                    <article class="console-panel">
-                        <p class="console-kicker">Privacy</p>
-                        <h3>Privacy policy</h3>
-                        <div class="console-chip-row studio-form-toggles">
-                            <label><input type="checkbox" @bind="editor.CaptureActor" @bind:after="OnEdit" disabled="@_busy" /> <span>Capture actor</span></label>
-                            <label><input type="checkbox" @bind="editor.CaptureDeviceId" @bind:after="OnEdit" disabled="@_busy" /> <span>Capture device id</span></label>
-                        </div>
-                        <label class="studio-form-label"><span>Retention (days)</span><input class="console-input" type="number" @bind="editor.PrivacyRetentionDays" @bind:after="OnEdit" disabled="@_busy" /></label>
-                        <ValidationMessageInline FieldKey="@StudioFormFieldKeys.PrivacyRetentionDays" State="_validation" />
-                        <label class="studio-form-label"><span>Required transformations</span><input class="console-input" @bind="editor.RequiredTransformations" @bind:after="OnEdit" disabled="@_busy" placeholder="auditOnly" /></label>
-                    </article>
+                    <FormBuilderCanvas Editor="editor"
+                                       Selection="_selection"
+                                       Validation="_validation"
+                                       EmptySections="_emptySections"
+                                       SectionMetadata="_sectionMeta"
+                                       LayerFieldsCount="_layerFields.Count"
+                                       Disabled="@_busy"
+                                       ReadOnly="@editor.IsPublished"
+                                       OnSelect="SelectTarget"
+                                       OnEdited="OnEdit"
+                                       OnMoveField="MoveField"
+                                       OnDuplicateField="DuplicateField"
+                                       OnDeleteField="DeleteFieldAt"
+                                       OnDragFieldStart="StartDragField"
+                                       OnDropBeforeField="DropBeforeField"
+                                       OnDropIntoSection="DropIntoSection"
+                                       OnDropAtEnd="DropAtEnd"
+                                       OnAddFieldInSection="AddFieldInSection"
+                                       OnAddSection="AddNewSection"
+                                       OnQuickStartLayerSchema="AddAllUnplacedLayerColumns"
+                                       OnOpenLayerFieldsTab="OpenLayerFieldsTab"
+                                       OnQuickStartInspectionTemplate="ApplyInspectionTemplate"
+                                       OnQuickStartFirstField="AddFirstField"
+                                       OnOpenFormPolicySettings="OpenFormOfflineSettings" />
+
+                    <FormBuilderInspector Editor="editor"
+                                          Selection="_selection"
+                                          Validation="_validation"
+                                          FieldTab="_inspectorTab"
+                                          FieldTabChanged="tab => _inspectorTab = tab"
+                                          FormTab="_formSettingsTab"
+                                          FormTabChanged="tab => _formSettingsTab = tab"
+                                          LayerFields="_layerFields"
+                                          AvailableServices="_availableServices"
+                                          CanLoadLayerSchema="@(LayerFieldsOp is not null)"
+                                          LayerFieldsLoading="_layerFieldsLoading"
+                                          AllSectionNames="@GetAllSectionNames()"
+                                          SectionMetadata="_sectionMeta"
+                                          Disabled="@_busy"
+                                          ReadOnly="@editor.IsPublished"
+                                          OnSelect="SelectTarget"
+                                          OnEdited="OnEdit"
+                                          OnTargetChanged="OnTargetChangedAsync"
+                                          OnRefreshLayerFields="RefreshLayerSchemaAsync"
+                                          OnRenameSection="RenameSection"
+                                          OnUpdateSectionDescription="UpdateSectionDescription"
+                                          OnUpdateSectionMeta="UpdateSectionMeta"
+                                          OnUpdateSectionVisibility="UpdateSectionVisibility"
+                                          OnDeleteSection="DeleteSection" />
                 </div>
 
-                <article class="console-panel studio-form-offline" aria-labelledby="form-offline-heading">
-                    <p class="console-kicker">Offline and sync</p>
-                    <h3 id="form-offline-heading">Offline policy</h3>
-                    <p class="console-muted">Field clients sync through honua-server transports. The offline policy must be an explicit, reviewed decision before publish.</p>
-                    <div class="console-chip-row studio-form-toggles">
-                        <label><input type="checkbox" @bind="editor.OfflineEnabled" @bind:after="OnEdit" disabled="@_busy" /> <span>Offline capture enabled</span></label>
-                        <label><input type="checkbox" @bind="editor.ReplicaTransportEnabled" @bind:after="OnEdit" disabled="@_busy" /> <span>FeatureServer replica</span></label>
-                        <label><input type="checkbox" @bind="editor.FieldCollectionTransportEnabled" @bind:after="OnEdit" disabled="@_busy" /> <span>FieldCollection sync</span></label>
-                    </div>
-                    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.OfflineTransports" State="_validation" />
-                    <label class="studio-form-label">
-                        <span>Conflict review mode</span>
-                        <select class="console-input" @bind="editor.ConflictReviewMode" @bind:after="OnEdit" disabled="@_busy">
-                            @foreach (var mode in StudioFormConflictModes.All)
-                            {
-                                <option value="@mode">@mode</option>
-                            }
-                        </select>
-                    </label>
-                    <label class="studio-form-review">
-                        <input type="checkbox" @bind="editor.OfflinePolicyReviewed" @bind:after="OnEdit" disabled="@_busy" />
-                        <span>I reviewed the offline/sync policy for this form (required before publish).</span>
-                    </label>
-                </article>
+                <FormBuilderPreviewModal IsOpen="_previewOpen" Editor="editor" OnClose="() => _previewOpen = false" />
+                <FormBuilderInspectModal IsOpen="_inspectOpen" Editor="editor" OnClose="() => _inspectOpen = false" />
             </div>
         }
     }
 </section>
-
-@code {
-    private ConsoleAgentPageContext AgentContext =>
-        ConsoleAgentPageContext.EditorContext(Navigation.Uri, _dirty.IsDirty ? 1 : 0, _busy ? 1 : 0);
-
-    private bool IsConsoleV4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
-    private bool _loading = true;
-    private bool _busy;
-    private bool _queryInitialized;
-    private string? _queryFormId;
-    private long _viewGeneration;
-    private StudioFormWorkspace _workspace = new([], []);
-    private StudioFormCapabilityState? _bindingState;
-    private IReadOnlyList<StudioFormCapabilityState> _states = [];
-    private StudioFormEditorState? _editor;
-    private bool _importOpen;
-    private bool _importBusy;
-    private IReadOnlyList<HonuaFormXlsFormDiagnostic> _exportDiagnostics = [];
-
-    // Optional: registered only when a server is bound, so the actions never render against nothing.
-    private IStudioFormXlsFormDataSource? XlsForm => Services.GetService<IStudioFormXlsFormDataSource>();
-    private string? _status;
-    private bool _statusFailed;
-    private readonly ValidationState _validation = new();
-    private readonly FormDirtyState _dirty = new();
-
-    /// <summary>
-    /// Optional package to open directly. The XLSForm import surface lands here with <c>?formId=…</c> after
-    /// saving the converted draft so the operator continues editing it in the builder without hunting the
-    /// list. A blank/missing value keeps the default list view.
-    /// </summary>
-    [Parameter]
-    [SupplyParameterFromQuery(Name = "formId")]
-    public string? FormIdParameter { get; set; }
-
-    protected override async Task OnParametersSetAsync()
-    {
-        var formId = string.IsNullOrWhiteSpace(FormIdParameter) ? null : FormIdParameter;
-        if (_queryInitialized && string.Equals(_queryFormId, formId, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        _queryInitialized = true;
-        _queryFormId = formId;
-        var visit = BeginVisit();
-        await LoadWorkspaceAsync();
-        if (visit == _viewGeneration && formId is not null && _bindingState is null
-            && _workspace.Packages.Any(package =>
-                string.Equals(package.FormId, formId, StringComparison.Ordinal)))
-        {
-            await OpenForm(formId);
-        }
-    }
-
-    public void Dispose() => _viewGeneration++;
-
-    private long BeginVisit()
-    {
-        _viewGeneration++;
-        _busy = false;
-        _workspace = new([], []);
-        _bindingState = null;
-        _states = [];
-        ResetEditor();
-        return _viewGeneration;
-    }
-
-    private void ResetEditor()
-    {
-        _editor = null;
-        _exportDiagnostics = [];
-        _status = null;
-        _statusFailed = false;
-        _validation.Clear();
-        _dirty.MarkClean();
-    }
-
-    /// <summary>
-    /// Re-runs the client cross-field/bounds validator over the current editor and flags the editor dirty.
-    /// Called from the markup's <c>@onchange</c> wiring on every bound edit (cheap and synchronous). Server
-    /// findings in <see cref="_validation"/> are left untouched — they are refreshed only on a validate/save.
-    /// </summary>
-    private void OnEdit()
-    {
-        _dirty.MarkDirty();
-        RecomputeClientErrors();
-
-        // An edit invalidates the last server validation (the page already treats LastValidation as stale once
-        // there are unsaved edits), so drop the now-stale server findings. Keeping them would wrongly keep Save
-        // gated even after the operator fixes a server-reported issue — and Validate is itself disabled while
-        // edits are unsaved, which would otherwise deadlock the draft. The next save/validate rebinds fresh ones.
-        _validation.SetServerErrors(Array.Empty<ConsoleFieldError>());
-    }
-
-    private void RecomputeClientErrors() =>
-        _validation.SetClientErrors(_editor is null
-            ? Array.Empty<ConsoleFieldError>()
-            : StudioFormValidator.Instance.Evaluate(_editor));
-
-    /// <summary>Rebinds the server validation items onto fields and clears the local dirty/client state for a clean load or save.</summary>
-    private void BindServerErrors() =>
-        _validation.SetServerErrors(_editor is null
-            ? Array.Empty<ConsoleFieldError>()
-            : StudioFormServerErrorBinder.Map(_editor, _editor.LastValidation));
-
-    private async Task LoadWorkspaceAsync()
-    {
-        var visit = _viewGeneration;
-        _loading = true;
-        try
-        {
-            var workspace = await FormData.GetWorkspaceAsync();
-            if (visit != _viewGeneration)
-            {
-                return;
-            }
-            _workspace = workspace;
-            ApplyStates(workspace.CapabilityStates);
-        }
-        finally
-        {
-            if (visit == _viewGeneration)
-            {
-                _loading = false;
-            }
-        }
-    }
-
-    private Task NewForm() => RunLoadAsync(() => FormData.LoadAsync(null));
-
-    private Task OpenForm(string formId) => RunLoadAsync(() => FormData.LoadAsync(formId));
-
-    private async Task RunLoadAsync(Func<Task<StudioFormEditorLoad>> load)
-    {
-        if (_busy)
-        {
-            return;
-        }
-
-        var visit = ++_viewGeneration;
-        ResetEditor();
-        _busy = true;
-        try
-        {
-            var result = await load();
-            if (visit != _viewGeneration)
-            {
-                return;
-            }
-            ApplyStates(result.CapabilityStates);
-            _editor = result.State;
-
-            // A fresh load is the clean baseline: drop local edits/dirty state and recompute findings against
-            // the loaded editor (client + any server validation it arrived with).
-            _validation.Clear();
-            _dirty.MarkClean();
-            RecomputeClientErrors();
-            BindServerErrors();
-        }
-        finally
-        {
-            if (visit == _viewGeneration)
-            {
-                _busy = false;
-            }
-        }
-    }
-
-    private async Task BackToList()
-    {
-        BeginVisit();
-        // Awaited so the HTTP-backed reload's completion runs inside the Blazor event task and rerenders
-        // the list (a fire-and-forget reload is not guaranteed to trigger StateHasChanged).
-        await LoadWorkspaceAsync();
-    }
-
-    private void AddField()
-    {
-        _editor?.Fields.Add(new StudioFormFieldEditor());
-        OnEdit();
-    }
-
-    private void RemoveField(StudioFormFieldEditor field)
-    {
-        _editor?.Fields.Remove(field);
-        OnEdit();
-    }
-
-    private void ToggleImport() => _importOpen = !_importOpen && !_importBusy;
-
-    private async Task OpenImportedForm(StudioFormXlsFormOutcome outcome)
-    {
-        _importOpen = false;
-        _importBusy = false;
-        await LoadWorkspaceAsync();
-        await OpenForm(outcome.FormId!);
-        _status = outcome.Message;
-        _statusFailed = false;
-    }
-
-    private async Task ExportXlsForm()
-    {
-        if (_busy || _editor?.FormId is not { } formId || XlsForm is not { } xlsForm)
-        {
-            return;
-        }
-
-        var visit = _viewGeneration;
-        _busy = true;
-        try
-        {
-            var outcome = await xlsForm.ExportAsync(formId);
-            if (visit != _viewGeneration)
-            {
-                return;
-            }
-
-            _status = outcome.Message;
-            _statusFailed = !outcome.Succeeded;
-            _exportDiagnostics = outcome.Diagnostics;
-            ApplyStates(outcome.Issue is null ? [] : [outcome.Issue]);
-            if (outcome.Workbook is { } workbook && !await SaveWorkbookAsync(workbook))
-            {
-                _status = $"The browser could not save {workbook.FileName}. Try Export XLSForm again.";
-                _statusFailed = true;
-            }
-        }
-        finally
-        {
-            if (visit == _viewGeneration)
-            {
-                _busy = false;
-            }
-        }
-    }
-
-    private async Task<bool> SaveWorkbookAsync(HonuaFormXlsFormWorkbook workbook)
-    {
-        try
-        {
-            await using var download = await Services.GetRequiredService<IJSRuntime>()
-                .InvokeAsync<IJSObjectReference>("import", "./_content/Honua.Console.Shell/console-file-download.js");
-            await download.InvokeVoidAsync("save", workbook.FileName, workbook.ContentType, workbook.Content);
-            return true;
-        }
-        catch (JSException)
-        {
-            return false;
-        }
-    }
-
-    private Task Save() => RunCommandAsync(() => FormData.SaveDraftAsync(_editor!));
-
-    private Task Validate() => RunCommandAsync(() => FormData.ValidateAsync(_editor!));
-
-    private Task Publish() => RunCommandAsync(() => FormData.PublishAsync(_editor!));
-
-    private Task Reopen() => RunCommandAsync(() => FormData.ReopenAsync(_editor!.FormId!, _editor.Version));
-
-    private async Task RunCommandAsync(Func<Task<StudioFormCommandResult>> command)
-    {
-        if (_busy || _editor is null)
-        {
-            return;
-        }
-
-        var visit = _viewGeneration;
-        _busy = true;
-        _exportDiagnostics = [];
-        try
-        {
-            var result = await command();
-            if (visit != _viewGeneration)
-            {
-                return;
-            }
-            _status = result.Message;
-            _statusFailed = !result.Succeeded;
-
-            if (result.State is not null)
-            {
-                _editor = result.State;
-            }
-
-            // Re-run the client validator against the post-command editor and rebind the (possibly refreshed)
-            // server validation items onto fields. A successful command leaves the editor on a clean,
-            // server-synced baseline, so clear the dirty flag; a failed command keeps any unsaved edits dirty.
-            RecomputeClientErrors();
-            BindServerErrors();
-            if (result.Succeeded)
-            {
-                _dirty.MarkClean();
-            }
-
-            ApplyStates(result.Issue is null ? [] : [result.Issue]);
-        }
-        finally
-        {
-            if (visit == _viewGeneration)
-            {
-                _busy = false;
-            }
-        }
-    }
-
-    private void ApplyStates(IReadOnlyList<StudioFormCapabilityState> states)
-    {
-        _bindingState = states.FirstOrDefault(state =>
-            string.Equals(state.State, "Missing binding", StringComparison.OrdinalIgnoreCase));
-        _states = states
-            .Where(state => !ReferenceEquals(state, _bindingState))
-            .ToArray();
-    }
-}

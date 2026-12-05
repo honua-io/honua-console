@@ -76,19 +76,22 @@ test('layer field mask (hidden + alias) persists across save and page reload', a
   });
 
   await signInWithFixturePassword(page, staticOrigin, '/operate/layers/1');
+  const fieldsTab = page.getByRole('tab', { name: /^Fields & Filter/ });
+  await fieldsTab.click();
   const sensitiveRow = page.locator('[data-field-row][data-field-name="owner_ssn"]');
   await expect(sensitiveRow).toBeVisible();
   await sensitiveRow.locator('[data-field-alias]').fill('Masked SSN');
-  await sensitiveRow.locator('[data-field-hidden]').check();
-  await sensitiveRow.locator('[data-field-save]').click();
+  await sensitiveRow.locator('[data-field-hidden]').uncheck();
+  await page.locator('[data-fields-save-all]').click();
 
   await expect(page.locator('[data-field-result]')).toContainText("hidden on 'owner_ssn'");
   expect(fields[1]).toMatchObject({ name: 'owner_ssn', alias: 'Masked SSN', hidden: true });
 
   await page.reload();
+  await fieldsTab.click();
   const reloadedRow = page.locator('[data-field-row][data-field-name="owner_ssn"]');
   await expect(reloadedRow.locator('[data-field-alias]')).toHaveValue('Masked SSN');
-  await expect(reloadedRow.locator('[data-field-hidden]')).toBeChecked();
+  await expect(reloadedRow.locator('[data-field-hidden]')).not.toBeChecked();
 });
 
 class AlertRuleFixtureApi {

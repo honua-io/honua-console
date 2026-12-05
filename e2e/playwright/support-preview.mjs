@@ -16,11 +16,11 @@ await runV4PagePresentation({
     const enabled = name.endsWith("-v4");
     assert.equal(await page.locator(".console-page-heading-v4").count(), enabled ? 1 : 0);
     if (name.includes("form")) {
-      assert.equal(await page.getByRole("combobox").count(), 2);
+      assert.equal(await page.getByRole("combobox", { includeHidden: true }).count(), 2);
       assert.equal(await page.getByRole("button", { name: "Submit ticket" }).isDisabled(), true);
       assert.equal(await page.getByRole("complementary", { name: "Auto-attached context" }).count(), 1);
       await checkKeyboardControls(page, {
-        controls: "main :is(input,select,textarea):not(:disabled)",
+        controls: "main :is(input,select,textarea):not(:disabled):visible",
         sizedControls: "input:not([type=checkbox]),select,textarea", minimumHeight: 24,
       });
       if (enabled) {

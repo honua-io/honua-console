@@ -108,5 +108,5 @@ public static class OpsFindingsMapper
     private static string FormatTimestamp(DateTimeOffset timestamp) =>
         timestamp == default
             ? "unknown"
-            : timestamp.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
+            : Services.ConsoleTimestampFormatter.FormatDateTimeWithSeconds(timestamp);
 }

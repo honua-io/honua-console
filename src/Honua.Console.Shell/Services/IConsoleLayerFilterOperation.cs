@@ -9,8 +9,7 @@ public interface IConsoleLayerFilterOperation
 
     Task<ConsoleSetLayerFilterResult> SaveFilterAsync(
         int layerId,
-        string expression,
-        string language,
+        ConsoleLayerFilterDraft draft,
         CancellationToken cancellationToken = default);
 
     // Clear sends { "permanentFilter": null }, which removes the saved filter.

@@ -12,6 +12,7 @@ public partial class OperateServiceDetailPage
     private ElementReference _protocolsPanel;
     private ElementReference _accessPanel;
     private ElementReference _limitsPanel;
+    private ElementReference _generalPanel;
     private ElementReference _folderEditor;
     private ElementReference _metadataEditor;
     private ElementReference? _focusPanel;
@@ -81,6 +82,7 @@ public partial class OperateServiceDetailPage
             "service-protocols-tab" => _protocolsPanel,
             "service-access-tab" => _accessPanel,
             "service-limits-tab" => _limitsPanel,
+            "service-general-tab" => _generalPanel,
             _ => null
         };
     }

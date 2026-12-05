@@ -1,0 +1,290 @@
+@using System.Text.Json
+@using Honua.Console.Shell.Models
+
+@if (IsOpen)
+{
+    var visibleCount = VisibleFieldCount;
+    var hiddenByLogicCount = Editor.Fields.Count - visibleCount;
+    var sectionGroups = BuildPreviewGroups();
+
+    <div class="sfb-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sfb-preview-title" data-sfb-preview-modal>
+        <div class="sfb-modal sfb-preview-modal">
+            <header class="sfb-modal-header">
+                <div class="sfb-modal-title-wrap">
+                    <h2 id="sfb-preview-title">Interactive Form Preview</h2>
+                    <span class="sfb-modal-sub">Fill fields to test conditional visibility, dynamic defaults, and validation rules live.</span>
+                </div>
+                <div class="sfb-preview-toolbar">
+                    <div class="sfb-segmented" role="group" aria-label="Preview device">
+                        <button type="button"
+                                class="sfb-seg-btn @(_device == FormBuilderPreviewDevice.Mobile ? "is-active" : null)"
+                                data-preview-device="mobile"
+                                @onclick="() => _device = FormBuilderPreviewDevice.Mobile">
+                            <FormBuilderIcon Name="mobile" Size="14" />
+                            <span>Mobile</span>
+                        </button>
+                        <button type="button"
+                                class="sfb-seg-btn @(_device == FormBuilderPreviewDevice.Desktop ? "is-active" : null)"
+                                data-preview-device="desktop"
+                                @onclick="() => _device = FormBuilderPreviewDevice.Desktop">
+                            <FormBuilderIcon Name="desktop" Size="14" />
+                            <span>Desktop</span>
+                        </button>
+                    </div>
+
+                    @if (sectionGroups.Count > 1)
+                    {
+                        <div class="sfb-segmented" role="group" aria-label="Section layout mode">
+                            <button type="button"
+                                    class="sfb-seg-btn @(!_tabbedSections ? "is-active" : null)"
+                                    @onclick="() => _tabbedSections = false">
+                                Groups
+                            </button>
+                            <button type="button"
+                                    class="sfb-seg-btn @(_tabbedSections ? "is-active" : null)"
+                                    @onclick="() => _tabbedSections = true">
+                                Tabs
+                            </button>
+                        </div>
+                    }
+
+                    <button type="button" class="sfb-btn sfb-btn-secondary sfb-btn-sm" @onclick="SeedDefaults">Reset</button>
+                    <button type="button" class="sfb-icon-btn" aria-label="Close preview" @onclick="() => OnClose.InvokeAsync()">
+                        <FormBuilderIcon Name="close" Size="16" />
+                    </button>
+                </div>
+            </header>
+
+            <div class="sfb-preview-stage">
+                <div class="sfb-device-frame @(_device == FormBuilderPreviewDevice.Mobile ? "is-mobile" : "is-desktop")" data-preview-frame="@_device.ToString().ToLowerInvariant()">
+                    @if (_device == FormBuilderPreviewDevice.Mobile)
+                    {
+                        <div class="sfb-phone-notch" aria-hidden="true"><span></span></div>
+                    }
+
+                    <div class="sfb-device-screen">
+                        <div class="sfb-preview-form-head">
+                            <h3>@(string.IsNullOrWhiteSpace(Editor.Title) ? "Untitled form" : Editor.Title)</h3>
+                            @if (!string.IsNullOrWhiteSpace(Editor.Description))
+                            {
+                                <p>@Editor.Description</p>
+                            }
+                            @if (hiddenByLogicCount > 0)
+                            {
+                                <span class="sfb-preview-logic-pill" data-preview-hidden-count="@hiddenByLogicCount">
+                                    <FormBuilderIcon Name="branch" Size="12" />
+                                    <span>@hiddenByLogicCount @(hiddenByLogicCount == 1 ? "field" : "fields") hidden by visibility rules</span>
+                                </span>
+                            }
+                        </div>
+
+                        @if (Editor.Fields.Count == 0)
+                        {
+                            <p class="sfb-preview-empty">This form has no fields yet.</p>
+                        }
+                        else
+                        {
+                            @if (_tabbedSections && sectionGroups.Count > 1)
+                            {
+                                <div class="sfb-preview-section-tabs" role="tablist">
+                                    @for (var t = 0; t < sectionGroups.Count; t++)
+                                    {
+                                        var tabIndex = t;
+                                        var label = string.IsNullOrWhiteSpace(sectionGroups[t].Title) ? "General" : sectionGroups[t].Title;
+                                        <button type="button"
+                                                role="tab"
+                                                class="sfb-preview-section-tab @(_activeSectionTab == tabIndex ? "is-active" : null)"
+                                                @onclick="() => _activeSectionTab = tabIndex">
+                                            @label
+                                        </button>
+                                    }
+                                </div>
+                            }
+
+                            <form class="sfb-preview-form" @onsubmit="RunTestSubmit" @onsubmit:preventDefault>
+                                @for (var g = 0; g < sectionGroups.Count; g++)
+                                {
+                                    if (_tabbedSections && sectionGroups.Count > 1 && g != _activeSectionTab)
+                                    {
+                                        continue;
+                                    }
+
+                                    var group = sectionGroups[g];
+                                    var visibleFields = group.Fields.Where(f => FormBuilderLogicEvaluator.IsFieldVisible(f, _values)).ToArray();
+                                    if (visibleFields.Length == 0)
+                                    {
+                                        continue;
+                                    }
+
+                                    <fieldset class="sfb-preview-section">
+                                        @if (!string.IsNullOrWhiteSpace(group.Title))
+                                        {
+                                            <legend class="sfb-preview-legend">@group.Title</legend>
+                                            @if (Editor.SectionDescriptions.TryGetValue(group.Title, out var desc) && !string.IsNullOrWhiteSpace(desc))
+                                            {
+                                                <p class="sfb-preview-section-desc">@desc</p>
+                                            }
+                                        }
+
+                                        @foreach (var field in visibleFields)
+                                        {
+                                            var key = FieldKey(field);
+                                            <FormBuilderPreviewField @key="field"
+                                                                     Field="field"
+                                                                     FieldKey="@key"
+                                                                     Value="@GetValue(key)"
+                                                                     Issues="@IssuesFor(key)"
+                                                                     OnValueChanged="v => SetValue(key, v)" />
+                                        }
+                                    </fieldset>
+                                }
+
+                                <div class="sfb-preview-submit-row">
+                                    <button type="submit" class="sfb-btn sfb-btn-primary sfb-btn-block" data-preview-submit>
+                                        Test Submit &amp; Check Validation
+                                    </button>
+                                </div>
+                            </form>
+
+                            @if (_submitted)
+                            {
+                                var blockingCount = _submitIssues.Count(i => !i.IsWarning);
+                                var warningCount = _submitIssues.Count(i => i.IsWarning);
+                                <div class="sfb-preview-result @(blockingCount == 0 ? "is-valid" : "is-invalid")" data-preview-submit-result>
+                                    @if (blockingCount == 0)
+                                    {
+                                        <strong>Validation passed@(warningCount > 0 ? $" ({warningCount} soft warning)" : string.Empty)</strong>
+                                        <p>All visible required fields and constraints passed. Sample attribute payload:</p>
+                                        <pre class="sfb-code-block">@BuildSamplePayload()</pre>
+                                    }
+                                    else
+                                    {
+                                        <strong>@blockingCount blocking issue(s) found</strong>
+                                        <ul>
+                                            @foreach (var issue in _submitIssues)
+                                            {
+                                                <li>@(issue.IsWarning ? "[Warning] " : string.Empty)@issue.Message</li>
+                                            }
+                                        </ul>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private FormBuilderPreviewDevice _device = FormBuilderPreviewDevice.Mobile;
+    private bool _tabbedSections;
+    private int _activeSectionTab;
+    private bool _wasOpen;
+    private bool _submitted;
+    private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<FormBuilderPreviewValidationIssue> _submitIssues = [];
+
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter, EditorRequired]
+    public StudioFormEditorState Editor { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (IsOpen && !_wasOpen)
+        {
+            SeedDefaults();
+        }
+
+        _wasOpen = IsOpen;
+    }
+
+    private void SeedDefaults()
+    {
+        _values.Clear();
+        _submitIssues = [];
+        _submitted = false;
+        _activeSectionTab = 0;
+
+        foreach (var field in Editor.Fields)
+        {
+            var key = FieldKey(field);
+            if (!string.IsNullOrWhiteSpace(field.DefaultValue))
+            {
+                _values[key] = FormBuilderDesignerCatalog.ResolveDefaultForPreview(field.DefaultValue);
+            }
+        }
+    }
+
+    private int VisibleFieldCount =>
+        Editor.Fields.Count(f => FormBuilderLogicEvaluator.IsFieldVisible(f, _values));
+
+    private string GetValue(string key) =>
+        _values.TryGetValue(key, out var val) ? val : string.Empty;
+
+    private IReadOnlyList<FormBuilderPreviewValidationIssue> IssuesFor(string key) =>
+        _submitIssues.Where(i => string.Equals(i.FieldId, key, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    private void SetValue(string key, string value)
+    {
+        _values[key] = value;
+        if (_submitted)
+        {
+            _submitIssues = FormBuilderLogicEvaluator.ValidatePreviewSubmission(Editor.Fields, _values);
+        }
+    }
+
+    private void RunTestSubmit()
+    {
+        _submitted = true;
+        _submitIssues = FormBuilderLogicEvaluator.ValidatePreviewSubmission(Editor.Fields, _values);
+    }
+
+    private string BuildSamplePayload()
+    {
+        var payload = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in Editor.Fields.Where(f => FormBuilderLogicEvaluator.IsFieldVisible(f, _values)))
+        {
+            var key = FieldKey(field);
+            payload[key] = GetValue(key);
+        }
+
+        return JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    private IReadOnlyList<PreviewGroup> BuildPreviewGroups()
+    {
+        var groups = new List<PreviewGroup>();
+        var byTitle = new Dictionary<string, PreviewGroup>(StringComparer.Ordinal);
+        foreach (var field in Editor.Fields)
+        {
+            var title = (field.Group ?? string.Empty).Trim();
+            if (!byTitle.TryGetValue(title, out var group))
+            {
+                group = new PreviewGroup(title);
+                byTitle[title] = group;
+                groups.Add(group);
+            }
+
+            group.Fields.Add(field);
+        }
+
+        return groups;
+    }
+
+    private static string FieldKey(StudioFormFieldEditor field) =>
+        !string.IsNullOrWhiteSpace(field.FieldId) ? field.FieldId.Trim() : field.Label;
+
+    private sealed class PreviewGroup(string title)
+    {
+        public string Title { get; } = title;
+
+        public List<StudioFormFieldEditor> Fields { get; } = [];
+    }
+}

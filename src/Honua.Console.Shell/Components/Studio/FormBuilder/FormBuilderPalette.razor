@@ -1,0 +1,286 @@
+@using Honua.Console.Shell.Models
+
+<aside class="sfb-pane sfb-palette" aria-label="Form elements palette" data-sfb-palette>
+    <div class="sfb-pane-tabs" role="tablist" aria-label="Element sources">
+        <button type="button"
+                role="tab"
+                class="sfb-pane-tab @(ActiveTab == FormBuilderPaletteTab.FieldTypes ? "is-active" : null)"
+                aria-selected="@(ActiveTab == FormBuilderPaletteTab.FieldTypes ? "true" : "false")"
+                data-palette-tab="fields"
+                @onclick="() => SelectTab(FormBuilderPaletteTab.FieldTypes)">
+            <FormBuilderIcon Name="plus" Size="14" />
+            <span>Field Types</span>
+        </button>
+        <button type="button"
+                role="tab"
+                class="sfb-pane-tab @(ActiveTab == FormBuilderPaletteTab.LayerFields ? "is-active" : null)"
+                aria-selected="@(ActiveTab == FormBuilderPaletteTab.LayerFields ? "true" : "false")"
+                data-palette-tab="layer"
+                @onclick="() => SelectTab(FormBuilderPaletteTab.LayerFields)">
+            <FormBuilderIcon Name="layers" Size="14" />
+            <span>Layer Fields</span>
+            @if (LayerFields.Count > 0)
+            {
+                <span class="sfb-tab-count">@LayerFields.Count</span>
+            }
+        </button>
+    </div>
+
+    <div class="sfb-palette-search">
+        <input type="search"
+               class="sfb-search-input"
+               placeholder="@(ActiveTab == FormBuilderPaletteTab.FieldTypes ? "Filter field types..." : "Filter layer columns...")"
+               aria-label="@(ActiveTab == FormBuilderPaletteTab.FieldTypes ? "Filter field types" : "Filter layer columns")"
+               value="@_search"
+               disabled="@Disabled"
+               @oninput="e => _search = e.Value?.ToString() ?? string.Empty" />
+    </div>
+
+    <div class="sfb-pane-scroll">
+        @if (ActiveTab == FormBuilderPaletteTab.FieldTypes)
+        {
+            @foreach (var category in FormBuilderDesignerCatalog.Categories)
+            {
+                var items = FilteredPresets(category);
+                if (items.Count == 0)
+                {
+                    continue;
+                }
+
+                <div class="sfb-palette-group" data-palette-category="@category">
+                    <h2 class="sfb-palette-group-title">@category</h2>
+                    <div class="sfb-palette-grid">
+                        @foreach (var preset in items)
+                        {
+                            <button type="button"
+                                    class="sfb-preset-tile"
+                                    draggable="@((!Disabled && !ReadOnly).ToString().ToLowerInvariant())"
+                                    disabled="@(Disabled || ReadOnly)"
+                                    data-preset-id="@preset.Id"
+                                    title="@($"Click or drag to add {preset.Label}")"
+                                    @onclick="() => OnAddPreset.InvokeAsync(preset)"
+                                    @ondragstart="() => OnDragPresetStart.InvokeAsync(preset)">
+                                <span class="sfb-preset-icon sfb-preset-icon--@preset.Category.ToLowerInvariant().Replace(' ', '-')">
+                                    <FormBuilderIcon Name="@preset.IconKey" Size="16" />
+                                </span>
+                                <span class="sfb-preset-copy">
+                                    <span class="sfb-preset-label">@preset.Label</span>
+                                    <span class="sfb-preset-sub">@preset.Subtitle</span>
+                                </span>
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (!HasAnyFilteredPresets)
+            {
+                <div class="sfb-palette-empty">
+                    <p>No field types match "@_search".</p>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="sfb-layer-header">
+                <div class="sfb-layer-target">
+                    <span class="sfb-layer-target-label">Target layer</span>
+                    <strong class="sfb-layer-target-name">
+                        @(string.IsNullOrWhiteSpace(ServiceId) ? "Unbound" : $"{ServiceId} / layer {LayerId}")
+                    </strong>
+                </div>
+                <div class="sfb-layer-actions">
+                    @if (CanLoadLayerSchema)
+                    {
+                        <button type="button"
+                                class="sfb-icon-btn"
+                                title="Reload layer schema"
+                                aria-label="Reload layer schema"
+                                disabled="@(Disabled || LayerFieldsLoading)"
+                                @onclick="() => OnRefreshLayerFields.InvokeAsync()">
+                            <FormBuilderIcon Name="refresh" Size="14" />
+                        </button>
+                    }
+                    <button type="button"
+                            class="sfb-link-btn"
+                            disabled="@Disabled"
+                            @onclick="() => OnConfigureTarget.InvokeAsync()">
+                        Configure
+                    </button>
+                </div>
+            </div>
+
+            @if (LayerFieldsLoading)
+            {
+                <div class="sfb-palette-empty">
+                    <p>Reading layer schema columns…</p>
+                </div>
+            }
+            else if (LayerFields.Count == 0)
+            {
+                <div class="sfb-palette-empty" data-sfb-layer-empty>
+                    <p>@(string.IsNullOrWhiteSpace(LayerFieldsDetail) ? "Select a feature service and layer ID in Form Settings to browse and add schema columns directly." : LayerFieldsDetail)</p>
+                    <button type="button"
+                            class="sfb-btn sfb-btn-secondary sfb-btn-sm"
+                            disabled="@Disabled"
+                            @onclick="() => OnConfigureTarget.InvokeAsync()">
+                        Configure target layer
+                    </button>
+                </div>
+            }
+            else
+            {
+                var unplacedCount = LayerFields.Count(col => !IsColumnPlaced(col.Name));
+                @if (unplacedCount > 0 && !ReadOnly)
+                {
+                    <div class="sfb-layer-bulk">
+                        <button type="button"
+                                class="sfb-btn sfb-btn-secondary sfb-btn-sm sfb-btn-block"
+                                disabled="@Disabled"
+                                data-sfb-add-all-layer-fields
+                                @onclick="() => OnAddAllUnplacedLayerFields.InvokeAsync()">
+                            Add all unplaced columns (@unplacedCount)
+                        </button>
+                    </div>
+                }
+
+                <ul class="sfb-layer-list" role="list" data-sfb-layer-fields-list>
+                    @foreach (var col in FilteredLayerFields)
+                    {
+                        var placed = IsColumnPlaced(col.Name);
+                        <li class="sfb-layer-item @(placed ? "is-placed" : null)" data-layer-column="@col.Name" data-placed="@(placed ? "true" : "false")">
+                            <button type="button"
+                                    class="sfb-layer-col-btn"
+                                    draggable="@((!Disabled && !ReadOnly && !placed).ToString().ToLowerInvariant())"
+                                    disabled="@(Disabled || ReadOnly)"
+                                    title="@(placed ? $"Already on form — click to select {col.Name}" : $"Add {col.Name} to form")"
+                                    @onclick="() => OnLayerFieldClicked.InvokeAsync(col)"
+                                    @ondragstart="() => OnDragLayerFieldStart.InvokeAsync(col)">
+                                <span class="sfb-layer-col-main">
+                                    <span class="sfb-layer-col-alias">@(string.IsNullOrWhiteSpace(col.Alias) ? col.Name : col.Alias)</span>
+                                    <code class="sfb-layer-col-name">@col.Name</code>
+                                </span>
+                                <span class="sfb-layer-col-meta">
+                                    <span class="sfb-type-chip">@FormBuilderLayerMapper.ShortLayerTypeLabel(col.Type)</span>
+                                    @if (col.DomainKind == ConsoleDomainKind.CodedValue && col.CodedValues.Count > 0)
+                                    {
+                                        <span class="sfb-domain-chip">List (@col.CodedValues.Count)</span>
+                                    }
+                                    else if (col.DomainKind == ConsoleDomainKind.Range)
+                                    {
+                                        <span class="sfb-domain-chip">Range</span>
+                                    }
+                                    @if (placed)
+                                    {
+                                        <span class="sfb-placed-badge" title="Placed on form">
+                                            <FormBuilderIcon Name="check" Size="12" />
+                                        </span>
+                                    }
+                                </span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+</aside>
+
+@code {
+    private string _search = string.Empty;
+
+    [Parameter]
+    public FormBuilderPaletteTab ActiveTab { get; set; } = FormBuilderPaletteTab.FieldTypes;
+
+    [Parameter]
+    public EventCallback<FormBuilderPaletteTab> ActiveTabChanged { get; set; }
+
+    [Parameter]
+    public string ServiceId { get; set; } = string.Empty;
+
+    [Parameter]
+    public int LayerId { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<ConsoleLayerField> LayerFields { get; set; } = [];
+
+    [Parameter]
+    public bool LayerFieldsLoading { get; set; }
+
+    [Parameter]
+    public string? LayerFieldsDetail { get; set; }
+
+    [Parameter]
+    public bool CanLoadLayerSchema { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<StudioFormFieldEditor> PlacedFields { get; set; } = [];
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
+    public EventCallback<FormBuilderFieldPreset> OnAddPreset { get; set; }
+
+    [Parameter]
+    public EventCallback<FormBuilderFieldPreset> OnDragPresetStart { get; set; }
+
+    [Parameter]
+    public EventCallback<ConsoleLayerField> OnLayerFieldClicked { get; set; }
+
+    [Parameter]
+    public EventCallback<ConsoleLayerField> OnDragLayerFieldStart { get; set; }
+
+    [Parameter]
+    public EventCallback OnAddAllUnplacedLayerFields { get; set; }
+
+    [Parameter]
+    public EventCallback OnRefreshLayerFields { get; set; }
+
+    [Parameter]
+    public EventCallback OnConfigureTarget { get; set; }
+
+    private Task SelectTab(FormBuilderPaletteTab tab)
+    {
+        ActiveTab = tab;
+        return ActiveTabChanged.InvokeAsync(tab);
+    }
+
+    private IReadOnlyList<FormBuilderFieldPreset> FilteredPresets(string category)
+    {
+        var query = _search.Trim();
+        return FormBuilderDesignerCatalog.Presets
+            .Where(p => string.Equals(p.Category, category, StringComparison.Ordinal)
+                && (query.Length == 0
+                    || p.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || p.Subtitle.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || p.Id.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+    }
+
+    private bool HasAnyFilteredPresets =>
+        FormBuilderDesignerCatalog.Categories.Any(c => FilteredPresets(c).Count > 0);
+
+    private IReadOnlyList<ConsoleLayerField> FilteredLayerFields
+    {
+        get
+        {
+            var query = _search.Trim();
+            return LayerFields
+                .Where(c => !c.Removed
+                    && (query.Length == 0
+                        || c.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        || (c.Alias?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)
+                        || (c.Type?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)))
+                .ToArray();
+        }
+    }
+
+    private bool IsColumnPlaced(string columnName) =>
+        PlacedFields.Any(f =>
+            string.Equals(f.TargetField?.Trim(), columnName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(f.FieldId?.Trim(), columnName, StringComparison.OrdinalIgnoreCase));
+}

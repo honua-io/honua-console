@@ -138,7 +138,7 @@ else
     private static string? Empty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     private static string FormatTime(DateTimeOffset? value) =>
-        value is { } moment ? moment.ToString("yyyy-MM-dd HH:mm 'UTC'") : "—";
+        value is { } moment ? ConsoleTimestampFormatter.FormatDateTime(moment) : "—";
 
     private static string FormatCertificate(ConsoleEnvironmentProfile profile)
     {

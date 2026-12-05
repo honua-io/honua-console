@@ -735,7 +735,7 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
     }
 
     private static string FormatTimestamp(DateTimeOffset? value) =>
-        value?.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) ?? "Not tested";
+        value is { } resolved ? ConsoleTimestampFormatter.FormatDateTime(resolved) : "Not tested";
 
     private static string MapConnectionStatus(HonuaAdminConnectionSummary connection)
     {

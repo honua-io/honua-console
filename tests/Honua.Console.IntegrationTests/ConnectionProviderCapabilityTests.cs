@@ -38,7 +38,7 @@ public sealed class ConnectionProviderCapabilityTests
 
         page.WaitForAssertion(() => Assert.Equal(4, page.FindAll("select")[0].QuerySelectorAll("option").Length));
         Assert.Empty(page.FindAll("[data-provider-upgrade]"));
-        Assert.All(page.FindAll("button"), button => Assert.False(button.HasAttribute("disabled")));
+        Assert.All(page.FindAll("button:not([data-discover-databases])"), button => Assert.False(button.HasAttribute("disabled")));
     }
 
     [Theory]
@@ -65,7 +65,7 @@ public sealed class ConnectionProviderCapabilityTests
 
         page.WaitForAssertion(() => Assert.Equal(4, page.FindAll("select")[0].QuerySelectorAll("option").Length));
         Assert.Empty(page.FindAll("[data-provider-upgrade]"));
-        Assert.All(page.FindAll("button"), button => Assert.False(button.HasAttribute("disabled")));
+        Assert.All(page.FindAll("button:not([data-discover-databases])"), button => Assert.False(button.HasAttribute("disabled")));
     }
 
     [Theory]

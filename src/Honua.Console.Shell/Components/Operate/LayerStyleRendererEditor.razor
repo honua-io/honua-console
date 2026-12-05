@@ -1,0 +1,88 @@
+@using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
+
+<section class="layer-style-card" aria-label="Visual renderer builder" data-style-renderer-builder>
+    <div class="layer-style-section-header">
+        <div>
+            <p class="console-kicker">Symbology</p>
+            <h4>Renderer</h4>
+        </div>
+        <div class="layer-style-renderer-tabs" role="radiogroup" aria-label="Renderer type">
+            @foreach (var (type, key, label) in RendererChoices)
+            {
+                var selected = Draft.Drawing.RendererType == type;
+                <button type="button"
+                        class="console-button @(selected ? "" : "console-button-secondary")"
+                        role="radio"
+                        aria-checked="@(selected ? "true" : "false")"
+                        data-style-renderer-type="@key"
+                        @onclick="() => SetRendererType(type)">
+                    @label
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="layer-style-grid">
+        <label class="layer-style-range-field">
+            <span>Layer transparency (%) <strong>@Draft.Drawing.TransparencyPercent%</strong></span>
+            <input class="console-input" type="range" min="0" max="100" step="1"
+                   value="@Draft.Drawing.TransparencyPercent"
+                   aria-label="Layer transparency percent"
+                   data-style-transparency
+                   @onchange="e => Update(d => d.TransparencyPercent = ParsePercent(e.Value?.ToString(), d.TransparencyPercent))" />
+        </label>
+    </div>
+
+    @if (Draft.Drawing.RendererType == LayerRendererType.Simple)
+    {
+        <LayerStyleSimpleSymbolEditor Draft="Draft" OnDrawingChanged="OnDrawingChanged" />
+    }
+    else if (Draft.Drawing.RendererType == LayerRendererType.UniqueValue)
+    {
+        <LayerStyleUniqueValuesEditor Draft="Draft" AttributeFields="AttributeFields" OnDrawingChanged="OnDrawingChanged" />
+    }
+    else
+    {
+        <LayerStyleClassBreaksEditor Draft="Draft" NumericFields="NumericFields" OnDrawingChanged="OnDrawingChanged" />
+    }
+</section>
+
+@code {
+    private static readonly (LayerRendererType Type, string Key, string Label)[] RendererChoices =
+    [
+        (LayerRendererType.Simple, "simple", "Single symbol"),
+        (LayerRendererType.UniqueValue, "uniqueValue", "Unique values"),
+        (LayerRendererType.ClassBreaks, "classBreaks", "Class breaks")
+    ];
+
+    [Parameter, EditorRequired] public LayerStyleDraft Draft { get; set; } = new();
+
+    [Parameter] public IReadOnlyList<ConsoleLayerField> AttributeFields { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<ConsoleLayerField> NumericFields { get; set; } = [];
+
+    [Parameter] public EventCallback OnDrawingChanged { get; set; }
+
+    private Task Update(Action<LayerDrawingStyleModel> mutate)
+    {
+        mutate(Draft.Drawing);
+        return OnDrawingChanged.InvokeAsync();
+    }
+
+    private Task SetRendererType(LayerRendererType rendererType)
+    {
+        var drawing = Draft.Drawing;
+        drawing.RendererType = rendererType;
+        var seed = LayerStyleJsonCodec.CreateDefaultSymbol(drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(0));
+        if (rendererType == LayerRendererType.UniqueValue && drawing.UniqueValues.Count == 0)
+        {
+            drawing.UniqueValues.Add(new LayerUniqueValueRow { Value = string.Empty, Label = "Category 1", Symbol = seed });
+        }
+        else if (rendererType == LayerRendererType.ClassBreaks && drawing.ClassBreaks.Count == 0)
+        {
+            drawing.ClassBreaks.Add(new LayerClassBreakRow { MinValue = 0, MaxValue = 100, Label = "0 – 100", Symbol = seed });
+        }
+
+        return OnDrawingChanged.InvokeAsync();
+    }
+}

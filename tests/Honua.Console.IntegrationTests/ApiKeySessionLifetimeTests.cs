@@ -52,7 +52,7 @@ public sealed class ApiKeySessionLifetimeTests
         Register(context, sessionHandler: new SessionHandler(status, authenticated, account));
         var page = context.Render<OperateApiKeysPage>();
         page.Find("#api-key-name").Change("Reporting app");
-        page.Find("#api-key-permissions").Change("admin:read");
+        page.Find("#api-key-permissions").Input("admin:read");
         page.Find("form").Submit();
         AssertCleared(page);
         Assert.DoesNotContain("sensitive-key", page.Markup);
@@ -74,7 +74,7 @@ public sealed class ApiKeySessionLifetimeTests
     {
         var page = context.Render<OperateApiKeysPage>();
         page.Find("#api-key-name").Change("Reporting app");
-        page.Find("#api-key-permissions").Change("admin:read");
+        page.Find("#api-key-permissions").Input("admin:read");
         page.Find("form").Submit();
         page.WaitForAssertion(() => Assert.Equal("sensitive-key", page.Find("#api-key-secret").GetAttribute("value")));
         return page;

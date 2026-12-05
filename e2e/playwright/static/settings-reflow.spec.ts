@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { settingsFixture } from './settings-reflow-fixture';
 import { applyTextMode, textModes } from './reflow-typography';
 
@@ -14,18 +14,24 @@ async function checkContainment(page: Page) {
       }).map(element => element.outerHTML)), 'form controls fit the viewport').toEqual([]);
 }
 
+async function expectRevealedInTable(action: Locator) {
+  await expect(action).toBeFocused();
+  await expect.poll(() => action.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    const regionBounds = element.closest('.console-table-wrap')!.getBoundingClientRect();
+    return bounds.left >= regionBounds.left - 1 && bounds.right <= regionBounds.right + 1;
+  }), 'keyboard focus reveals the table action').toBe(true);
+}
+
 async function checkTableKeyboardAccess(page: Page) {
   const region = page.getByRole('region', { name: 'API keys', exact: true });
   await region.evaluate(element => { element.scrollLeft = 0; });
   await region.focus();
   await page.keyboard.press('Tab');
-  const revoke = page.getByRole('button', { name: 'Revoke Synthetic integration key', exact: true });
-  await expect(revoke).toBeFocused();
-  await expect.poll(() => revoke.evaluate(element => {
-    const bounds = element.getBoundingClientRect();
-    const regionBounds = element.closest('.console-table-wrap')!.getBoundingClientRect();
-    return bounds.left >= regionBounds.left - 1 && bounds.right <= regionBounds.right + 1;
-  }), 'keyboard focus reveals the table action').toBe(true);
+  await expectRevealedInTable(page.getByRole('button', { name: 'Rotate Synthetic integration key', exact: true }));
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expectRevealedInTable(page.getByRole('button', { name: 'Revoke Synthetic integration key', exact: true }));
 }
 
 type SettingsContext = { port: number; v4Enabled: boolean; testInfo: TestInfo };

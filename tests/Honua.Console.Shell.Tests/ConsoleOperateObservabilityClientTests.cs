@@ -651,7 +651,7 @@ public sealed partial class ConsoleOperateObservabilityClientTests
         Assert.Equal("Succeeded", first.Status.State);
         Assert.Equal(sanitizedCommand, first.Command);
         Assert.Equal("3 s", first.Duration);
-        Assert.Contains("2026-05-24 20:00 UTC", first.Timing);
+        Assert.Contains(ConsoleTimestampFormatter.FormatDateTime(new DateTimeOffset(2026, 5, 24, 20, 0, 0, TimeSpan.Zero)), first.Timing);
         var artifact = Assert.Single(first.Artifacts);
         Assert.Equal("out.tif", artifact.Label);
         Assert.Equal("raster", artifact.Kind);

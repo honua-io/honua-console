@@ -1,0 +1,304 @@
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
+@inject IConsoleLayerRelationshipsOperation LayerRelationships
+@inject IConsoleNotificationService Notifications
+@inject IServiceProvider ServiceProvider
+
+<div class="layer-relationships-panel" data-relationships-panel>
+    @if (_loading)
+    {
+        <p class="console-muted" role="status" data-relationships-loading>Loading relationships…</p>
+    }
+    else if (!_relationships.Bound)
+    {
+        <div class="@(V4Enabled ? "console-state console-state-warning" : "console-panel console-state-warning")" role="status" data-relationships-unbound>
+            <p class="@(V4Enabled ? null : "console-kicker")">Unavailable</p>
+            <p>@_relationships.Detail</p>
+        </div>
+    }
+    else
+    {
+        <section class="layer-fk-banner" aria-label="Detected foreign keys" data-fk-banner>
+            <div class="layer-fk-header">
+                <h3>Detected foreign keys</h3>
+                @if (!string.IsNullOrWhiteSpace(_foreignKeys.TableName))
+                {
+                    <span class="console-muted">
+                        @(!string.IsNullOrWhiteSpace(_foreignKeys.SchemaName)
+                            ? $"{_foreignKeys.SchemaName}.{_foreignKeys.TableName}"
+                            : _foreignKeys.TableName)
+                    </span>
+                }
+            </div>
+
+            @if (_loadingForeignKeys)
+            {
+                <p class="console-muted" role="status">Checking PostGIS foreign keys…</p>
+            }
+            else if (!_foreignKeys.Supported)
+            {
+                <p class="layer-fk-empty console-muted" data-fk-unsupported>
+                    @(_foreignKeys.Detail ?? "Automatic foreign key detection is not available on this server. You can still configure relationships below.")
+                </p>
+            }
+            else if (_foreignKeys.ForeignKeys.Count == 0)
+            {
+                <p class="layer-fk-empty console-muted" data-fk-empty>
+                    No PostGIS foreign keys were detected referencing or referenced by this layer’s table. Add relationships manually below.
+                </p>
+            }
+            else
+            {
+                <div class="layer-fk-list">
+                    @foreach (var fk in _foreignKeys.ForeignKeys)
+                    {
+                        var added = IsForeignKeyInRows(fk);
+                        var targetLabel = FormatForeignKeyTarget(fk);
+                        <div class="layer-fk-item" data-fk-item>
+                            <div class="layer-fk-meta">
+                                <strong>@targetLabel</strong>
+                                <span>
+                                    <code>@(fk.OriginField ?? "?")</code> → <code>@(fk.DestinationField ?? "?")</code>
+                                    · @NormalizeRole(fk.SuggestedRole) · @NormalizeCardinality(fk.SuggestedCardinality)
+                                </span>
+                                @if (!string.IsNullOrWhiteSpace(fk.ConstraintName))
+                                {
+                                    <small class="console-muted">Constraint: @fk.ConstraintName</small>
+                                }
+                            </div>
+                            @if (added)
+                            {
+                                <span class="console-muted" data-fk-added>Added</span>
+                            }
+                            else
+                            {
+                                <button class="console-button console-button-secondary"
+                                        type="button"
+                                        @onclick="() => AddFromForeignKeyAsync(fk)"
+                                        data-fk-add>
+                                    Add relationship
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+
+        <ConsoleTableRegion Class="console-table-wrap" Label="Layer relationships">
+            <table class="console-table" aria-label="Relationships">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Related layer</th>
+                        <th scope="col">Role</th>
+                        <th scope="col">Cardinality</th>
+                        <th scope="col">Origin field</th>
+                        <th scope="col">Destination field</th>
+                        <th scope="col">GeoServices rel id</th>
+                        <th scope="col" aria-label="Actions">@(V4Enabled ? "Actions" : null)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_rows.Count == 0)
+                    {
+                        <tr data-relationships-empty>
+                            <td colspan="8" class="console-muted">No relationships are authored on this layer yet.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @for (var i = 0; i < _rows.Count; i++)
+                        {
+                            var row = _rows[i];
+                            var catalogChoices = CatalogLayerChoices;
+                            var destinationFields = GetDestinationFields(row.RelatedLayerId);
+                            <tr data-relationship-row>
+                                <td>
+                                    <input class="console-input"
+                                           @bind="row.Name"
+                                           @bind:after="ReportCountsAsync"
+                                           aria-label="Relationship name"
+                                           data-rel-name
+                                           placeholder="parcels_owner" />
+                                </td>
+                                <td class="layer-rel-picker-cell">
+                                    @if (catalogChoices.Count > 0)
+                                    {
+                                        var showCustomLayer = row.CustomRelatedLayerMode
+                                            || (row.RelatedLayerId.HasValue && !catalogChoices.Any(c => c.LayerId == row.RelatedLayerId.Value));
+                                        <select class="console-input"
+                                                value="@(showCustomLayer ? CustomOptionValue : (row.RelatedLayerId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty))"
+                                                @onchange="e => OnRelatedLayerSelectChangedAsync(row, e)"
+                                                aria-label="Related layer"
+                                                data-rel-related>
+                                            <option value="">Select layer…</option>
+                                            @foreach (var choice in catalogChoices)
+                                            {
+                                                <option value="@choice.LayerId">@($"{choice.Name} (#{choice.LayerId})")</option>
+                                            }
+                                            <option value="@CustomOptionValue">Enter layer ID…</option>
+                                        </select>
+                                        @if (showCustomLayer)
+                                        {
+                                            <input class="console-input console-input-narrow layer-rel-custom-input"
+                                                   type="number"
+                                                   @bind="row.RelatedLayerId"
+                                                   @bind:after="() => OnCustomRelatedLayerChangedAsync(row)"
+                                                   aria-label="Related layer id"
+                                                   data-rel-related-custom
+                                                   placeholder="Layer ID" />
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <input class="console-input console-input-narrow"
+                                               type="number"
+                                               @bind="row.RelatedLayerId"
+                                               @bind:after="() => OnCustomRelatedLayerChangedAsync(row)"
+                                               aria-label="Related layer id"
+                                               data-rel-related />
+                                    }
+                                </td>
+                                <td>
+                                    <select class="console-input"
+                                            @bind="row.Role"
+                                            @bind:after="ReportCountsAsync"
+                                            aria-label="Role"
+                                            data-rel-role>
+                                        <option value="origin">origin</option>
+                                        <option value="destination">destination</option>
+                                    </select>
+                                </td>
+                                <td>
+                                    <select class="console-input"
+                                            @bind="row.Cardinality"
+                                            @bind:after="ReportCountsAsync"
+                                            aria-label="Cardinality"
+                                            data-rel-cardinality>
+                                        <option value="one-to-many">one-to-many</option>
+                                        <option value="one-to-one">one-to-one</option>
+                                        <option value="many-to-many">many-to-many</option>
+                                    </select>
+                                </td>
+                                <td class="layer-rel-picker-cell">
+                                    @if (_availableFields.Count > 0)
+                                    {
+                                        var showCustomOrigin = row.CustomOriginFieldMode
+                                            || (!string.IsNullOrWhiteSpace(row.OriginField)
+                                                && !_availableFields.Any(f => string.Equals(f.Name, row.OriginField, StringComparison.Ordinal)));
+                                        <select class="console-input"
+                                                value="@(showCustomOrigin ? CustomOptionValue : (row.OriginField ?? string.Empty))"
+                                                @onchange="e => OnOriginFieldSelectChangedAsync(row, e)"
+                                                aria-label="Origin field"
+                                                data-rel-origin>
+                                            <option value="">Select field…</option>
+                                            @foreach (var field in _availableFields)
+                                            {
+                                                <option value="@field.Name">@field.Name</option>
+                                            }
+                                            <option value="@CustomOptionValue">Custom field…</option>
+                                        </select>
+                                        @if (showCustomOrigin)
+                                        {
+                                            <input class="console-input layer-rel-custom-input"
+                                                   @bind="row.OriginField"
+                                                   @bind:after="ReportCountsAsync"
+                                                   aria-label="Custom origin field"
+                                                   data-rel-origin-custom
+                                                   placeholder="id" />
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <input class="console-input"
+                                               @bind="row.OriginField"
+                                               @bind:after="ReportCountsAsync"
+                                               aria-label="Origin field"
+                                               data-rel-origin
+                                               placeholder="id" />
+                                    }
+                                </td>
+                                <td class="layer-rel-picker-cell">
+                                    @if (destinationFields.Count > 0)
+                                    {
+                                        var showCustomDest = row.CustomDestinationFieldMode
+                                            || (!string.IsNullOrWhiteSpace(row.DestinationField)
+                                                && !destinationFields.Any(f => string.Equals(f.Name, row.DestinationField, StringComparison.Ordinal)));
+                                        <select class="console-input"
+                                                value="@(showCustomDest ? CustomOptionValue : (row.DestinationField ?? string.Empty))"
+                                                @onchange="e => OnDestinationFieldSelectChangedAsync(row, e)"
+                                                aria-label="Destination field"
+                                                data-rel-destination>
+                                            <option value="">Select field…</option>
+                                            @foreach (var field in destinationFields)
+                                            {
+                                                <option value="@field.Name">@field.Name</option>
+                                            }
+                                            <option value="@CustomOptionValue">Custom field…</option>
+                                        </select>
+                                        @if (showCustomDest)
+                                        {
+                                            <input class="console-input layer-rel-custom-input"
+                                                   @bind="row.DestinationField"
+                                                   @bind:after="ReportCountsAsync"
+                                                   aria-label="Custom destination field"
+                                                   data-rel-destination-custom
+                                                   placeholder="parcel_id" />
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <input class="console-input"
+                                               @bind="row.DestinationField"
+                                               @bind:after="ReportCountsAsync"
+                                               aria-label="Destination field"
+                                               data-rel-destination
+                                               placeholder="parcel_id" />
+                                    }
+                                </td>
+                                <td>
+                                    <input class="console-input console-input-narrow"
+                                           type="number"
+                                           @bind="row.EsriRelationshipId"
+                                           @bind:after="ReportCountsAsync"
+                                           aria-label="GeoServices relationship id"
+                                           data-rel-esri />
+                                </td>
+                                <td>
+                                    <button class="console-button console-button-secondary"
+                                            type="button"
+                                            @onclick="() => RemoveRowAsync(row)"
+                                            data-rel-remove
+                                            aria-label="Remove relationship">
+                                        Remove
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </ConsoleTableRegion>
+
+        <div class="layer-rel-actions console-action-row">
+            <button class="console-button console-button-secondary" type="button" @onclick="AddRowAsync" data-rel-add>
+                Add relationship
+            </button>
+            <button class="console-button" type="button" disabled="@_saving" @onclick="SaveAsync" data-rel-save>
+                @(_saving ? "Saving…" : "Save relationships")
+            </button>
+        </div>
+
+        @if (_result is { } r)
+        {
+            <div class="@(V4Enabled ? "console-state" : "console-panel") @(r.Succeeded ? "console-state-success" : "console-state-danger")"
+                 role="status"
+                 data-relationships-result>
+                <p class="@(V4Enabled ? null : "console-kicker")">@r.State</p>
+                <p>@r.Detail</p>
+            </div>
+        }
+    }
+</div>
