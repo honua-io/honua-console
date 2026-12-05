@@ -74,38 +74,8 @@ public partial class OperateDataSecurityPage
         _readIssue = _issue = null;
         try
         {
-            var rlsTask = _client.ListRlsPoliciesAsync();
-            var maskTask = _client.ListFieldMaskPoliciesAsync();
-            var rolesTask = _client.ListSecurityRolesAsync();
-            await Task.WhenAll(rlsTask, maskTask, rolesTask);
-
-            var rlsResult = await rlsTask;
-            var maskResult = await maskTask;
-            var rolesResult = await rolesTask;
-
-            _readIssue = rlsResult.Issue ?? maskResult.Issue;
-            _rlsPolicies = rlsResult.Data ?? [];
-            _maskPolicies = maskResult.Data ?? [];
-            _roles = (rolesResult.Data ?? [])
-                .Select(r => r.Name)
-                .Where(n => !string.IsNullOrWhiteSpace(n))
-                .Select(n => n!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-
-            if (_operateData is not null)
-            {
-                try
-                {
-                    var view = await _operateData.GetServicesViewAsync();
-                    _services = view.Services;
-                }
-                catch
-                {
-                    // Catalog dropdowns gracefully fall back to wildcard/custom.
-                }
-            }
+            await LoadPoliciesAndRolesAsync(_client);
+            await LoadCatalogServicesAsync();
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
@@ -114,6 +84,43 @@ public partial class OperateDataSecurityPage
         finally
         {
             _loading = _busy = false;
+        }
+    }
+
+    private async Task LoadPoliciesAndRolesAsync(IHonuaAdminOperateClient client)
+    {
+        var rlsTask = client.ListRlsPoliciesAsync();
+        var maskTask = client.ListFieldMaskPoliciesAsync();
+        var rolesTask = client.ListSecurityRolesAsync();
+        await Task.WhenAll(rlsTask, maskTask, rolesTask);
+
+        var rlsResult = await rlsTask;
+        var maskResult = await maskTask;
+        _readIssue = rlsResult.Issue ?? maskResult.Issue;
+        _rlsPolicies = rlsResult.Data ?? [];
+        _maskPolicies = maskResult.Data ?? [];
+        _roles = (await rolesTask).Data is { } roles ? DistinctRoleNames(roles) : [];
+    }
+
+    private static string[] DistinctRoleNames(IEnumerable<AdminSecurityRoleSummary> roles) => roles
+        .Select(role => role.Name)
+        .Where(name => !string.IsNullOrWhiteSpace(name))
+        .Select(name => name!)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    // Without the catalog the Service and Layer pickers fall back to wildcard or custom entry.
+    private async Task LoadCatalogServicesAsync()
+    {
+        if (_operateData is null) return;
+        try
+        {
+            _services = (await _operateData.GetServicesViewAsync()).Services;
+        }
+        catch (Exception)
+        {
+            _services = [];
         }
     }
 
@@ -185,16 +192,7 @@ public partial class OperateDataSecurityPage
     private async Task CreateRlsAsync()
     {
         if (_client is null || _busy) return;
-        var role = ResolveChoice(_rlsRoleSelection, _rlsCustomRole);
-        var service = ResolveChoice(_rlsServiceSelection, _rlsCustomService);
-        var layer = ResolveChoice(_rlsLayerSelection, _rlsCustomLayer);
-        var attribute = _rlsLayerFields.Count > 0 && _rlsAttributeSelection != "__custom__"
-            ? _rlsAttributeSelection.Trim()
-            : _rlsCustomAttribute.Trim();
-
-        if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(service)
-            || string.IsNullOrWhiteSpace(layer) || string.IsNullOrWhiteSpace(attribute)
-            || string.IsNullOrWhiteSpace(_rlsClaimType))
+        if (RlsRequestFromForm() is not { } request)
         {
             _issue = new("Invalid request", "RLS policies", "Role, Service, Layer, Attribute, and Claim Type are required.");
             return;
@@ -205,19 +203,7 @@ public partial class OperateDataSecurityPage
         _statusMessage = null;
         try
         {
-            var result = await _client.CreateRlsPolicyAsync(new CreateAdminRlsPolicyRequest
-            {
-                Role = role,
-                Service = service,
-                Layer = layer,
-                Attribute = attribute,
-                ClaimType = _rlsClaimType.Trim(),
-                Comparison = _rlsComparison,
-                FilterExpression = string.IsNullOrWhiteSpace(_rlsFilterExpression) ? null : _rlsFilterExpression.Trim(),
-                AreaGeometry = string.IsNullOrWhiteSpace(_rlsAreaGeometry) ? null : _rlsAreaGeometry.Trim(),
-                Description = string.IsNullOrWhiteSpace(_rlsDescription) ? null : _rlsDescription.Trim(),
-            });
-
+            var result = await _client.CreateRlsPolicyAsync(request);
             _issue = result.Issue;
             if (result.Issue is null && result.Data is { } created)
             {
@@ -232,6 +218,35 @@ public partial class OperateDataSecurityPage
             _busy = false;
         }
     }
+
+    private CreateAdminRlsPolicyRequest? RlsRequestFromForm()
+    {
+        var role = ResolveChoice(_rlsRoleSelection, _rlsCustomRole);
+        var service = ResolveChoice(_rlsServiceSelection, _rlsCustomService);
+        var layer = ResolveChoice(_rlsLayerSelection, _rlsCustomLayer);
+        var attribute = _rlsLayerFields.Count > 0 && _rlsAttributeSelection != "__custom__"
+            ? _rlsAttributeSelection.Trim()
+            : _rlsCustomAttribute.Trim();
+        if (new[] { role, service, layer, attribute, _rlsClaimType }.Any(string.IsNullOrWhiteSpace))
+        {
+            return null;
+        }
+
+        return new CreateAdminRlsPolicyRequest
+        {
+            Role = role,
+            Service = service,
+            Layer = layer,
+            Attribute = attribute,
+            ClaimType = _rlsClaimType.Trim(),
+            Comparison = _rlsComparison,
+            FilterExpression = TrimmedOrNull(_rlsFilterExpression),
+            AreaGeometry = TrimmedOrNull(_rlsAreaGeometry),
+            Description = TrimmedOrNull(_rlsDescription),
+        };
+    }
+
+    private static string? TrimmedOrNull(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private void ConfirmDeleteRls(AdminRlsPolicyResponse policy)
     {
@@ -269,15 +284,7 @@ public partial class OperateDataSecurityPage
     private async Task CreateMaskAsync()
     {
         if (_client is null || _busy) return;
-        var role = ResolveChoice(_maskRoleSelection, _maskCustomRole);
-        var service = ResolveChoice(_maskServiceSelection, _maskCustomService);
-        var layer = ResolveChoice(_maskLayerSelection, _maskCustomLayer);
-        var attribute = _maskLayerFields.Count > 0 && _maskAttributeSelection != "__custom__"
-            ? _maskAttributeSelection.Trim()
-            : _maskCustomAttribute.Trim();
-
-        if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(service)
-            || string.IsNullOrWhiteSpace(layer) || string.IsNullOrWhiteSpace(attribute))
+        if (MaskRequestFromForm() is not { } request)
         {
             _issue = new("Invalid request", "Field-mask policies", "Role, Service, Layer, and Field to mask are required.");
             return;
@@ -288,15 +295,7 @@ public partial class OperateDataSecurityPage
         _statusMessage = null;
         try
         {
-            var result = await _client.CreateFieldMaskPolicyAsync(new CreateAdminFieldMaskPolicyRequest
-            {
-                Role = role,
-                Service = service,
-                Layer = layer,
-                Attribute = attribute,
-                Description = string.IsNullOrWhiteSpace(_maskDescription) ? null : _maskDescription.Trim(),
-            });
-
+            var result = await _client.CreateFieldMaskPolicyAsync(request);
             _issue = result.Issue;
             if (result.Issue is null && result.Data is { } created)
             {
@@ -310,6 +309,29 @@ public partial class OperateDataSecurityPage
         {
             _busy = false;
         }
+    }
+
+    private CreateAdminFieldMaskPolicyRequest? MaskRequestFromForm()
+    {
+        var role = ResolveChoice(_maskRoleSelection, _maskCustomRole);
+        var service = ResolveChoice(_maskServiceSelection, _maskCustomService);
+        var layer = ResolveChoice(_maskLayerSelection, _maskCustomLayer);
+        var attribute = _maskLayerFields.Count > 0 && _maskAttributeSelection != "__custom__"
+            ? _maskAttributeSelection.Trim()
+            : _maskCustomAttribute.Trim();
+        if (new[] { role, service, layer, attribute }.Any(string.IsNullOrWhiteSpace))
+        {
+            return null;
+        }
+
+        return new CreateAdminFieldMaskPolicyRequest
+        {
+            Role = role,
+            Service = service,
+            Layer = layer,
+            Attribute = attribute,
+            Description = TrimmedOrNull(_maskDescription),
+        };
     }
 
     private void ConfirmDeleteMask(AdminFieldMaskPolicyResponse policy)

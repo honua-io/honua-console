@@ -171,40 +171,33 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
         ArgumentNullException.ThrowIfNull(command);
 
-        var request = ToUpdateRequest(command);
-
-        var result = await _client.UpdateConnectionAsync(connectionId, request, cancellationToken).ConfigureAwait(false);
-        if (result.Data is { } updated)
-        {
-            return new ConsoleConnectionCreateResult
+        var result = await _client.UpdateConnectionAsync(connectionId, ToUpdateRequest(command), cancellationToken).ConfigureAwait(false);
+        return result.Data is { } updated
+            ? new ConsoleConnectionCreateResult
             {
                 Succeeded = true,
                 State = "Updated",
                 Detail = "Connection settings saved.",
                 ConnectionId = updated.ConnectionId == Guid.Empty ? connectionId : updated.ConnectionId.ToString("D"),
                 Name = updated.Name
-            };
-        }
+            }
+            : UpdateFailed(result.Issue);
+    }
 
-        var issue = result.Issue;
-        if (IsUnsupportedStatus(issue))
+    private static ConsoleConnectionCreateResult UpdateFailed(HonuaAdminEndpointIssue? issue) => IsUnsupportedStatus(issue)
+        ? new ConsoleConnectionCreateResult
         {
-            return new ConsoleConnectionCreateResult
-            {
-                Succeeded = false,
-                State = "Unsupported",
-                Detail = "This server version does not support editing connections in place."
-            };
+            Succeeded = false,
+            State = "Unsupported",
+            Detail = "This server version does not support editing connections in place."
         }
-
-        return new ConsoleConnectionCreateResult
+        : new ConsoleConnectionCreateResult
         {
             Succeeded = false,
             State = issue?.State ?? "Unavailable",
             Detail = issue?.Detail ?? "Could not update the connection.",
             FieldErrors = MapFieldErrors(issue)
         };
-    }
 
     public async Task<ConsoleConnectionDeleteResult> DeleteAsync(
         string connectionId,
