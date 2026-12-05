@@ -99,11 +99,6 @@ public sealed record LiveServerIntegrationOptions
             // mirror the connection string there so the secure-connection + layer-publishing admin paths boot
             // (the publish round-trip registers a connection through the encryption service, below).
             ["ConnectionStrings__DefaultConnection"] = postgresConnectionString,
-            // Secure-connection creation (POST /api/v1/admin/connections) encrypts credentials with a master
-            // key; without it the admin path 500s. Provide a deterministic test key so the live lane can
-            // register the source connection the layer-publish round-trip needs. Real deployments set their
-            // own key; ServerEnvironment overrides this default when supplied.
-            ["Security__ConnectionEncryption__MasterKey"] = "console-integration-test-master-key-0123456789",
             // appsettings.Test.json turns these experimental warehouse providers on, and the PostGIS-only
             // serving image refuses to start with any additional data store enabled.
             ["Experimental__Features__RedshiftProvider"] = "false",

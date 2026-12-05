@@ -43,7 +43,7 @@ rc.2 image, which has no Bash. The live LLM runner starts no honua-server
 
 ## What it does
 
-1. Pulls `postgis/postgis:16-3.4`, `redis:7-alpine`, and the explicitly selected
+1. Pulls `postgis/postgis:16-3.4`, `localstack/localstack:3.6.0`, and the explicitly selected
    `HONUA_CONSOLE_E2E_SERVER_IMAGE`.
 2. Starts the stack (`docker-compose.yml` plus the `docker-compose.auth.yml`
    Keycloak overlay) via `docker compose up -d --wait`; all services must be
@@ -62,15 +62,13 @@ rc.2 image, which has no Bash. The live LLM runner starts no honua-server
 │  shared network namespace (postgis)          │
 │                                             │
 │  postgis  :5544  ← PGPORT=5544             │
-│  redis    :6379                             │
 │  honua-server :8080  (exposed as :8088)    │
 └─────────────────────────────────────────────┘
 ```
 
-Redis and honua-server join PostGIS's network namespace (`network_mode:
-"service:postgis"`). Inside honua-server, `localhost:5544` reaches PostGIS and
-`localhost:6379` reaches Redis. This matches the hardcoded host/port the
-connection specs fill in.
+Honua Server shares the PostGIS network namespace so the connection specs can
+use `localhost:5544`. A separate LocalStack container at `kms:4566` generates
+fresh wrapping keys for the key ring and saved connections on each test run.
 
 ## Seed data
 

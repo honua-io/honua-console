@@ -12,7 +12,7 @@ const path = require('node:path');
 const args = process.argv.slice(2);
 const command = path.basename(process.argv[1]);
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-  /^(COMPOSE_|HONUA_(HTTP|GRPC|MANAGER|CONSOLE)_PORT|HONUA_CONSOLE_EDGE_|HONUA_SHIPPING_BASE_URL)/.test(key)));
+  /^(Operations__SecretChannel__|COMPOSE_|HONUA_(HTTP|GRPC|MANAGER|CONSOLE)_PORT|HONUA_CONSOLE_EDGE_|HONUA_SHIPPING_BASE_URL)/.test(key)));
 const entry = { command, args, env, cwd: process.cwd() };
 if (command === 'python3' && args[0].endsWith('package_quickstart.py')) {
   fs.mkdirSync(args[args.indexOf('--output') + 1], { recursive: true });
@@ -136,6 +136,13 @@ test('shipping replay adds the disposable override to quickstart files between i
   assert.ok(init >= 0 && init < update && update < start, order.join(' | '));
   assert.match(python[init].override,
     /AllowedEnvironmentVariables__0: ConnectionStrings__DefaultConnection/);
+  const keys = python[init].env;
+  assert.equal(keys.Operations__SecretChannel__KeyRingProvider, 'AwsKms');
+  assert.match(keys.Operations__SecretChannel__AwsKmsKeyArn, /^arn:aws:kms:/);
+  assert.match(keys.Operations__SecretChannel__AwsKmsConnectionKeyArn, /^arn:aws:kms:/);
+  assert.notEqual(keys.Operations__SecretChannel__AwsKmsKeyArn, keys.Operations__SecretChannel__AwsKmsConnectionKeyArn);
+  assert.match(python[init].override, /kms:\s+extends:\s+file: .\/kms\/compose.yaml/);
+  assert.ok(!result.commands.some(entry => entry.args.includes('redis')));
   assert.match(python[update].script,
     /'COMPOSE_FILE': values\['COMPOSE_FILE'\] \+ separator \+ 'compose\.override\.yaml'/);
 });

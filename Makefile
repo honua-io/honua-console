@@ -8,6 +8,6 @@
 
 .PHONY: e2e-live
 
-## e2e-live: Boot the Docker stack (PostGIS + Redis + honua-server), run live Playwright specs, tear down.
+## e2e-live: Boot the Docker stack (PostGIS + KMS + honua-server), run live Playwright specs, tear down.
 e2e-live:
 	node e2e/run-live.mjs
