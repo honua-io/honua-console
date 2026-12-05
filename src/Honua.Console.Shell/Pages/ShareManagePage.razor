@@ -675,7 +675,6 @@
     // server body-validator (catalog), so the findings are purely client-side and surfaced inline.
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
-    private bool _itemIdEdited;
 
     private ShareManageState BuildValidationState()
     {
@@ -687,7 +686,6 @@
 
     private void OnItemIdEdit()
     {
-        _itemIdEdited = true;
         _dirty.MarkDirty();
         Revalidate();
     }
@@ -795,7 +793,6 @@
         _attempted = itemId is not null;
         ResetTransient();
         _dirty.MarkClean();
-        _itemIdEdited = false;
         Revalidate();
         return _selectionRevision;
     }

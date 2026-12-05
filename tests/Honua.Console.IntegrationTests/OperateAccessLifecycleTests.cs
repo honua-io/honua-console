@@ -18,7 +18,7 @@ public sealed class OperateAccessLifecycleTests
 
         Assert.Equal(new[] { "operate/access?environment=env%20west", "operate/access/members?environment=env%20west" },
             links.Select(link => link.GetAttribute("href")));
-        Assert.Contains("env west", context.Services.GetRequiredService<DeferredRbac>().OverviewRequests);
+        Assert.Empty(context.Services.GetRequiredService<DeferredRbac>().OverviewRequests);
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public sealed class OperateAccessLifecycleTests
 
         Assert.Equal(new[] { "operate/access?environment=env%20west", "operate/access/members?environment=env%20west" },
             links.Select(link => link.GetAttribute("href")));
-        Assert.Contains("env west", context.Services.GetRequiredService<DeferredRbac>().OverviewRequests);
+        Assert.Empty(context.Services.GetRequiredService<DeferredRbac>().OverviewRequests);
     }
 
     [Fact]

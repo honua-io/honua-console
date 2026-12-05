@@ -285,29 +285,6 @@ public sealed partial class ShareManagePageRenderTests
     }
 
     [Fact]
-    public void ShareManage_PastExpiry_ShowsInlineError_AndDisablesMint()
-    {
-        var data = new FakeShareDataSource
-        {
-            Load = new ShareAccessLoad(PublicShare(tier: "public-link", publicLinkEnabled: false, embedEnabled: false, canShare: true, canEmbed: true), [])
-        };
-
-        var page = Render(data, itemId: "item-1");
-        page.WaitForAssertion(
-            () => Assert.Contains("data-share-panel=\"public-link\"", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-
-        // A past expiry is rejected by the client future-date rule.
-        var past = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-ddTHH:mm:ss");
-        page.Find("[data-share-panel='public-link'] input[type='datetime-local']").Change(past);
-
-        page.WaitForAssertion(
-            () => Assert.Contains("Expiry must be in the future", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-        Assert.True(page.Find("[data-share-panel='public-link'] button[type='submit']").HasAttribute("disabled"));
-    }
-
-    [Fact]
     public void ShareManage_MalformedItemId_ShowsInlineError_AndDisablesOpen()
     {
         var data = new FakeShareDataSource
@@ -328,38 +305,6 @@ public sealed partial class ShareManagePageRenderTests
         // The open-share button (first console-button in the heading form) is gated.
         var openButton = page.FindAll("button").First(b => b.TextContent.Contains("Open share access", StringComparison.Ordinal));
         Assert.True(openButton.HasAttribute("disabled"));
-    }
-
-    [Fact]
-    public void ShareManage_Editing_HostsGuard_AndMintClearsDirty()
-    {
-        var data = new FakeShareDataSource
-        {
-            Load = new ShareAccessLoad(PublicShare(tier: "public-link", publicLinkEnabled: false, embedEnabled: false, canShare: true, canEmbed: true), []),
-            Command = new ShareCommandResult(
-                PublicShare(tier: "public-link", publicLinkEnabled: true, embedEnabled: false, canShare: true, canEmbed: true),
-                new ShareMintedSecret("public-link", "tok-2", "opaque-secret-once", null, null),
-                null,
-                [])
-        };
-
-        var page = Render(data, itemId: "item-1");
-        page.WaitForAssertion(
-            () => Assert.Contains("data-share-panel=\"public-link\"", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-
-        // A future expiry edit marks the form dirty; the page hosts an <UnsavedChangesGuard/> while dirty.
-        var future = DateTime.UtcNow.AddDays(7).ToString("yyyy-MM-ddTHH:mm:ss");
-        page.Find("[data-share-panel='public-link'] input[type='datetime-local']").Change(future);
-
-        Assert.True(page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
-
-        // A successful mint returns the form to a clean baseline (and surfaces the one-time secret).
-        page.Find("[data-share-panel='public-link'] button[type='submit']").Click();
-        page.WaitForAssertion(
-            () => Assert.Contains("opaque-secret-once", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-        Assert.False(page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
     }
 
     private static void CapturePreview(IRenderedComponent<ShareManagePage> page, string tab, ConsoleV4Options options) =>

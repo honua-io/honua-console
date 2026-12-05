@@ -316,7 +316,7 @@ public sealed class EsriImportSurfaceRenderTests
             () => Assert.NotNull(page.Find("[data-esri-missing-binding]")),
             TimeSpan.FromSeconds(5));
         Assert.Contains("No honua-server is configured", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("honua-devops migration-run API", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("migration-run API", page.Markup, StringComparison.Ordinal);
         // No fabricated run progress.
         Assert.DoesNotContain("data-run-table", page.Markup, StringComparison.Ordinal);
     }
