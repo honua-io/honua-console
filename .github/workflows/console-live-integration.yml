@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: console-live-integration-${{ github.workflow }}-${{ github.ref }}
@@ -94,9 +93,6 @@ jobs:
           load: true
           build-args: HONUA_GIT_SHA=${{ env.HONUA_CONSOLE_SERVER_REVISION }}
           cache-from: type=registry,ref=ghcr.io/honua-io/honua-server/buildcache:honua-jit-amd64
-          secrets: |
-            github_actor=${{ github.actor }}
-            github_token=${{ github.token }}
 
       - name: Verify the Server revision and record the image used by Testcontainers
         run: |
