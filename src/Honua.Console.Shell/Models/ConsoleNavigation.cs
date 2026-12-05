@@ -27,7 +27,10 @@ public static class ConsoleNavigation
     public static ConsoleNavigationDestination Data { get; } = new("/operate/services", "Services & Layers");
     public static ConsoleNavigationDestination AddData { get; } = new("/operate/data/new", "Add Data");
     public static ConsoleNavigationDestination Health { get; } = new("/operate/health", "Health & Metrics");
-    public static ConsoleNavigationDestination Studio { get; } = new("/studio/form", "Form Builder");
+    public static ConsoleNavigationDestination Studio { get; } = new("/studio", "Maps");
+    public static ConsoleNavigationDestination FormBuilder { get; } = new("/studio/form", "Form Builder");
+    private static ConsoleNavigationDestination OpenDataAccess { get; } =
+        new("/share/manage", "Open Data access") { FullModeOnly = true, RequiredArea = "share" };
 
     public static IReadOnlyList<ConsoleNavigationGroup> Groups { get; } =
     [
@@ -38,9 +41,16 @@ public static class ConsoleNavigation
             Data,
             new("/operate/connections", "Connections"),
             AddData,
-            Studio with { FullModeOnly = true },
+            FormBuilder with { FullModeOnly = true },
             new("/operate/exports", "Exports"),
-            new("/catalog", "Catalog & Sharing") { RequiredArea = "catalog" }
+            new("/catalog", "Catalog & Sharing") { RequiredArea = "catalog" },
+            new("/share/public", "Share") { RequiredArea = "share" },
+            OpenDataAccess
+        ]),
+        new("Studio", [
+            Studio,
+            new("/studio/processes", "Processes"),
+            new("/studio/report", "Reports") { FullModeOnly = true }
         ]),
         new("Operations", [
             new("/approvals", "Approvals"),
@@ -80,8 +90,11 @@ public static class ConsoleNavigation
     public static IReadOnlyList<ConsoleNavigationGroup> Definitions(CatalogAdminOptions options) =>
         options.Enabled ? CatalogAdminGroups : Groups;
 
-    public static IEnumerable<ConsoleNavigationGroup> EnabledGroups(CatalogAdminOptions options, IConfiguration? configuration) =>
-        Definitions(options);
+    public static IEnumerable<ConsoleNavigationGroup> EnabledGroups(CatalogAdminOptions options, IConfiguration? configuration)
+    {
+        var studioEnabled = bool.TryParse(configuration?["Studio:EmbedJsStudio"], out var enabled) && enabled;
+        return Definitions(options).Where(group => group.Name != "Studio" || studioEnabled);
+    }
 
     private static IReadOnlyList<ConsoleNavigationGroup> CreateCatalogAdministrationGroups()
     {
@@ -94,11 +107,12 @@ public static class ConsoleNavigation
                     new("/catalogs", "Catalogs"),
                     new("/metadata/fields", "Metadata fields"),
                     new("/operate/catalogs", "Discovery endpoints") { FullModeOnly = true },
-                    new("/share/manage", "Open Data access") { FullModeOnly = true, RequiredArea = "share" }
+                    OpenDataAccess
                 ]));
             }
 
             var destinations = group.Destinations
+                .Where(entry => entry != OpenDataAccess)
                 .Select(entry => entry.Path == "/catalog"
                     ? entry with { Label = "Content" }
                     : entry)

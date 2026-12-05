@@ -276,6 +276,8 @@ public sealed class LayerStyleBuilderTests
     {
         using var ctx = new BunitContext();
         var cut = RenderHydrantsPanel(ctx);
+        cut.Find("[data-style-renderer-type=\"classBreaks\"]").Click();
+        Assert.Equal("false", cut.Find("[data-style-renderer-type=\"simple\"]").GetAttribute("aria-checked"));
 
         cut.Find("[data-layer-style-drawing]").Change("{\"renderer\":{\"type\":\"simple\",\"symbol\":{\"type\":\"esriSMS\",\"color\":[16,185,129,255],\"size\":12}},\"transparency\":30}");
         Assert.Equal("true", cut.Find("[data-style-renderer-type=\"simple\"]").GetAttribute("aria-checked"));

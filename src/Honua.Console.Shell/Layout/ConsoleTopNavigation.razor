@@ -43,6 +43,13 @@
         }
 
         <ConsoleThemeToggle />
+        @if (ConversationEnabled)
+        {
+            <button type="button" class="console-conversation-toggle" data-conversation-toggle aria-controls="console-conversation-drawer"
+                    aria-expanded="false" aria-label="Conversation" title="Conversation">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 2V11.5a10 10 0 0 1 20 0Z" /></svg>
+            </button>
+        }
         <ConsoleAccountControl />
     </div>
 </header>
@@ -51,6 +58,8 @@
     [Parameter] public IReadOnlyList<ConsoleNavigationGroup> Groups { get; set; } = [];
     [Parameter] public bool SidebarOpen { get; set; }
     [Parameter] public EventCallback OnToggleSidebar { get; set; }
+
+    private bool ConversationEnabled => Services.GetService<ConsoleConversationOptions>()?.Enabled ?? true;
 
     private string? _environmentName;
     private bool _showEnvironmentPill;

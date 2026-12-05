@@ -178,23 +178,32 @@ public partial class LayerSettingsPanel
         var nextService = e.Value?.ToString() ?? string.Empty;
         if (string.Equals(_form.ServiceName, nextService, StringComparison.Ordinal)) return;
 
-        _form.ServiceName = nextService;
-        if (Layer is not null)
+        var generation = ++_generation;
+        _result = null;
+        _globalIdCustomMode = false;
+        _snapshot = ConsoleLayerSettingsSnapshot.Unavailable();
+        _form = new LayerSettingsFormState { ServiceName = nextService };
+        _baseline = _form.Clone();
+        if (Layer is null)
         {
-            var generation = _generation;
-            var snapshot = await LayerMetadata.GetSettingsAsync(AddressFor(nextService));
-            if (generation != _generation) return;
-
-            _snapshot = snapshot;
-            if (snapshot.Hydrated)
-            {
-                _form = LayerSettingsFormState.FromSnapshot(nextService, snapshot);
-                _baseline = _form.Clone();
-                SyncGlobalIdCustomMode();
-            }
+            await ReportCountsAsync();
+            return;
         }
 
+        _loading = true;
         await ReportCountsAsync();
+        try
+        {
+            await HydrateForServiceAsync(nextService, generation);
+        }
+        finally
+        {
+            if (generation == _generation)
+            {
+                _loading = false;
+                await ReportCountsAsync();
+            }
+        }
     }
 
     private Task OnMinScaleChangedAsync(ChangeEventArgs e)

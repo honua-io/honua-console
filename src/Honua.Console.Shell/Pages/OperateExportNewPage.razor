@@ -42,7 +42,7 @@
                 <div class="studio-field-grid" data-export-source-picker>
                     <label>
                         <span>Service</span>
-                        <select class="console-input" aria-label="Export service" value="@_selectedServiceName" data-export-service-select @onchange="OnServiceSelected">
+                        <select class="console-input" aria-label="Export service" value="@_selectedServiceName" disabled="@_busy" data-export-service-select @onchange="OnServiceSelected">
                             <option value="">Select a service…</option>
                             @foreach (var svc in _catalogServices)
                             {
@@ -52,7 +52,7 @@
                     </label>
                     <label>
                         <span>Layer</span>
-                        <select class="console-input" aria-label="Export layer" value="@_selectedLayerIndexText" disabled="@(SelectedServiceLayers.Count == 0)" data-export-layer-select @onchange="OnLayerSelected">
+                        <select class="console-input" aria-label="Export layer" value="@_selectedLayerIndexText" disabled="@(_busy || SelectedServiceLayers.Count == 0)" data-export-layer-select @onchange="OnLayerSelected">
                             <option value="">@(SelectedServiceLayers.Count == 0 ? "Select a service first…" : "Select a layer…")</option>
                             @foreach (var layer in SelectedServiceLayers)
                             {

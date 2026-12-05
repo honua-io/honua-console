@@ -146,9 +146,12 @@ public partial class OperateDataSecurityPage
 
     private async Task OnRlsLayerChangedAsync(ChangeEventArgs args)
     {
-        _rlsLayerSelection = args.Value?.ToString() ?? "*";
+        var (service, layer) = (_rlsServiceSelection, args.Value?.ToString() ?? "*");
+        _rlsLayerSelection = layer;
         _rlsAttributeSelection = string.Empty;
-        _rlsLayerFields = await LoadFieldsForSelectionAsync(_rlsServiceSelection, _rlsLayerSelection);
+        _rlsLayerFields = [];
+        var fields = await LoadFieldsForSelectionAsync(service, layer);
+        if (_rlsServiceSelection == service && _rlsLayerSelection == layer) _rlsLayerFields = fields;
     }
 
     private async Task OnMaskServiceChangedAsync(ChangeEventArgs args)
@@ -162,9 +165,12 @@ public partial class OperateDataSecurityPage
 
     private async Task OnMaskLayerChangedAsync(ChangeEventArgs args)
     {
-        _maskLayerSelection = args.Value?.ToString() ?? "*";
+        var (service, layer) = (_maskServiceSelection, args.Value?.ToString() ?? "*");
+        _maskLayerSelection = layer;
         _maskAttributeSelection = string.Empty;
-        _maskLayerFields = await LoadFieldsForSelectionAsync(_maskServiceSelection, _maskLayerSelection);
+        _maskLayerFields = [];
+        var fields = await LoadFieldsForSelectionAsync(service, layer);
+        if (_maskServiceSelection == service && _maskLayerSelection == layer) _maskLayerFields = fields;
     }
 
     private async Task<IReadOnlyList<ConsoleLayerField>> LoadFieldsForSelectionAsync(string serviceName, string layerName)

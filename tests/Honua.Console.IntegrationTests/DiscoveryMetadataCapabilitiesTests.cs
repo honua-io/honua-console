@@ -224,7 +224,9 @@ public sealed class DiscoveryMetadataCapabilitiesTests
         var page = context.Render<OperateSettingsPage>();
 
         Assert.Empty(page.FindAll("input,select,textarea"));
-        Assert.All(page.FindAll("button"), button => Assert.Equal("tab", button.GetAttribute("role")));
+        var settingsTabs = page.FindAll("[role='tablist'][aria-label='Server settings sections'] > button[role='tab']");
+        Assert.NotEmpty(settingsTabs);
+        Assert.Equal(settingsTabs.Count, page.FindAll("button").Count);
     }
 
     private static IRenderedComponent<DiscoveryMetadataEditor> RenderServiceEditor(BunitContext context) =>
