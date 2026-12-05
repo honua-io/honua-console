@@ -1,4 +1,5 @@
 using Bunit;
+using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
@@ -144,6 +145,20 @@ public sealed class ServiceDetailV4Tests
         Assert.Contains("Service …/bridges · 3 layers", page.Find("[data-service-summary]").TextContent, StringComparison.Ordinal);
         Assert.Equal("This service reports 3 layers, but their details were not returned.", page.Find("[data-service-layer-status]").TextContent);
         Assert.StartsWith("Folder name not reported", page.Find(".console-service-kv dd").TextContent.Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProtocolSentenceNamesAServiceWithoutAName()
+    {
+        var unnamed = new OperateServiceDetail("", "Inspections", "FeatureServer", "Configured", "honua-server", [], [], [])
+        { ReportedLayerCount = 1 };
+        using var ctx = new BunitContext();
+
+        var section = ctx.Render<ServiceWebServicesV4>(p => p.Add(c => c.Service, unnamed));
+
+        Assert.Equal("Inspections", section.Find("[data-service-label]").TextContent);
+        Assert.DoesNotContain("on .", section.Markup, StringComparison.Ordinal);
+        Assert.Contains("affects the 1 layer.", section.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
