@@ -13,6 +13,13 @@ public sealed class OperateLayerFieldRangeDomainTests
     private const string ResourceId = "conn-1-layer-7";
     private const int LayerId = 7;
 
+    private static readonly ConsoleCodedValueDomainChange ElevationHighCode = new()
+    {
+        FieldName = "elevation",
+        DomainName = "elevation_codes",
+        CodedValues = [new ConsoleCodedValue("2", "High")],
+    };
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -182,8 +189,7 @@ public sealed class OperateLayerFieldRangeDomainTests
         var read = await operation.GetFieldsAsync(LayerId);
         Assert.Equal("1", Assert.Single(Assert.Single(read.Fields).CodedValues).Code);
 
-        var result = await operation.SetCodedValueDomainAsync(
-            LayerId, "elevation", "elevation_codes", [new ConsoleCodedValue("2", "High")]);
+        var result = await operation.SetCodedValueDomainAsync(LayerId, ElevationHighCode);
 
         Assert.True(result.Succeeded);
         var update = Assert.Single(client.LastUpdate!.Fields);
@@ -203,8 +209,7 @@ public sealed class OperateLayerFieldRangeDomainTests
         var client = new RecordingAdminClient(nullFields);
         var operation = new HonuaServerConsoleLayerFieldsOperation(client);
 
-        var result = await operation.SetCodedValueDomainAsync(
-            LayerId, "elevation", "elevation_codes", [new ConsoleCodedValue("2", "High")]);
+        var result = await operation.SetCodedValueDomainAsync(LayerId, ElevationHighCode);
 
         Assert.False(result.Succeeded);
         Assert.Equal("Missing", result.State);
@@ -290,8 +295,7 @@ public sealed class OperateLayerFieldRangeDomainTests
         }
 
         public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(
-            int layerId, string fieldName, string domainName,
-            IReadOnlyList<ConsoleCodedValue> codedValues, CancellationToken cancellationToken = default) =>
+            int layerId, ConsoleCodedValueDomainChange change, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ConsoleSetDomainResult { Succeeded = true, State = "Updated" });
 
         public Task<ConsoleSetDomainResult> SetDomainAsync(
@@ -323,7 +327,7 @@ public sealed class OperateLayerFieldRangeDomainTests
         }
 
         public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(
-            int layerId, string fieldName, string? alias, bool hidden, CancellationToken cancellationToken = default) =>
+            int layerId, ConsoleFieldConfigurationChange change, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ConsoleSetDomainResult { Succeeded = true, State = "Updated" });
     }
 

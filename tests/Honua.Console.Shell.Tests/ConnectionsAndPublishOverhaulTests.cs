@@ -265,7 +265,7 @@ public sealed class ConnectionsAndPublishOverhaulTests
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-        ctx.Services.AddSingleton<IConsoleFileImportOperation>(new FakeFileImportOperation());
+        ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new FakeOperateDataSource());
 
         var cut = ctx.Render<DataToPublishFlow>();
@@ -519,22 +519,6 @@ public sealed class ConnectionsAndPublishOverhaulTests
 
         public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Tables);
-    }
-
-    private sealed class FakeFileImportOperation : IConsoleFileImportOperation
-    {
-        public Task<IReadOnlyList<string>> GetSupportedExtensionsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<string>>([".gpkg", ".geojson", ".zip"]);
-
-        public Task<ConsoleFileImportPreview> PreviewAsync(byte[] bytes, string fileName, CancellationToken cancellationToken = default, string? sourceLayer = null) =>
-            Task.FromResult(new ConsoleFileImportPreview { Succeeded = false, State = "Unsupported" });
-
-        public Task<OperateSectionResult<HonuaAdminCoordinateSystemSearch>> SearchCoordinateSystemsAsync(
-            string query, string authorityBinding, CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<HonuaAdminCoordinateSystemSearch>.Denied(OperateSectionStatus.Unavailable, "Unavailable"));
-
-        public Task<ConsoleFileImportResult> ImportAsync(ConsoleFileImportCommand command, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ConsoleFileImportResult { Succeeded = false, State = "Unsupported" });
     }
 
     private sealed class FakeOperateDataSource : IOperateTransitionDataSource

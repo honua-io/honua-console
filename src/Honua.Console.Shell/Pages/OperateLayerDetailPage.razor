@@ -47,9 +47,12 @@
                         <a class="console-button-link console-button-secondary layer-workbench-action"
                            href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForService(_exposures[0].Service.Name)))"
                            data-layer-view-service-link>View service</a>
-                        <a class="console-button-link console-button-secondary layer-workbench-action"
-                           href="@Navigation.ToConsoleHref(ExportPresentation.NewExportRoute(_exposures[0].Service.Name, _exposures[0].Layer.LayerId, _exposures[0].Layer.Name))"
-                           data-layer-export-link>Export as files</a>
+                        @if (_exposures[0].Layer.ServiceLayerIndex is { } exportedLayer)
+                        {
+                            <a class="console-button-link console-button-secondary layer-workbench-action"
+                               href="@Navigation.ToConsoleHref(ExportPresentation.NewExportRoute(_exposures[0].Service.Name, exportedLayer, _exposures[0].Layer.Name))"
+                               data-layer-export-link>Export as files</a>
+                        }
                     </Actions>
                 </ConsolePageHeading>
 
@@ -654,9 +657,7 @@
             {
                 var result = await LayerFields.SetFieldConfigurationAsync(
                     layerId,
-                    fieldName,
-                    submitted.Alias,
-                    submitted.Hidden);
+                    new ConsoleFieldConfigurationChange { FieldName = fieldName, Alias = submitted.Alias, Hidden = submitted.Hidden });
                 if (generation != _layerGeneration) return;
                 _fieldResult = result;
                 if (result.Succeeded)

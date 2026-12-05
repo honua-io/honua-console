@@ -88,11 +88,11 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
     public async Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(
         int layerId,
-        string fieldName,
-        string domainName,
-        IReadOnlyList<ConsoleCodedValue> codedValues,
+        ConsoleCodedValueDomainChange change,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(change);
+        var (fieldName, domainName, codedValues) = (change.FieldName, change.DomainName, change.CodedValues);
         ArgumentException.ThrowIfNullOrWhiteSpace(fieldName);
 
         var currentResult = await GetCurrentFieldAsync(layerId, fieldName, cancellationToken).ConfigureAwait(false);
@@ -245,11 +245,11 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
     public async Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(
         int layerId,
-        string fieldName,
-        string? alias,
-        bool hidden,
+        ConsoleFieldConfigurationChange change,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(change);
+        var (fieldName, alias, hidden) = (change.FieldName, change.Alias, change.Hidden);
         ArgumentException.ThrowIfNullOrWhiteSpace(fieldName);
 
         var currentResult = await GetCurrentFieldAsync(layerId, fieldName, cancellationToken).ConfigureAwait(false);
@@ -308,8 +308,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
         if (changes.Count == 1)
         {
-            var single = changes[0];
-            return await SetFieldConfigurationAsync(layerId, single.FieldName, single.Alias, single.Hidden, cancellationToken)
+            return await SetFieldConfigurationAsync(layerId, changes[0], cancellationToken)
                 .ConfigureAwait(false);
         }
 

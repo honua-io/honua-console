@@ -316,7 +316,7 @@ public sealed class OperateAccessLifecycleTests
         public List<Guid> DeletedRoleIds { get; } = [];
         public IReadOnlyList<AdminPermissionGrant> LastSetPermissions { get; private set; } = [];
 
-        public Task<AdminUserListResult> ListUsersAsync(string? source = null, string? role = null, bool? isActive = null, CancellationToken cancellationToken = default)
+        public Task<AdminUserListResult> ListUsersAsync(AdminUserQuery? query = null, CancellationToken cancellationToken = default)
         {
             UserListCalls++;
             return ListUsers();
@@ -346,8 +346,8 @@ public sealed class OperateAccessLifecycleTests
         public Task<AdminAccessOperationResult<AdminRoleSummary>> CreateRoleAsync(string name, string? description, CancellationToken cancellationToken = default) =>
             CreateRole(name, description);
 
-        public Task<AdminAccessOperationResult<AdminRoleSummary>> UpdateRoleAsync(Guid roleId, string name, string? description, CancellationToken cancellationToken = default) =>
-            Task.FromResult(AdminAccessOperationResult<AdminRoleSummary>.Ok(new AdminRoleSummary { RoleId = roleId, Name = name, Description = description }));
+        public Task<AdminAccessOperationResult<AdminRoleSummary>> UpdateRoleAsync(AdminRoleUpdateRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(AdminAccessOperationResult<AdminRoleSummary>.Ok(new AdminRoleSummary { RoleId = request.RoleId, Name = request.Name, Description = request.Description }));
 
         public Task<AdminAccessOperationResult<bool>> DeleteRoleAsync(Guid roleId, CancellationToken cancellationToken = default)
         {

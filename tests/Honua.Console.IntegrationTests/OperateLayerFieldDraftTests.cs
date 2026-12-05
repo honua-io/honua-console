@@ -334,9 +334,10 @@ public sealed class OperateLayerFieldDraftTests
             return DelayReadBack && Reads > 1 ? ReadGate.Task : Task.FromResult(Current);
         }
 
-        public async Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(int layerId, string fieldName,
-            string? alias, bool hidden, CancellationToken cancellationToken = default)
+        public async Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(int layerId, ConsoleFieldConfigurationChange change,
+            CancellationToken cancellationToken = default)
         {
+            var (fieldName, alias, hidden) = (change.FieldName, change.Alias, change.Hidden);
             Submitted = (fieldName, alias, hidden);
             var result = await Save();
             if (result.Succeeded)
@@ -354,8 +355,7 @@ public sealed class OperateLayerFieldDraftTests
         public Task<ConsoleSetDomainResult> SetDomainAsync(int layerId, ConsoleDomainAuthoring authoring,
             CancellationToken cancellationToken = default) => Save();
 
-        public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(int layerId, string fieldName,
-            string domainName, IReadOnlyList<ConsoleCodedValue> codedValues,
+        public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(int layerId, ConsoleCodedValueDomainChange change,
             CancellationToken cancellationToken = default) => Save();
 
         private Task<ConsoleSetDomainResult> Save()

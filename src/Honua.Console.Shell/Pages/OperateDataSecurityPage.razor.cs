@@ -1,0 +1,357 @@
+using Honua.Console.Contracts;
+using Honua.Console.Shell.Components;
+using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Services;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Honua.Console.Shell.Pages;
+
+public partial class OperateDataSecurityPage
+{
+    private IHonuaAdminOperateClient? _client;
+    private IOperateTransitionDataSource? _operateData;
+    private IConsoleLayerFieldsOperation? _layerFields;
+    private ConsoleConfirmDialog? _confirm;
+
+    private string _activeTab = "rls";
+    private IReadOnlyList<AdminRlsPolicyResponse> _rlsPolicies = [];
+    private IReadOnlyList<AdminFieldMaskPolicyResponse> _maskPolicies = [];
+    private IReadOnlyList<OperateServiceDetail> _services = [];
+    private IReadOnlyList<string> _roles = [];
+
+    private HonuaAdminEndpointIssue? _readIssue;
+    private HonuaAdminEndpointIssue? _issue;
+    private string? _statusMessage;
+    private bool _loading;
+    private bool _busy;
+
+    // RLS form state
+    private string _rlsRoleSelection = "*";
+    private string _rlsCustomRole = string.Empty;
+    private string _rlsServiceSelection = "*";
+    private string _rlsCustomService = string.Empty;
+    private string _rlsLayerSelection = "*";
+    private string _rlsCustomLayer = string.Empty;
+    private IReadOnlyList<ConsoleLayerField> _rlsLayerFields = [];
+    private string _rlsAttributeSelection = string.Empty;
+    private string _rlsCustomAttribute = string.Empty;
+    private string _rlsClaimType = "department";
+    private string _rlsComparison = "in";
+    private string _rlsFilterExpression = string.Empty;
+    private string _rlsAreaGeometry = string.Empty;
+    private string _rlsDescription = string.Empty;
+
+    // Field-mask form state
+    private string _maskRoleSelection = "*";
+    private string _maskCustomRole = string.Empty;
+    private string _maskServiceSelection = "*";
+    private string _maskCustomService = string.Empty;
+    private string _maskLayerSelection = "*";
+    private string _maskCustomLayer = string.Empty;
+    private IReadOnlyList<ConsoleLayerField> _maskLayerFields = [];
+    private string _maskAttributeSelection = string.Empty;
+    private string _maskCustomAttribute = string.Empty;
+    private string _maskDescription = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _client = Services.GetService<IHonuaAdminOperateClient>();
+        _operateData = Services.GetService<IOperateTransitionDataSource>();
+        _layerFields = Services.GetService<IConsoleLayerFieldsOperation>();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_client is null)
+        {
+            _readIssue = new("Unsupported", "Data security", "No Honua server connection is configured for data security policies.");
+            return;
+        }
+
+        _loading = _busy = true;
+        _readIssue = _issue = null;
+        try
+        {
+            var rlsTask = _client.ListRlsPoliciesAsync();
+            var maskTask = _client.ListFieldMaskPoliciesAsync();
+            var rolesTask = _client.ListSecurityRolesAsync();
+            await Task.WhenAll(rlsTask, maskTask, rolesTask);
+
+            var rlsResult = await rlsTask;
+            var maskResult = await maskTask;
+            var rolesResult = await rolesTask;
+
+            _readIssue = rlsResult.Issue ?? maskResult.Issue;
+            _rlsPolicies = rlsResult.Data ?? [];
+            _maskPolicies = maskResult.Data ?? [];
+            _roles = (rolesResult.Data ?? [])
+                .Select(r => r.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (_operateData is not null)
+            {
+                try
+                {
+                    var view = await _operateData.GetServicesViewAsync();
+                    _services = view.Services;
+                }
+                catch
+                {
+                    // Catalog dropdowns gracefully fall back to wildcard/custom.
+                }
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            _readIssue = new("Unavailable", "Data security", "The server could not be reached. Try refreshing.");
+        }
+        finally
+        {
+            _loading = _busy = false;
+        }
+    }
+
+    private IReadOnlyList<OperateServiceLayer> LayersForService(string serviceSelection)
+    {
+        if (string.IsNullOrWhiteSpace(serviceSelection) || serviceSelection is "*" or "__custom__")
+        {
+            return [];
+        }
+
+        return _services.FirstOrDefault(s =>
+            string.Equals(s.Name, serviceSelection, StringComparison.OrdinalIgnoreCase))?.Layers ?? [];
+    }
+
+    private async Task OnRlsServiceChangedAsync(ChangeEventArgs args)
+    {
+        _rlsServiceSelection = args.Value?.ToString() ?? "*";
+        _rlsLayerSelection = "*";
+        _rlsLayerFields = [];
+        _rlsAttributeSelection = string.Empty;
+        await Task.CompletedTask;
+    }
+
+    private async Task OnRlsLayerChangedAsync(ChangeEventArgs args)
+    {
+        _rlsLayerSelection = args.Value?.ToString() ?? "*";
+        _rlsAttributeSelection = string.Empty;
+        _rlsLayerFields = await LoadFieldsForSelectionAsync(_rlsServiceSelection, _rlsLayerSelection);
+    }
+
+    private async Task OnMaskServiceChangedAsync(ChangeEventArgs args)
+    {
+        _maskServiceSelection = args.Value?.ToString() ?? "*";
+        _maskLayerSelection = "*";
+        _maskLayerFields = [];
+        _maskAttributeSelection = string.Empty;
+        await Task.CompletedTask;
+    }
+
+    private async Task OnMaskLayerChangedAsync(ChangeEventArgs args)
+    {
+        _maskLayerSelection = args.Value?.ToString() ?? "*";
+        _maskAttributeSelection = string.Empty;
+        _maskLayerFields = await LoadFieldsForSelectionAsync(_maskServiceSelection, _maskLayerSelection);
+    }
+
+    private async Task<IReadOnlyList<ConsoleLayerField>> LoadFieldsForSelectionAsync(string serviceName, string layerName)
+    {
+        if (_layerFields is null || serviceName is "*" or "__custom__" || layerName is "*" or "__custom__")
+        {
+            return [];
+        }
+
+        var layer = LayersForService(serviceName).FirstOrDefault(l =>
+            string.Equals(l.Name, layerName, StringComparison.OrdinalIgnoreCase));
+        if (layer is null) return [];
+
+        try
+        {
+            var loaded = await _layerFields.GetFieldsAsync(layer.LayerId);
+            return loaded.Bound ? loaded.Fields : [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private async Task CreateRlsAsync()
+    {
+        if (_client is null || _busy) return;
+        var role = ResolveChoice(_rlsRoleSelection, _rlsCustomRole);
+        var service = ResolveChoice(_rlsServiceSelection, _rlsCustomService);
+        var layer = ResolveChoice(_rlsLayerSelection, _rlsCustomLayer);
+        var attribute = _rlsLayerFields.Count > 0 && _rlsAttributeSelection != "__custom__"
+            ? _rlsAttributeSelection.Trim()
+            : _rlsCustomAttribute.Trim();
+
+        if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(service)
+            || string.IsNullOrWhiteSpace(layer) || string.IsNullOrWhiteSpace(attribute)
+            || string.IsNullOrWhiteSpace(_rlsClaimType))
+        {
+            _issue = new("Invalid request", "RLS policies", "Role, Service, Layer, Attribute, and Claim Type are required.");
+            return;
+        }
+
+        _busy = true;
+        _issue = null;
+        _statusMessage = null;
+        try
+        {
+            var result = await _client.CreateRlsPolicyAsync(new CreateAdminRlsPolicyRequest
+            {
+                Role = role,
+                Service = service,
+                Layer = layer,
+                Attribute = attribute,
+                ClaimType = _rlsClaimType.Trim(),
+                Comparison = _rlsComparison,
+                FilterExpression = string.IsNullOrWhiteSpace(_rlsFilterExpression) ? null : _rlsFilterExpression.Trim(),
+                AreaGeometry = string.IsNullOrWhiteSpace(_rlsAreaGeometry) ? null : _rlsAreaGeometry.Trim(),
+                Description = string.IsNullOrWhiteSpace(_rlsDescription) ? null : _rlsDescription.Trim(),
+            });
+
+            _issue = result.Issue;
+            if (result.Issue is null && result.Data is { } created)
+            {
+                _rlsPolicies = [created, .. _rlsPolicies];
+                _rlsCustomAttribute = _rlsFilterExpression = _rlsAreaGeometry = _rlsDescription = string.Empty;
+                _rlsAttributeSelection = string.Empty;
+                _statusMessage = $"Added RLS policy on {created.Service}/{created.Layer} for role '{created.Role}'.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ConfirmDeleteRls(AdminRlsPolicyResponse policy)
+    {
+        if (_busy) return;
+        var del = EventCallback.Factory.Create(this, () => DeleteRlsAsync(policy));
+        _confirm?.Open(
+            $"Delete RLS policy for {policy.Role}?",
+            () => del.InvokeAsync(),
+            $"Removes row-level filtering on {policy.Service}/{policy.Layer} ({policy.Attribute}).",
+            confirmLabel: "Delete policy");
+    }
+
+    private async Task DeleteRlsAsync(AdminRlsPolicyResponse policy)
+    {
+        if (_client is null || _busy) return;
+        _busy = true;
+        _issue = null;
+        _statusMessage = null;
+        try
+        {
+            var result = await _client.DeleteRlsPolicyAsync(policy.PolicyId);
+            _issue = result.Issue;
+            if (result.Issue is null)
+            {
+                _rlsPolicies = _rlsPolicies.Where(p => p.PolicyId != policy.PolicyId).ToArray();
+                _statusMessage = $"Deleted RLS policy for '{policy.Role}'.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CreateMaskAsync()
+    {
+        if (_client is null || _busy) return;
+        var role = ResolveChoice(_maskRoleSelection, _maskCustomRole);
+        var service = ResolveChoice(_maskServiceSelection, _maskCustomService);
+        var layer = ResolveChoice(_maskLayerSelection, _maskCustomLayer);
+        var attribute = _maskLayerFields.Count > 0 && _maskAttributeSelection != "__custom__"
+            ? _maskAttributeSelection.Trim()
+            : _maskCustomAttribute.Trim();
+
+        if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(service)
+            || string.IsNullOrWhiteSpace(layer) || string.IsNullOrWhiteSpace(attribute))
+        {
+            _issue = new("Invalid request", "Field-mask policies", "Role, Service, Layer, and Field to mask are required.");
+            return;
+        }
+
+        _busy = true;
+        _issue = null;
+        _statusMessage = null;
+        try
+        {
+            var result = await _client.CreateFieldMaskPolicyAsync(new CreateAdminFieldMaskPolicyRequest
+            {
+                Role = role,
+                Service = service,
+                Layer = layer,
+                Attribute = attribute,
+                Description = string.IsNullOrWhiteSpace(_maskDescription) ? null : _maskDescription.Trim(),
+            });
+
+            _issue = result.Issue;
+            if (result.Issue is null && result.Data is { } created)
+            {
+                _maskPolicies = [created, .. _maskPolicies];
+                _maskCustomAttribute = _maskDescription = string.Empty;
+                _maskAttributeSelection = string.Empty;
+                _statusMessage = $"Added field-mask policy hiding '{created.Attribute}' for role '{created.Role}'.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void ConfirmDeleteMask(AdminFieldMaskPolicyResponse policy)
+    {
+        if (_busy) return;
+        var del = EventCallback.Factory.Create(this, () => DeleteMaskAsync(policy));
+        _confirm?.Open(
+            $"Delete field-mask policy for {policy.Attribute}?",
+            () => del.InvokeAsync(),
+            $"Field '{policy.Attribute}' on {policy.Service}/{policy.Layer} will become visible to role '{policy.Role}'.",
+            confirmLabel: "Delete policy");
+    }
+
+    private async Task DeleteMaskAsync(AdminFieldMaskPolicyResponse policy)
+    {
+        if (_client is null || _busy) return;
+        _busy = true;
+        _issue = null;
+        _statusMessage = null;
+        try
+        {
+            var result = await _client.DeleteFieldMaskPolicyAsync(policy.PolicyId);
+            _issue = result.Issue;
+            if (result.Issue is null)
+            {
+                _maskPolicies = _maskPolicies.Where(p => p.PolicyId != policy.PolicyId).ToArray();
+                _statusMessage = $"Deleted field-mask policy for '{policy.Attribute}'.";
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string ResolveChoice(string selection, string custom) =>
+        selection == "__custom__" ? custom.Trim() : selection.Trim();
+
+    private static OperateSectionStatus MapStatus(HonuaAdminEndpointIssue issue) => issue.State switch
+    {
+        "Missing permission" => OperateSectionStatus.Forbidden,
+        _ when Enum.TryParse<OperateSectionStatus>(issue.State, out var parsed) => parsed,
+        _ => OperateSectionStatus.Unavailable,
+    };
+}

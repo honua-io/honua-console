@@ -6,19 +6,10 @@ public interface IConsoleLayerFieldsOperation
 {
     Task<ConsoleLayerFields> GetFieldsAsync(int layerId, CancellationToken cancellationToken = default);
 
-    // An empty coded-value list clears the domain.
     Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(
         int layerId,
-        string fieldName,
-        string domainName,
-        IReadOnlyList<ConsoleCodedValue> codedValues,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ConsoleSetDomainResult
-        {
-            Succeeded = false,
-            State = "Unsupported",
-            Detail = "Coded-value domain authoring is not implemented by this provider.",
-        });
+        ConsoleCodedValueDomainChange change,
+        CancellationToken cancellationToken = default);
 
     // The default body only forwards coded values so older implementations still compile. The live client rejects a default-value change as unsupported.
     Task<ConsoleSetDomainResult> SetDomainAsync(
@@ -27,23 +18,18 @@ public interface IConsoleLayerFieldsOperation
         CancellationToken cancellationToken = default) =>
         SetCodedValueDomainAsync(
             layerId,
-            authoring.FieldName,
-            authoring.DomainName ?? authoring.FieldName,
-            authoring.Kind == ConsoleDomainKind.CodedValue ? authoring.CodedValues : [],
+            new ConsoleCodedValueDomainChange
+            {
+                FieldName = authoring.FieldName,
+                DomainName = authoring.DomainName ?? authoring.FieldName,
+                CodedValues = authoring.Kind == ConsoleDomainKind.CodedValue ? authoring.CodedValues : [],
+            },
             cancellationToken);
 
     Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(
         int layerId,
-        string fieldName,
-        string? alias,
-        bool hidden,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ConsoleSetDomainResult
-        {
-            Succeeded = false,
-            State = "Unsupported",
-            Detail = "Field configuration updates are not implemented by this provider.",
-        });
+        ConsoleFieldConfigurationChange change,
+        CancellationToken cancellationToken = default);
 
     async Task<ConsoleSetDomainResult> SetFieldsConfigurationAsync(
         int layerId,
@@ -59,7 +45,7 @@ public interface IConsoleLayerFieldsOperation
         ConsoleSetDomainResult? last = null;
         foreach (var change in changes)
         {
-            last = await SetFieldConfigurationAsync(layerId, change.FieldName, change.Alias, change.Hidden, cancellationToken)
+            last = await SetFieldConfigurationAsync(layerId, change, cancellationToken)
                 .ConfigureAwait(false);
             if (!last.Succeeded)
             {

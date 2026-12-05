@@ -200,11 +200,10 @@ public sealed class OperateLayerNavigationTests
             return Save(layerId);
         }
 
-        public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(int layerId, string fieldName,
-            string? alias, bool hidden, CancellationToken cancellationToken = default) => Save(layerId);
+        public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(int layerId, ConsoleFieldConfigurationChange change,
+            CancellationToken cancellationToken = default) => Save(layerId);
 
-        public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(int layerId, string fieldName,
-            string domainName, IReadOnlyList<ConsoleCodedValue> codedValues,
+        public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(int layerId, ConsoleCodedValueDomainChange change,
             CancellationToken cancellationToken = default) => Save(layerId);
 
         private Task<ConsoleSetDomainResult> Save(int layerId)

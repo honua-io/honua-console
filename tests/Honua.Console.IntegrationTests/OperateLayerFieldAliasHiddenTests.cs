@@ -147,7 +147,8 @@ public sealed class OperateLayerFieldAliasHiddenTests
         var client = new RecordingAdminClient();
         var operation = new HonuaServerConsoleLayerFieldsOperation(client);
 
-        var result = await operation.SetFieldConfigurationAsync(LayerId, "status", "Status code", hidden: true);
+        var result = await operation.SetFieldConfigurationAsync(
+            LayerId, new ConsoleFieldConfigurationChange { FieldName = "status", Alias = "Status code", Hidden = true });
 
         Assert.True(result.Succeeded);
         Assert.NotNull(client.LastUpdate);
@@ -175,13 +176,13 @@ public sealed class OperateLayerFieldAliasHiddenTests
         }
 
         public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(
-            int layerId, string fieldName, string domainName,
-            IReadOnlyList<ConsoleCodedValue> codedValues, CancellationToken cancellationToken = default) =>
+            int layerId, ConsoleCodedValueDomainChange change, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ConsoleSetDomainResult { Succeeded = true, State = "Updated" });
 
         public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(
-            int layerId, string fieldName, string? alias, bool hidden, CancellationToken cancellationToken = default)
+            int layerId, ConsoleFieldConfigurationChange change, CancellationToken cancellationToken = default)
         {
+            var (fieldName, alias, hidden) = (change.FieldName, change.Alias, change.Hidden);
             ConfigurationUpdates.Add((layerId, fieldName, alias, hidden));
             // Persist the change so the page's re-read reflects it (server round-trip).
             _state = _state with

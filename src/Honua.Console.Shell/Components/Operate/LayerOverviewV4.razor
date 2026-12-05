@@ -44,10 +44,10 @@
         {
             @Actions
         }
-        else if (ShowExportAction)
+        else if (ShowExportAction && Exposures[0].Layer.ServiceLayerIndex is { } exportedLayer)
         {
             <a class="console-button-link console-button-secondary console-button-small"
-               href="@Navigation.ToConsoleHref(ExportPresentation.NewExportRoute(Exposures[0].Service.Name, Layer.LayerId, Layer.Name))"
+               href="@Navigation.ToConsoleHref(ExportPresentation.NewExportRoute(Exposures[0].Service.Name, exportedLayer, Layer.Name))"
                data-layer-admin-export-link>Export as files</a>
         }
     </Actions>

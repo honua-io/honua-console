@@ -51,6 +51,16 @@ public enum ConsoleDomainKind
 
 public sealed record ConsoleCodedValue(string Code, string Label);
 
+// An empty coded-value list clears the domain.
+public sealed record ConsoleCodedValueDomainChange
+{
+    public required string FieldName { get; init; }
+
+    public required string DomainName { get; init; }
+
+    public IReadOnlyList<ConsoleCodedValue> CodedValues { get; init; } = [];
+}
+
 public sealed record ConsoleDomainAuthoring
 {
     public required string FieldName { get; init; }

@@ -150,24 +150,7 @@
                                         }
                                         else
                                         {
-                                            @foreach (var item in group.Items)
-                                            {
-                                                <FormBuilderFieldCard @key="item.Field"
-                                                                      Field="item.Field"
-                                                                      FieldIndex="item.Index"
-                                                                      TotalFieldCount="Editor.Fields.Count"
-                                                                      AllFields="Editor.Fields"
-                                                                      IsSelected="@(Selection.Kind == FormBuilderSelectionKind.Field && Selection.FieldIndex == item.Index)"
-                                                                      Validation="Validation"
-                                                                      Disabled="Disabled"
-                                                                      ReadOnly="ReadOnly"
-                                                                      OnSelect="idx => OnSelect.InvokeAsync(FormBuilderSelection.ForField(idx))"
-                                                                      OnMove="OnMoveField"
-                                                                      OnDuplicate="OnDuplicateField"
-                                                                      OnDelete="OnDeleteField"
-                                                                      OnDragStart="OnDragFieldStart"
-                                                                      OnDropBefore="OnDropBeforeField" />
-                                            }
+                                            @FieldCards(group.Items)
                                         }
                                     </div>
                                 }
@@ -176,24 +159,7 @@
                         else
                         {
                             <div class="sfb-ungrouped-fields">
-                                @foreach (var item in group.Items)
-                                {
-                                    <FormBuilderFieldCard @key="item.Field"
-                                                          Field="item.Field"
-                                                          FieldIndex="item.Index"
-                                                          TotalFieldCount="Editor.Fields.Count"
-                                                          AllFields="Editor.Fields"
-                                                          IsSelected="@(Selection.Kind == FormBuilderSelectionKind.Field && Selection.FieldIndex == item.Index)"
-                                                          Validation="Validation"
-                                                          Disabled="Disabled"
-                                                          ReadOnly="ReadOnly"
-                                                          OnSelect="idx => OnSelect.InvokeAsync(FormBuilderSelection.ForField(idx))"
-                                                          OnMove="OnMoveField"
-                                                          OnDuplicate="OnDuplicateField"
-                                                          OnDelete="OnDeleteField"
-                                                          OnDragStart="OnDragFieldStart"
-                                                          OnDropBefore="OnDropBeforeField" />
-                                }
+                                @FieldCards(group.Items)
                             </div>
                         }
                     }
@@ -233,6 +199,27 @@
 </main>
 
 @code {
+    private RenderFragment FieldCards(IReadOnlyList<CanvasFieldItem> items) => @<text>
+        @foreach (var item in items)
+        {
+            <FormBuilderFieldCard @key="item.Field"
+                                  Field="item.Field"
+                                  FieldIndex="item.Index"
+                                  TotalFieldCount="Editor.Fields.Count"
+                                  AllFields="Editor.Fields"
+                                  IsSelected="@(Selection.Kind == FormBuilderSelectionKind.Field && Selection.FieldIndex == item.Index)"
+                                  Validation="Validation"
+                                  Disabled="Disabled"
+                                  ReadOnly="ReadOnly"
+                                  OnSelect="idx => OnSelect.InvokeAsync(FormBuilderSelection.ForField(idx))"
+                                  OnMove="OnMoveField"
+                                  OnDuplicate="OnDuplicateField"
+                                  OnDelete="OnDeleteField"
+                                  OnDragStart="OnDragFieldStart"
+                                  OnDropBefore="OnDropBeforeField" />
+        }
+    </text>;
+
     private readonly HashSet<string> _collapsedSections = new(StringComparer.Ordinal);
 
     [Parameter, EditorRequired]

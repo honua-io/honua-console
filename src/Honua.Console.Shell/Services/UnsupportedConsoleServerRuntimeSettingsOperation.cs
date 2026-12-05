@@ -6,8 +6,7 @@ public sealed class UnsupportedConsoleServerRuntimeSettingsOperation : IConsoleS
 {
     public Task<ConsoleServerRuntimeSettings> GetRuntimeSettingsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleServerRuntimeSettings.Unbound(
-            "Connect to a live Honua server to edit runtime server settings.",
-            supported: false));
+            "Connect to a live Honua server to edit runtime server settings."));
 
     public Task<ConsoleServerRuntimeSettingsSaveResult> SaveRuntimeSettingsAsync(
         ConsoleServerRuntimeSettingsUpdate update,
@@ -22,8 +21,7 @@ public sealed class UnsupportedConsoleServerRuntimeSettingsOperation : IConsoleS
 
     public Task<ConsoleCorsPolicy> GetCorsPolicyAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleCorsPolicy.Unbound(
-            "Connect to a live Honua server to manage CORS allowed origins.",
-            supported: false));
+            "Connect to a live Honua server to manage CORS allowed origins."));
 
     public Task<ConsoleCorsPolicySaveResult> SaveCorsPolicyAsync(
         ConsoleCorsPolicyUpdate update,

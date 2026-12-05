@@ -283,7 +283,7 @@ public sealed class OperateAccessPageRenderTests
         public AdminUserListResult UsersResult { get; set; } = new() { Bound = true, Succeeded = true, Users = [] };
         public AdminRoleListResult RolesResult { get; set; } = new() { Bound = true, Succeeded = true, Roles = [] };
 
-        public Task<AdminUserListResult> ListUsersAsync(string? source = null, string? role = null, bool? isActive = null, CancellationToken cancellationToken = default) =>
+        public Task<AdminUserListResult> ListUsersAsync(AdminUserQuery? query = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(UsersResult);
 
         public Task<AdminAccessOperationResult<AdminUserSummary>> CreateUserAsync(CreateAdminUserRequest request, CancellationToken cancellationToken = default) =>
@@ -307,8 +307,8 @@ public sealed class OperateAccessPageRenderTests
         public Task<AdminAccessOperationResult<AdminRoleSummary>> CreateRoleAsync(string name, string? description, CancellationToken cancellationToken = default) =>
             Task.FromResult(AdminAccessOperationResult<AdminRoleSummary>.Ok(new AdminRoleSummary { RoleId = Guid.NewGuid(), Name = name, Description = description }));
 
-        public Task<AdminAccessOperationResult<AdminRoleSummary>> UpdateRoleAsync(Guid roleId, string name, string? description, CancellationToken cancellationToken = default) =>
-            Task.FromResult(AdminAccessOperationResult<AdminRoleSummary>.Ok(new AdminRoleSummary { RoleId = roleId, Name = name, Description = description }));
+        public Task<AdminAccessOperationResult<AdminRoleSummary>> UpdateRoleAsync(AdminRoleUpdateRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(AdminAccessOperationResult<AdminRoleSummary>.Ok(new AdminRoleSummary { RoleId = request.RoleId, Name = request.Name, Description = request.Description }));
 
         public Task<AdminAccessOperationResult<bool>> DeleteRoleAsync(Guid roleId, CancellationToken cancellationToken = default) =>
             Task.FromResult(AdminAccessOperationResult<bool>.Ok(true));

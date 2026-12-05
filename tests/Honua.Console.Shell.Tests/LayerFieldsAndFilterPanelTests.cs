@@ -399,8 +399,8 @@ public sealed class LayerFieldsAndFilterPanelTests
         var result = await operation.SetFieldsConfigurationAsync(
             LayerId,
             [
-                new ConsoleFieldConfigurationChange("status", "Parcel Status", Hidden: true),
-                new ConsoleFieldConfigurationChange("area_sqm", "Area (m²)", Hidden: false),
+                new ConsoleFieldConfigurationChange { FieldName = "status", Alias = "Parcel Status", Hidden = true },
+                new ConsoleFieldConfigurationChange { FieldName = "area_sqm", Alias = "Area (m²)", Hidden = false },
             ]);
 
         Assert.True(result.Succeeded);
@@ -484,8 +484,7 @@ public sealed class LayerFieldsAndFilterPanelTests
             Task.FromResult(_state);
 
         public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(
-            int layerId, string fieldName, string domainName,
-            IReadOnlyList<ConsoleCodedValue> codedValues, CancellationToken cancellationToken = default) =>
+            int layerId, ConsoleCodedValueDomainChange change, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ConsoleSetDomainResult { Succeeded = true, State = "Updated" });
 
         public Task<ConsoleSetDomainResult> SetDomainAsync(
@@ -517,8 +516,8 @@ public sealed class LayerFieldsAndFilterPanelTests
         }
 
         public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(
-            int layerId, string fieldName, string? alias, bool hidden, CancellationToken cancellationToken = default) =>
-            SetFieldsConfigurationAsync(layerId, [new ConsoleFieldConfigurationChange(fieldName, alias, hidden)], cancellationToken);
+            int layerId, ConsoleFieldConfigurationChange change, CancellationToken cancellationToken = default) =>
+            SetFieldsConfigurationAsync(layerId, [change], cancellationToken);
 
         public Task<ConsoleSetDomainResult> SetFieldsConfigurationAsync(
             int layerId, IReadOnlyList<ConsoleFieldConfigurationChange> changes, CancellationToken cancellationToken = default)

@@ -325,7 +325,7 @@ public partial class LayerStyleBuilderPanel : IDisposable
 
         await Notifications.RunGuardedAsync(
             () => ExecuteSaveAsync(edit, generation),
-            setBusy: busy => UpdateSavingBusy(busy, generation),
+            setBusy: SavingBusySetter(generation),
             failureMessage: "Couldn't save style override");
 
         if (generation == _resourceGeneration)
@@ -349,13 +349,13 @@ public partial class LayerStyleBuilderPanel : IDisposable
         };
     }
 
-    private void UpdateSavingBusy(bool busy, long generation)
+    private Action<bool> SavingBusySetter(long generation) => busy =>
     {
         if (generation != _resourceGeneration) return;
         _saving = busy;
         EmitCountsSynchronously();
         StateHasChanged();
-    }
+    };
 
     private void EmitCountsSynchronously()
     {
