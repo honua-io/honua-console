@@ -13,7 +13,10 @@ public sealed class DetailReadFailureRenderTests
 {
     public enum ConsoleLayout { Legacy, V4 }
 
-    private sealed record RecoveryExpectation(string NotFound, string Message, string LoadedSelector);
+    private sealed record RecoveryExpectation(string NotFound, string Message, string LoadedSelector)
+    {
+        public int Reads { get; init; } = 2;
+    }
 
     private const string ServiceName = "parcels-service";
     private const string ResourceId = "parcels";
@@ -84,7 +87,8 @@ public sealed class DetailReadFailureRenderTests
 
         var page = ctx.Render<OperateResourceDetailPage>(p => p.Add(x => x.ResourceId, ResourceId));
 
-        AssertRetryRecovers(page, data, new("Dataset Not Found", OperateLayerLookup.TemporaryFailureMessage, "[data-resource-detail] h1"));
+        // The loaded dataset also reads its layer for the feature-editing section.
+        AssertRetryRecovers(page, data, new("Dataset Not Found", OperateLayerLookup.TemporaryFailureMessage, "[data-resource-detail] h1") { Reads = 3 });
         Assert.Contains("Parcels", page.Find("[data-resource-detail] h1").TextContent, StringComparison.Ordinal);
     }
 
@@ -142,7 +146,7 @@ public sealed class DetailReadFailureRenderTests
         page.Find("[data-item-read-retry]").Click();
 
         page.WaitForAssertion(() => page.Find(expected.LoadedSelector));
-        Assert.Equal(2, data.Reads);
+        page.WaitForAssertion(() => Assert.Equal(expected.Reads, data.Reads));
         Assert.Empty(page.FindAll("[data-item-read-failure]"));
     }
 
