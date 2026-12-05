@@ -187,7 +187,7 @@ public sealed class OperationsAndJargonOverhaulTests
     {
         var styleClient = new HonuaOgcStylesHttpClient(
             new HttpClient(new OperationsStyleStubHandler()),
-            new HonuaOgcStylesClientOptions { BaseUri = new Uri("https://server.example"), AuthorityBindingSupported = true });
+            new HonuaOgcStylesClientOptions(new Uri("https://server.example"), AuthorityBindingSupported: true));
 
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;

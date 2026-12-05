@@ -73,7 +73,7 @@ public sealed class LayerFilterOperationTests
             });
         }));
 
-        var result = await operation.SaveFilterAsync(1, "status = 'active'", "cql2-text");
+        var result = await operation.SaveFilterAsync(1, new ConsoleLayerFilterDraft("status = 'active'", "cql2-text"));
 
         Assert.True(result.Succeeded);
         Assert.Equal("Saved", result.State);
@@ -98,7 +98,7 @@ public sealed class LayerFilterOperationTests
             return Ok(new HonuaAdminLayerFilter { LayerId = 1 });
         }));
 
-        var result = await operation.SaveFilterAsync(1, "   ", "arcgis-sql");
+        var result = await operation.SaveFilterAsync(1, new ConsoleLayerFilterDraft("   ", "arcgis-sql"));
 
         Assert.False(called);
         Assert.False(result.Succeeded);
@@ -146,7 +146,7 @@ public sealed class LayerFilterOperationTests
                 }),
             }));
 
-        var result = await operation.SaveFilterAsync(1, "stattus = 'active'", "arcgis-sql");
+        var result = await operation.SaveFilterAsync(1, new ConsoleLayerFilterDraft("stattus = 'active'", "arcgis-sql"));
 
         Assert.False(result.Succeeded);
         Assert.Contains("Unknown field 'stattus'", result.Detail!, StringComparison.Ordinal);
@@ -158,7 +158,7 @@ public sealed class LayerFilterOperationTests
         var operation = new UnsupportedConsoleLayerFilterOperation();
 
         var read = await operation.GetFilterAsync(1);
-        var save = await operation.SaveFilterAsync(1, "status = 'active'", "arcgis-sql");
+        var save = await operation.SaveFilterAsync(1, new ConsoleLayerFilterDraft("status = 'active'", "arcgis-sql"));
         var clear = await operation.ClearFilterAsync(1);
 
         Assert.False(read.Bound);

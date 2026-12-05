@@ -63,40 +63,26 @@ public sealed class LayerStyleBuilderTests
     }
 
     [Fact]
-    public void DrawingInfo_UniqueValuesAndLabels_RoundTripsCleanly()
+    public void DrawingInfo_UniqueValuesAndLabels_SerializesGeoServicesRendererAndLabels()
     {
-        var model = LayerStyleJsonCodec.CreateDefaultDrawing(LayerGeometryKind.Polygon, SampleFields);
-        model.RendererType = LayerRendererType.UniqueValue;
-        model.UniqueValueField = "zoning";
-        model.DefaultLabel = "Unzoned";
-        model.UniqueValues.Add(new LayerUniqueValueRow
-        {
-            Value = "R-1",
-            Label = "Residential",
-            Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(LayerGeometryKind.Polygon, "#2563eb")
-        });
-        model.UniqueValues.Add(new LayerUniqueValueRow
-        {
-            Value = "C-2",
-            Label = "Commercial",
-            Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(LayerGeometryKind.Polygon, "#dc2626")
-        });
-        model.Labels.Enabled = true;
-        model.Labels.FieldName = "parcel_id";
-        model.Labels.TextColor = "#111827";
-        model.Labels.FontSize = 13;
-        model.Labels.HaloEnabled = true;
-        model.Labels.HaloColor = "#fef08a";
+        var json = LayerStyleJsonCodec.SerializeDrawingInfo(ZonedParcelsWithLabels());
 
-        var json = LayerStyleJsonCodec.SerializeDrawingInfo(model);
         using var doc = JsonDocument.Parse(json);
-        Assert.Equal("uniqueValue", doc.RootElement.GetProperty("renderer").GetProperty("type").GetString());
-        Assert.Equal("zoning", doc.RootElement.GetProperty("renderer").GetProperty("field1").GetString());
-        Assert.Equal(2, doc.RootElement.GetProperty("renderer").GetProperty("uniqueValueInfos").GetArrayLength());
+        var renderer = doc.RootElement.GetProperty("renderer");
+        Assert.Equal("uniqueValue", renderer.GetProperty("type").GetString());
+        Assert.Equal("zoning", renderer.GetProperty("field1").GetString());
+        Assert.Equal(2, renderer.GetProperty("uniqueValueInfos").GetArrayLength());
         var labelClass = doc.RootElement.GetProperty("labelingInfo")[0];
         Assert.Equal("$feature.parcel_id", labelClass.GetProperty("labelExpressionInfo").GetProperty("expression").GetString());
+    }
+
+    [Fact]
+    public void DrawingInfo_UniqueValuesAndLabels_RoundTripsCleanly()
+    {
+        var json = LayerStyleJsonCodec.SerializeDrawingInfo(ZonedParcelsWithLabels());
 
         var parsed = LayerStyleJsonCodec.ParseDrawingInfo(json, "Polygon", SampleFields);
+
         Assert.True(parsed.IsValidJson);
         Assert.Equal(LayerRendererType.UniqueValue, parsed.Model.RendererType);
         Assert.Equal("zoning", parsed.Model.UniqueValueField);
@@ -105,12 +91,13 @@ public sealed class LayerStyleBuilderTests
         Assert.Equal("R-1", parsed.Model.UniqueValues[0].Value);
         Assert.Equal("Residential", parsed.Model.UniqueValues[0].Label);
         Assert.Equal("#2563eb", parsed.Model.UniqueValues[0].Symbol.FillColor);
-        Assert.True(parsed.Model.Labels.Enabled);
-        Assert.Equal("parcel_id", parsed.Model.Labels.FieldName);
-        Assert.Equal("#111827", parsed.Model.Labels.TextColor);
-        Assert.Equal(13, parsed.Model.Labels.FontSize);
-        Assert.True(parsed.Model.Labels.HaloEnabled);
-        Assert.Equal("#fef08a", parsed.Model.Labels.HaloColor);
+        var labels = parsed.Model.Labels;
+        Assert.True(labels.Enabled);
+        Assert.Equal("parcel_id", labels.FieldName);
+        Assert.Equal("#111827", labels.TextColor);
+        Assert.Equal(13, labels.FontSize);
+        Assert.True(labels.HaloEnabled);
+        Assert.Equal("#fef08a", labels.HaloColor);
     }
 
     [Fact]
@@ -225,56 +212,21 @@ public sealed class LayerStyleBuilderTests
     public void Panel_VisualRendererAndPopupEdits_SyncToJsonAndSave()
     {
         using var ctx = new BunitContext();
-        var overrides = new FakeOverrideDataSource
-        {
-            View = new OperateLayerStyleOverrideView("res-parcels",
-            [
-                new OperateLayerStyleOverride("5", "maui", "Parcels")
-            ]) { LayerId = 5, CanonicalResourceId = "res-parcels" },
-            SaveResult = new OperateLayerStyleOverrideSaveResult(true)
-        };
-        var catalog = new FakeStyleCatalog
-        {
-            Catalog = new StudioMapStyleCatalog([new StudioMapStyleOption("streets", "Streets")], "streets", null)
-        };
-
-        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
-        ctx.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(overrides);
-        ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(catalog);
-
+        var overrides = OverridesFor("res-parcels", 5, "Parcels");
         var unsavedCounts = new List<int>();
-        var cut = ctx.Render<LayerStyleBuilderPanel>(parameters => parameters
-            .Add(p => p.ResourceId, "res-parcels")
-            .Add(p => p.GeometryType, "Polygon")
-            .Add(p => p.Fields, SampleFields)
-            .Add(p => p.UnsavedCountChanged, count => unsavedCounts.Add(count)));
-
-        // Base styles pills and Polygon SVG preview are visible.
+        var cut = RenderParcelsPanel(ctx, overrides, unsavedCounts);
         Assert.Contains("Streets", cut.Markup, StringComparison.Ordinal);
         Assert.Equal("polygon", cut.Find("[data-style-preview-svg]").GetAttribute("data-style-preview-svg"));
 
-        // Edit visual simple symbol + enable labels.
-        cut.Find("[data-style-fill-color]").Change("#dc2626");
-        cut.Find("[data-style-transparency]").Change("15");
-        cut.Find("[data-style-labels-enabled]").Change(true);
-        cut.Find("[data-style-label-field]").Change("parcel_id");
-
-        // Edit visual popup via field chip + visibility toggle.
-        cut.Find("[data-style-popup-title]").Change("Parcel");
-        cut.Find("[data-style-field-chip=\"parcel_id\"]").Click();
-        cut.Find("[data-style-popup-field-visible=\"zoning\"]").Change(false);
+        EditFillLabelsAndPopup(cut);
 
         Assert.Equal("Parcel {parcel_id}", cut.Find("[data-style-popup-title]").GetAttribute("value"));
         Assert.Equal(2, unsavedCounts[^1]);
-
-        // Collapsible Advanced JSON reflects visual edits bidirectionally.
         var drawingJson = cut.Find("[data-layer-style-drawing]").GetAttribute("value");
-        var popupJson = cut.Find("[data-layer-style-popup]").GetAttribute("value");
         Assert.Contains("\"transparency\": 15", drawingJson, StringComparison.Ordinal);
         Assert.Contains("$feature.parcel_id", drawingJson, StringComparison.Ordinal);
-        Assert.Contains("Parcel {parcel_id}", popupJson, StringComparison.Ordinal);
+        Assert.Contains("Parcel {parcel_id}", cut.Find("[data-layer-style-popup]").GetAttribute("value"), StringComparison.Ordinal);
 
-        // Save sends serialized GeoServices documents and clears unsaved count.
         cut.Find("[data-layer-style-save]").Click();
         Assert.NotNull(overrides.SavedEdit);
         Assert.Equal("5", overrides.SavedEdit!.LayerId);
@@ -285,30 +237,26 @@ public sealed class LayerStyleBuilderTests
     }
 
     [Fact]
-    public void Panel_UniqueValuesAndClassBreaks_AddAndRemoveRowsAndSyncFromAdvancedJson()
+    public void Panel_SaveTheServerCannotDraw_ShowsTheServerRenderingWarning()
     {
         using var ctx = new BunitContext();
-        var overrides = new FakeOverrideDataSource
-        {
-            View = new OperateLayerStyleOverrideView("res-pts",
-            [
-                new OperateLayerStyleOverride("9", "maui", "Hydrants")
-            ]) { LayerId = 9, CanonicalResourceId = "res-pts" },
-            SaveResult = new OperateLayerStyleOverrideSaveResult(true)
-        };
+        var overrides = OverridesFor("res-parcels", 5, "Parcels");
+        overrides.SaveResult = new OperateLayerStyleOverrideSaveResult(true) { Warning = "Saved, but honua-server draws a default style." };
+        var cut = RenderParcelsPanel(ctx, overrides, []);
 
-        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
-        ctx.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(overrides);
-        ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new FakeStyleCatalog());
+        cut.Find("[data-style-fill-color]").Change("#dc2626");
+        cut.Find("[data-layer-style-save]").Click();
 
-        var cut = ctx.Render<LayerStyleBuilderPanel>(parameters => parameters
-            .Add(p => p.ResourceId, "res-pts")
-            .Add(p => p.GeometryType, "Point")
-            .Add(p => p.Fields, SampleFields));
+        Assert.Contains("default style", cut.Find("[data-layer-style-warning]").TextContent, StringComparison.Ordinal);
+    }
 
+    [Fact]
+    public void Panel_UniqueValuesAndClassBreaks_AddAndRemoveRows()
+    {
+        using var ctx = new BunitContext();
+        var cut = RenderHydrantsPanel(ctx);
         Assert.Equal("point", cut.Find("[data-style-preview-svg]").GetAttribute("data-style-preview-svg"));
 
-        // Switch to Unique values -> seeds 1 row, add 2nd, remove 1st.
         cut.Find("[data-style-renderer-type=\"uniqueValue\"]").Click();
         Assert.Single(cut.FindAll("[data-style-unique-row]"));
         cut.Find("[data-style-add-unique]").Click();
@@ -317,22 +265,89 @@ public sealed class LayerStyleBuilderTests
         Assert.Single(cut.FindAll("[data-style-unique-row]"));
         Assert.Contains("\"type\": \"uniqueValue\"", cut.Find("[data-layer-style-drawing]").GetAttribute("value"), StringComparison.Ordinal);
 
-        // Switch to Class breaks -> seeds 1 row, add 2nd.
         cut.Find("[data-style-renderer-type=\"classBreaks\"]").Click();
         cut.Find("[data-style-add-break]").Click();
         Assert.Equal(2, cut.FindAll("[data-style-break-row]").Count);
         Assert.Contains("\"type\": \"classBreaks\"", cut.Find("[data-layer-style-drawing]").GetAttribute("value"), StringComparison.Ordinal);
+    }
 
-        // Advanced JSON edits sync back into visual builder.
+    [Fact]
+    public void Panel_AdvancedJsonEdits_SyncBackIntoTheVisualBuilderAndKeepInvalidDrafts()
+    {
+        using var ctx = new BunitContext();
+        var cut = RenderHydrantsPanel(ctx);
+
         cut.Find("[data-layer-style-drawing]").Change("{\"renderer\":{\"type\":\"simple\",\"symbol\":{\"type\":\"esriSMS\",\"color\":[16,185,129,255],\"size\":12}},\"transparency\":30}");
         Assert.Equal("true", cut.Find("[data-style-renderer-type=\"simple\"]").GetAttribute("aria-checked"));
         Assert.Equal("#10b981", cut.Find("[data-style-fill-color]").GetAttribute("value"));
         Assert.Equal("30", cut.Find("[data-style-transparency]").GetAttribute("value"));
 
-        // Invalid raw JSON preserves exact raw text without crashing.
         cut.Find("[data-layer-style-popup]").Change("raw non-json draft");
         Assert.Equal("raw non-json draft", cut.Find("[data-layer-style-popup]").GetAttribute("value"));
         Assert.Single(cut.FindAll("[data-style-popup-json-error]"));
+    }
+
+    private static LayerDrawingStyleModel ZonedParcelsWithLabels()
+    {
+        var model = LayerStyleJsonCodec.CreateDefaultDrawing(LayerGeometryKind.Polygon, SampleFields);
+        model.RendererType = LayerRendererType.UniqueValue;
+        model.UniqueValueField = "zoning";
+        model.DefaultLabel = "Unzoned";
+        model.UniqueValues.Add(new LayerUniqueValueRow { Value = "R-1", Label = "Residential", Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(LayerGeometryKind.Polygon, "#2563eb") });
+        model.UniqueValues.Add(new LayerUniqueValueRow { Value = "C-2", Label = "Commercial", Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(LayerGeometryKind.Polygon, "#dc2626") });
+        model.Labels.Enabled = true;
+        model.Labels.FieldName = "parcel_id";
+        model.Labels.TextColor = "#111827";
+        model.Labels.FontSize = 13;
+        model.Labels.HaloEnabled = true;
+        model.Labels.HaloColor = "#fef08a";
+        return model;
+    }
+
+    private static FakeOverrideDataSource OverridesFor(string resourceId, int layerId, string layerName) => new()
+    {
+        View = new OperateLayerStyleOverrideView(resourceId,
+        [
+            new OperateLayerStyleOverride(layerId.ToString(System.Globalization.CultureInfo.InvariantCulture), "maui", layerName)
+        ]) { LayerId = layerId, CanonicalResourceId = resourceId },
+        SaveResult = new OperateLayerStyleOverrideSaveResult(true)
+    };
+
+    private static IRenderedComponent<LayerStyleBuilderPanel> RenderParcelsPanel(BunitContext ctx, FakeOverrideDataSource overrides, List<int> unsavedCounts)
+    {
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(overrides);
+        ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new TestMapStyles
+        {
+            Catalog = new StudioMapStyleCatalog([new StudioMapStyleOption("streets", "Streets")], "streets", null)
+        });
+        return ctx.Render<LayerStyleBuilderPanel>(parameters => parameters
+            .Add(p => p.ResourceId, "res-parcels")
+            .Add(p => p.GeometryType, "Polygon")
+            .Add(p => p.Fields, SampleFields)
+            .Add(p => p.UnsavedCountChanged, count => unsavedCounts.Add(count)));
+    }
+
+    private static IRenderedComponent<LayerStyleBuilderPanel> RenderHydrantsPanel(BunitContext ctx)
+    {
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(OverridesFor("res-pts", 9, "Hydrants"));
+        ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new TestMapStyles());
+        return ctx.Render<LayerStyleBuilderPanel>(parameters => parameters
+            .Add(p => p.ResourceId, "res-pts")
+            .Add(p => p.GeometryType, "Point")
+            .Add(p => p.Fields, SampleFields));
+    }
+
+    private static void EditFillLabelsAndPopup(IRenderedComponent<LayerStyleBuilderPanel> cut)
+    {
+        cut.Find("[data-style-fill-color]").Change("#dc2626");
+        cut.Find("[data-style-transparency]").Change("15");
+        cut.Find("[data-style-labels-enabled]").Change(true);
+        cut.Find("[data-style-label-field]").Change("parcel_id");
+        cut.Find("[data-style-popup-title]").Change("Parcel");
+        cut.Find("[data-style-field-chip=\"parcel_id\"]").Click();
+        cut.Find("[data-style-popup-field-visible=\"zoning\"]").Change(false);
     }
 
     private sealed class FakeOverrideDataSource : IOperateLayerStyleOverrideDataSource
@@ -349,22 +364,5 @@ public sealed class LayerStyleBuilderTests
             SavedEdit = edit;
             return Task.FromResult(SaveResult ?? new OperateLayerStyleOverrideSaveResult(true));
         }
-    }
-
-    private sealed class FakeStyleCatalog : IStudioMapStyleCatalogDataSource
-    {
-        public StudioMapStyleCatalog Catalog { get; set; } = StudioMapStyleCatalog.Empty;
-
-        public Task<StudioMapStyleCatalog> GetStyleCatalogAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Catalog);
-
-        public Task<HonuaAdminEndpointResult<HonuaOgcStylesheet>> GetStylesheetAsync(
-            string styleId, HonuaOgcStyleEncoding encoding, CancellationToken cancellationToken = default) =>
-            Task.FromResult(HonuaAdminEndpointResult<HonuaOgcStylesheet>.FromIssue(
-                new HonuaAdminEndpointIssue("Missing binding", "GET /ogc/styles/{styleId}", "test")));
-
-        public Task<HonuaOgcStyleSaveResult> SaveStylesheetAsync(
-            string styleId, HonuaOgcStyleEncoding encoding, string content, bool strict, CancellationToken cancellationToken = default) =>
-            Task.FromResult(HonuaOgcStyleSaveResult.Fail("Missing binding", "test"));
     }
 }

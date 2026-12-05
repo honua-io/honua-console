@@ -18,4 +18,7 @@ public sealed record ConsoleLayerFilter
     public static ConsoleLayerFilter Unbound(string detail) => new() { Bound = false, Detail = detail };
 }
 
+// Language is one of arcgis-sql, cql2-text, or cql2-json.
+public sealed record ConsoleLayerFilterDraft(string Expression, string Language);
+
 public sealed record ConsoleSetLayerFilterResult : ConsoleOperationResult<ConsoleSetLayerFilterResult>;

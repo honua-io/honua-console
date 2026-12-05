@@ -90,7 +90,7 @@ public partial class LayerFieldsAndFilterPanel
             {
                 var result = operation == FilterWriteOperation.Clear
                     ? await filterOp.ClearFilterAsync(layerId)
-                    : await filterOp.SaveFilterAsync(layerId, snapshot.Expression, snapshot.Language);
+                    : await filterOp.SaveFilterAsync(layerId, new ConsoleLayerFilterDraft(snapshot.Expression, snapshot.Language));
                 if (snapshot.Generation != _generation) return;
                 _filterResult = result;
                 if (!result.Succeeded) return;
