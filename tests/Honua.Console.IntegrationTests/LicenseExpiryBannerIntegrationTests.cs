@@ -24,7 +24,7 @@ public sealed class LicenseExpiryBannerIntegrationTests
         var privateKey = MLDsaPrivateKeyParameters.FromSeed(MLDsaParameters.ml_dsa_65, RandomNumberGenerator.GetBytes(32));
         var payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            schema = "honua.license/v1",
+            schema = "honua.license/v2",
             licenseId = "synthetic-console-banner",
             licensedTo = "Synthetic Test",
             edition = "Pro",
