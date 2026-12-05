@@ -196,7 +196,7 @@ public sealed class BrowserSignOutTests
         using var fixture = new Fixture();
         var header = fixture.RenderHeader();
         header.WaitForAssertion(() => Assert.Single(header.FindAll("[data-console-signout]")));
-        Assert.Empty(header.Find("#console-primary").QuerySelectorAll("[data-console-signout]"));
+        Assert.Single(header.Find(".console-topbar-end").QuerySelectorAll("[data-console-signout]"));
         Assert.Equal("button", header.Find("[data-console-signout]").GetAttribute("type"));
         Assert.Equal("Sign out", header.Find("[data-console-signout]").TextContent);
     }

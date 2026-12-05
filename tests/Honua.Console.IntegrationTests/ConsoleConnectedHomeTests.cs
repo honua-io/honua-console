@@ -17,15 +17,15 @@ public sealed class ConsoleConnectedHomeTests
 
         home.WaitForAssertion(() =>
         {
-            Assert.Equal("Welcome", home.Find("h1").TextContent);
+            Assert.Equal("Overview", home.Find("h1").TextContent);
             Assert.Contains("Production", home.Find("[data-home-environment]").TextContent);
-            Assert.Empty(home.FindAll(".console-home-operations"));
+            Assert.NotNull(home.Find("[data-home-kpis]"));
+            Assert.NotNull(home.Find("[data-home-quick-actions]"));
             Assert.NotNull(home.Find("[data-open-inbox]"));
             Assert.NotNull(home.Find("[data-ops-summary-strip]"));
             Assert.NotNull(home.Find("[data-home-recent]"));
-            Assert.False(home.Find(".console-home-setup").HasAttribute("open"));
-            Assert.Equal("/setup/local", home.Find("[data-start-local]").GetAttribute("href"));
-            Assert.Equal("/environments/new", home.Find("[data-connect-existing]").GetAttribute("href"));
+            Assert.Equal("/operate/connections/new", home.Find("[data-home-cta='add-connection']").GetAttribute("href"));
+            Assert.Equal("/operate/data/new", home.Find("[data-home-cta='add-data']").GetAttribute("href"));
         });
         CatalogAdminPreview.Capture("home", home.Markup);
     }
@@ -46,12 +46,12 @@ public sealed class ConsoleConnectedHomeTests
             Assert.Single(home.FindAll("h1"));
             Assert.Contains("Production", home.Find("[data-home-environment]").TextContent);
             Assert.Equal("/inbox", home.Find("[data-open-inbox]").GetAttribute("href"));
-            Assert.Equal("/environments", home.Find(".console-home-administration a[href='/environments']").GetAttribute("href"));
+            Assert.NotNull(home.Find("[data-home-quick-actions]"));
             Assert.Contains("supplementary proposal source", home.Find("[data-home-inbox-partial]").TextContent);
             Assert.Contains("Couldn't read the approval queue from", home.Find("[data-home-inbox-error-title]").TextContent);
             Assert.False(home.Find("[data-home-inbox-retry]").HasAttribute("disabled"));
             Assert.Empty(home.FindAll("[data-home-awaiting-count], [data-home-total-count]"));
-            Assert.Equal(enabled ? 1 : 0, home.FindAll(".console-page-heading-copy").Count);
+            Assert.Single(home.FindAll(".console-page-heading-copy"));
         });
     }
 

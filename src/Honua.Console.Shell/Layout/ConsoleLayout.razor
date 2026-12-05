@@ -7,12 +7,12 @@
 @inject CatalogAdminOptions CatalogOptions
 
 @* Every Console route needs a descriptive document title (WCAG 2.4.2). The shell owns it rather than
-   each of the ~100 pages repeating one, and names the area the operator is in so tabs and screen
+   each page repeating one, and names the area the operator is in so tabs and screen
    reader announcements are distinguishable: "Operate — Honua Console". *@
 <PageTitle>@DocumentTitle</PageTitle>
 
 @* Without a session the Console shows only the product name and the page itself (sign-in or a
-   public surface): no menu, tree, breadcrumbs, inventory or admin API calls. @Body keeps one
+   public surface): no sidebar, tree, breadcrumbs, inventory or admin API calls. @Body keeps one
    position in the tree, so a page is not recreated when the session becomes known. *@
 @{ var navigationGroups = VisibleNavigation; }
 
@@ -22,76 +22,191 @@
 <ConsoleCommittedLocation />
 <ConsoleAgentContextBridge />
 }
-<div class="console-shell" data-console-mode="@ModeName" data-console-signed-out="@(_signedIn ? null : "true")"
+<div class="console-shell console-shell-overhaul" data-console-mode="@ModeName" data-console-signed-out="@(_signedIn ? null : "true")"
      data-console-v4="@(WorkspaceServices.GetService<ConsoleV4Options>()?.Enabled == true ? "true" : null)">
     <a class="console-skip-link" href="#console-main">Skip to content</a>
     @if (_signedIn)
     {
-    <ConsoleTopNavigation Groups="navigationGroups" />
+        <ConsoleTopNavigation Groups="navigationGroups"
+                              SidebarOpen="@_mobileSidebarOpen"
+                              OnToggleSidebar="ToggleMobileSidebar" />
     }
     else
     {
-    <header class="console-topbar"><span class="console-topbar-brand"><strong>@ProductTitle</strong></span><ConsoleThemeToggle /><ConsoleAccountControl /></header>
+        <header class="console-topbar console-topbar-overhaul">
+            <div class="console-topbar-start">
+                <span class="console-topbar-brand">
+                    <span class="console-brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="12 3 21 8.5 12 14 3 8.5 12 3" />
+                            <polyline points="3 13.5 12 19 21 13.5" />
+                        </svg>
+                    </span>
+                    <strong>@ProductTitle</strong>
+                </span>
+            </div>
+            <div class="console-topbar-end">
+                <ConsoleThemeToggle />
+                <ConsoleAccountControl />
+            </div>
+        </header>
     }
-    <div class="console-service-workspace">
-        @if (_signedIn)
-        {
-        <ConsolePublicationNavigation SelectionChanged="PublicationPathChanged" />
-        }
-    <div class="console-workspace">
-        @if (_signedIn)
-        {
-        <ConsoleBreadcrumbs Groups="navigationGroups" PublicationPath="_publicationPath" />
-        }
-        <div class="console-workspace-panes">
-    <main id="console-main" class="console-main" tabindex="-1">
-        @if (_signedIn && !ConsolePresentation.IsFocusedRoute(Navigation.ToBaseRelativePath(Navigation.Uri)))
-        {
-            <p class="console-muted" role="status" data-focused-preview>
-                Preview — this surface is outside the focused 2026.1 inspect, approve, operate and recover client.
-            </p>
-        }
-        @if (_signedIn)
-        {
-        <ErrorBoundary @ref="_bannerErrorBoundary">
-            <ChildContent>
-                <LicenseExpiryBanner />
-                <ConsoleSessionExpiryNotice />
-            </ChildContent>
-            <ErrorContent />
-        </ErrorBoundary>
-        }
-        <ErrorBoundary @ref="_errorBoundary">
-            <ChildContent>
-                @Body
-            </ChildContent>
-            <ErrorContent>
-                <section class="console-panel" role="alert" data-console-error-boundary>
-                    <h2>Something went wrong</h2>
-                    <p class="console-muted">This view hit an unexpected error. Your session is still active.</p>
-                    <button type="button" class="console-button" data-console-error-recover @onclick="RecoverErrorBoundary">Recover</button>
-                </section>
-            </ErrorContent>
-        </ErrorBoundary>
-    </main>
 
+    <div class="@(_signedIn ? "console-overhaul-body" : "console-overhaul-body console-overhaul-body--signed-out")">
+        @if (_signedIn)
+        {
+            @if (_mobileSidebarOpen)
+            {
+                <div class="console-sidebar-backdrop" @onclick="CloseMobileSidebar" aria-hidden="true"></div>
+            }
+
+            <aside class="console-sidebar @(_mobileSidebarOpen ? "is-open" : null)" data-console-sidebar aria-label="Console navigation">
+                <div class="console-sidebar-head">
+                    <div class="console-sidebar-switcher" role="group" aria-label="Sidebar view">
+                        <button type="button"
+                                class="console-sidebar-switch-btn @(_sidebarMode == SidebarMode.Menu ? "is-active" : null)"
+                                aria-pressed="@(_sidebarMode == SidebarMode.Menu ? "true" : "false")"
+                                data-sidebar-mode="menu"
+                                @onclick="() => _sidebarMode = SidebarMode.Menu">
+                            Menu
+                        </button>
+                        <button type="button"
+                                class="console-sidebar-switch-btn @(_sidebarMode == SidebarMode.Services ? "is-active" : null)"
+                                aria-pressed="@(_sidebarMode == SidebarMode.Services ? "true" : "false")"
+                                data-sidebar-mode="services"
+                                @onclick="() => _sidebarMode = SidebarMode.Services">
+                            Services Tree
+                        </button>
+                    </div>
+                    <button type="button"
+                            class="console-sidebar-close"
+                            aria-label="Close navigation"
+                            @onclick="CloseMobileSidebar">
+                        ×
+                    </button>
+                </div>
+
+                <nav id="console-primary"
+                     class="console-sidebar-nav"
+                     aria-label="Primary"
+                     hidden="@(_sidebarMode != SidebarMode.Menu)">
+                    @foreach (var group in navigationGroups)
+                    {
+                        <section class="console-sidebar-section" data-sidebar-section="@group.Name">
+                            <h2 class="console-sidebar-section-title">@group.Name</h2>
+                            <ul class="console-sidebar-list">
+                                @foreach (var entry in group.Destinations)
+                                {
+                                    <li>
+                                        <NavLink class="console-sidebar-link"
+                                                 href="@Navigation.ToConsoleHref(entry.Path)"
+                                                 Match="@MatchForPath(entry.Path)"
+                                                 @onclick="CloseMobileSidebar">
+                                            <span class="console-sidebar-icon" aria-hidden="true">@RenderIcon(entry.Path)</span>
+                                            <span class="console-sidebar-label">@entry.Label</span>
+                                            @if (entry.Path == "/approvals")
+                                            {
+                                                <ConsoleApprovalCount />
+                                            }
+                                        </NavLink>
+                                    </li>
+                                }
+                            </ul>
+                        </section>
+                    }
+                </nav>
+
+                <div class="console-sidebar-tree-pane" hidden="@(_sidebarMode != SidebarMode.Services)">
+                    <ConsolePublicationNavigation SelectionChanged="PublicationPathChanged" />
+                </div>
+            </aside>
+        }
+
+        <div class="console-workspace">
+            @if (_signedIn)
+            {
+                <ConsoleBreadcrumbs Groups="navigationGroups" PublicationPath="_publicationPath" />
+            }
+            <div class="console-workspace-panes">
+                <main id="console-main" class="console-main" tabindex="-1">
+                    @if (_signedIn)
+                    {
+                        <ErrorBoundary @ref="_bannerErrorBoundary">
+                            <ChildContent>
+                                <LicenseExpiryBanner />
+                                <ConsoleSessionExpiryNotice />
+                            </ChildContent>
+                            <ErrorContent />
+                        </ErrorBoundary>
+                    }
+                    <ErrorBoundary @ref="_errorBoundary">
+                        <ChildContent>
+                            @Body
+                        </ChildContent>
+                        <ErrorContent>
+                            <section class="console-panel" role="alert" data-console-error-boundary>
+                                <h2>Something went wrong</h2>
+                                <p class="console-muted">This view hit an unexpected error. Your session is still active.</p>
+                                <button type="button" class="console-button" data-console-error-recover @onclick="RecoverErrorBoundary">Recover</button>
+                            </section>
+                        </ErrorContent>
+                    </ErrorBoundary>
+                </main>
+            </div>
         </div>
-    </div>
     </div>
 
     @if (_signedIn)
     {
-    <ConsoleNotificationHost />
+        <ConsoleNotificationHost />
     }
 </div>
 
 </CascadingValue>
 
 @code {
+    private enum SidebarMode { Menu, Services }
+
     private readonly ConsolePublicationLayerContext _layerContext = new();
     private IConsoleEnvironmentProfileStore? _profiles;
     private ErrorBoundary? _errorBoundary;
     private ErrorBoundary? _bannerErrorBoundary;
+    private SidebarMode _sidebarMode = SidebarMode.Menu;
+    private bool _mobileSidebarOpen;
+
+    private void ToggleMobileSidebar() => _mobileSidebarOpen = !_mobileSidebarOpen;
+    private void CloseMobileSidebar() => _mobileSidebarOpen = false;
+
+    private static NavLinkMatch MatchForPath(string path) => path switch
+    {
+        "/" or "/operate/access" or "/operate/settings" or "/operate" => NavLinkMatch.All,
+        _ => NavLinkMatch.Prefix
+    };
+
+    private static RenderFragment RenderIcon(string path) => path switch
+    {
+        "/" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" /></svg>,
+        "/operate/services" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 21 8 12 13 3 8 12 3" /><polyline points="3 12.5 12 17.5 21 12.5" /><polyline points="3 17 12 22 21 17" /></svg>,
+        "/operate/connections" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="3" /><path d="M4.5 5.5v6.5c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3V5.5" /><path d="M4.5 12v6.5c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3V12" /></svg>,
+        "/operate/data/new" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 8.5v7M8.5 12h7" /></svg>,
+        "/studio/form" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2" /><path d="M8 8.5h8M8 12.5h8M8 16.5h5" /></svg>,
+        "/operate/exports" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4" /><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V17" /></svg>,
+        "/catalog" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M3.5 12h17M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" /></svg>,
+        "/approvals" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12.5 11.5 15 16 9.5" /><rect x="3.5" y="4" width="17" height="16" rx="2" /></svg>,
+        "/operate/health" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 12 7 12 10 5 14 19 17 12 21 12" /></svg>,
+        "/operate/geoprocessing" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9h6v6H9z" /></svg>,
+        "/operate/deploy" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m0 0-5 5m5-5 5 5" /></svg>,
+        "/operate/access/members" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="8.5" r="3.2" /><path d="M3.5 19.5c.8-3.2 3.3-5 6-5s5.2 1.8 6 5" /><path d="M16.5 9.5a2.5 2.5 0 0 1 0 5M18 15.5c1.5.5 2.5 1.8 3 4" /></svg>,
+        "/operate/access" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6.5v5.5c0 4.6 3.2 7.8 7.5 9 4.3-1.2 7.5-4.4 7.5-9V6.5L12 3z" /></svg>,
+        "/operate/settings/api-keys" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="14" r="4" /><path d="m11 11 9-7m-3 2 2.5 2.5M14.5 8.5l2 2" /></svg>,
+        "/operate/settings/identity" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="12" r="2.2" /><path d="M14 10h4M14 14h3" /></svg>,
+        "/operate/settings/oauth" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>,
+        "/operate/settings/data-security" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6.5v5.5c0 4.6 3.2 7.8 7.5 9 4.3-1.2 7.5-4.4 7.5-9V6.5L12 3z" /><path d="M9.5 12h5M12 9.5v5" /></svg>,
+        "/operate/settings" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>,
+        "/environments" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5" /><rect x="3" y="14" width="18" height="6" rx="1.5" /><circle cx="7" cy="7" r="1" /><circle cx="7" cy="17" r="1" /></svg>,
+        "/support" => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.3 2.1-2.3 3.4m0 3v.5" /></svg>,
+        _ => @<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" /></svg>
+    };
 
     private void RecoverErrorBoundary() => _errorBoundary?.Recover();
 
@@ -100,6 +215,7 @@
 
     private void PublicationLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args)
     {
+        _mobileSidebarOpen = false;
         UpdatePublicationPath();
         _errorBoundary?.Recover();
         _bannerErrorBoundary?.Recover();
@@ -171,9 +287,6 @@
         _authentication = WorkspaceServices.GetService<AuthenticationStateProvider>();
         if (_authentication is not null) _authentication.AuthenticationStateChanged += AuthenticationChanged;
         _ = TrackSignedInAsync(_authentication?.GetAuthenticationStateAsync());
-        // Start fail-closed: navigation renders immediately while live capability truth is loaded.
-        // A slow or unreachable server must not hold the prerendered shell behind HttpClient's long
-        // default timeout.
         StartCapabilityRefresh();
         return Task.CompletedTask;
     }
@@ -192,7 +305,6 @@
         using var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
-            // Restored browser credentials must be ready before the manifest request.
             if (initialAuthentication is not null) await initialAuthentication.WaitAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             requestCancellation.CancelAfter(TimeSpan.FromSeconds(CapabilityRefreshTimeoutSeconds));
@@ -200,13 +312,10 @@
         }
         catch (OperationCanceledException) when (requestCancellation.IsCancellationRequested)
         {
-            // The initial state is deliberately fail-closed when the manifest cannot be read promptly.
             return;
         }
         catch
         {
-            // Registry clients normally project failures into an unavailable snapshot. Keep the shell
-            // usable and fail closed if a host-specific implementation throws before doing so.
             return;
         }
 
@@ -231,14 +340,10 @@
 
     private const string ProductTitle = "Honua Console";
 
-    // Area-scoped where an area owns the route, product name elsewhere (inbox, environments,
-    // support, sign-in). Pages that want a more specific title can still render their own
-    // <PageTitle>, which wins over the layout's.
     private string DocumentTitle =>
         ConsoleRouteMap.FindAreaForPath(Navigation.ToBaseRelativePath(Navigation.Uri)) is { } area
             ? $"{area.Name} — {ProductTitle}"
             : ProductTitle;
 
     private string ModeName => ProductMode.Mode.ToString().ToLowerInvariant();
-
 }

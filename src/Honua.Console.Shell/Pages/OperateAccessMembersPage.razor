@@ -1,313 +1,490 @@
 @page "/operate/access/members"
 @using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Models
-@using Honua.Console.Shell.Validation
+@using Honua.Console.Shell.Services
 @using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
-@inject IRbacAccessDataSource RbacData
+@inject IConsoleNotificationService Notifications
 @inject IServiceProvider Services
 
-@* Settings > Access > Members: the members table (role/scope/
-   last-active/source), the pending-invitations list, and the right-hand scoped-invite drawer with
-   Identity / Role / Scope / Limits plus a "what this grants" preview. Binds to the server-owned Console
-   metadata/RBAC contract (honua-server#1162); renders missing-binding when unconfigured (Charter §11). *@
+<section class="console-page rbac-members access-users-page" data-rbac-members data-users-page>
+    <ConsolePageHeading Title="Users">
+        <ChildContent>
+            <p class="console-muted rbac-lede">Create local users, assign roles, reset passwords, and inspect effective permissions.</p>
+        </ChildContent>
+        <Actions>
+            <button class="console-button"
+                    type="button"
+                    data-users-add-open
+                    disabled="@(_loading || !_bound)"
+                    @onclick="OpenCreateModal">
+                + Add user
+            </button>
+        </Actions>
+    </ConsolePageHeading>
 
-<section class="console-page rbac-members" data-rbac-members>
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Users">
-            <ChildContent><p class="console-muted rbac-lede">Manage users and invitations by role and permitted scope. Access is enforced by the environment.</p></ChildContent>
-            <Actions>@HeaderActions</Actions>
-        </ConsolePageHeading>
-        <nav class="console-chip-row rbac-navigation" aria-label="Access settings">
-            <a href="@AccessHref("operate/access")" aria-current="false">Roles and permissions</a>
-            <a href="@AccessHref("operate/access/members")" aria-current="page">Users</a>
-        </nav>
-    }
-    else
-    {
-        <div class="console-detail-heading">
-            <div>
-                <p class="console-kicker">Settings <span class="console-crumb-sep">/</span> Access <span class="console-crumb-sep">/</span> Users</p>
-                <h1>Users @if (_membership is { } headerView) { <text>· @headerView.DisplayEnvironment</text> }</h1>
-                <p class="console-muted rbac-lede">Manage users and invitations by role and permitted scope. Access is enforced by the environment.</p>
-            </div>
-            <div class="console-detail-actions">@HeaderActions</div>
-        </div>
-    }
+    <nav class="console-chip-row rbac-navigation" aria-label="Access settings">
+        <a href="@AccessHref("operate/access/members")" aria-current="page">Users</a>
+        <a href="@AccessHref("operate/access")" aria-current="false">Roles and permissions</a>
+    </nav>
 
     @if (_loading)
     {
         <ConsoleStateView HeadingLevel="2" Kind="loading"
-                          Kicker="Access (RBAC)"
                           Title="Loading users"
-                          Message="Reading users and roles from the environment." />
+                          Message="Reading users and roles from honua-server." />
     }
     else if (_retiredEnvironmentLink)
     {
         <ConsoleStateView HeadingLevel="2" Kind="error"
                           Title="This link is out of date"
-                          Message="It names a workspace. Open Access again and choose the environment. Nothing was changed." />
+                          Message="Open Users from the sidebar to manage the active environment." />
     }
-    else if (_bindingState is not null)
+    else if (!string.IsNullOrWhiteSpace(_loadError))
     {
-        var presentation = _bindingState.ToPresentation();
-        <ConsoleStateView HeadingLevel="2" Kind="@presentation.Kind"
-                          Kicker="@(V4Enabled ? string.Empty : _bindingState.State)"
-                          Title="@presentation.Title"
-                          Message="@_bindingState.Detail">
-            @if (presentation.CanRetry)
+        <ConsoleStateView HeadingLevel="2" Kind="@(_bound ? "error" : "empty")"
+                          Title="@(_loadErrorState ?? "Unavailable")"
+                          Message="@_loadError">
+            @if (_bound)
             {
-                <button class="console-button" type="button" data-rbac-retry @onclick="RetryAsync">Retry</button>
+                <button class="console-button" type="button" data-rbac-retry @onclick="LoadAsync">Retry</button>
             }
         </ConsoleStateView>
     }
-    else if (_membership is { } membership)
+    else
     {
-        @if (V4Enabled)
-        {
-            <ConsoleMetricTile Label="Active users" Value="@membership.ActiveCount">
-                <p class="console-muted">@membership.DisplayEnvironment · @membership.PendingCount pending · @membership.DeactivatedCount deactivated</p>
+        <div class="access-metrics-strip">
+            <ConsoleMetricTile Label="Total users" Value="@_users.Count">
+                <p class="console-muted">@ActiveUserCount active · @InactiveUserCount inactive · @_roles.Count roles available</p>
             </ConsoleMetricTile>
+        </div>
+
+        <div class="console-toolbar access-filter-bar" data-users-filters>
+            <label class="console-field access-filter-search">
+                <span>Search</span>
+                <input class="console-input"
+                       type="search"
+                       placeholder="Search username, name, or email…"
+                       @bind="_searchQuery"
+                       @bind:event="oninput"
+                       data-users-search />
+            </label>
+            <label class="console-field">
+                <span>Status</span>
+                <select class="console-input" @bind="_statusFilter" data-users-filter-status>
+                    <option value="all">All statuses</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select>
+            </label>
+            <label class="console-field">
+                <span>Role</span>
+                <select class="console-input" @bind="_roleFilter" data-users-filter-role>
+                    <option value="">All roles</option>
+                    @foreach (var roleName in FilterRoleNames)
+                    {
+                        <option value="@roleName">@roleName</option>
+                    }
+                </select>
+            </label>
+            <label class="console-field">
+                <span>Source</span>
+                <select class="console-input" @bind="_sourceFilter" data-users-filter-source>
+                    <option value="">All sources</option>
+                    @foreach (var sourceName in FilterSourceNames)
+                    {
+                        <option value="@sourceName">@sourceName</option>
+                    }
+                </select>
+            </label>
+            @if (HasActiveFilters)
+            {
+                <button class="console-button console-button-secondary" type="button" @onclick="ClearFilters" data-users-clear-filters>
+                    Clear filters
+                </button>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_statusBanner))
+        {
+            <div class="console-state @(_statusBannerError ? "console-state-danger" : "console-state-success")" role="status" data-users-status>
+                <p>@_statusBanner</p>
+            </div>
         }
 
-        <div class="rbac-members-layout" data-rbac-members-layout>
-            <div class="rbac-members-main">
-                @if (!V4Enabled)
-                {
-                    <div class="console-toolbar console-toolbar-spread" data-rbac-members-toolbar>
-                        <div class="console-chip-row">
-                            <span class="console-status console-state-info">state: active</span>
-                            <span class="console-status console-state-neutral">role: any</span>
-                            <span class="console-status console-state-neutral">scope: any</span>
-                        </div>
-                        <span class="console-muted" data-rbac-member-counts>
-                            @membership.ActiveCount active · @membership.PendingCount pending · @membership.DeactivatedCount deactivated
-                        </span>
-                    </div>
-                }
-
-                <ConsoleTableRegion Class="console-table-wrap" Label="Users">
-                    <table class="console-table rbac-members-table" data-rbac-members-table>
-                        <thead>
-                            <tr>
-                                <th scope="col">User</th>
-                                <th scope="col">Role</th>
-                                <th scope="col">Scope</th>
-                                <th scope="col">Last active</th>
-                                <th scope="col">Source</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var member in membership.Members)
-                            {
-                                <tr data-rbac-member="@member.Id">
-                                    <td>
-                                        <span class="rbac-avatar" data-rbac-principal="@member.PrincipalKind" aria-hidden="true">@member.Initials</span>
-                                        <span class="rbac-member-identity">
-                                            <strong>@member.DisplayName</strong>
-                                            @if (!string.IsNullOrWhiteSpace(member.Identity))
-                                            {
-                                                <small>@member.Identity</small>
-                                            }
-                                        </span>
-                                    </td>
-                                    <td>
-                                        @if (member.IsCustomRole)
+        <ConsoleTableRegion Class="console-table-wrap" Label="Users">
+            <table class="console-table rbac-members-table" data-rbac-members-table data-users-table>
+                <thead>
+                    <tr>
+                        <th scope="col">User</th>
+                        <th scope="col">Roles</th>
+                        <th scope="col">Source</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Updated</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (FilteredUsers.Count == 0)
+                    {
+                        <tr data-users-empty>
+                            <td colspan="6" class="console-muted">
+                                @(_users.Count == 0
+                                    ? "No managed users exist yet. Click “+ Add user” to create a local user."
+                                    : "No users match the current search and filter criteria.")
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var user in FilteredUsers)
+                        {
+                            <tr data-rbac-member="@user.UserId" data-user-row="@user.UserId">
+                                <td>
+                                    <span class="rbac-avatar" aria-hidden="true">@user.Initials</span>
+                                    <span class="rbac-member-identity">
+                                        <strong>@user.DisplayName</strong>
+                                        <small>@FormatIdentitySubtitle(user)</small>
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="console-chip-row access-role-pills">
+                                        @if (user.Roles.Count == 0)
                                         {
-                                            <span class="console-status console-state-info" data-rbac-member-role="custom">@member.RoleName</span>
+                                            <span class="console-muted">No roles</span>
                                         }
                                         else
                                         {
-                                            <span>@member.RoleName</span>
+                                            @foreach (var roleName in user.Roles)
+                                            {
+                                                <span class="console-status @(string.Equals(roleName, "admin", StringComparison.OrdinalIgnoreCase) ? "console-state-info" : "console-state-neutral")"
+                                                      data-user-role-pill="@roleName">@roleName</span>
+                                            }
                                         }
-                                    </td>
-                                    <td><span class="console-inline-code">@(member.Scope ?? "—")</span></td>
-                                    <td class="console-muted">@(member.LastActive ?? "—")</td>
-                                    <td class="console-muted">@(member.Source ?? "—")</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </ConsoleTableRegion>
+                                    </div>
+                                </td>
+                                <td><span class="console-inline-code">@user.ProvisioningSource</span></td>
+                                <td>
+                                    <span class="console-status @(user.IsActive ? "console-state-success" : "console-state-warning")">
+                                        @(user.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="console-muted">@FormatTimestamp(user.UpdatedAt)</td>
+                                <td>
+                                    <div class="access-row-actions">
+                                        <button class="console-button console-button-secondary console-button-small"
+                                                type="button"
+                                                disabled="@_busy"
+                                                data-user-edit-roles="@user.UserId"
+                                                @onclick="() => OpenEditRolesModal(user)">
+                                            Edit roles
+                                        </button>
+                                        <button class="console-button console-button-secondary console-button-small"
+                                                type="button"
+                                                disabled="@_busy"
+                                                data-user-reset-password="@user.UserId"
+                                                @onclick="() => OpenResetPasswordModal(user)">
+                                            Reset password
+                                        </button>
+                                        <button class="console-button console-button-secondary console-button-small"
+                                                type="button"
+                                                disabled="@_busy"
+                                                data-user-effective-perms="@user.UserId"
+                                                @onclick="() => OpenEffectivePermissionsAsync(user)">
+                                            Permissions
+                                        </button>
+                                        <button class="console-button console-button-secondary console-button-small"
+                                                type="button"
+                                                disabled="@_busy"
+                                                data-user-delete="@user.UserId"
+                                                @onclick="() => ConfirmDeprovision(user)">
+                                            Delete
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </ConsoleTableRegion>
+    }
 
-                @if (membership.Invitations.Count > 0)
+    @if (_createModalOpen)
+    {
+        <div class="access-modal-backdrop" @onclick="CloseModals">
+            <div class="access-modal-shell" @onclick:stopPropagation>
+                <ConsoleOverlayFocusTrap OnDismiss="CloseModals"
+                                         class="console-panel access-modal"
+                                         role="dialog"
+                                         aria-modal="true"
+                                         aria-label="Add user"
+                                         data-user-create-modal>
+                <header class="access-modal-header">
+                    <h2>Add local user</h2>
+                    <p class="console-muted">Create a user account that can sign into Honua Console and access services based on assigned roles.</p>
+                </header>
+                <form class="access-modal-form" @onsubmit="SubmitCreateUserAsync" @onsubmit:preventDefault>
+                    <label class="console-field">
+                        <span>Username</span>
+                        <input class="console-input"
+                               type="text"
+                               required
+                               placeholder="jane.doe"
+                               disabled="@_busy"
+                               @bind="_newUsername"
+                               @bind:event="oninput"
+                               data-user-create-username />
+                    </label>
+                    <label class="console-field">
+                        <span>Display name</span>
+                        <input class="console-input"
+                               type="text"
+                               placeholder="Jane Doe"
+                               disabled="@_busy"
+                               @bind="_newDisplayName"
+                               @bind:event="oninput"
+                               data-user-create-displayname />
+                    </label>
+                    <label class="console-field">
+                        <span>Email (optional)</span>
+                        <input class="console-input"
+                               type="email"
+                               placeholder="jane.doe@example.org"
+                               disabled="@_busy"
+                               @bind="_newEmail"
+                               @bind:event="oninput"
+                               data-user-create-email />
+                    </label>
+                    <label class="console-field">
+                        <span>Initial password</span>
+                        <input class="console-input"
+                               type="password"
+                               required
+                               minlength="8"
+                               placeholder="Minimum 8 characters"
+                               disabled="@_busy"
+                               @bind="_newPassword"
+                               @bind:event="oninput"
+                               data-user-create-password />
+                    </label>
+                    <fieldset class="access-checkbox-fieldset" disabled="@_busy">
+                        <legend>Assign roles</legend>
+                        <div class="console-check-grid">
+                            @foreach (var roleName in AssignableRoleNames)
+                            {
+                                <label class="console-inline-check">
+                                    <input type="checkbox"
+                                           checked="@_newUserRoles.Contains(roleName)"
+                                           @onchange="e => ToggleRoleSelection(_newUserRoles, roleName, e)"
+                                           data-user-create-role="@roleName" />
+                                    <span>@roleName</span>
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                    @if (!string.IsNullOrWhiteSpace(_modalError))
+                    {
+                        <div class="console-state console-state-danger" role="alert" data-user-modal-error>
+                            <p>@_modalError</p>
+                        </div>
+                    }
+                    <footer class="console-action-row access-modal-footer">
+                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="CloseModals">Cancel</button>
+                        <button class="console-button" type="submit" disabled="@_busy" data-user-create-submit>
+                            @(_busy ? "Creating…" : "Create user")
+                        </button>
+                    </footer>
+                </form>
+                </ConsoleOverlayFocusTrap>
+            </div>
+        </div>
+    }
+
+    @if (_editRolesTarget is { } rolesUser)
+    {
+        <div class="access-modal-backdrop" @onclick="CloseModals">
+            <div class="access-modal-shell" @onclick:stopPropagation>
+                <ConsoleOverlayFocusTrap OnDismiss="CloseModals"
+                                         class="console-panel access-modal"
+                                         role="dialog"
+                                         aria-modal="true"
+                                         aria-label="Edit user roles"
+                                         data-user-roles-modal>
+                <header class="access-modal-header">
+                    <h2>Edit roles · @rolesUser.DisplayName</h2>
+                    <p class="console-muted">Select the roles granted to <code>@rolesUser.UserId</code>.</p>
+                </header>
+                <form class="access-modal-form" @onsubmit="SubmitEditRolesAsync" @onsubmit:preventDefault>
+                    <fieldset class="access-checkbox-fieldset" disabled="@_busy">
+                        <legend>Assigned roles</legend>
+                        <div class="console-check-grid">
+                            @foreach (var roleName in AssignableRoleNames)
+                            {
+                                <label class="console-inline-check">
+                                    <input type="checkbox"
+                                           checked="@_editUserRoles.Contains(roleName)"
+                                           @onchange="e => ToggleRoleSelection(_editUserRoles, roleName, e)"
+                                           data-user-edit-role-option="@roleName" />
+                                    <span>@roleName</span>
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                    @if (!string.IsNullOrWhiteSpace(_modalError))
+                    {
+                        <div class="console-state console-state-danger" role="alert" data-user-modal-error>
+                            <p>@_modalError</p>
+                        </div>
+                    }
+                    <footer class="console-action-row access-modal-footer">
+                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="CloseModals">Cancel</button>
+                        <button class="console-button" type="submit" disabled="@_busy" data-user-roles-save>
+                            @(_busy ? "Saving…" : "Save roles")
+                        </button>
+                    </footer>
+                </form>
+                </ConsoleOverlayFocusTrap>
+            </div>
+        </div>
+    }
+
+    @if (_resetPasswordTarget is { } pwdUser)
+    {
+        <div class="access-modal-backdrop" @onclick="CloseModals">
+            <div class="access-modal-shell" @onclick:stopPropagation>
+                <ConsoleOverlayFocusTrap OnDismiss="CloseModals"
+                                         class="console-panel access-modal"
+                                         role="dialog"
+                                         aria-modal="true"
+                                         aria-label="Reset user password"
+                                         data-user-password-modal>
+                <header class="access-modal-header">
+                    <h2>Reset password · @pwdUser.DisplayName</h2>
+                    <p class="console-muted">Set a new password for <code>@pwdUser.UserId</code>.</p>
+                </header>
+                <form class="access-modal-form" @onsubmit="SubmitResetPasswordAsync" @onsubmit:preventDefault>
+                    <label class="console-field">
+                        <span>New password</span>
+                        <input class="console-input"
+                               type="password"
+                               required
+                               minlength="8"
+                               placeholder="Minimum 8 characters"
+                               disabled="@_busy"
+                               @bind="_resetPassword"
+                               @bind:event="oninput"
+                               data-user-password-new />
+                    </label>
+                    <label class="console-field">
+                        <span>Confirm password</span>
+                        <input class="console-input"
+                               type="password"
+                               required
+                               minlength="8"
+                               placeholder="Re-enter password"
+                               disabled="@_busy"
+                               @bind="_resetPasswordConfirm"
+                               @bind:event="oninput"
+                               data-user-password-confirm />
+                    </label>
+                    @if (!string.IsNullOrWhiteSpace(_modalError))
+                    {
+                        <div class="console-state console-state-danger" role="alert" data-user-modal-error>
+                            <p>@_modalError</p>
+                        </div>
+                    }
+                    <footer class="console-action-row access-modal-footer">
+                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="CloseModals">Cancel</button>
+                        <button class="console-button" type="submit" disabled="@_busy" data-user-password-save>
+                            @(_busy ? "Updating…" : "Update password")
+                        </button>
+                    </footer>
+                </form>
+                </ConsoleOverlayFocusTrap>
+            </div>
+        </div>
+    }
+
+    @if (_permissionsTarget is { } permUser)
+    {
+        <div class="access-modal-backdrop" @onclick="CloseModals">
+            <div class="access-modal-shell" @onclick:stopPropagation>
+                <ConsoleOverlayFocusTrap OnDismiss="CloseModals"
+                                         class="console-panel access-modal access-modal-wide"
+                                         role="dialog"
+                                         aria-modal="true"
+                                         aria-label="Effective permissions"
+                                         data-user-permissions-drawer>
+                <header class="access-modal-header">
+                    <h2>Effective permissions · @permUser.DisplayName</h2>
+                    <p class="console-muted">Resolved grants for <code>@permUser.UserId</code> across all assigned roles.</p>
+                </header>
+
+                @if (_loadingPermissions)
                 {
-                    <div class="rbac-invitations" data-rbac-invitations>
-                        <h2 class="rbac-section-title">Pending invitations · @membership.Invitations.Count</h2>
-                        <ConsoleTableRegion Class="console-table-wrap" Label="Pending invitations">
-                            <table class="console-table rbac-invitations-table">
+                    <p class="console-muted" role="status">Resolving effective permissions…</p>
+                }
+                else if (!string.IsNullOrWhiteSpace(_modalError))
+                {
+                    <div class="console-state console-state-danger" role="alert">
+                        <p>@_modalError</p>
+                    </div>
+                }
+                else if (_effectivePermissions is { } effective)
+                {
+                    <div class="console-chip-row access-role-pills">
+                        <span class="console-muted">Roles:</span>
+                        @if (effective.Roles.Count == 0)
+                        {
+                            <span class="console-muted">None</span>
+                        }
+                        else
+                        {
+                            @foreach (var roleName in effective.Roles)
+                            {
+                                <span class="console-status console-state-info">@roleName</span>
+                            }
+                        }
+                    </div>
+
+                    @if (effective.Permissions.Count == 0)
+                    {
+                        <p class="console-muted" data-user-permissions-empty>No permission grants are currently resolved for this user.</p>
+                    }
+                    else
+                    {
+                        <ConsoleTableRegion Class="console-table-wrap" Label="Effective permissions">
+                            <table class="console-table" data-user-permissions-table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Service</th>
+                                        <th scope="col">Layer</th>
+                                        <th scope="col">Operation</th>
+                                    </tr>
+                                </thead>
                                 <tbody>
-                                    @foreach (var invitation in membership.Invitations)
+                                    @foreach (var grant in effective.Permissions)
                                     {
-                                        <tr data-rbac-invitation="@invitation.Id">
-                                            <td>@invitation.Identity</td>
-                                            <td>
-                                                @if (invitation.IsCustomRole)
-                                                {
-                                                    <span class="console-status console-state-info">@invitation.RoleName</span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="console-status console-state-neutral">@invitation.RoleName</span>
-                                                }
-                                            </td>
-                                            <td><span class="console-inline-code">@(invitation.Scope ?? "—")</span></td>
-                                            <td class="console-muted">@(invitation.Status ?? "pending")</td>
-                                            <td><button class="console-button" type="button" disabled
-                                                    title="Invitation re-send is managed on honua-server; not available from this read-only view.">Resend</button></td>
+                                        <tr>
+                                            <td><code>@grant.Service</code></td>
+                                            <td><code>@grant.Layer</code></td>
+                                            <td>@AdminAuthorizationOperations.LabelFor(grant.Operation) (<code>@grant.Operation</code>)</td>
                                         </tr>
                                     }
                                 </tbody>
                             </table>
                         </ConsoleTableRegion>
-                    </div>
+                    }
                 }
-            </div>
 
-            @if (_inviteOpen)
-            {
-                <ConsoleOverlayFocusTrap OnDismiss="CloseInvite"
-                                         class="rbac-invite-drawer"
-                                         role="dialog"
-                                         data-rbac-invite-drawer
-                                         aria-label="Scoped invitation">
-                    <header class="rbac-invite-head">
-                        <strong>Invite to @membership.DisplayEnvironment</strong>
-                        <p class="console-muted">scoped per-env or per-content if you want</p>
-                    </header>
-                    <div class="rbac-invite-body">
-                        <fieldset class="rbac-invite-group" data-rbac-invite-group="identity">
-                            <legend>Identity</legend>
-                            <label class="studio-form-label"><span>Email or group</span>
-                                <input class="console-input" placeholder="name@example.gov" @bind="_inviteEmail" @bind:after="OnInviteEdit" />
-                                <ValidationMessageInline FieldKey="@RbacInviteFieldKeys.Email" State="_inviteValidation" /></label>
-                            <label class="studio-form-label"><span>Send via</span>
-                                <select class="console-input" @bind="_inviteSendVia">
-                                    <option>Email · OIDC sign-in link</option>
-                                    <option>SAML · invited</option>
-                                </select></label>
-                        </fieldset>
-
-                        <fieldset class="rbac-invite-group" data-rbac-invite-group="role">
-                            <legend>Role</legend>
-                            <label class="studio-form-label"><span>Base role</span>
-                                <select class="console-input" @bind="_inviteRoleId">
-                                    @foreach (var role in (_overview?.Roles ?? Array.Empty<RbacRoleView>()))
-                                    {
-                                        <option value="@role.Id">@role.Name</option>
-                                    }
-                                </select></label>
-                            <div class="rbac-invite-grants" data-rbac-invite-grants>
-                                <span class="console-muted rbac-grants-caption">What this grants <small>derived from role definition</small></span>
-                                @if (SelectedRole is { } selected)
-                                {
-                                    <ul class="rbac-grants-list">
-                                        @foreach (var grant in selected.Grants.Where(g => !g.IsNotGranted))
-                                        {
-                                            <li><span class="console-status console-state-success rbac-grant-dot">●</span> @PermissionLabel(grant.Permission)@(string.IsNullOrWhiteSpace(grant.Qualifier) ? null : $" · {grant.Qualifier}")</li>
-                                        }
-                                        @{
-                                            var denied = selected.Grants
-                                                .Where(g => g.IsNotGranted)
-                                                .Select(g => PermissionLabel(g.Permission).ToLowerInvariant())
-                                                .ToArray();
-                                        }
-                                        @if (denied.Length > 0)
-                                        {
-                                            <li class="console-muted rbac-grants-deny">— no @string.Join(" · no ", denied)</li>
-                                        }
-                                    </ul>
-                                }
-                            </div>
-                        </fieldset>
-
-                        <fieldset class="rbac-invite-group" data-rbac-invite-group="scope">
-                            <legend>Scope</legend>
-                            <div class="rbac-invite-scope">
-                                <span class="console-muted">Environments</span>
-                                <label class="rbac-check"><input type="checkbox" @bind="_scopeDev" @bind:after="OnInviteEdit" /> dev</label>
-                                <label class="rbac-check"><input type="checkbox" @bind="_scopeStaging" @bind:after="OnInviteEdit" /> staging</label>
-                                <label class="rbac-check"><input type="checkbox" @bind="_scopeProd" @bind:after="OnInviteEdit" /> prod</label>
-                                <ValidationMessageInline FieldKey="@RbacInviteFieldKeys.Scope" State="_inviteValidation" />
-                            </div>
-                            <div class="rbac-invite-scope">
-                                <span class="console-muted">Content scope (optional)</span>
-                                <label class="rbac-check"><input type="radio" name="rbac-content-scope" checked /> All content in chosen envs</label>
-                                <label class="rbac-check"><input type="radio" name="rbac-content-scope" /> Only specific items…</label>
-                            </div>
-                        </fieldset>
-
-                        <fieldset class="rbac-invite-group" data-rbac-invite-group="limits">
-                            <legend>Limits</legend>
-                            <label class="studio-form-label"><span>Expires</span>
-                                <select class="console-input" @bind="_inviteExpires">
-                                    <option value="in 30 days · renew required">in 30 days · renew required</option>
-                                    <option value="no expiry">no expiry</option>
-                                </select></label>
-                            <label class="rbac-check"><input type="checkbox" @bind="_inviteMfaRequired" /> MFA required</label>
-                            <label class="studio-form-label"><span>IP allowlist</span>
-                                <input class="console-input" placeholder="(none · global)" @bind="_inviteIpAllowlist" @bind:after="OnInviteEdit" />
-                                <ValidationMessageInline FieldKey="@RbacInviteFieldKeys.IpAllowlist" State="_inviteValidation" /></label>
-                        </fieldset>
-
-                        @if (_inviteValidation.HasBlockingClientErrors)
-                        {
-                            <div class="console-validation-summary" data-rbac-invite-validation="blocking" role="alert">
-                                <p class="console-kicker">Resolve before inviting</p>
-                                <ul>
-                                    @foreach (var error in _inviteValidation.Summary.Where(e => e.IsBlocking))
-                                    {
-                                        <li>@error.Message</li>
-                                    }
-                                </ul>
-                            </div>
-                        }
-
-                        <p class="rbac-invite-callout" data-rbac-invite-callout>
-                            Invitation creates a scoped role binding. Revoke or narrow scope any time. Every change is audited.
-                        </p>
-                    </div>
-                    <footer class="rbac-invite-foot">
-                        <button class="console-button console-button-secondary" type="button" @onclick="CloseInvite">Cancel</button>
-                        @* Invite send / template-save have no honua-server mutation contract (the RBAC
-                           projection is read-only, honua-server#1162). The drawer remains a live scoped-invite
-                           preview with client-side validation, but the write actions are honestly disabled
-                           rather than shipping clickable no-ops (Charter §11). *@
-                        <button class="console-button console-button-secondary" type="button" disabled
-                                title="Saving invite templates is managed on honua-server; not available from this read-only view.">Save as template</button>
-                        <button class="console-button" type="button" data-rbac-invite-send disabled
-                                title="Sending invitations is managed on honua-server; not available from this read-only view.">Send invite</button>
-                    </footer>
+                <footer class="console-action-row access-modal-footer">
+                    <button class="console-button console-button-secondary" type="button" @onclick="CloseModals">Close</button>
+                </footer>
                 </ConsoleOverlayFocusTrap>
-            }
+            </div>
         </div>
     }
-    else
-    {
-        <ConsoleStateView HeadingLevel="2" Kind="empty"
-                          Kicker="Access (RBAC)"
-                          Title="No users to show"
-                          Message="The environment returned no users for this scope." />
-    }
+
+    <ConsoleConfirmDialog @key="_generation" @ref="_confirm" />
 </section>
-
-@code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
-    private RenderFragment HeaderActions => @<text>
-            @* Membership/invitations are a read-only projection of honua-server's RBAC contract
-               (honua-server#1162) — there is no roster-export or invite-mutation surface, so the
-               write/export controls are honestly disabled rather than shipping clickable no-ops
-               (Charter §11). Re-enable when a server-side export/invite contract lands. *@
-            <button class="console-button console-button-secondary" type="button" disabled
-                    title="Roster export is managed on honua-server; not available from this read-only view.">Export CSV</button>
-            <button class="console-button"
-                    type="button"
-                    data-rbac-invite-open
-                    @onclick="OpenInvite"
-                    disabled="@(!(_membership?.CanInvite ?? false))">+ Invite</button>
-
-    </text>;
-
-}

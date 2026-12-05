@@ -68,7 +68,8 @@ public sealed class OperateObjectStoragePageTests
         Assert.Contains("s3:GetBucketLocation", manual, StringComparison.Ordinal);
         Assert.Contains("s3:GetBucketRequestPayment", manual, StringComparison.Ordinal);
         Assert.Contains("arn:aws:s3:::imagery-2026", manual, StringComparison.Ordinal);
-        Assert.Contains("Connections__ObjectStorage__QuickCreateTemplateUrl", manual, StringComparison.Ordinal);
+        Assert.DoesNotContain("Connections__ObjectStorage__QuickCreateTemplateUrl", manual, StringComparison.Ordinal);
+        Assert.Contains("CloudFormation role template URL", manual, StringComparison.Ordinal);
         Assert.False(page.Find("[data-object-storage-create]").HasAttribute("disabled"));
     }
 
