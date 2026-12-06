@@ -262,5 +262,6 @@ public sealed class OperateWorkflowEvidenceNavigationTests
         public Task<StudioWorkflowDryRunResult> DryRunAsync(StudioWorkflowPackageDraft draft, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<StudioWorkflowPublishResult> PublishAsync(StudioWorkflowPackageDraft draft, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<StudioWorkflowRunHistory> ListRunHistoryAsync(string contentItemId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<StudioWorkflowBindingState?> ChangePublicationAsync(StudioWorkflowPublicationChange change, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

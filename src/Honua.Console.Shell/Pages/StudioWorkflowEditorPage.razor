@@ -546,8 +546,12 @@
                 <section id="workflow-history" class="console-panel workflow-run-history" aria-label="Workflow run history">
                     <div class="workflow-section-heading">
                         <p class="console-kicker">Run history</p>
-                        <h2>Queued, Running, Failed, Succeeded</h2>
+                        <h2>Publications</h2>
                     </div>
+                    @if (_publicationIssue is not null)
+                    {
+                        <p class="console-status console-state-danger" role="alert" data-publication-issue>@_publicationIssue</p>
+                    }
                     @if (_runHistory?.BindingState is not null)
                     {
                         <p class="console-status">@_runHistory.BindingState.Detail</p>
@@ -591,6 +595,10 @@
                                             <dd><a href="@Navigation.ToConsoleLinkHref(run.ProvenanceUrl)">Workflow history</a></dd>
                                         }
                                     </dl>
+                                    @if (IsPublication(run))
+                                    {
+                                        @PublicationActions(run)
+                                    }
                                     @if (run.Artifacts.Count > 0)
                                     {
                                         <ul class="workflow-compact-list">
@@ -782,9 +790,7 @@
         await RefreshRunHistoryAsync();
     }
 
-    // Loads the execution history for the saved workflow so the editor surfaces queued/running/failed/
-    // succeeded runs, rejected rows, artifacts, and provenance links (#17). A never-saved draft has no content
-    // item, so this short-circuits to an empty history rather than probing the server.
+    // A never-saved draft has no content item, so this short-circuits to an empty history rather than probing the server.
     private async Task RefreshRunHistoryAsync()
     {
         if (_draft is null || string.IsNullOrWhiteSpace(_draft.ContentItemId))
@@ -986,6 +992,52 @@
 
     private static string DescribeRunStatus(StudioWorkflowRunHistoryEntry run) =>
         StudioWorkflowRunStatus.IsFailure(run.Status) ? "Failed" : run.Status;
+
+    private string? _publicationIssue;
+    private string? _publicationPendingDelete;
+
+    private static bool IsPublication(StudioWorkflowRunHistoryEntry run) =>
+        !string.IsNullOrWhiteSpace(run.PublicationId)
+        && string.Equals(run.RunId, run.PublicationId, StringComparison.Ordinal);
+
+    private RenderFragment PublicationActions(StudioWorkflowRunHistoryEntry run) => @<div class="console-action-row" data-publication-actions="@run.PublicationId">
+        @if (_publicationPendingDelete == run.PublicationId)
+        {
+            <span>Delete this publication and its schedule?</span>
+            <button type="button" class="console-button console-button-danger console-button-small" disabled="@_busy"
+                    data-publication-delete-confirm @onclick="() => ChangePublicationAsync(new(run.PublicationId, StudioWorkflowPublicationAction.Delete))">Delete</button>
+            <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_busy"
+                    @onclick="() => _publicationPendingDelete = null">Keep</button>
+        }
+        else
+        {
+            var disabled = string.Equals(run.Status, StudioWorkflowRunStatus.Disabled, StringComparison.Ordinal);
+            <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_busy"
+                    data-publication-toggle="@(disabled ? "enable" : "disable")"
+                    @onclick="() => ChangePublicationAsync(new(run.PublicationId, disabled ? StudioWorkflowPublicationAction.Enable : StudioWorkflowPublicationAction.Disable))">
+                @(disabled ? "Enable" : "Disable")
+            </button>
+            <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_busy"
+                    data-publication-delete @onclick="() => _publicationPendingDelete = run.PublicationId">Delete…</button>
+        }
+    </div>;
+
+    private async Task ChangePublicationAsync(StudioWorkflowPublicationChange change)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var issue = await Workflows.ChangePublicationAsync(change);
+            _publicationIssue = issue?.Detail;
+            _publicationPendingDelete = null;
+            await RefreshRunHistoryAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
     private static bool HasDryRunJobEvidence(StudioWorkflowDryRunResult dryRun) =>
         !string.IsNullOrWhiteSpace(dryRun.OperateJobUrl) &&

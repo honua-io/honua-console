@@ -44,4 +44,8 @@ public interface IStudioWorkflowPackageClient
         string contentItemId,
         CancellationToken cancellationToken = default);
 
+    // Returns null when the change was applied, otherwise the reason it was not.
+    Task<StudioWorkflowBindingState?> ChangePublicationAsync(
+        StudioWorkflowPublicationChange change,
+        CancellationToken cancellationToken = default);
 }

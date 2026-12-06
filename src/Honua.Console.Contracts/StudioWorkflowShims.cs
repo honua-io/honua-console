@@ -282,6 +282,11 @@ public sealed record WorkflowPublication
         new Dictionary<string, string>();
 }
 
+public sealed record SetWorkflowPublicationStatusRequest
+{
+    [JsonPropertyName("status")] public WorkflowPublicationStatus Status { get; init; }
+}
+
 public sealed record WorkflowPublicationRunResult
 {
     [JsonPropertyName("publicationId")] public string PublicationId { get; init; } = string.Empty;
@@ -433,6 +438,14 @@ public interface IWorkflowPackageApiClient
         RunWorkflowPublicationRequest request,
         CancellationToken cancellationToken = default);
 
+    Task<WorkflowEndpointResult<WorkflowPublication>> SetPublicationStatusAsync(
+        string publicationId,
+        WorkflowPublicationStatus status,
+        CancellationToken cancellationToken = default);
+
+    Task<WorkflowEndpointResult<WorkflowPublication>> DeletePublicationAsync(
+        string publicationId,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class HttpWorkflowPackageApiClient : IWorkflowPackageApiClient, IDisposable
@@ -606,6 +619,27 @@ public sealed class HttpWorkflowPackageApiClient : IWorkflowPackageApiClient, ID
             "POST /api/v1/console/workflow-publications/{publicationId}/runs",
             cancellationToken);
     }
+
+    public Task<WorkflowEndpointResult<WorkflowPublication>> SetPublicationStatusAsync(
+        string publicationId,
+        WorkflowPublicationStatus status,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<SetWorkflowPublicationStatusRequest, WorkflowPublication>(
+            HttpMethod.Post,
+            $"{ConsoleRoot}/workflow-publications/{Uri.EscapeDataString(publicationId)}/status",
+            new SetWorkflowPublicationStatusRequest { Status = status },
+            "POST /api/v1/console/workflow-publications/{publicationId}/status",
+            cancellationToken);
+
+    public Task<WorkflowEndpointResult<WorkflowPublication>> DeletePublicationAsync(
+        string publicationId,
+        CancellationToken cancellationToken = default) =>
+        SendAsync<object, WorkflowPublication>(
+            HttpMethod.Delete,
+            $"{ConsoleRoot}/workflow-publications/{Uri.EscapeDataString(publicationId)}",
+            null,
+            "DELETE /api/v1/console/workflow-publications/{publicationId}",
+            cancellationToken);
 
     public void Dispose() => _httpClient.Dispose();
 
