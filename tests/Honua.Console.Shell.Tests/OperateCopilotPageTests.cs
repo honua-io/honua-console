@@ -209,6 +209,56 @@ public sealed partial class OperateCopilotPageTests
     }
 
     [Fact]
+    public void AcknowledgeCallsTheServerAndRefreshesTheList()
+    {
+        using var ctx = new BunitContext();
+        var client = new StubOpsFindingsClient
+        {
+            List = OperateSectionResult<OpsFindingsListResponse>.Allowed(BuildList()),
+            AcknowledgeResult = OperateSectionResult<OpsFindingAcknowledgeResponse>.Allowed(new OpsFindingAcknowledgeResponse
+            {
+                FindingId = "platform-release-skew-abc123",
+                AcknowledgedBy = "admin"
+            })
+        };
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(client);
+        ctx.Services.AddSingleton<IConsoleOpsAutonomyClient>(UnsupportedAutonomy());
+        ctx.Services.AddSingleton<IConsoleProposalsClient>(NoProposals());
+
+        var page = ctx.Render<OperateCopilotPage>();
+
+        Assert.Empty(page.FindAll("[data-acknowledge-finding='gp-queue-idle-def456']"));
+        page.Find("[data-acknowledge-finding='platform-release-skew-abc123']").Click();
+
+        Assert.Equal("platform-release-skew-abc123", Assert.Single(client.AcknowledgeCalls));
+        Assert.Equal(2, client.ListCalls);
+        Assert.Contains("Finding acknowledged", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AcknowledgeFailureKeepsTheListAndShowsTheServerMessage()
+    {
+        using var ctx = new BunitContext();
+        var client = new StubOpsFindingsClient
+        {
+            List = OperateSectionResult<OpsFindingsListResponse>.Allowed(BuildList()),
+            AcknowledgeResult = OperateSectionResult<OpsFindingAcknowledgeResponse>.Denied(
+                OperateSectionStatus.Unavailable,
+                "Acknowledgements need the PostgreSQL control-plane store.")
+        };
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(client);
+        ctx.Services.AddSingleton<IConsoleOpsAutonomyClient>(UnsupportedAutonomy());
+        ctx.Services.AddSingleton<IConsoleProposalsClient>(NoProposals());
+
+        var page = ctx.Render<OperateCopilotPage>();
+        page.Find("[data-acknowledge-finding='platform-release-skew-abc123']").Click();
+
+        Assert.Equal(1, client.ListCalls);
+        Assert.Contains("control-plane store", page.Markup, StringComparison.Ordinal);
+        Assert.NotNull(page.Find("[data-acknowledge-finding='platform-release-skew-abc123']"));
+    }
+
+    [Fact]
     public void AutonomySurfaceRendersGuardrailsGraduationEvidenceAndCausalAudit()
     {
         using var ctx = new BunitContext();
@@ -738,7 +788,12 @@ public sealed partial class OperateCopilotPageTests
         public OperateSectionResult<OpsFindingProposeResponse> ProposeResult { get; init; } =
             OperateSectionResult<OpsFindingProposeResponse>.Denied(OperateSectionStatus.Unavailable, "n/a");
 
+        public OperateSectionResult<OpsFindingAcknowledgeResponse> AcknowledgeResult { get; init; } =
+            OperateSectionResult<OpsFindingAcknowledgeResponse>.Denied(OperateSectionStatus.Unavailable, "n/a");
+
         public List<string> ProposeCalls { get; } = [];
+
+        public List<string> AcknowledgeCalls { get; } = [];
 
         public int ListCalls { get; private set; }
 
@@ -752,6 +807,12 @@ public sealed partial class OperateCopilotPageTests
         {
             ProposeCalls.Add(findingId);
             return Task.FromResult(ProposeResult);
+        }
+
+        public Task<OperateSectionResult<OpsFindingAcknowledgeResponse>> AcknowledgeAsync(string findingId, CancellationToken cancellationToken = default)
+        {
+            AcknowledgeCalls.Add(findingId);
+            return Task.FromResult(AcknowledgeResult);
         }
     }
 

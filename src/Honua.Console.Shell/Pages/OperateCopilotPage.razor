@@ -436,6 +436,17 @@
                             </a>
                         </section>
                     }
+
+                    @if (CanAcknowledge(finding))
+                    {
+                        <div class="console-action-row">
+                            <button type="button" class="console-button console-button-secondary"
+                                    disabled="@_busy" data-acknowledge-finding="@finding.Id"
+                                    @onclick="() => AcknowledgeAsync(finding.Id)">
+                                Acknowledge
+                            </button>
+                        </div>
+                    }
                 </article>
             }
         </div>
@@ -1066,6 +1077,37 @@
         {
             _busy = false;
         }
+    }
+
+    private static bool CanAcknowledge(OpsFindingView finding) =>
+        finding.Severity.State is "critical" or "warning";
+
+    private async Task AcknowledgeAsync(string findingId)
+    {
+        if (_busy || string.IsNullOrEmpty(findingId))
+        {
+            return;
+        }
+
+        _busy = true;
+        OperateSectionResult<OpsFindingAcknowledgeResponse> result;
+        try
+        {
+            result = await Findings.AcknowledgeAsync(findingId);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (result.IsAllowed || result.Status == OperateSectionStatus.Missing)
+        {
+            await LoadAsync(clearNotice: false);
+        }
+
+        _notice = result.IsAllowed
+            ? "Finding acknowledged. Honua stops reminding about it until it recurs or gets worse."
+            : result.Message;
     }
 
     // The propose outcome statuses honua-server serializes (OperationGatewayOutcome ->

@@ -120,6 +120,44 @@ public sealed partial class ConsoleOpsFindingsClientTests
     }
 
     [Fact]
+    public async Task AcknowledgePostsToTheFindingAcknowledgeRouteWithTheOperatorBearer()
+    {
+        var handler = new RecordingHandler(_ => JsonResponse(
+            new OpsFindingAcknowledgeResponse
+            {
+                FindingId = "slo-burn/tiles",
+                AcknowledgedAt = DateTimeOffset.Parse("2026-12-05T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture),
+                AcknowledgedBy = "admin"
+            },
+            OpsFindingsJsonContext.Default.OpsFindingAcknowledgeResponse));
+        var client = CreateClient(handler, sessions: BearerSessions());
+
+        var result = await client.AcknowledgeAsync("slo-burn/tiles");
+
+        Assert.Equal(OperateSectionStatus.Allowed, result.Status);
+        Assert.Equal("admin", result.Value!.AcknowledgedBy);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.EndsWith(
+            "/api/v1/admin/observability/findings/slo-burn%2Ftiles/acknowledge",
+            request.RequestUri!.AbsoluteUri,
+            StringComparison.Ordinal);
+        Assert.NotNull(request.Headers.Authorization);
+    }
+
+    [Fact]
+    public async Task AcknowledgeOfAFindingNoLongerOpenMapsToMissingForRefresh()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        var client = CreateClient(handler, sessions: BearerSessions());
+
+        var result = await client.AcknowledgeAsync("cleared-finding");
+
+        Assert.Equal(OperateSectionStatus.Missing, result.Status);
+        Assert.Contains("no longer open", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ListNoProfileReturnsMissingBindingWithoutCallingServer()
     {
         var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
