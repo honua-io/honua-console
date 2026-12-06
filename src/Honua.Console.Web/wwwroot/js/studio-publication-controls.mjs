@@ -3,13 +3,47 @@ import { capturedProcessFetch } from './cookie-workspace-transport.mjs';
 import { publishedMapPath, nativeViewerConnection, legacyViewerConnection } from './published-map-viewer.mjs';
 
 import { studioAuthority, studioResourceId as id } from './studio-workspace-authority.mjs';
-const audiences = new Set(['personal', 'team', 'organization', 'public']);
+const audienceReach = ['personal', 'team', 'organization', 'public'];
+const audiences = new Set(audienceReach);
+const sameId = (left, right) => typeof left === 'string' && typeof right === 'string' && left.toLowerCase() === right.toLowerCase();
+
+/**
+ * Reads an item's live publication through the native resolver, which reports the route's visibility.
+ * Candidate routes come from the last publication this browser confirmed and the item's publication badge;
+ * a candidate counts only when the resolver answers for the same item.
+ */
+export function nativeLivePublicationReader({ apiBase = globalThis.honuaConsoleApiBase,
+    authorize = () => globalThis.honuaConsoleCaptureResourceAuthorization?.(), fetchImpl = globalThis.fetch } = {}) {
+    return async (version, knownRoute) => {
+        if (typeof apiBase !== 'string' || !apiBase.endsWith('/')) return null;
+        const authorization = await authorize();
+        if (typeof authorization !== 'function') return null;
+        const read = async path => {
+            const decision = authorization(new URL(path, apiBase).href);
+            if (decision?.api !== true) return null;
+            const response = await fetchImpl(decision.url, { method: 'GET', headers: { ...decision.headers, Accept: 'application/json' },
+                credentials: decision.credentials, redirect: 'error', cache: 'no-store' });
+            return response.ok ? (await response.json())?.data ?? null : null;
+        };
+        const resolve = async route => {
+            const artifact = await read(`api/v1/studio/published/${publishedMapPath(route).slice('/maps/published/'.length)}`);
+            return sameId(artifact?.itemId, version.itemId) && audiences.has(artifact.visibility)
+                ? { route: artifact.route, visibility: artifact.visibility } : null;
+        };
+        const known = knownRoute ? await resolve(knownRoute) : null;
+        if (known) return known;
+        const items = await read(`api/v1/studio/content-items?q=${encodeURIComponent(version.packageKey ?? '')}&limit=100`);
+        const badgeRoute = items?.items?.find?.(item => sameId(item?.itemId, version.itemId))?.publication?.routePath;
+        return typeof badgeRoute === 'string' && badgeRoute !== knownRoute ? resolve(badgeRoute) : null;
+    };
+}
 const terminal = receipt => ['accepted', 'rejected', 'approval-rejected', 'approval-failed', 'approval-cancelled', 'approval-rolled-back'].includes(receipt?.status);
 
 /** Retains submission identity before dispatch, including across a document reload. No credentials are stored. */
 export class StudioPublicationSession {
-    constructor(app, { storage = app.workspace?.storage, uuid = () => crypto.randomUUID(), readProposal } = {}) {
-        this.app = app; this.storage = storage; this.uuid = uuid;
+    constructor(app, { storage = app.workspace?.storage, uuid = () => crypto.randomUUID(), readProposal,
+        readLivePublication = nativeLivePublicationReader() } = {}) {
+        this.app = app; this.storage = storage; this.uuid = uuid; this.readLivePublication = readLivePublication;
         this.readProposal = readProposal ?? (async proposalId => {
             const binding = () => app.workspaceProcessBinding ?? app.workspaceCookieBinding;
             const request = capturedProcessFetch(binding(), { current: binding });
@@ -104,12 +138,36 @@ export class StudioPublicationSession {
         if (!current()) throw new Error('The selected map or session changed.');
         return definition;
     }
+    liveKey(itemId) { return `honua.studio.live-publication.${encodeURIComponent(JSON.stringify([this.authority(), itemId]))}`; }
+    retainedLive(itemId) {
+        try {
+            const intent = JSON.parse(this.storage.getItem(this.liveKey(itemId)) ?? 'null');
+            return this.validInput({ intent }) ? intent : null;
+        } catch { return null; }
+    }
+    // The live route and audience a republish starts from: the resolver's answer, else this browser's last confirmed publication.
+    async livePublication(version) {
+        const retained = this.retainedLive(version.itemId);
+        let verified = null;
+        try { verified = await this.readLivePublication(version, retained?.route); } catch { verified = null; }
+        return verified && this.validInput({ intent: verified }) ? verified : retained;
+    }
+    // Changes a republish would make to the live publication that a builder must confirm.
+    republishChanges(intent) {
+        const live = this.reviewed?.live;
+        if (!live) return [];
+        const changes = [];
+        if (intent?.route !== live.route) changes.push('route');
+        if (audienceReach.indexOf(intent?.visibility) < audienceReach.indexOf(live.visibility)) changes.push('audience');
+        return changes;
+    }
     async review(versionId) {
         if (this.read()) throw new Error('Resolve the original publication before starting another.');
         const context = this.viewContext();
         const version = await this.app.reviewWorkspacePublication(versionId);
+        const live = await this.livePublication(version);
         if (context !== this.viewContext()) throw new Error('The selected map or session changed during review.');
-        this.reviewed = { version, context };
+        this.reviewed = { version, context, live };
         return version;
     }
     submit(input) {
@@ -121,6 +179,8 @@ export class StudioPublicationSession {
             const canonical = { intent: { route: input.intent?.route, visibility: input.intent?.visibility },
                 ...(input.warningAcknowledgement ? { warningAcknowledgement: input.warningAcknowledgement } : {}) };
             if (!this.validInput(canonical)) throw new Error('Choose an audience and a local publication route beginning with /.');
+            if (this.republishChanges(canonical.intent).length > 0 && input.confirmedLiveChanges !== true)
+                throw new Error('Confirm the change to the live publication before publishing.');
             const version = reviewed.version;
             const record = { schemaVersion: 1, context: this.context(), draftId: this.app.workspaceDraftIdentity.draftId,
                 itemId: version.itemId, versionId: version.versionId, contentHash: version.contentHash,
@@ -213,6 +273,7 @@ export class StudioPublicationSession {
     acknowledge() {
         const record = this.read();
         if (!record || !this.bound(record) || !terminal(record.receipt)) throw new Error('The original publication has not reached a confirmed outcome.');
+        if (record.receipt.status === 'accepted') this.storage.setItem(this.liveKey(record.itemId), JSON.stringify(record.input.intent));
         for (const { key, record: original } of this.legacyEntries())
             if (original.commandId === record.commandId) this.storage.removeItem(key);
         this.storage.removeItem(this.key());
@@ -260,6 +321,11 @@ export function mountStudioPublicationControls({ app, host, status }) {
     sourceAccess.id = `studio-publication-source-access-${++sourceAccessSequence}`;
     sourceAccess.dataset.publicationSourceAccess = '';
     sourceAccess.textContent = 'Publishing a public map does not change access to its source services. Anonymous viewers cannot see layers that require sign-in. Review service access before publishing.';
+    const liveChange = document.createElement('input'); liveChange.type = 'checkbox';
+    liveChange.dataset.publicationConfirmLiveChange = '';
+    const liveChangeField = document.createElement('label'); liveChangeField.dataset.publicationLiveChange = '';
+    const liveChangeText = document.createElement('span');
+    liveChangeField.append(liveChange, ' ', liveChangeText);
     const warning = document.createElement('textarea');
     warning.maxLength = 2000; warning.setAttribute('aria-label', 'Validation warning acknowledgement');
     const warningField = document.createElement('label'); warningField.append('Acknowledge the validation warnings ', warning);
@@ -282,7 +348,7 @@ export function mountStudioPublicationControls({ app, host, status }) {
     publish.className = 'console-button';
     const fields = document.createElement('div'); fields.className = 'publish-field-grid'; fields.append(routeField, audienceField);
     const actions = document.createElement('div'); actions.className = 'console-action-row'; actions.append(publish, cancel);
-    form.append(summary, fields, sourceAccess, diagnostics, warningField, actions);
+    form.append(summary, fields, liveChangeField, sourceAccess, diagnostics, warningField, actions);
     section.append(notice, form, refresh, retry, acknowledge, inbox, audienceActions, definitionOutput);
     const canvas = host.querySelector('[data-studio-mount]');
     if (canvas) canvas.before(section); else host.append(section);
@@ -337,6 +403,12 @@ export function mountStudioPublicationControls({ app, host, status }) {
             } else form.hidden = !hasReview;
         } catch (error) { section.hidden = false; notice.textContent = error.message; }
         if (definition.hidden) definitionPreview.clear();
+        const changes = form.hidden ? [] : session.republishChanges({ route: route.value.trim(), visibility: audience.value });
+        liveChangeField.hidden = changes.length === 0; liveChange.required = !liveChangeField.hidden;
+        if (liveChangeField.hidden) liveChange.checked = false;
+        liveChangeText.textContent = changes.length === 0 ? '' : `I understand this changes the live publication: ${[
+            changes.includes('route') ? `its route moves from ${session.reviewed.live.route}, so the current link stops working` : '',
+            changes.includes('audience') ? 'fewer people will be able to see it' : ''].filter(Boolean).join(' and ')}.`;
         sourceAccess.hidden = form.hidden || audience.value !== 'public';
         if (sourceAccess.hidden) audience.removeAttribute('aria-describedby');
         else audience.setAttribute('aria-describedby', sourceAccess.id);
@@ -355,9 +427,11 @@ export function mountStudioPublicationControls({ app, host, status }) {
         event.preventDefault();
         if (!form.reportValidity() || !hasReview) return;
         void run(() => session.submit({ intent: { route: route.value.trim(), visibility: audience.value },
+            confirmedLiveChanges: liveChange.checked,
             ...(warning.value.trim() ? { warningAcknowledgement: warning.value.trim() } : {}) }));
     });
     audience.addEventListener('change', update);
+    route.addEventListener('input', update);
     retry.addEventListener('click', () => void run(() => session.retry()));
     refresh.addEventListener('click', () => void run(() => session.refresh()));
     acknowledge.addEventListener('click', () => void run(() => { session.acknowledge(); hasReview = false; }));
@@ -371,8 +445,10 @@ export function mountStudioPublicationControls({ app, host, status }) {
                 if (!current()) return;
                 hasReview = true;
                 summary.textContent = `Publish saved version ${version.versionNumber} of ${version.packageKey}. Later draft edits are not included.`;
-                route.value = version.envelope?.publicationIntent?.route || '';
-                audience.value = audiences.has(version.envelope?.publicationIntent?.visibility) ? version.envelope.publicationIntent.visibility : 'personal';
+                const intent = session.reviewed?.live ?? version.envelope?.publicationIntent;
+                route.value = intent?.route || '';
+                audience.value = audiences.has(intent?.visibility) ? intent.visibility : 'personal';
+                liveChange.checked = false;
                 warning.value = ''; warningField.hidden = version.validation?.status !== 'warning';
                 warning.required = !warningField.hidden;
                 diagnostics.replaceChildren();
