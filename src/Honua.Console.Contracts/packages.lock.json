@@ -4,19 +4,19 @@
     "net11.0": {
       "Honua.Sdk.Admin": {
         "type": "Direct",
-        "requested": "[2.2.0, )",
-        "resolved": "2.2.0",
-        "contentHash": "O98jXwCx4VDx7TrLpSCHjkmPlTLMDvEcQrblkFRMhUtXuHngfqRg1ssET47XbMCcmYCycDcJG06OuFW2c0o3ag==",
+        "requested": "[6.4.0, )",
+        "resolved": "6.4.0",
+        "contentHash": "387S0RgFUcqI4JC4ZmHkOzl6vBybwMpXSy+okn3HiLcltPZ0mKf90mZQPgT0KPZLasYpLNSEr9CsDquxvAVYHQ==",
         "dependencies": {
-          "Honua.Sdk.Abstractions": "2.2.0",
+          "Honua.Sdk.Abstractions": "6.4.0",
           "Microsoft.Extensions.Http": "10.0.7",
           "Microsoft.Extensions.Http.Resilience": "10.5.0"
         }
       },
       "Honua.Sdk.Abstractions": {
         "type": "Transitive",
-        "resolved": "2.2.0",
-        "contentHash": "QC8C0CwgBsTkPiqtxhb2dZ72EQ9OVyK73RldRyLsKhyA6NKKXt9uBUktH73uxNN6PYum6zwcAGiQ589jbToOTg=="
+        "resolved": "6.4.0",
+        "contentHash": "ziCSPM+UYxgVF0dqpnxL4Fh0Aobpnv3Qi1qumgxzURVO6gWwZp7+wrpNJLudumS6UOxYX94xZWA9pHB57nbDSQ=="
       },
       "Microsoft.Extensions.AmbientMetadata.Application": {
         "type": "Transitive",

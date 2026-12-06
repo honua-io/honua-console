@@ -65,11 +65,11 @@
                         <tr @key="row.AuditId" data-feed-row="@row.AuditId">
                             <td><time datetime="@row.Timestamp.ToString("O", CultureInfo.InvariantCulture)">@ConsoleTimestampFormatter.FormatDateTimeWithSeconds(row.Timestamp)</time></td>
                             <td data-feed-actor-kind="@actor.Kind">
-                                <span class="console-activity-feed-actor">@actor.Name</span>
+                                <span class="console-activity-feed-actor" title="@actor.Subject">@actor.Name</span>
                                 <span class="console-muted console-activity-feed-channel">@actor.Channel</span>
                             </td>
                             <td>
-                                @ConsoleActivityPresentation.Humanize(row.Action)
+                                @ConsoleActivityPresentation.ActionText(row)
                                 @if (ConsoleActivityPresentation.HasWarning(row))
                                 {
                                     <OperateStatusPill Label="@ConsoleActivityPresentation.Humanize(row.Outcome)" CssClass="console-state-warning" />

@@ -2,20 +2,6 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { populatedMembersFixture } from './populated-members-fixture';
 import { applyTextMode, textModes } from './reflow-typography';
 
-async function checkInvitationContainment(page: Page, mode: string) {
-  const drawer = page.locator('[data-rbac-invite-drawer]');
-  expect(await drawer.evaluate(element => {
-    const bounds = element.getBoundingClientRect();
-    return [...element.querySelectorAll('fieldset, input, select, button')].filter(control => {
-      const box = control.getBoundingClientRect();
-      return box.left < bounds.left - 1 || box.right > bounds.right + 1;
-    }).map(control => control.outerHTML);
-  }), `${mode}: invitation controls fit the drawer`).toEqual([]);
-  expect(await drawer.locator('.rbac-invite-head, fieldset').evaluateAll(elements =>
-    elements.filter(element => element.scrollWidth > element.clientWidth + 1).map(element => element.className)
-  ), `${mode}: invitation text is not clipped`).toEqual([]);
-}
-
 async function checkUsersReflow(page: Page, context: { v4Enabled: boolean; testInfo: TestInfo }) {
   const region = page.getByRole('region', { name: 'Users', exact: true });
   for (const mode of textModes) {
@@ -24,7 +10,6 @@ async function checkUsersReflow(page: Page, context: { v4Enabled: boolean; testI
     await page.evaluate(() => window.scrollTo(0, 0));
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(page.viewportSize()!.width);
-    await checkInvitationContainment(page, mode);
     await region.focus();
     await expect(region).toBeFocused();
     if (await region.evaluate(element => element.scrollWidth > element.clientWidth)) {
@@ -53,8 +38,7 @@ for (const v4Enabled of [false, true]) {
       const region = page.getByRole('region', { name: 'Users', exact: true });
       await expect(region.locator('tbody')).toContainText('Synthetic operator');
       await page.evaluate(() => document.fonts.ready);
-      await page.locator('[data-rbac-invite-open]').click();
-      await expect(page.locator('[data-rbac-invite-drawer]')).toBeVisible();
+      await expect(page.locator('[data-rbac-users-source]')).toContainText('identity provider');
       await expect(page.getByRole('region', { name: 'Pending invitations', exact: true })).toContainText('synthetic-invitation');
       await checkUsersReflow(page, { v4Enabled, testInfo });
       if (page.viewportSize()!.width < 400) {

@@ -48,7 +48,7 @@ public sealed class ConsoleSettingsV4Tests
         var page = context.Render<OperateSettingsPage>();
         Assert.Contains(state, page.Markup);
         Assert.Contains("Settings could not be read.", page.Markup);
-        Assert.Contains("GET /api/v1/admin/version", page.Markup);
+        Assert.DoesNotContain("/api/v1/admin/version", page.Markup);
         Assert.Contains("No server is bound.", page.Markup);
         Assert.DoesNotContain("Unrelated Services diagnostic.", page.Markup);
         Assert.Empty(page.FindAll("[data-server-info-table]"));
@@ -233,7 +233,7 @@ public sealed class ConsoleSettingsV4Tests
         Assert.Equal(2, reads);
         Assert.Empty(page.FindAll("[data-connection-notice],[data-server-info-empty],[data-server-info-table]"));
         Assert.Contains("forbidden", page.Markup);
-        Assert.Contains("GET /api/v1/admin/version", page.Markup);
+        Assert.DoesNotContain("/api/v1/admin/version", page.Markup);
         Assert.Contains("Settings access is denied.", page.Markup);
         Assert.DoesNotContain("Unrelated Services diagnostic.", page.Markup);
     }

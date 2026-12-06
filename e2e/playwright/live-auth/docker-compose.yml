@@ -56,7 +56,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   honua-server:
-    image: ${HONUA_LIVE_AUTH_SERVER_IMAGE:-ghcr.io/honua-io/honua-server:nightly-20260711}
+    image: ${HONUA_LIVE_AUTH_SERVER_IMAGE:-ghcr.io/honua-io/honua-server:nightly-1a1c097}
     # The postgis image restarts postgres once during first-run init, after
     # pg_isready already reports ready; retry the preflight instead of dying.
     restart: on-failure:5
@@ -74,12 +74,6 @@ services:
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=honua;Username=honua;Password=honua
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=honua;Username=honua;Password=honua
       Security__ConnectionEncryption__MasterKey: console-live-auth-proof-master-key-0123456789
-      # The server's fixed-window rate limiter shares ONE counter bucket per client
-      # IP across ALL rate-limited endpoints while enforcing each endpoint's own
-      # limit. The Console host funnels every operator through one IP, so ordinary
-      # page traffic exhausts the 5/min authorize-url allowance and 429s the sign-in
-      # bootstrap. Disable it for the proof; flagged as a deployment consideration.
-      RateLimiting__Enabled: "false"
       # Shared-origin routing: the server's OIDC redirect_uri is built from the
       # PUBLIC base URL, which is the CONSOLE origin — not the server's own origin.
       PUBLIC_BASE_URL: http://127.0.0.1:5274

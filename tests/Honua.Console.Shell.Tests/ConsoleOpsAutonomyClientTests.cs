@@ -6,6 +6,7 @@ using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Security;
 using Honua.Console.Shell.Services;
+using OpsAutonomySettingsResponse = Honua.Sdk.Admin.Models.OpsAutonomySettingsResponse;
 
 namespace Honua.Console.Shell.Tests;
 

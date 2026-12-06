@@ -85,7 +85,7 @@
             <ConsoleStateView HeadingLevel="2" Kind="missing"
                               Kicker="@(versions.State ?? "Missing binding")"
                               Title="Branch versions are not bound"
-                              Message="@DescribeBinding(versions.Detail, versions.Contract)" />
+                              Message="@DescribeBinding(versions.Detail)" />
         }
         else
         {
@@ -459,8 +459,5 @@
     private string ConflictsHref(string versionGuid) =>
         Navigation.ToConsoleHref($"/operate/versions/{Uri.EscapeDataString(_serviceId ?? string.Empty)}/{Uri.EscapeDataString(versionGuid)}/conflicts");
 
-    private static string DescribeBinding(string? detail, string? contract) =>
-        string.IsNullOrWhiteSpace(contract)
-            ? detail ?? "No server binding is configured."
-            : $"{detail} (contract: {contract})";
+    private static string DescribeBinding(string? detail) => detail ?? "No server binding is configured.";
 }

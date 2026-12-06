@@ -269,8 +269,7 @@ jobs:
           path: artifacts/catalog-preview/api-keys-*
           if-no-files-found: error
 
-      - name: Verify Settings presentation (quarantined, honua-io/honua-console#1253)
-        continue-on-error: true
+      - name: Verify Settings presentation
         run: node e2e/playwright/settings-preview.mjs
 
       - name: Upload Settings presentation evidence

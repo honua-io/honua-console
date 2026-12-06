@@ -23,7 +23,10 @@ public sealed class ConsoleNavigationRenderTests
         var shell = context.Render<ConsoleLayout>();
         Assert.Equal(expectedHome, shell.Find(".console-topbar-brand").GetAttribute("href"));
         Assert.Equal(expectedHome + "environments", shell.Find("[data-workspace-header-target]").GetAttribute("href"));
-        Assert.Equal(expectedHome + "support", shell.Find(".console-help-link").GetAttribute("href"));
+        Assert.Equal(expectedHome + "support", shell.Find("[data-help-support]").GetAttribute("href"));
+        Assert.Equal("https://honua.io/docs/", shell.Find("[data-help-documentation]").GetAttribute("href"));
+        Assert.Equal("_blank", shell.Find("[data-help-documentation]").GetAttribute("target"));
+        Assert.StartsWith("Console ", shell.Find("[data-help-version]").TextContent);
         Assert.All(shell.FindAll(".console-topnav a, .console-contextbar a"), link =>
             Assert.StartsWith(expectedHome, link.GetAttribute("href")));
         var manager = context.Services.GetRequiredService<NavigationManager>();
@@ -88,7 +91,7 @@ public sealed class ConsoleNavigationRenderTests
         Assert.Equal("Honua Console", navigation.Find(".console-topbar-brand strong").TextContent);
         Assert.Equal("/", navigation.Find(".console-topbar-brand").GetAttribute("href"));
         Assert.Equal("/environments", navigation.Find("[data-workspace-header-target]").GetAttribute("href"));
-        Assert.Equal("/support", navigation.Find(".console-help-link").GetAttribute("href"));
+        Assert.Equal("/support", navigation.Find("[data-help-menu] [data-help-support]").GetAttribute("href"));
         Assert.Equal("console-conversation-drawer", navigation.Find("[data-conversation-toggle]").GetAttribute("aria-controls"));
         Assert.Equal(enabled ? 2 : 0, navigation.FindAll(".console-help-link svg, .console-conversation-toggle svg").Count);
         Assert.Equal(["Data", "Studio", "Catalogs", "Operate", "Access", "Settings"],
@@ -115,6 +118,7 @@ public sealed class ConsoleNavigationRenderTests
             Assert.Equal("Help", help.TextContent.Trim());
             Assert.Empty(conversation.Children);
             Assert.Empty(help.Children);
+            Assert.Equal("SUMMARY", help.TagName);
         }
         var flag = enabled.ToString().ToLowerInvariant();
         CatalogAdminPreview.Capture($"navigation-v4-{flag}", $"<div class=\"console-shell\" data-console-v4=\"{flag}\">{navigation.Find(".console-topbar").OuterHtml}<main id=\"console-main\" class=\"console-main\" tabindex=\"-1\">{heading.Markup}<h2>Workspace</h2>{panel.Markup}</main></div>");

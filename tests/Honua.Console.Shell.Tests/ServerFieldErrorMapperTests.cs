@@ -1,4 +1,4 @@
-using Honua.Sdk.Studio.Packages;
+using Honua.Sdk.Studio.Content;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Validation;
@@ -16,14 +16,14 @@ public sealed class ServerFieldErrorMapperTests
             new StudioValidationDiagnostic
             {
                 Code = "studio.map.initial-view.bbox.order",
-                Severity = StudioPackageDiagnosticSeverity.Blocker,
+                Severity = StudioContentDiagnosticSeverity.Blocker,
                 Path = "/map/initialView/bbox",
                 Message = "minX must be <= maxX",
             },
             new StudioValidationDiagnostic
             {
                 Code = "studio.note",
-                Severity = StudioPackageDiagnosticSeverity.Info,
+                Severity = StudioContentDiagnosticSeverity.Info,
                 Path = "/map/title",
                 Message = "Consider a clearer title",
             },
@@ -140,7 +140,7 @@ public sealed class ServerFieldErrorMapperTests
             new StudioValidationDiagnostic
             {
                 Code = "bbox.order",
-                Severity = StudioPackageDiagnosticSeverity.Error,
+                Severity = StudioContentDiagnosticSeverity.Error,
                 Path = "/map/initialView/bbox",
                 Message = "bad",
             },

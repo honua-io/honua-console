@@ -78,19 +78,6 @@ public sealed record OpsAutonomyPolicyResponse
     public bool? AuditChainVerified { get; init; }
 }
 
-public sealed record OpsAutonomySettingsResponse
-{
-    // When set, every rule is forced to propose-only.
-    [JsonPropertyName("killSwitchEnabled")]
-    public bool KillSwitchEnabled { get; init; }
-
-    [JsonPropertyName("updatedAt")]
-    public DateTimeOffset? UpdatedAt { get; init; }
-
-    [JsonPropertyName("updatedBy")]
-    public string? UpdatedBy { get; init; }
-}
-
 public sealed record OpsAutonomyTrackRecordResponse
 {
     [JsonPropertyName("proposalsRaised")]
@@ -141,7 +128,7 @@ public sealed record OpsAutonomySettingsUpdateRequest
     PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(OpsAutonomyPolicyListResponse))]
 [JsonSerializable(typeof(OpsAutonomyPolicyResponse))]
-[JsonSerializable(typeof(OpsAutonomySettingsResponse))]
+[JsonSerializable(typeof(Honua.Sdk.Admin.Models.OpsAutonomySettingsResponse))]
 [JsonSerializable(typeof(OpsAutonomyPolicyUpdateRequest))]
 [JsonSerializable(typeof(OpsAutonomySettingsUpdateRequest))]
 public sealed partial class OpsAutonomyJsonContext : JsonSerializerContext;

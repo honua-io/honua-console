@@ -155,6 +155,38 @@ public sealed class ConsoleOpsHealthClientTests
         Assert.True(view.AlertDispatch.HasDeadLetters);
     }
 
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(199L)]
+    public void IdleCacheIsNeutralAndNotABreach(long? lookups)
+    {
+        var view = OpsHealthDataSource.Map(new OpsHealthSnapshotResponse
+        {
+            GeneratedAt = DateTimeOffset.Parse("2026-06-06T10:00:00Z"),
+            OverallStatus = "Healthy",
+            Database = new OpsDatabaseResponse { CacheHitRatio = 0, CacheLookups = lookups }
+        });
+
+        Assert.True(view.Database.CacheHitRatio.Status.IsNeutral);
+        Assert.Equal("Not enough traffic yet", view.Database.CacheHitRatio.DisplayValue);
+        Assert.Equal(0, view.BreachCount);
+    }
+
+    [Fact]
+    public void LowCacheRatioWithTrafficWarnsButIsNotAServingBreach()
+    {
+        var view = OpsHealthDataSource.Map(new OpsHealthSnapshotResponse
+        {
+            GeneratedAt = DateTimeOffset.Parse("2026-06-06T10:00:00Z"),
+            OverallStatus = "Healthy",
+            Database = new OpsDatabaseResponse { CacheHitRatio = 0.1, CacheLookups = 5000 }
+        });
+
+        Assert.Equal("warning", view.Database.CacheHitRatio.Status.NormalizedState);
+        Assert.Equal(0, view.BreachCount);
+        Assert.Empty(view.Breaches);
+    }
+
     [Fact]
     public void MapperMarksMissingSectionsNeutralWithoutFabrication()
     {

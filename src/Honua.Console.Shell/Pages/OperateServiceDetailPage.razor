@@ -382,7 +382,7 @@
             <div class="service-role-custom-row">
                 <input class="console-input"
                        type="text"
-                       placeholder="Add custom role name…"
+                       placeholder="Role name, for example gis-editors"
                        @bind="_customReadRoleInput"
                        @bind:event="oninput"
                        data-allowed-roles-custom />
@@ -392,6 +392,10 @@
                         @onclick="AddCustomReadRole"
                         data-allowed-roles-add>Add</button>
             </div>
+            @if (!_allowAnonymous && ServiceReadAccessWarning.Describe(SelectedReadRoles, _catalogRoleNames) is { } readWarning)
+            {
+                <p class="console-state-warning" role="status" data-allowed-roles-warning>@readWarning</p>
+            }
         </fieldset>
 
         <fieldset class="service-role-picker" data-allowed-write-roles-picker>
@@ -427,7 +431,7 @@
             <div class="service-role-custom-row">
                 <input class="console-input"
                        type="text"
-                       placeholder="Add custom role name…"
+                       placeholder="Role name, for example gis-editors"
                        @bind="_customWriteRoleInput"
                        @bind:event="oninput"
                        data-allowed-write-roles-custom />

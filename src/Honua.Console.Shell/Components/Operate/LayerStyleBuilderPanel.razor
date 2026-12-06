@@ -84,7 +84,7 @@ else
             <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="@LayerStyleBuilderHelpers.StateKind(binding.State)"
                               Kicker="@binding.State"
                               Title="@LayerStyleBuilderHelpers.StateTitle(binding.State)"
-                              Message="@(binding.Detail + " (contract: " + binding.Contract + ")")" />
+                              Message="@binding.Detail" />
             @if (binding.State == OperateLayerStyleBindingState.Unavailable)
             {
                 <div class="console-action-row">
@@ -143,7 +143,7 @@ else
                 <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="@LayerStyleBuilderHelpers.StateKind(saveBinding.State)"
                                   Kicker="@saveBinding.State"
                                   Title="@LayerStyleBuilderHelpers.SaveStateTitle(saveBinding.State)"
-                                  Message="@(saveBinding.Detail + " (contract: " + saveBinding.Contract + ")")" />
+                                  Message="@saveBinding.Detail" />
             }
             else if (_saveResult is { Succeeded: true, Warning: { } warning })
             {

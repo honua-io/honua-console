@@ -282,6 +282,11 @@ public sealed class OperateObjectStoragePageTests
         Assert.Contains("2 KB", page.Find("[data-objects-file='ortho/2026/a.tif']").TextContent, StringComparison.Ordinal);
         Assert.Contains("Other", page.Find("[data-objects-file='ortho/2026/notes.txt']").TextContent, StringComparison.Ordinal);
         Assert.NotNull(page.Find("[data-objects-truncated]"));
+        Assert.DoesNotContain("can be used as a source", page.Markup, StringComparison.Ordinal);
+        var cogServing = page.Find("[data-objects-cog-serving]").TextContent;
+        Assert.Contains("Web Mercator (EPSG:3857) on the Web Mercator tile grid", cogServing, StringComparison.Ordinal);
+        Assert.Contains("says why and how to fix", cogServing, StringComparison.Ordinal);
+        Assert.DoesNotContain("GDAL", page.Markup, StringComparison.Ordinal);
         var trail = page.FindAll("[data-objects-breadcrumb] a").Select(link => link.TextContent).ToArray();
         Assert.Equal(["Bucket root", "ortho", "2026"], trail);
         V4PagePreview.Capture("operate-connection-objects", page.Markup);

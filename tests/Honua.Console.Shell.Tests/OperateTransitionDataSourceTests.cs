@@ -338,11 +338,11 @@ public sealed partial class OperateTransitionDataSourceTests
         }
 
         Assert.Contains("Server Capability States", connectionHtml, StringComparison.Ordinal);
-        Assert.Contains("GET /api/v1/admin/connections", connectionHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("/api/v1/admin/connections", connectionHtml, StringComparison.Ordinal);
         Assert.Contains("Server Capability States", html, StringComparison.Ordinal);
-        Assert.Contains("GET /api/v1/admin/metadata/resources", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("/api/v1/admin/metadata/resources", html, StringComparison.Ordinal);
         Assert.Contains("Server Capability States", serviceHtml, StringComparison.Ordinal);
-        Assert.Contains("GET /api/v1/admin/services", serviceHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("/api/v1/admin/services", serviceHtml, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -61,6 +61,12 @@
     {
         <OperateHealthKpiStrip View="_view" />
 
+        <p id="health-breaches" class="console-muted" role="status" data-health-breaches="@_view.BreachCount">
+            @(_view.Breaches.Count == 0
+                ? "Nothing is breaching."
+                : $"What is breaching: {string.Join(", ", _view.Breaches)}.")
+        </p>
+
         <nav class="operate-section-nav" aria-label="Ops health sections">
             <a href="#serving-latency">Serving latency</a>
             <a href="#geoprocessing">Geoprocessing</a>
@@ -82,7 +88,7 @@
                 {
                     <span class="console-status console-state-warning">SLO breach on one or more protocols</span>
                     <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")" data-health-drilldown="serving-latency">
-                        Investigate in Copilot Findings
+                        Investigate in Findings
                     </a>
                 }
             </div>
@@ -195,7 +201,7 @@
                 @if (_view.AlertDispatch.Status.IsBreach)
                 {
                     <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")" data-health-drilldown="alert-dispatch">
-                        Investigate in Copilot Findings
+                        Investigate in Findings
                     </a>
                 }
             </div>

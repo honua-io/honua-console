@@ -78,7 +78,9 @@
                     @if (_browserAuth?.SupportsPasswordSignIn == true)
                     {
                         <p class="console-muted console-signin-local-note" data-signin-breakglass>
-                            Sign in with the admin password.
+                            @(_providers.Count > 0
+                                ? "Use a password only when your identity provider is unavailable."
+                                : "Sign in with the admin password.")
                         </p>
                         <label class="console-field">
                             <span>Password</span>

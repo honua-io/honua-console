@@ -113,7 +113,7 @@ public sealed class ConsoleSupportPortalClientTests
         Assert.Equal(OperateSectionStatus.Unsupported, fleet.Status);
         Assert.Equal(OperateSectionStatus.Unsupported, tickets.Status);
         Assert.Equal(OperateSectionStatus.Unsupported, preflight.Status);
-        Assert.Contains("HonuaSupport:BaseUrl", advisories.Message);
+        Assert.Contains("supportPortalBffBaseUrl", advisories.Message);
     }
 
     private static HttpResponseMessage RespondByPath(HttpRequestMessage request) =>

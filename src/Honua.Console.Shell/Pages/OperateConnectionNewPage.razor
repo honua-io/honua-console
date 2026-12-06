@@ -178,6 +178,7 @@
                         {
                             <text>Honua builds the secret reference automatically (e.g. <code>@SecretExample</code>).</text>
                         }
+                        <text> The server only reads references its operator allows (the <code>Security__RequestSecretReferences</code> settings); nothing is allowed by default. On an AWS Launch Stack install, Secrets Manager secrets under the stack's <code>ConnectionSecretPrefix</code> are allowed.</text>
                     </small>
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.SecretReference" State="_validation" />
                 </label>

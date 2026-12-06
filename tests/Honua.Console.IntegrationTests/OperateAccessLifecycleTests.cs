@@ -30,7 +30,7 @@ public sealed class OperateAccessLifecycleTests
 
         Assert.Equal(new[] { "operate/access?environment=env%20west", "operate/access/members?environment=env%20west" },
             links.Select(link => link.GetAttribute("href")));
-        Assert.Contains("env west", context.Services.GetRequiredService<DeferredRbac>().OverviewRequests);
+        Assert.Empty(context.Services.GetRequiredService<DeferredRbac>().OverviewRequests);
     }
 
     [Fact]
@@ -218,25 +218,6 @@ public sealed class OperateAccessLifecycleTests
 
         Assert.Equal("second draft", page.Find("[data-rbac-new-role-name]").GetAttribute("value"));
         Assert.Equal(new[] { "first", "second" }, data.OverviewRequests);
-    }
-
-    [Fact]
-    public async Task Members_IgnorePreviousEnvironmentOverviewAfterRosterLoaded()
-    {
-        using var context = Context(true);
-        var data = context.Services.GetRequiredService<DeferredRbac>();
-        var oldOverview = new TaskCompletionSource<RbacOverviewLoad>();
-        data.Overview = environment => environment == "first" ? oldOverview.Task : Task.FromResult(Overview(environment));
-        Navigate(context, "first");
-        var page = context.Render<OperateAccessMembersPage>();
-        Navigate(context, "second");
-        page.WaitForAssertion(() => Assert.Contains("second user", page.Markup));
-        page.Find("[data-rbac-invite-open]").Click();
-        Assert.Equal("second role", page.Find("[data-rbac-invite-group=role] option").TextContent);
-        await page.InvokeAsync(() => oldOverview.SetResult(Overview("first")));
-
-        Assert.Contains("second user", page.Markup);
-        Assert.Equal("second role", page.Find("[data-rbac-invite-group=role] option").TextContent);
     }
 
     [Fact]

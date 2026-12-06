@@ -58,17 +58,28 @@ public sealed class ConsolePresentationTests
     }
 
     [Theory]
-    [InlineData("/operate/geoprocessing/job-1", true)]
-    [InlineData("/operate/deploy?operationId=op-1", true)]
-    [InlineData("/catalog/map-1?tab=versions", true)]
-    [InlineData("/studio/map", false)]
-    [InlineData("/operate/folders/transport", true)]
-    [InlineData("/operate/scenes", false)]
-    [InlineData("/operate/settings", true)]
-    [InlineData("/operate/settings/api-keys", true)]
-    [InlineData("/operate/services-unrelated", false)]
-    public void FocusedPresentationUsesRouteBoundaries(string path, bool expected) =>
-        Assert.Equal(expected, ConsolePresentation.IsFocusedRoute(path));
+    [InlineData("/operate/resources/import")]
+    [InlineData("/operate/resources/x")]
+    [InlineData("/studio")]
+    [InlineData("/studio/form")]
+    public void SignedInRoutesShowNoPreviewBannerOrPreviewNavigationTag(string path)
+    {
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.AddConsoleNotifications();
+        context.Services.AddSingleton(new CatalogAdminOptions());
+        context.Services.AddSingleton<ConsoleAgentContextRegistry>();
+        context.Services.AddSingleton<IConsoleProductMode>(new ConfiguredConsoleProductMode(ConsoleProductMode.Full));
+        context.Services.AddSingleton<IConsoleCapabilityManifest>(ConsoleCapabilityManifest.FromConfigurationList(null));
+        context.AddAuthorization().SetAuthorized("synthetic-operator");
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo(path);
+
+        var page = context.Render<ConsoleLayout>();
+
+        Assert.Empty(page.FindAll("[data-focused-preview]"));
+        Assert.DoesNotContain("outside the focused", page.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(page.FindAll("#console-primary small"), tag => tag.TextContent.Trim() == "Preview");
+    }
 
     [Fact]
     public void InvalidModeIsAConfigurationError() => Assert.Throws<ArgumentException>(() => new ConsolePresentation("admin"));

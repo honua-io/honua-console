@@ -3,6 +3,7 @@ using System.Globalization;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Sdk.Admin.Models;
+using AdminApiKeyResponse = Honua.Console.Contracts.AdminApiKeyResponse;
 
 namespace Honua.Console.Shell.Services;
 

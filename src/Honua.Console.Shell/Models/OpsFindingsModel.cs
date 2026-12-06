@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Honua.Console.Contracts;
 
 namespace Honua.Console.Shell.Models;
@@ -19,6 +20,10 @@ public sealed record OpsFindingView(
 {
     public bool HasAction => RecommendedAction is not null;
 
+    public bool IsOpen => Severity.State is "critical" or "warning";
+
+    public string RuleLabel => OpsFindingsMapper.Humanize(Rule);
+
     public string InvestigateHref => string.IsNullOrWhiteSpace(OperationId)
         ? $"{OperateObservabilityRoutes.Observability}#events"
         : CorrelationIdRoutes.Resolve(CorrelationIdKind.OperationId, OperationId);
@@ -28,7 +33,7 @@ public sealed record OpsFindingView(
 
 public sealed record OpsFindingAcknowledgement(string AcknowledgedAt, string AcknowledgedBy);
 
-public sealed record OpsFindingSubjectRow(string Label, string Value);
+public sealed record OpsFindingSubjectRow(string Label, string Value, string? FullValue = null);
 
 public sealed record OpsFindingActionView(
     string Kind,
@@ -37,8 +42,10 @@ public sealed record OpsFindingActionView(
     bool AutoSafe,
     int BlastRadius);
 
-public static class OpsFindingsMapper
+public static partial class OpsFindingsMapper
 {
+    private static readonly char[] _identifierSeparators = ['/', ':'];
+
     public static IReadOnlyList<OpsFindingView> Map(OpsFindingsListResponse response)
     {
         ArgumentNullException.ThrowIfNull(response);
@@ -55,7 +62,7 @@ public static class OpsFindingsMapper
             string.IsNullOrWhiteSpace(finding.Rule) ? "(unknown rule)" : finding.Rule!,
             severity,
             string.IsNullOrWhiteSpace(finding.Severity) ? severity.Label : finding.Severity!,
-            string.IsNullOrWhiteSpace(finding.Title) ? "(untitled finding)" : finding.Title!,
+            string.IsNullOrWhiteSpace(finding.Title) ? "(untitled finding)" : ReadableTitle(finding.Title!),
             finding.Explanation ?? string.Empty,
             FormatTimestamp(finding.DetectedAt),
             finding.DetectedAt,
@@ -85,7 +92,7 @@ public static class OpsFindingsMapper
         }
 
         var rows = new List<OpsFindingSubjectRow>(6);
-        AddRow(rows, "Target", subject.TargetId);
+        AddTargetRow(rows, subject.TargetId);
         AddRow(rows, "Workload", subject.WorkloadId);
         AddRow(rows, "Channel", subject.Channel);
         AddRow(rows, "Operation", subject.OperationId);
@@ -93,6 +100,39 @@ public static class OpsFindingsMapper
         AddRow(rows, "Protocol", subject.Protocol);
         return rows;
     }
+
+    public static int CountOpen(IEnumerable<OpsFindingView> findings) => findings.Count(finding => finding.IsOpen);
+
+    public static string Humanize(string identifier)
+    {
+        var words = identifier.Replace('-', ' ').Replace('_', ' ').Trim();
+        if (words.Length == 0) return identifier;
+        words = SloWord().Replace(words, "SLO");
+        return char.ToUpperInvariant(words[0]) + words[1..];
+    }
+
+    public static string ShortName(string identifier)
+    {
+        var trimmed = identifier.TrimEnd(_identifierSeparators);
+        var last = trimmed.LastIndexOfAny(_identifierSeparators);
+        return last < 0 || last == trimmed.Length - 1 ? trimmed : trimmed[(last + 1)..];
+    }
+
+    private static string ReadableTitle(string title) =>
+        DiagnosisToken().Replace(title, match => Humanize(match.Groups["name"].Value).ToLowerInvariant());
+
+    private static void AddTargetRow(List<OpsFindingSubjectRow> rows, string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target)) return;
+        var shortName = ShortName(target);
+        rows.Add(new OpsFindingSubjectRow("Resource", shortName, shortName == target ? null : target));
+    }
+
+    [GeneratedRegex(@"\bslo\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SloWord();
+
+    [GeneratedRegex(@"\b[a-z]+:(?<name>[a-z0-9]+(?:_[a-z0-9]+)+)\b")]
+    private static partial Regex DiagnosisToken();
 
     private static void AddRow(List<OpsFindingSubjectRow> rows, string label, string? value)
     {
@@ -111,7 +151,7 @@ public static class OpsFindingsMapper
             "warning" => new OperateStatus("warning", "Warning: a condition that may degrade service if unaddressed."),
             "info" => new OperateStatus("info", "Informational: an observation with no urgency."),
             null or "" => new OperateStatus("unknown", "Severity not reported."),
-            _ => new OperateStatus("info", severity!)
+            _ => new OperateStatus("unknown", severity!)
         };
 
     private static string FormatTimestamp(DateTimeOffset timestamp) =>

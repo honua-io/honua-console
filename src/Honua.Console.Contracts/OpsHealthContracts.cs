@@ -228,6 +228,9 @@ public sealed class OpsDatabaseResponse
     [JsonPropertyName("cacheHitRatio")]
     public double CacheHitRatio { get; set; }
 
+    [JsonPropertyName("cacheLookups")]
+    public long? CacheLookups { get; set; }
+
     [JsonPropertyName("errorRate")]
     public double ErrorRate { get; set; }
 }

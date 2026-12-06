@@ -100,7 +100,7 @@ public sealed class HonuaAdminOperateHttpClientPipelineTests
     {
         var outcome = await SendAsync(call, ScriptedHttpHandler.Returning(HttpStatusCode.NotFound));
 
-        AssertIssue(outcome, new("Unsupported", "The Honua server does not expose this admin API contract.", 404));
+        AssertIssue(outcome, new("Unsupported", "This server version does not offer this feature.", 404));
     }
 
     [Theory]

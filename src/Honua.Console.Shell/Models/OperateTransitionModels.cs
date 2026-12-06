@@ -50,7 +50,7 @@ public sealed record OperateCapabilityState(
             surface,
             issue.State,
             issue.Contract,
-            issue.StatusCode is null ? issue.Detail : $"{issue.Detail} HTTP {issue.StatusCode.Value.ToString(CultureInfo.InvariantCulture)}.")
+            issue.StatusCode is null || issue.State == "Unsupported" ? issue.Detail : $"{issue.Detail} HTTP {issue.StatusCode.Value.ToString(CultureInfo.InvariantCulture)}.")
         {
             StatusCode = issue.StatusCode,
             Retryable = issue.Receipt?.Retryable ?? false,
@@ -169,6 +169,8 @@ public sealed record OperateServiceDetail(
     public string? PublicName { get; init; }
     public string? Description { get; init; }
     public IReadOnlyList<string> FolderMutationIssues { get; init; } = [];
+    // Null when the server did not report the service's access policy.
+    public bool? AnonymousRead { get; init; }
     public int? ReportedLayerCount { get; init; }
     public int LayerCount => ReportedLayerCount ?? Layers.Count;
     public string? PublicServiceName => FolderId is not null && string.IsNullOrWhiteSpace(FolderName) ? null : PublicName ?? Name;

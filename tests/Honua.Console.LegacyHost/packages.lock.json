@@ -46,24 +46,24 @@
       },
       "Honua.Sdk.Abstractions": {
         "type": "Transitive",
-        "resolved": "2.2.0",
-        "contentHash": "QC8C0CwgBsTkPiqtxhb2dZ72EQ9OVyK73RldRyLsKhyA6NKKXt9uBUktH73uxNN6PYum6zwcAGiQ589jbToOTg=="
+        "resolved": "6.4.0",
+        "contentHash": "ziCSPM+UYxgVF0dqpnxL4Fh0Aobpnv3Qi1qumgxzURVO6gWwZp7+wrpNJLudumS6UOxYX94xZWA9pHB57nbDSQ=="
       },
       "Honua.Sdk.Admin": {
         "type": "Transitive",
-        "resolved": "2.2.0",
-        "contentHash": "O98jXwCx4VDx7TrLpSCHjkmPlTLMDvEcQrblkFRMhUtXuHngfqRg1ssET47XbMCcmYCycDcJG06OuFW2c0o3ag==",
+        "resolved": "6.4.0",
+        "contentHash": "387S0RgFUcqI4JC4ZmHkOzl6vBybwMpXSy+okn3HiLcltPZ0mKf90mZQPgT0KPZLasYpLNSEr9CsDquxvAVYHQ==",
         "dependencies": {
-          "Honua.Sdk.Abstractions": "2.2.0",
+          "Honua.Sdk.Abstractions": "6.4.0",
           "Microsoft.Extensions.Http.Resilience": "10.5.0"
         }
       },
       "Honua.Sdk.Studio": {
         "type": "Transitive",
-        "resolved": "2.2.0",
-        "contentHash": "nSk7QpbmBMWe8sUbnO1aHA/Lae/4GESiBJfGvtnKhyO9yG4cyfx57Bn1b9AvFi7qyrNq+1v8VIM/kr20TP9CQw==",
+        "resolved": "6.4.0",
+        "contentHash": "R4+RfRPmGkRn3/5PeDm0koLiMvh/cEHBIJf5CQC2uLhYa3O0QzjoxixGC0fdqZk33sGitG7dk25AunzruAah7w==",
         "dependencies": {
-          "Honua.Sdk.Abstractions": "2.2.0",
+          "Honua.Sdk.Abstractions": "6.4.0",
           "Microsoft.Extensions.Http.Resilience": "10.5.0"
         }
       },
@@ -178,14 +178,14 @@
       "honua.console.contracts": {
         "type": "Project",
         "dependencies": {
-          "Honua.Sdk.Admin": "[2.2.0, )"
+          "Honua.Sdk.Admin": "[6.4.0, )"
         }
       },
       "honua.console.shell": {
         "type": "Project",
         "dependencies": {
           "Honua.Console.Contracts": "[1.0.0, )",
-          "Honua.Sdk.Studio": "[2.2.0, )"
+          "Honua.Sdk.Studio": "[6.4.0, )"
         }
       }
     }

@@ -1,5 +1,6 @@
 using Honua.Console.Contracts;
 using Honua.Sdk.Admin.Models;
+using AdminApiKeyResponse = Honua.Console.Contracts.AdminApiKeyResponse;
 
 namespace Honua.Console.IntegrationTests;
 

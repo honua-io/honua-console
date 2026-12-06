@@ -177,31 +177,18 @@ public sealed partial class ShareManagePageRenderTests
     }
 
     [Fact]
-    public void ShareManage_MintPublicLink_SurfacesOneTimeSecret()
+    public void ShareManage_HidesTokenMintingAndEmbedEnablingUntilAVisitorCanUseThem()
     {
-        var data = new FakeShareDataSource
-        {
-            Load = new ShareAccessLoad(PublicShare(tier: "public-link", publicLinkEnabled: false, embedEnabled: false, canShare: true, canEmbed: true), []),
-            Command = new ShareCommandResult(
-                PublicShare(tier: "public-link", publicLinkEnabled: true, embedEnabled: false, canShare: true, canEmbed: true),
-                new ShareMintedSecret("public-link", "tok-2", "opaque-secret-once", null, null),
-                null,
-                [])
-        };
+        var share = PublicShare(tier: "public-link", publicLinkEnabled: false, embedEnabled: true, canShare: true, canEmbed: true);
+        var page = Render(new FakeShareDataSource { Load = new ShareAccessLoad(share, []) }, itemId: "item-1");
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-share-link-minting-hidden]")), TimeSpan.FromSeconds(5));
 
-        var page = Render(data, itemId: "item-1");
-        page.WaitForAssertion(
-            () => Assert.Contains("data-share-panel=\"public-link\"", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-
-        // Submit the mint form via its submit button.
-        page.Find("[data-share-panel='public-link'] button[type='submit']").Click();
-
-        page.WaitForAssertion(
-            () => Assert.Contains("data-share-minted=\"public-link\"", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-        Assert.Contains("opaque-secret-once", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("shown only once", page.Markup, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("input[type='datetime-local']"));
+        Assert.DoesNotContain("Mint", page.Markup, StringComparison.Ordinal);
+        page.Find("[data-share-tab='embed']").Click();
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-share-embed-unavailable]")), TimeSpan.FromSeconds(5));
+        Assert.DoesNotContain("Enable map embed", page.Markup, StringComparison.Ordinal);
+        Assert.Single(page.FindAll("[data-share-panel='embed'] button"), button => button.TextContent.Trim() == "Disable embedding");
     }
 
     [Theory]
@@ -298,29 +285,6 @@ public sealed partial class ShareManagePageRenderTests
     }
 
     [Fact]
-    public void ShareManage_PastExpiry_ShowsInlineError_AndDisablesMint()
-    {
-        var data = new FakeShareDataSource
-        {
-            Load = new ShareAccessLoad(PublicShare(tier: "public-link", publicLinkEnabled: false, embedEnabled: false, canShare: true, canEmbed: true), [])
-        };
-
-        var page = Render(data, itemId: "item-1");
-        page.WaitForAssertion(
-            () => Assert.Contains("data-share-panel=\"public-link\"", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-
-        // A past expiry is rejected by the client future-date rule.
-        var past = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-ddTHH:mm:ss");
-        page.Find("[data-share-panel='public-link'] input[type='datetime-local']").Change(past);
-
-        page.WaitForAssertion(
-            () => Assert.Contains("Expiry must be in the future", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-        Assert.True(page.Find("[data-share-panel='public-link'] button[type='submit']").HasAttribute("disabled"));
-    }
-
-    [Fact]
     public void ShareManage_MalformedItemId_ShowsInlineError_AndDisablesOpen()
     {
         var data = new FakeShareDataSource
@@ -341,38 +305,6 @@ public sealed partial class ShareManagePageRenderTests
         // The open-share button (first console-button in the heading form) is gated.
         var openButton = page.FindAll("button").First(b => b.TextContent.Contains("Open share access", StringComparison.Ordinal));
         Assert.True(openButton.HasAttribute("disabled"));
-    }
-
-    [Fact]
-    public void ShareManage_Editing_HostsGuard_AndMintClearsDirty()
-    {
-        var data = new FakeShareDataSource
-        {
-            Load = new ShareAccessLoad(PublicShare(tier: "public-link", publicLinkEnabled: false, embedEnabled: false, canShare: true, canEmbed: true), []),
-            Command = new ShareCommandResult(
-                PublicShare(tier: "public-link", publicLinkEnabled: true, embedEnabled: false, canShare: true, canEmbed: true),
-                new ShareMintedSecret("public-link", "tok-2", "opaque-secret-once", null, null),
-                null,
-                [])
-        };
-
-        var page = Render(data, itemId: "item-1");
-        page.WaitForAssertion(
-            () => Assert.Contains("data-share-panel=\"public-link\"", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-
-        // A future expiry edit marks the form dirty; the page hosts an <UnsavedChangesGuard/> while dirty.
-        var future = DateTime.UtcNow.AddDays(7).ToString("yyyy-MM-ddTHH:mm:ss");
-        page.Find("[data-share-panel='public-link'] input[type='datetime-local']").Change(future);
-
-        Assert.True(page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
-
-        // A successful mint returns the form to a clean baseline (and surfaces the one-time secret).
-        page.Find("[data-share-panel='public-link'] button[type='submit']").Click();
-        page.WaitForAssertion(
-            () => Assert.Contains("opaque-secret-once", page.Markup, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-        Assert.False(page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
     }
 
     private static void CapturePreview(IRenderedComponent<ShareManagePage> page, string tab, ConsoleV4Options options) =>
@@ -466,20 +398,20 @@ public sealed partial class ShareManagePageRenderTests
     {
         public ShareAccessLoad Load { get; set; } = new(null, []);
         public ShareCommandResult Command { get; set; } = new(null, null, null, []);
-        public Task<ShareCommandResult>? PendingMint { get; set; }
+        public Task<ShareCommandResult>? PendingCommand { get; set; }
         public Func<string, Task<ShareAccessLoad>>? LoadItem { get; init; }
 
         public Task<ShareAccessLoad> LoadAsync(string itemId, CancellationToken cancellationToken = default) =>
             LoadItem?.Invoke(itemId) ?? Task.FromResult(Load);
 
         public Task<ShareCommandResult> UpdateAccessTierAsync(string itemId, string accessTier, bool allowDependencyConflicts, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Command);
+            PendingCommand ?? Task.FromResult(Command);
 
         public Task<ShareCommandResult> PreviewDependenciesAsync(string itemId, string targetTier, CancellationToken cancellationToken = default) =>
             Task.FromResult(Command);
 
         public Task<ShareCommandResult> MintPublicLinkAsync(string itemId, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default) =>
-            PendingMint ?? Task.FromResult(Command);
+            Task.FromResult(Command);
 
         public Task<ShareCommandResult> RevokePublicLinkAsync(string itemId, string tokenId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Command);

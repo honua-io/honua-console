@@ -40,7 +40,7 @@
         @if (_loaded && _openFindings is null) { <small>@ReadStatus(_findingsStatus)</small> }
     </a>
 
-    <a class="ops-summary-tile" href="@ConsoleNavigation.ToConsoleHref("/operate/health")" data-summary-tile="breaches">
+    <a class="ops-summary-tile" href="@ConsoleNavigation.ToConsoleHref(OpsHealthView.BreachSummaryHref)" data-summary-tile="breaches">
         <span class="console-kicker">SLO breaches</span>
         <strong data-summary-value="breaches" class="@(_sloBreaches is > 0 ? "is-actionable" : null)">
             @(_loaded && _sloBreaches is { } breaches ? breaches.ToString(CultureInfo.InvariantCulture) : "—")
@@ -169,7 +169,7 @@
             "The findings read did not respond in time.", _lifetimeToken);
         if (_disposed) return;
         _findingsStatus = result.Status;
-        _openFindings = result.IsAllowed ? OpsFindingsMapper.Map(result.Value!).Count : null;
+        _openFindings = result.IsAllowed ? OpsFindingsMapper.CountOpen(OpsFindingsMapper.Map(result.Value!)) : null;
         if (result.IsAllowed) _lastFindingsReadUtc = _lastRefreshedAtUtc = DateTimeOffset.UtcNow;
     }
 
