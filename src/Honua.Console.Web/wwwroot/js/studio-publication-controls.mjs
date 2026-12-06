@@ -8,35 +8,28 @@ const audiences = new Set(audienceReach);
 const sameId = (left, right) => typeof left === 'string' && typeof right === 'string' && left.toLowerCase() === right.toLowerCase();
 
 /**
- * Reads an item's live publication through the native resolver, which reports the route's visibility.
- * Candidate routes come from the last publication this browser confirmed and the item's publication badge;
- * a candidate counts only when the resolver answers for the same item.
+ * Asks the native resolver whether a route is still this item's live publication and with which audience.
+ * Returns the live intent, null when the resolver says the route is not this item's live publication, or
+ * undefined when it cannot tell (no native API, no session, or an unavailable server).
  */
 export function nativeLivePublicationReader({ apiBase = globalThis.honuaConsoleApiBase,
     authorize = () => globalThis.honuaConsoleCaptureResourceAuthorization?.(), fetchImpl = globalThis.fetch } = {}) {
-    return async (version, knownRoute) => {
-        if (typeof apiBase !== 'string' || !apiBase.endsWith('/')) return null;
+    return async (version, route) => {
+        if (!route || typeof apiBase !== 'string' || !apiBase.endsWith('/')) return undefined;
         const authorization = await authorize();
-        if (typeof authorization !== 'function') return null;
-        const read = async path => {
-            const decision = authorization(new URL(path, apiBase).href);
-            if (decision?.api !== true) return null;
-            const response = await fetchImpl(decision.url, { method: 'GET', headers: { ...decision.headers, Accept: 'application/json' },
-                credentials: decision.credentials, redirect: 'error', cache: 'no-store' });
-            return response.ok ? (await response.json())?.data ?? null : null;
-        };
-        const resolve = async route => {
-            const artifact = await read(`api/v1/studio/published/${publishedMapPath(route).slice('/maps/published/'.length)}`);
-            return sameId(artifact?.itemId, version.itemId) && audiences.has(artifact.visibility)
-                ? { route: artifact.route, visibility: artifact.visibility } : null;
-        };
-        const known = knownRoute ? await resolve(knownRoute) : null;
-        if (known) return known;
-        const items = await read(`api/v1/studio/content-items?q=${encodeURIComponent(version.packageKey ?? '')}&limit=100`);
-        const badgeRoute = items?.items?.find?.(item => sameId(item?.itemId, version.itemId))?.publication?.routePath;
-        return typeof badgeRoute === 'string' && badgeRoute !== knownRoute ? resolve(badgeRoute) : null;
+        if (typeof authorization !== 'function') return undefined;
+        const decision = authorization(new URL(`api/v1/studio/published/${publishedMapPath(route).slice('/maps/published/'.length)}`, apiBase).href);
+        if (decision?.api !== true) return undefined;
+        const response = await fetchImpl(decision.url, { method: 'GET', headers: { ...decision.headers, Accept: 'application/json' },
+            credentials: decision.credentials, redirect: 'error', cache: 'no-store' });
+        if (response.status === 404) return null;
+        if (!response.ok) return undefined;
+        const artifact = (await response.json())?.data;
+        return sameId(artifact?.itemId, version.itemId) && audiences.has(artifact.visibility)
+            ? { route: artifact.route, visibility: artifact.visibility } : null;
     };
 }
+
 const terminal = receipt => ['accepted', 'rejected', 'approval-rejected', 'approval-failed', 'approval-cancelled', 'approval-rolled-back'].includes(receipt?.status);
 
 /** Retains submission identity before dispatch, including across a document reload. No credentials are stored. */
@@ -145,12 +138,15 @@ export class StudioPublicationSession {
             return this.validInput({ intent }) ? intent : null;
         } catch { return null; }
     }
-    // The live route and audience a republish starts from: the resolver's answer, else this browser's last confirmed publication.
+    // The live route and audience a republish starts from: this browser's last confirmed publication, checked
+    // against the resolver when it can answer. A route the resolver rules out is not offered.
     async livePublication(version) {
         const retained = this.retainedLive(version.itemId);
-        let verified = null;
-        try { verified = await this.readLivePublication(version, retained?.route); } catch { verified = null; }
-        return verified && this.validInput({ intent: verified }) ? verified : retained;
+        if (!retained) return null;
+        let verified;
+        try { verified = await this.readLivePublication(version, retained.route); } catch { verified = undefined; }
+        if (verified === undefined) return retained;
+        return verified && this.validInput({ intent: verified }) ? verified : null;
     }
     // Changes a republish would make to the live publication that a builder must confirm.
     republishChanges(intent) {
@@ -352,7 +348,7 @@ export function mountStudioPublicationControls({ app, host, status }) {
     section.append(notice, form, refresh, retry, acknowledge, inbox, audienceActions, definitionOutput);
     const canvas = host.querySelector('[data-studio-mount]');
     if (canvas) canvas.before(section); else host.append(section);
-    let busy = false, disposed = false, selectedContext, hasReview = false;
+    let busy = false, disposed = false, selectedContext, hasReview = false, confirmedChanges = '';
     const active = captured => {
         try { return !disposed && host.isConnected && app.isConnected && session.viewContext() === captured; }
         catch { return false; }
@@ -405,7 +401,7 @@ export function mountStudioPublicationControls({ app, host, status }) {
         if (definition.hidden) definitionPreview.clear();
         const changes = form.hidden ? [] : session.republishChanges({ route: route.value.trim(), visibility: audience.value });
         liveChangeField.hidden = changes.length === 0; liveChange.required = !liveChangeField.hidden;
-        if (liveChangeField.hidden) liveChange.checked = false;
+        if (changes.join() !== confirmedChanges) { liveChange.checked = false; confirmedChanges = changes.join(); }
         liveChangeText.textContent = changes.length === 0 ? '' : `I understand this changes the live publication: ${[
             changes.includes('route') ? `its route moves from ${session.reviewed.live.route}, so the current link stops working` : '',
             changes.includes('audience') ? 'fewer people will be able to see it' : ''].filter(Boolean).join(' and ')}.`;

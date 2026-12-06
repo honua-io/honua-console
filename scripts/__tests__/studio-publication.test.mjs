@@ -303,36 +303,34 @@ test('a republish starts from the live route and audience and confirms a moved r
     assert.equal(calls.at(-1).intent.route, '/parcels-v2');
 });
 
-test('the live publication comes from the resolver for the same item, else this browser\'s last confirmed publication', async () => {
-    const requests = [];
+test('the resolver confirms the retained live publication, rules out another item\'s route and keeps it when unreachable', async () => {
     const responses = {
-        'https://api.example/api/v1/studio/published/parcels': { data: { route: '/parcels', visibility: 'public', itemId: 'ITEM' } },
-        'https://api.example/api/v1/studio/content-items?q=map&limit=100': { data: { items: [
-            { itemId: 'other', publication: { routePath: '/elsewhere' } }, { itemId: 'item', publication: { routePath: '/parcels' } }] } },
-        'https://api.example/api/v1/studio/published/stale': { data: { route: '/stale', visibility: 'public', itemId: 'another-item' } },
+        'https://api.example/api/v1/studio/published/parcels': { status: 200, body: { data: { route: '/parcels', visibility: 'public', itemId: 'ITEM' } } },
+        'https://api.example/api/v1/studio/published/taken': { status: 200, body: { data: { route: '/taken', visibility: 'public', itemId: 'another-item' } } },
+        'https://api.example/api/v1/studio/published/down': { status: 503, body: {} },
     };
     const reader = nativeLivePublicationReader({ apiBase: 'https://api.example/',
         authorize: async () => Object.assign(url => ({ api: true, url, headers: {}, credentials: 'omit' }), { current: () => true }),
-        fetchImpl: async url => { requests.push(url); return responses[url]
-            ? { ok: true, json: async () => responses[url] } : { ok: false, status: 404 }; } });
+        fetchImpl: async url => { const response = responses[url] ?? { status: 404, body: {} };
+            return { ok: response.status === 200, status: response.status, json: async () => response.body }; } });
     const version = { itemId: 'item', packageKey: 'map' };
-
     assert.deepEqual(await reader(version, '/parcels'), { route: '/parcels', visibility: 'public' });
-    assert.deepEqual(await reader(version, '/stale'), { route: '/parcels', visibility: 'public' }, 'another item\'s route falls back to the badge');
-    assert.deepEqual(await reader(version, undefined), { route: '/parcels', visibility: 'public' });
-    assert.equal(await reader({ itemId: 'unpublished', packageKey: 'map' }, undefined), null);
-    assert.ok(requests.every(url => url.startsWith('https://api.example/api/v1/studio/')));
+    assert.equal(await reader(version, '/taken'), null);
+    assert.equal(await reader(version, '/gone'), null);
+    assert.equal(await reader(version, '/down'), undefined);
+    assert.equal(await nativeLivePublicationReader({ apiBase: undefined })(version, '/parcels'), undefined);
 
-    const { session, app, storage } = fixture();
+    const { session, app } = fixture();
     app.publishWorkspaceVersion = async () => ({ status: 'accepted', itemId: 'item', versionId: 'version', requestId: 'request' });
     await session.review('version'); await session.submit(input); session.acknowledge();
+    for (const [answer, expected] of [[undefined, input.intent], [null, null], [{ route: '/maps/parcels', visibility: 'team' }, { route: '/maps/parcels', visibility: 'team' }]]) {
+        session.readLivePublication = async () => answer;
+        await session.review('version');
+        assert.deepEqual(session.reviewed.live, expected);
+    }
     session.readLivePublication = async () => { throw new Error('offline'); };
     await session.review('version');
     assert.deepEqual(session.reviewed.live, input.intent, 'an unreachable resolver keeps the retained publication');
-    session.readLivePublication = async () => ({ route: '/moved', visibility: 'team' });
-    await session.review('version');
-    assert.deepEqual(session.reviewed.live, { route: '/moved', visibility: 'team' }, 'the resolver wins over the retained copy');
-    assert.ok([...Array(storage.length).keys()].some(index => storage.key(index).startsWith('honua.studio.live-publication.')));
 });
 
 test('corrupt recovery records and invalid routes do not dispatch', async () => {
