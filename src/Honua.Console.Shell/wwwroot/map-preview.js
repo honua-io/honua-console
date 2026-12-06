@@ -285,12 +285,15 @@ async function mountAuthorizedMap(maplibregl, { container, options, isCurrent })
 const DENSE_LAYER_PROBLEM = 'This layer is too dense to draw at this zoom; zoom in.';
 
 // Turns a MapLibre error event into a sentence the admin can act on, or null when it is not about
-// the layer: basemap tiles, and aborted or status-less reads that a pan or zoom cancelled.
+// the layer: basemap tiles, and status-less tile reads that a pan or zoom cancelled.
 export function mapProblemFor(event) {
     if (!event || event.sourceId === BASEMAP_SOURCE_ID) return null;
     const status = Number(event.error?.status);
-    if (!Number.isInteger(status) || status <= 0) return null;
-    if (!event.sourceId && !event.tile) return `The layer style could not be loaded (${status}).`;
+    const known = Number.isInteger(status) && status > 0;
+    if (!event.sourceId && !event.tile) {
+        return known ? `The layer style could not be loaded (${status}).` : 'The layer style could not be loaded.';
+    }
+    if (!known) return null;
     if (status === 413) return DENSE_LAYER_PROBLEM;
     return `Map tiles for this layer could not be loaded (${status}).`;
 }

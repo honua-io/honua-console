@@ -4,6 +4,7 @@ using System.Text.Json;
 
 namespace Honua.Console.Contracts;
 
+// SHIM(honua-sdk-dotnet#166): Honua.Sdk.Admin 6.4.0 has no layer or service deletion projection.
 public sealed record HonuaAdminCatalogDeletion
 {
     public IReadOnlyList<int> DeletedStorageLayerIds { get; init; } = [];
@@ -13,6 +14,7 @@ public sealed record HonuaAdminCatalogDeletion
     public string? DeletedServiceName { get; init; }
 }
 
+// SHIM(honua-sdk-dotnet#166): mirrors the server LayerReference named in a deletion 409.
 // A map, app or other Studio item, or a relationship, that still uses what was going to be deleted.
 public sealed record HonuaAdminCatalogReference
 {
@@ -23,6 +25,7 @@ public sealed record HonuaAdminCatalogReference
     public string Name { get; init; } = string.Empty;
 }
 
+// SHIM(honua-sdk-dotnet#166): Console outcome over the server deletion result and its 409 conflict.
 // Either the delete happened, or the server kept everything because the references still use it.
 public sealed record HonuaAdminCatalogDeletionOutcome
 {

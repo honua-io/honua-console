@@ -322,5 +322,6 @@ test('style and tile failures name their status', async () => {
     assert.equal(mapProblemFor({ error: { status: 403 } }), 'The layer style could not be loaded (403).');
     assert.equal(mapProblemFor({ sourceId: 'layer', tile: {}, error: { status: 404 } }),
         'Map tiles for this layer could not be loaded (404).');
-    assert.equal(mapProblemFor({ error: new Error('no status') }), null);
+    assert.equal(mapProblemFor({ error: new Error('Unexpected token in style JSON') }), 'The layer style could not be loaded.');
+    assert.equal(mapProblemFor({ sourceId: 'layer', tile: {}, error: new Error('Failed to fetch') }), null);
 });

@@ -43,8 +43,8 @@ public partial class OperateServiceDetailPage
     {
         Target = Connections is [var connection] ? ConsoleCatalogDeletionTarget.Service(connection.Id, _service.Name) : null,
         UnavailableReason = Connections.Count == 0
-            ? "No layer of this service reports its connection, so Console cannot delete the service here."
-            : "This service has layers on more than one connection. Delete its layers first, one at a time."
+            ? "No layer of this service reports its connection, so Console cannot tell which connection to delete it from."
+            : "This service has layers on more than one connection, so Console cannot tell which connection to delete it from."
     };
 
     private string ReadAccess => _settings.AllowAnonymous ? "anonymous read"

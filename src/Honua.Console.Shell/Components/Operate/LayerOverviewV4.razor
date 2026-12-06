@@ -34,12 +34,13 @@
                         @if (IsOgcTiles(endpoint))
                         {
                             <dl class="console-layer-tile-templates" data-layer-tile-templates>
-                                @foreach (var template in TileTemplates(endpoint.Url!))
+                                @foreach (var template in TileTemplates)
                                 {
+                                    var url = TileUrl(endpoint.Url!, template);
                                     <dt>@template.Label</dt>
                                     <dd data-layer-tile-template="@template.Format">
-                                        <code>@template.Url</code>
-                                        <ConsoleCopyButton Text="@template.Url" Label="@($"Copy {template.Label} template")" />
+                                        <code>@url</code>
+                                        <ConsoleCopyButton Text="@url" Label="@($"Copy {template.Label} template")" />
                                         <small class="console-muted">@template.QgisHint</small>
                                     </dd>
                                 }
@@ -121,18 +122,23 @@
     private string OpenLabel(OperateServiceDetail service, OperateServiceEndpoint endpoint) =>
         Exposures.Count > 1 ? $"Open {endpoint.Name} URL for {service.Name} (new tab)" : $"Open {endpoint.Name} URL (new tab)";
 
-    private sealed record TileTemplate(string Label, string Format, string Url, string QgisHint);
+    private sealed record TileTemplate(string Label, string Format, string QgisHint);
+
+    private static readonly TileTemplate VectorTiles =
+        new("Vector tiles", "mvt", "QGIS: Vector Tiles > New Generic Connection, then paste this URL.");
+
+    private static readonly TileTemplate ImageTiles =
+        new("Image tiles", "png", "QGIS: XYZ Tiles > New Connection, then paste this URL.");
 
     private static bool IsOgcTiles(OperateServiceEndpoint endpoint) =>
         endpoint.Url is not null && string.Equals(endpoint.Name, HonuaServedRoutes.OgcTilesProtocol, StringComparison.OrdinalIgnoreCase);
 
-    private TileTemplate[] TileTemplates(string tilesRootUrl) =>
-    [
-        new("Vector tiles", "mvt", HonuaServedRoutes.OgcTileTemplateFor(tilesRootUrl, Layer.LayerId, "mvt"),
-            "QGIS: Vector Tiles > New Generic Connection, then paste this URL."),
-        new("Image tiles", "png", HonuaServedRoutes.OgcTileTemplateFor(tilesRootUrl, Layer.LayerId, "png"),
-            "QGIS: XYZ Tiles > New Connection, then paste this URL."),
-    ];
+    // Raster layers have no vector tiles to offer.
+    private TileTemplate[] TileTemplates =>
+        Layer.Geometry.Contains("raster", StringComparison.OrdinalIgnoreCase) ? [ImageTiles] : [VectorTiles, ImageTiles];
+
+    private string TileUrl(string tilesRootUrl, TileTemplate template) =>
+        HonuaServedRoutes.OgcTileTemplateFor(tilesRootUrl, Layer.LayerId, template.Format);
 
     private string Extent => Layer.Extent is [var minX, var minY, var maxX, var maxY]
         ? string.Create(CultureInfo.InvariantCulture, $"{minX:0.##}, {minY:0.##} → {maxX:0.##}, {maxY:0.##}")
