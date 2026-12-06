@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
+using RunWorkflowPublicationRequest = Honua.Sdk.Admin.Models.RunWorkflowPublicationRequest;
 
 namespace Honua.Console.Shell.Services;
 

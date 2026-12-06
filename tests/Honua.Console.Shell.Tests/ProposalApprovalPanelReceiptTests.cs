@@ -6,6 +6,7 @@ using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using OpsAutonomySettingsResponse = Honua.Sdk.Admin.Models.OpsAutonomySettingsResponse;
 
 namespace Honua.Console.Shell.Tests;
 
@@ -502,7 +503,7 @@ public sealed class ProposalApprovalPanelReceiptTests
             }
             await PolicyRead;
             return OperateSectionResult<OpsAutonomySnapshot>.Allowed(new OpsAutonomySnapshot(
-                new Honua.Console.Contracts.OpsAutonomySettingsResponse { KillSwitchEnabled = false },
+                new OpsAutonomySettingsResponse { KillSwitchEnabled = false },
                 [
                     new Honua.Console.Contracts.OpsAutonomyPolicyResponse
                     {
@@ -542,10 +543,10 @@ public sealed class ProposalApprovalPanelReceiptTests
                 }));
         }
 
-        public Task<OperateSectionResult<Honua.Console.Contracts.OpsAutonomySettingsResponse>> SetKillSwitchAsync(
+        public Task<OperateSectionResult<OpsAutonomySettingsResponse>> SetKillSwitchAsync(
             bool enabled, string reason, CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<Honua.Console.Contracts.OpsAutonomySettingsResponse>.Allowed(
-                new Honua.Console.Contracts.OpsAutonomySettingsResponse { KillSwitchEnabled = enabled }));
+            Task.FromResult(OperateSectionResult<OpsAutonomySettingsResponse>.Allowed(
+                new OpsAutonomySettingsResponse { KillSwitchEnabled = enabled }));
     }
 
     private sealed class PendingProposalClient : IConsoleProposalsClient

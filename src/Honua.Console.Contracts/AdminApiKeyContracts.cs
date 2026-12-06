@@ -1,7 +1,7 @@
 namespace Honua.Console.Contracts;
 
-// SHIM: API-key models match the merged Admin SDK, but Honua.Sdk.Admin 3.0.0 is not on nuget.org.
-// The latest consumable package is 2.2.0. Remove this file when that package restores.
+// SHIM: API-key models match the Admin SDK plus `kind`, which Honua.Sdk.Admin 6.4.0 does not carry.
+// Remove this file when the SDK projects it.
 public sealed class CreateAdminApiKeyRequest
 {
     public required string Name { get; init; }

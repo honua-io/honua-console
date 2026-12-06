@@ -6,6 +6,7 @@ using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
 using Honua.Sdk.Admin.Models;
+using ObservabilityAlertEventResponse = Honua.Console.Contracts.ObservabilityAlertEventResponse;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;

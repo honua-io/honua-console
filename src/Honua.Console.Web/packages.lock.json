@@ -43,25 +43,25 @@
       },
       "Honua.Sdk.Abstractions": {
         "type": "Transitive",
-        "resolved": "2.2.0",
-        "contentHash": "QC8C0CwgBsTkPiqtxhb2dZ72EQ9OVyK73RldRyLsKhyA6NKKXt9uBUktH73uxNN6PYum6zwcAGiQ589jbToOTg=="
+        "resolved": "6.4.0",
+        "contentHash": "ziCSPM+UYxgVF0dqpnxL4Fh0Aobpnv3Qi1qumgxzURVO6gWwZp7+wrpNJLudumS6UOxYX94xZWA9pHB57nbDSQ=="
       },
       "Honua.Sdk.Admin": {
         "type": "Transitive",
-        "resolved": "2.2.0",
-        "contentHash": "O98jXwCx4VDx7TrLpSCHjkmPlTLMDvEcQrblkFRMhUtXuHngfqRg1ssET47XbMCcmYCycDcJG06OuFW2c0o3ag==",
+        "resolved": "6.4.0",
+        "contentHash": "387S0RgFUcqI4JC4ZmHkOzl6vBybwMpXSy+okn3HiLcltPZ0mKf90mZQPgT0KPZLasYpLNSEr9CsDquxvAVYHQ==",
         "dependencies": {
-          "Honua.Sdk.Abstractions": "2.2.0",
+          "Honua.Sdk.Abstractions": "6.4.0",
           "Microsoft.Extensions.Http": "10.0.7",
           "Microsoft.Extensions.Http.Resilience": "10.5.0"
         }
       },
       "Honua.Sdk.Studio": {
         "type": "Transitive",
-        "resolved": "2.2.0",
-        "contentHash": "nSk7QpbmBMWe8sUbnO1aHA/Lae/4GESiBJfGvtnKhyO9yG4cyfx57Bn1b9AvFi7qyrNq+1v8VIM/kr20TP9CQw==",
+        "resolved": "6.4.0",
+        "contentHash": "R4+RfRPmGkRn3/5PeDm0koLiMvh/cEHBIJf5CQC2uLhYa3O0QzjoxixGC0fdqZk33sGitG7dk25AunzruAah7w==",
         "dependencies": {
-          "Honua.Sdk.Abstractions": "2.2.0",
+          "Honua.Sdk.Abstractions": "6.4.0",
           "Microsoft.Extensions.Http": "10.0.7",
           "Microsoft.Extensions.Http.Resilience": "10.5.0"
         }
@@ -118,70 +118,10 @@
           "Microsoft.JSInterop": "11.0.0"
         }
       },
-      "Microsoft.AspNetCore.Connections.Abstractions": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "kMSI9ZOX9ad2t6r//h/mpnwC6oFNtOMCaIaccgWVfQnn+Z/PtzouQgc61JpevVauHqFr+mFNugV+Hm7gp8sHSA==",
-        "dependencies": {
-          "Microsoft.Extensions.Features": "11.0.0"
-        }
-      },
-      "Microsoft.AspNetCore.Http.Connections.Client": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "jgyXvTg7h+5a3XEfYfoOpO+E18uDvPiv/cEvsXwNGy43QK/WpkMjKCP5trsStmZw2R+y0qb6FirX1CeDI8UpIw==",
-        "dependencies": {
-          "Microsoft.AspNetCore.Http.Connections.Common": "11.0.0"
-        }
-      },
-      "Microsoft.AspNetCore.Http.Connections.Common": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "jjyZ5p6edFXXm365fc2KGeo9Spm1mByli9t30zdZM5AxIq6GGM4+2/1bCJPOr6y2BQqc/UY0Zdmwlo7taFJokA==",
-        "dependencies": {
-          "Microsoft.AspNetCore.Connections.Abstractions": "11.0.0"
-        }
-      },
       "Microsoft.AspNetCore.Metadata": {
         "type": "Transitive",
         "resolved": "11.0.0",
         "contentHash": "GeyMKtWCefZ4xNSRT275sRSsKg7NoB9wkFystupbfdxdgfa8mLEiCeEl1d0UmdhqoT/PTtjy9xrGXmYbaZauEA=="
-      },
-      "Microsoft.AspNetCore.SignalR.Client": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "YF2uLucbvnv6dsshXLMak1QrFu1D6d//LjH5NvgRdjQnCB5bnRrUqYZifpl5CKxLz+GWTIujOwEW0HDH240O3Q==",
-        "dependencies": {
-          "Microsoft.AspNetCore.Http.Connections.Client": "11.0.0",
-          "Microsoft.AspNetCore.SignalR.Client.Core": "11.0.0"
-        }
-      },
-      "Microsoft.AspNetCore.SignalR.Client.Core": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "FbiklgvZrsBO9upxdPxx0Q+YOijpUszhzPu0LjDLITE9Tha+gEsFq69jyV97t8eUdb/5S35Jv0WNOXeGTz1Trw==",
-        "dependencies": {
-          "Microsoft.AspNetCore.SignalR.Common": "11.0.0",
-          "Microsoft.AspNetCore.SignalR.Protocols.Json": "11.0.0",
-          "Microsoft.Extensions.DependencyInjection": "11.0.0",
-          "Microsoft.Extensions.Logging": "11.0.0"
-        }
-      },
-      "Microsoft.AspNetCore.SignalR.Common": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "SFKCqHrAbQlcyjEAW0ELAoMlnqSnkEu0QZHBhObv8hxJvZO+5PtVTQdJLfDLoiViGxLIM7zOd02GCvCvpXf4GA==",
-        "dependencies": {
-          "Microsoft.AspNetCore.Connections.Abstractions": "11.0.0"
-        }
-      },
-      "Microsoft.AspNetCore.SignalR.Protocols.Json": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "jymsVhNVQp0U6XlggRQQFhczHkviu/vNmt0gtJjJGEImKWDHzZgJgdPAtrWzDy/7/RAimVn650+mcH+VKYSsCA==",
-        "dependencies": {
-          "Microsoft.AspNetCore.SignalR.Common": "11.0.0"
-        }
       },
       "Microsoft.Extensions.AmbientMetadata.Application": {
         "type": "Transitive",
@@ -262,11 +202,6 @@
         "type": "Transitive",
         "resolved": "10.5.0",
         "contentHash": "+jdC9YUfMkX9/Yb3Pi8Kovt1nFVGGB2UqSHZgLapo63d+WAhYf9KiuNA3jiaaRINhVyCgWuKFoMtjWKET5oXEQ=="
-      },
-      "Microsoft.Extensions.Features": {
-        "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "gODUqX2PfYnTqu7uJW7/uuInBzrh+hewBkHO4aifVxiNmnvg/4bLPTYEz1FYvAJJr3UJFz6Kyyo3Nk7SEYfNZA=="
       },
       "Microsoft.Extensions.FileProviders.Physical": {
         "type": "Transitive",
@@ -431,17 +366,16 @@
       "honua.console.contracts": {
         "type": "Project",
         "dependencies": {
-          "Honua.Sdk.Admin": "[2.2.0, )"
+          "Honua.Sdk.Admin": "[6.4.0, )"
         }
       },
       "honua.console.shell": {
         "type": "Project",
         "dependencies": {
           "Honua.Console.Contracts": "[1.0.0, )",
-          "Honua.Sdk.Studio": "[2.2.0, )",
+          "Honua.Sdk.Studio": "[6.4.0, )",
           "Microsoft.AspNetCore.Components.Authorization": "[11.0.0, )",
-          "Microsoft.AspNetCore.Components.Web": "[11.0.0, )",
-          "Microsoft.AspNetCore.SignalR.Client": "[11.0.0, )"
+          "Microsoft.AspNetCore.Components.Web": "[11.0.0, )"
         }
       }
     },

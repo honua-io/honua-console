@@ -34,12 +34,12 @@ public sealed class StudioIntentResolverTests
                 ReasonCode = "not_implemented",
             },
         ],
-        Packages = new CapabilityManifestPackages
+        Packages = new CapabilityManifestContent
         {
             Families =
             [
-                new CapabilityPackageFamily { Id = "map", Supported = true },
-                new CapabilityPackageFamily { Id = "report", Supported = false },
+                new CapabilityContentKind { Id = "map", Supported = true },
+                new CapabilityContentKind { Id = "report", Supported = false },
             ],
         },
     };

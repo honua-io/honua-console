@@ -104,7 +104,7 @@ The current active shims are bounded to catalog/viewer/share route parity, Studi
 | Shim   | Language | Added in PR | Waiting on | Owner | Target removal |
 |--------|----------|-------------|------------|-------|----------------|
 | Deployment human-review envelope (`DeployHumanReviewContracts.cs`) | .NET | This PR | honua-sdk-dotnet#166 | s-console-ops | Remove when the published Admin SDK projects deployment review (honua-console#7). |
-| API-key list, create and revoke (`AdminApiKeyContracts.cs`, `AdminApiKeyClient.cs`) | .NET | honua-console#712 | honua-sdk-dotnet#531 merged; Honua.Sdk.Admin 3.0.0 is not a consumable nuget.org package (latest 2.2.0) | s-catalog-ui | honua-console#7 replaces these types with the published SDK models |
+| API-key list, create and revoke (`AdminApiKeyContracts.cs`, `AdminApiKeyClient.cs`) | .NET | honua-console#712 | Honua.Sdk.Admin 6.4.0 API-key models do not carry `kind` (agent keys) | s-catalog-ui | honua-console#7 replaces these types with the published SDK models |
 | Physical-layer catalog scope (`HonuaAdminCatalogQuery.ConnectionId` and `StorageLayerId`; paired server admin query) | .NET | layer detail lookup (honua-console#794) | honua-sdk-dotnet#166 | Operate | honua-console#7; scoped layer lookup tests pin the paired query |
 | Folder catalog scope (`HonuaAdminCatalogQuery.FolderId`; server admin `folderId` query) | .NET | v4 Folder page service list | honua-sdk-dotnet#166 | Operate | honua-console#7; Folder contents tests pin the query |
 | Synchronous file-import receipt (`FileImportContracts.cs`, including `HonuaAdminImportResult.Schema` and `PhysicalTableName`; no published SDK projection) | .NET | import-to-publish handoff (honua-console#789) | honua-sdk-dotnet#166 | Operate | honua-console#7; pinned by import receipt and publish render tests |
@@ -161,9 +161,9 @@ non-degenerate WGS84 `extent=W,S,E,N` bounds.
 
 `AdminApiKeyContracts.cs` and `AdminApiKeyClient.cs` extend the existing Operate
 client for list, create (including the one-time secret), and revoke. The shapes
-match honua-sdk-dotnet#531. That projection is merged, and the stable package
-`Honua.Sdk.Admin` 3.0.0 is not on nuget.org (latest consumable release is 2.2.0),
-so these files stay until the package restores. Owner: s-catalog-ui. Removal:
+match honua-sdk-dotnet#531 plus `kind`. The consumed `Honua.Sdk.Admin` 6.4.0
+models do not carry `kind`, which the Console uses to mark agent keys, so these
+files stay until the SDK projects it. Owner: s-catalog-ui. Removal:
 [honua-console#7](https://github.com/honua-io/honua-console/issues/7). All calls
 carry the host-only expected authority binding; the server retains permission
 and full-admin mutation checks.
