@@ -132,7 +132,13 @@ public sealed record OperateResourceEditPreview(
     string ValidationState,
     OperateBlastRadius BlastRadius,
     IReadOnlyList<OperateValidationIssue> ValidationIssues,
-    IReadOnlyList<string> EditTabs);
+    IReadOnlyList<string> EditTabs)
+{
+    // The stored table behind the Dataset; import reports are looked up by it.
+    public string? TableName { get; init; }
+
+    public string? SchemaName { get; init; }
+}
 
 public sealed record OperateBlastRadius(
     IReadOnlyList<string> CatalogItems,

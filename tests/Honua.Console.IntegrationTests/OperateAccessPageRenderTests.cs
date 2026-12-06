@@ -144,7 +144,7 @@ public sealed class OperateAccessPageRenderTests
         Assert.False(page.Find("[data-rbac-custom-role]").HasAttribute("disabled"));
         Assert.False(page.Find("[data-rbac-audit]").HasAttribute("disabled"));
 
-        // Without the manage-roles permission, '+ Custom role' is honestly disabled with the reason.
+        // When the server does not offer role authoring, '+ Custom role' is disabled with the reason.
         var cannotManage = new FakeRbacDataSource
         {
             OverviewLoad = new RbacOverviewLoad(SampleOverview() with { CanManageRoles = false }, [])
@@ -156,7 +156,7 @@ public sealed class OperateAccessPageRenderTests
             () => Assert.NotNull(page2.Find("[data-rbac-custom-role]")),
             TimeSpan.FromSeconds(5));
         Assert.True(page2.Find("[data-rbac-custom-role]").HasAttribute("disabled"));
-        Assert.Contains("manage-roles", page2.Find("[data-rbac-custom-role]").GetAttribute("title"), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("identity-provider groups", page2.Find("[data-rbac-custom-role]").GetAttribute("title"), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -200,6 +200,25 @@ public sealed class OperateAccessPageRenderTests
     }
 
     [Fact]
+    public void Members_EmptyRoster_ShowsIdentityProviderGuidanceInsteadOfEmptyTable()
+    {
+        var empty = SampleMembership() with { Members = [], Invitations = [] };
+        var data = new FakeRbacDataSource
+        {
+            MembershipLoad = new TeamMembershipLoad(empty, []),
+            OverviewLoad = new RbacOverviewLoad(SampleOverview(), [])
+        };
+
+        var page = RenderMembers(data);
+
+        page.WaitForAssertion(
+            () => Assert.NotNull(page.Find("[data-rbac-members-identity-provider]")),
+            TimeSpan.FromSeconds(5));
+        Assert.Contains("managed in your identity provider", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-rbac-members-table", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Members_Loaded_RendersRosterCountsAndPendingInvitations()
     {
         var data = new FakeRbacDataSource
@@ -223,7 +242,7 @@ public sealed class OperateAccessPageRenderTests
         Assert.Contains("data-rbac-invitations", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Pending invitations · 2", page.Markup, StringComparison.Ordinal);
         Assert.Contains("data-rbac-invitation=\"inv-1\"", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Add people in your identity provider", page.Find("[data-rbac-users-source]").TextContent, StringComparison.Ordinal);
+        Assert.Contains("People sign in through your identity provider", page.Find("[data-rbac-users-source]").TextContent, StringComparison.Ordinal);
         Assert.Empty(page.FindAll("[data-rbac-invite-open], [data-rbac-invite-drawer]"));
         Assert.DoesNotContain("Resend", page.Markup, StringComparison.Ordinal);
     }

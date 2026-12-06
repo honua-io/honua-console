@@ -1,0 +1,112 @@
+@using Microsoft.JSInterop
+@inject IServiceProvider Services
+
+<article class="console-section" data-import-report="@Report.ReportId" aria-labelledby="@HeadingId">
+    <h3 id="@HeadingId">
+        @(Report.SourceName ?? "Import")
+        <span class="@ImportReportPresentation.OutcomeClass(Report.Outcome)">@ImportReportPresentation.Outcome(Report.Outcome)</span>
+    </h3>
+    <p class="console-muted">
+        Started @ExportPresentation.When(Report.StartedAt) · finished @ExportPresentation.When(Report.FinishedAt)
+        @if (!string.IsNullOrWhiteSpace(Report.LoadMode))
+        {
+            <text> · @Report.LoadMode</text>
+        }
+    </p>
+    <dl class="console-definition-list" data-import-counts>
+        <dt>Rows read</dt>
+        <dd>@ImportReportPresentation.Count(Report.RowsRead)</dd>
+        <dt>Rows stored</dt>
+        <dd>@ImportReportPresentation.Count(Report.RowsStored)</dd>
+        <dt>Rows rejected</dt>
+        <dd>@ImportReportPresentation.Count(Report.RowsRejected)</dd>
+        <dt>Rows repaired</dt>
+        <dd>@ImportReportPresentation.Count(Report.RowsRepaired)</dd>
+        @foreach (var category in Report.Categories)
+        {
+            <dt>@ImportReportPresentation.Category(category.Key)</dt>
+            <dd>@ImportReportPresentation.Count(category.Value)</dd>
+        }
+    </dl>
+    @if (!string.IsNullOrWhiteSpace(Report.ErrorMessage))
+    {
+        <p class="console-status console-status-danger" data-import-error>@Report.ErrorMessage</p>
+    }
+    @if (Report.Warnings.Count > 0)
+    {
+        <ul data-import-warnings>
+            @foreach (var warning in Report.Warnings)
+            {
+                <li>@warning</li>
+            }
+        </ul>
+    }
+    @if (Report.RowsRejected > 0)
+    {
+        <div data-import-download-area>
+            <button type="button" class="console-button console-button-secondary" disabled="@_downloading"
+                    @onclick="DownloadAsync" data-import-download>
+                Download rejected rows
+            </button>
+            @if (Report.RejectedRowsTruncated)
+            {
+                <p class="console-muted" data-import-download-truncated>
+                    The download does not hold every rejected row; the counts above are complete.
+                </p>
+            }
+            <p class="console-muted">
+                Fix the rows, remove the <code>_honua_</code> columns, then import the file again as an append to this Dataset.
+            </p>
+            @if (_downloadMessage is not null)
+            {
+                <p role="status" data-import-download-status>@_downloadMessage</p>
+            }
+        </div>
+    }
+    <ImportReportRows ReportId="@Report.ReportId" RowListTruncated="@Report.RowListTruncated" />
+</article>
+
+@code {
+    private const string DownloadModule = "./_content/Honua.Console.Shell/console-file-download.js";
+
+    [Parameter, EditorRequired] public HonuaImportReport Report { get; set; } = new();
+
+    private bool _downloading;
+    private string? _downloadMessage;
+
+    private string HeadingId => $"import-report-{Report.ReportId}";
+
+    protected override void OnParametersSet() => _downloadMessage = null;
+
+    private async Task DownloadAsync()
+    {
+        if (Services.GetService<IHonuaImportReportClient>() is not { } client) return;
+        _downloading = true;
+        try
+        {
+            var result = await client.DownloadRejectedRowsAsync(Report.ReportId);
+            _downloadMessage = result.Data is { } file
+                ? await SaveAsync(file)
+                : result.Issue?.Detail ?? "The rejected rows could not be downloaded.";
+        }
+        finally
+        {
+            _downloading = false;
+        }
+    }
+
+    private async Task<string?> SaveAsync(HonuaRejectedRowsFile file)
+    {
+        try
+        {
+            await using var download = await Services.GetRequiredService<IJSRuntime>()
+                .InvokeAsync<IJSObjectReference>("import", DownloadModule);
+            await download.InvokeVoidAsync("save", file.FileName, file.ContentType, file.Content);
+            return null;
+        }
+        catch (JSException)
+        {
+            return $"The browser could not save {file.FileName}. Try Download rejected rows again.";
+        }
+    }
+}

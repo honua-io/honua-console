@@ -1,0 +1,73 @@
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+@if (_items.Count > 0)
+{
+    <ConsolePanel Title="Imports that need a look" HeadingId="home-import-attention-heading" Class="console-home-import-attention">
+        <ul class="console-event-list" data-import-attention>
+            @foreach (var item in _items)
+            {
+                <li data-import-attention-item="@item.ReportId">
+                    <span class="@ImportReportPresentation.OutcomeClass(item.Outcome)">@ImportReportPresentation.Outcome(item.Outcome)</span>
+                    <div>
+                        <a href="@Navigation.ToConsoleHref(ImportReportPresentation.ReportRoute(item.ReportId))">@item.Title</a>
+                        @if (!string.IsNullOrWhiteSpace(item.Summary))
+                        {
+                            <p>@item.Summary</p>
+                        }
+                        <p class="console-muted">
+                            @(item.RunByCaller ? "You ran this import" : "Another administrator ran this import") · finished @ExportPresentation.When(item.FinishedAt)
+                        </p>
+                        <button type="button" class="console-button console-button-secondary" disabled="@(_busy == item.ReportId)"
+                                aria-label="@($"Acknowledge: {item.Title}")" @onclick="() => AcknowledgeAsync(item)" data-import-acknowledge>
+                            Acknowledge
+                        </button>
+                        @if (_refusals.TryGetValue(item.ReportId, out var refusal))
+                        {
+                            <p class="console-muted" role="status" data-import-acknowledge-refused>@refusal</p>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    </ConsolePanel>
+}
+
+@code {
+    private const string ReadOnlyRefusal = "Only someone who can import data can acknowledge this import.";
+
+    private List<HonuaImportAttentionItem> _items = [];
+    private readonly Dictionary<string, string> _refusals = new(StringComparer.Ordinal);
+    private string? _busy;
+
+    // Read failures stay quiet: a server without import reports answers 404 and a caller without admin
+    // access answers 403, and neither has anything to act on here.
+    protected override async Task OnInitializedAsync()
+    {
+        if (Services.GetService<IHonuaImportReportClient>() is not { } client) return;
+        var result = await client.ListAttentionAsync();
+        _items = (result.Data ?? []).OrderByDescending(item => item.RunByCaller).ToList();
+    }
+
+    private async Task AcknowledgeAsync(HonuaImportAttentionItem item)
+    {
+        if (Services.GetService<IHonuaImportReportClient>() is not { } client) return;
+        _busy = item.ReportId;
+        try
+        {
+            var result = await client.AcknowledgeAsync(item.ReportId);
+            if (result.Issue is null || ImportReportPresentation.IsMissingRoute(result.Issue))
+            {
+                _items.Remove(item);
+                _refusals.Remove(item.ReportId);
+                return;
+            }
+
+            _refusals[item.ReportId] = ImportReportPresentation.IsForbidden(result.Issue) ? ReadOnlyRefusal : result.Issue.Detail;
+        }
+        finally
+        {
+            _busy = null;
+        }
+    }
+}
