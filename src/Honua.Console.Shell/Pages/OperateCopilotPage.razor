@@ -378,106 +378,132 @@
 
             <p>@finding.Explanation</p>
             <p class="console-muted">Detected @finding.DetectedAt</p>
+            @FindingSubject(finding)
+            @FindingDetails(finding)
+            @FindingNextStep(finding)
+        </article>
+    </text>;
 
-            @if (finding.Subject.Count > 0)
-            {
+    private static RenderFragment FindingSubject(OpsFindingView finding) => @<text>
+        @if (finding.Subject.Count > 0)
+        {
+            <dl class="console-definition-list">
+                @foreach (var row in finding.Subject)
+                {
+                    <dt>@row.Label</dt>
+                    @SubjectValue(row)
+                }
+            </dl>
+        }
+    </text>;
+
+    private static RenderFragment SubjectValue(OpsFindingSubjectRow row) => @<text>
+        @if (string.Equals(row.Label, "Operation", StringComparison.Ordinal))
+        {
+            <dd><CorrelationIdChip Value="@row.Value" Kind="CorrelationIdKind.OperationId" /></dd>
+        }
+        else
+        {
+            <dd title="@row.FullValue">@row.Value</dd>
+        }
+    </text>;
+
+    private static RenderFragment FindingDetails(OpsFindingView finding) => @<text>
+        @if (finding.EvidenceRefs.Count > 0 || finding.Subject.Any(row => row.FullValue is not null))
+        {
+            <details class="operate-metric-recommendations" data-finding-details>
+                <summary>Details</summary>
                 <dl class="console-definition-list">
-                    @foreach (var row in finding.Subject)
+                    @foreach (var row in finding.Subject.Where(row => row.FullValue is not null))
                     {
-                        <dt>@row.Label</dt>
-                        @if (string.Equals(row.Label, "Operation", StringComparison.Ordinal))
-                        {
-                            <dd><CorrelationIdChip Value="@row.Value" Kind="CorrelationIdKind.OperationId" /></dd>
-                        }
-                        else
-                        {
-                            <dd title="@row.FullValue">@row.Value</dd>
-                        }
+                        <dt>@row.Label identifier</dt>
+                        <dd><code>@row.FullValue</code></dd>
                     }
                 </dl>
-            }
+                @FindingEvidence(finding)
+            </details>
+        }
+    </text>;
 
-            @if (finding.EvidenceRefs.Count > 0 || finding.Subject.Any(row => row.FullValue is not null))
+    private static RenderFragment FindingEvidence(OpsFindingView finding) => @<text>
+        @if (finding.EvidenceRefs.Count > 0)
+        {
+            <ul aria-label="Evidence">
+                @foreach (var evidence in finding.EvidenceRefs)
+                {
+                    <li><code>@evidence</code></li>
+                }
+            </ul>
+        }
+    </text>;
+
+    private RenderFragment FindingNextStep(OpsFindingView finding) => @<text>
+        @if (finding.RecommendedAction is { } action)
+        {
+            <section class="operate-metric-recommendations">
+                <strong>Recommended action (@action.Kind)</strong>
+                <p>@action.Summary</p>
+                @if (!string.IsNullOrWhiteSpace(action.Reason))
+                {
+                    <p class="console-muted">Reason: @action.Reason</p>
+                }
+                @FindingProposalState(finding)
+                @FindingProposeButton(finding)
+            </section>
+        }
+        else
+        {
+            <section class="operate-metric-recommendations">
+                <a class="console-button console-button-secondary" data-investigate-finding="@finding.Id"
+                   href="@ConsoleNavigation.ToConsoleLinkHref(finding.InvestigateHref)">
+                    Investigate
+                </a>
+            </section>
+        }
+    </text>;
+
+    private RenderFragment FindingProposalState(OpsFindingView finding) => @<text>
+        @if (_outcomes.TryGetValue(finding.Id, out var outcome))
+        {
+            @ProposalOutcome(outcome)
+        }
+        else if (PendingProposal(finding.Id) is { } pendingProposal)
+        {
+            <p data-finding-pending-proposal="@pendingProposal.ProposalId">
+                Proposal <CorrelationIdChip Value="@pendingProposal.ProposalId" Kind="CorrelationIdKind.ProposalId" /> —
+                awaiting approval in the <a href="@ConsoleNavigation.ToConsoleHref("/inbox")">inbox</a>.
+            </p>
+        }
+    </text>;
+
+    private RenderFragment ProposalOutcome(ProposeOutcome outcome) => @<text>
+        <div class="console-panel operate-status-panel @(outcome.IsError ? "operate-status-denied" : null)" role="status">
+            <p class="console-muted">@outcome.Message</p>
+            @if (outcome.ProposalId is { Length: > 0 } proposalId)
             {
-                <details class="operate-metric-recommendations" data-finding-details>
-                    <summary>Details</summary>
-                    <dl class="console-definition-list">
-                        @foreach (var row in finding.Subject.Where(row => row.FullValue is not null))
-                        {
-                            <dt>@row.Label identifier</dt>
-                            <dd><code>@row.FullValue</code></dd>
-                        }
-                    </dl>
-                    @if (finding.EvidenceRefs.Count > 0)
-                    {
-                        <ul aria-label="Evidence">
-                            @foreach (var evidence in finding.EvidenceRefs)
-                            {
-                                <li><code>@evidence</code></li>
-                            }
-                        </ul>
-                    }
-                </details>
+                <p>
+                    Proposal <CorrelationIdChip Value="@proposalId" Kind="CorrelationIdKind.ProposalId" /> —
+                    <a href="@ConsoleNavigation.ToConsoleHref("/inbox")">review in the approval inbox</a>.
+                </p>
             }
+        </div>
+    </text>;
 
-            @if (finding.RecommendedAction is { } action)
-            {
-                <section class="operate-metric-recommendations">
-                    <strong>Recommended action (@action.Kind)</strong>
-                    <p>@action.Summary</p>
-                    @if (!string.IsNullOrWhiteSpace(action.Reason))
-                    {
-                        <p class="console-muted">Reason: @action.Reason</p>
-                    }
-
-                    @if (!_outcomes.ContainsKey(finding.Id) && PendingProposal(finding.Id) is { } pendingProposal)
-                    {
-                        <p data-finding-pending-proposal="@pendingProposal.ProposalId">
-                            Proposal <CorrelationIdChip Value="@pendingProposal.ProposalId" Kind="CorrelationIdKind.ProposalId" /> —
-                            awaiting approval in the <a href="@ConsoleNavigation.ToConsoleHref("/inbox")">inbox</a>.
-                        </p>
-                    }
-
-                    @if (_outcomes.TryGetValue(finding.Id, out var outcome))
-                    {
-                        <div class="console-panel operate-status-panel @(outcome.IsError ? "operate-status-denied" : null)" role="status">
-                            <p class="console-muted">@outcome.Message</p>
-                            @if (outcome.ProposalId is { Length: > 0 } proposalId)
-                            {
-                                <p>
-                                    Proposal <CorrelationIdChip Value="@proposalId" Kind="CorrelationIdKind.ProposalId" /> —
-                                    <a href="@ConsoleNavigation.ToConsoleHref("/inbox")">review in the approval inbox</a>.
-                                </p>
-                            }
-                        </div>
-                    }
-
-                    @if (_outcomes.TryGetValue(finding.Id, out var done) && done.IsCompleted)
-                    {
-                        <button type="button" class="console-button console-button-secondary" disabled>
-                            @(done.IsProposed ? "Proposed" : "Executed")
-                        </button>
-                    }
-                    else
-                    {
-                        <button type="button" class="console-button console-button-primary"
-                                disabled="@_busy" data-propose-finding="@finding.Id"
-                                @onclick="() => ProposeAsync(finding.Id)">
-                            Propose fix
-                        </button>
-                    }
-                </section>
-            }
-            else
-            {
-                <section class="operate-metric-recommendations">
-                    <a class="console-button console-button-secondary" data-investigate-finding="@finding.Id"
-                       href="@ConsoleNavigation.ToConsoleLinkHref(finding.InvestigateHref)">
-                        Investigate
-                    </a>
-                </section>
-            }
-        </article>
+    private RenderFragment FindingProposeButton(OpsFindingView finding) => @<text>
+        @if (_outcomes.TryGetValue(finding.Id, out var done) && done.IsCompleted)
+        {
+            <button type="button" class="console-button console-button-secondary" disabled>
+                @(done.IsProposed ? "Proposed" : "Executed")
+            </button>
+        }
+        else
+        {
+            <button type="button" class="console-button console-button-primary"
+                    disabled="@_busy" data-propose-finding="@finding.Id"
+                    @onclick="() => ProposeAsync(finding.Id)">
+                Propose fix
+            </button>
+        }
     </text>;
 
     private bool _loaded;
