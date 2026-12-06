@@ -975,13 +975,12 @@
             }
             else
             {
-                _outcomes[findingId] = new OpsFindingProposeOutcome(
-                    IsError: true,
-                    IsProposed: false,
-                    IsCompleted: false,
-                    ProposalId: null,
-                    OutcomeStatus: result.Status.ToString(),
-                    Message: result.Message);
+                _outcomes[findingId] = new OpsFindingProposeOutcome
+                {
+                    IsError = true,
+                    OutcomeStatus = result.Status.ToString(),
+                    Message = result.Message
+                };
             }
         }
         finally
@@ -1002,17 +1001,19 @@
         var proposed = string.Equals(status, ProposalCreatedStatus, StringComparison.Ordinal);
         var executed = string.Equals(status, ExecutedStatus, StringComparison.Ordinal);
 
-        return new OpsFindingProposeOutcome(
-            IsError: !proposed && !executed,
-            IsProposed: proposed,
-            IsCompleted: proposed || executed,
+        return new OpsFindingProposeOutcome
+        {
+            IsError = !proposed && !executed,
+            IsProposed = proposed,
+            IsCompleted = proposed || executed,
             // A proposal link is only meaningful for a created proposal; never surface one
             // for a Blocked / NotSupported (or otherwise unrecognized) outcome.
-            ProposalId: proposed && !string.IsNullOrWhiteSpace(response.ProposalId)
+            ProposalId = proposed && !string.IsNullOrWhiteSpace(response.ProposalId)
                 ? (separateManager ? "manager:" + response.ProposalId : response.ProposalId)
                 : null,
-            OutcomeStatus: status ?? string.Empty,
-            Message: BuildOutcomeMessage(response));
+            OutcomeStatus = status ?? string.Empty,
+            Message = BuildOutcomeMessage(response)
+        };
     }
 
     private static string BuildOutcomeMessage(OpsFindingProposeResponse response)
