@@ -25,6 +25,15 @@
         </div>
     }
 
+    @if (Services.IsBoundToOneServer())
+    {
+        <article class="console-panel" data-console-bound-server>
+            <p>This Console manages <strong>@(_boundServer?.Host ?? "its configured Honua server")</strong>. To manage another server, open that server's Console.</p>
+            <a class="console-button" href="@Nav.ToConsoleHref("/")">Back to the Console</a>
+        </article>
+    }
+    else
+    {
     <article class="console-panel">
         <div class="studio-field-grid">
             <label>
@@ -83,6 +92,7 @@
             <a href="@Nav.ToConsoleHref("/environments")">Cancel</a>
         </div>
     </article>
+    }
 </section>
 
 @code {
@@ -90,6 +100,7 @@
     public string? ReturnTo { get; set; }
 
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
+    private Uri? _boundServer;
     private string _displayName = string.Empty;
     private string _serverBaseUri = string.Empty;
     private string _environmentKind = "production";
@@ -101,6 +112,14 @@
     // inline with the same ConsoleFieldError/severity vocabulary as the Studio waves.
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Services.IsBoundToOneServer())
+        {
+            _boundServer = (await Profiles.GetActiveProfileAsync())?.ServerBaseUri;
+        }
+    }
 
     private void Revalidate() =>
         _validation.SetClientErrors(EnvironmentProfileValidator.Instance.Evaluate(

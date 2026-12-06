@@ -98,7 +98,7 @@
                             {
                                 <a class="console-signin-secondary" href="@Navigation.ToConsoleHref(_returnTo)">Cancel</a>
                             }
-                            else
+                            else if (!Services.IsBoundToOneServer())
                             {
                                 <a class="console-signin-secondary" href="@Navigation.ToConsoleHref("/environments/new")">Switch environment</a>
                             }

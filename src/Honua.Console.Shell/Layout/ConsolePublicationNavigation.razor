@@ -135,7 +135,7 @@
     private ConsolePublicationNavigationReadState ReadState => new()
     {
         Loading = _loading, ServicesRead = _servicesRead, FoldersRead = _foldersRead,
-        CanConnectEnvironment = Source is UnsupportedConsolePublicationNavigationSource,
+        CanConnectEnvironment = Source is UnsupportedConsolePublicationNavigationSource && !Services.IsBoundToOneServer(),
         Retry = EventCallback.Factory.Create(this, RetryCatalogAsync)
     };
 
