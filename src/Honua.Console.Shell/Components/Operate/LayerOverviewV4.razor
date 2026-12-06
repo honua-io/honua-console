@@ -31,6 +31,20 @@
                         {
                             <span class="console-muted">@endpoint.Status</span>
                         }
+                        @if (IsOgcTiles(endpoint))
+                        {
+                            <dl class="console-layer-tile-templates" data-layer-tile-templates>
+                                @foreach (var template in TileTemplates(endpoint.Url!))
+                                {
+                                    <dt>@template.Label</dt>
+                                    <dd data-layer-tile-template="@template.Format">
+                                        <code>@template.Url</code>
+                                        <ConsoleCopyButton Text="@template.Url" Label="@($"Copy {template.Label} template")" />
+                                        <small class="console-muted">@template.QgisHint</small>
+                                    </dd>
+                                }
+                            </dl>
+                        }
                         @if (Exposures.Count > 1)
                         {
                             <small>@service.Name</small>
@@ -106,6 +120,19 @@
 
     private string OpenLabel(OperateServiceDetail service, OperateServiceEndpoint endpoint) =>
         Exposures.Count > 1 ? $"Open {endpoint.Name} URL for {service.Name} (new tab)" : $"Open {endpoint.Name} URL (new tab)";
+
+    private sealed record TileTemplate(string Label, string Format, string Url, string QgisHint);
+
+    private static bool IsOgcTiles(OperateServiceEndpoint endpoint) =>
+        endpoint.Url is not null && string.Equals(endpoint.Name, HonuaServedRoutes.OgcTilesProtocol, StringComparison.OrdinalIgnoreCase);
+
+    private TileTemplate[] TileTemplates(string tilesRootUrl) =>
+    [
+        new("Vector tiles", "mvt", HonuaServedRoutes.OgcTileTemplateFor(tilesRootUrl, Layer.LayerId, "mvt"),
+            "QGIS: Vector Tiles > New Generic Connection, then paste this URL."),
+        new("Image tiles", "png", HonuaServedRoutes.OgcTileTemplateFor(tilesRootUrl, Layer.LayerId, "png"),
+            "QGIS: XYZ Tiles > New Connection, then paste this URL."),
+    ];
 
     private string Extent => Layer.Extent is [var minX, var minY, var maxX, var maxY]
         ? string.Create(CultureInfo.InvariantCulture, $"{minX:0.##}, {minY:0.##} → {maxX:0.##}, {maxY:0.##}")

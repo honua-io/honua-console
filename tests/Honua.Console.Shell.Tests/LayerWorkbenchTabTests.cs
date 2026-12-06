@@ -201,6 +201,27 @@ public sealed class LayerWorkbenchTabTests
     }
 
     [Fact]
+    public void LayerOverviewV4_ShowsPasteReadyQgisTileTemplatesForTheLayer()
+    {
+        using var ctx = CreateContext();
+        var tiled = PlanningService with
+        {
+            Endpoints = [.. PlanningService.Endpoints, new("OGC-API-Tiles", "https://localhost:8787/ogc/tiles", "Exposed")]
+        };
+
+        var overview = ctx.Render<LayerOverviewV4>(parameters => parameters
+            .Add(component => component.Exposures, [new OperateLayerExposure(tiled, MauiParcels)]));
+
+        var tiles = overview.Find("[data-layer-endpoint='OGC-API-Tiles']");
+        Assert.Equal("https://localhost:8787/ogc/tiles/collections/5/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt",
+            tiles.QuerySelector("[data-layer-tile-template='mvt'] code")!.TextContent);
+        Assert.Equal("https://localhost:8787/ogc/tiles/collections/5/tiles/WebMercatorQuad/{z}/{y}/{x}?f=png",
+            tiles.QuerySelector("[data-layer-tile-template='png'] code")!.TextContent);
+        Assert.Contains("Vector Tiles > New Generic Connection", tiles.TextContent, StringComparison.Ordinal);
+        Assert.Empty(overview.FindAll("[data-layer-endpoint='OgcFeatures'] [data-layer-tile-templates]"));
+    }
+
+    [Fact]
     public void WorkbenchStylesheet_IsRegisteredInHonuaConsoleCss()
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
