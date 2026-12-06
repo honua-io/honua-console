@@ -16,7 +16,7 @@
     @if (V4Enabled)
     {
         <ConsolePageHeading Title="Users">
-            <ChildContent><p class="console-muted rbac-lede">Manage users and invitations by role and permitted scope. Access is enforced by the environment.</p></ChildContent>
+            <ChildContent><p class="console-muted rbac-lede">People sign in through your identity provider. Users it provisions to Honua and everyone holding a built-in role are listed here.</p></ChildContent>
             <Actions>@HeaderActions</Actions>
         </ConsolePageHeading>
         <nav class="console-chip-row rbac-navigation" aria-label="Access settings">
@@ -30,7 +30,7 @@
             <div>
                 <p class="console-kicker">Settings <span class="console-crumb-sep">/</span> Access <span class="console-crumb-sep">/</span> Users</p>
                 <h1>Users @if (_membership is { } headerView) { <text>· @headerView.DisplayEnvironment</text> }</h1>
-                <p class="console-muted rbac-lede">Manage users and invitations by role and permitted scope. Access is enforced by the environment.</p>
+                <p class="console-muted rbac-lede">People sign in through your identity provider. Users it provisions to Honua and everyone holding a built-in role are listed here.</p>
             </div>
             <div class="console-detail-actions">@HeaderActions</div>
         </div>
@@ -87,49 +87,60 @@
                     </div>
                 }
 
-                <ConsoleTableRegion Class="console-table-wrap" Label="Users">
-                    <table class="console-table rbac-members-table" data-rbac-members-table>
-                        <thead>
-                            <tr>
-                                <th scope="col">User</th>
-                                <th scope="col">Role</th>
-                                <th scope="col">Scope</th>
-                                <th scope="col">Last active</th>
-                                <th scope="col">Source</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var member in membership.Members)
-                            {
-                                <tr data-rbac-member="@member.Id">
-                                    <td>
-                                        <span class="rbac-avatar" data-rbac-principal="@member.PrincipalKind" aria-hidden="true">@member.Initials</span>
-                                        <span class="rbac-member-identity">
-                                            <strong>@member.DisplayName</strong>
-                                            @if (!string.IsNullOrWhiteSpace(member.Identity))
-                                            {
-                                                <small>@member.Identity</small>
-                                            }
-                                        </span>
-                                    </td>
-                                    <td>
-                                        @if (member.IsCustomRole)
-                                        {
-                                            <span class="console-status console-state-info" data-rbac-member-role="custom">@member.RoleName</span>
-                                        }
-                                        else
-                                        {
-                                            <span>@member.RoleName</span>
-                                        }
-                                    </td>
-                                    <td><span class="console-inline-code">@(member.Scope ?? "—")</span></td>
-                                    <td class="console-muted">@(member.LastActive ?? "—")</td>
-                                    <td class="console-muted">@(member.Source ?? "—")</td>
+                @if (membership.Members.Count == 0)
+                {
+                    <div data-rbac-members-identity-provider>
+                        <ConsoleStateView HeadingLevel="2" Kind="empty"
+                                          Title="People are managed in your identity provider"
+                                          Message="To add someone, create them in your identity provider and add them to its administrator group. On an AWS Launch Stack install that is the stack's Cognito user pool and its admin group. They can sign in right away; they appear here once the identity provider provisions them to Honua." />
+                    </div>
+                }
+                else
+                {
+                    <ConsoleTableRegion Class="console-table-wrap" Label="Users">
+                        <table class="console-table rbac-members-table" data-rbac-members-table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">User</th>
+                                    <th scope="col">Role</th>
+                                    <th scope="col">Scope</th>
+                                    <th scope="col">Last active</th>
+                                    <th scope="col">Source</th>
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
-                </ConsoleTableRegion>
+                            </thead>
+                            <tbody>
+                                @foreach (var member in membership.Members)
+                                {
+                                    <tr data-rbac-member="@member.Id">
+                                        <td>
+                                            <span class="rbac-avatar" data-rbac-principal="@member.PrincipalKind" aria-hidden="true">@member.Initials</span>
+                                            <span class="rbac-member-identity">
+                                                <strong>@member.DisplayName</strong>
+                                                @if (!string.IsNullOrWhiteSpace(member.Identity))
+                                                {
+                                                    <small>@member.Identity</small>
+                                                }
+                                            </span>
+                                        </td>
+                                        <td>
+                                            @if (member.IsCustomRole)
+                                            {
+                                                <span class="console-status console-state-info" data-rbac-member-role="custom">@member.RoleName</span>
+                                            }
+                                            else
+                                            {
+                                                <span>@member.RoleName</span>
+                                            }
+                                        </td>
+                                        <td><span class="console-inline-code">@(member.Scope ?? "—")</span></td>
+                                        <td class="console-muted">@(member.LastActive ?? "—")</td>
+                                        <td class="console-muted">@(member.Source ?? "—")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </ConsoleTableRegion>
+                }
 
                 @if (membership.Invitations.Count > 0)
                 {

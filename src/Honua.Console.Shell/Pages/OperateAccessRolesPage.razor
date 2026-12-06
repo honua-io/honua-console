@@ -18,7 +18,7 @@
     @if (V4Enabled)
     {
         <ConsolePageHeading Title="Roles and permissions">
-            <ChildContent><p class="console-muted rbac-lede">Roles define permissions for users and automation. The environment enforces grants and object policies.</p></ChildContent>
+            <ChildContent><p class="console-muted rbac-lede">Administrators have full access. Per-service read and write roles come from identity-provider groups named in each service's access policy.</p></ChildContent>
             <Actions>@HeaderActions</Actions>
         </ConsolePageHeading>
         <nav class="console-chip-row rbac-navigation" aria-label="Access settings">
@@ -32,7 +32,7 @@
             <div>
                 <p class="console-kicker">Settings <span class="console-crumb-sep">/</span> Access · RBAC</p>
                 <h1>Access · roles &amp; permissions</h1>
-                <p class="console-muted rbac-lede">Roles define permissions for users and automation. The environment enforces grants and object policies.</p>
+                <p class="console-muted rbac-lede">Administrators have full access. Per-service read and write roles come from identity-provider groups named in each service's access policy.</p>
             </div>
             <div class="console-detail-actions">@HeaderActions</div>
         </div>
@@ -255,7 +255,7 @@
                     @onclick="ToggleAuditAsync">Roles audit</button>
             <button class="console-button" type="button" data-rbac-custom-role
                     disabled="@(_saving || _overview is null || !_overview.CanManageRoles)"
-                    title="@(_overview is null ? "Available once the RBAC overview loads." : (_overview.CanManageRoles ? "Author a custom role." : "You lack the manage-roles permission for this scope."))"
+                    title="@(_overview is null ? "Available once the RBAC overview loads." : (_overview.CanManageRoles ? "Author a custom role." : "Custom roles are not available. Per-service read and write roles come from identity-provider groups."))"
                     @onclick="ToggleCreate">+ Custom role</button>
 
     </text>;
