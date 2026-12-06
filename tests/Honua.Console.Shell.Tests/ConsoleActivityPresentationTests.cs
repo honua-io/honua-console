@@ -83,16 +83,25 @@ public sealed class ConsoleActivityPresentationTests
         Assert.Equal(("operate/data/imports/r-1", "import report"), ConsoleActivityPresentation.Reference(import));
     }
 
-    [Theory]
-    [InlineData("admin.post", "/api/v1/admin/import/upload", "Changed", "Import upload")]
-    [InlineData("admin.delete", "/api/v1/admin/connections/{id}", "Deleted", "Connections")]
-    [InlineData("admin.put", "/api/v1/admin/", "Changed", "Server settings")]
-    public void GenericAdminCallsNeverShowTheApiPath(string action, string route, string expectedAction, string expectedWhat)
-    {
-        var call = Row("UserId") with { Action = action, ResourceType = "admin", ResourceId = route };
+    private static ObservabilityAuditRecordResponse GenericAdminCall(string action, string route) =>
+        Row("UserId") with { Action = action, ResourceType = "admin", ResourceId = route };
 
-        Assert.Equal(expectedAction, ConsoleActivityPresentation.ActionText(call));
-        Assert.Equal(expectedWhat, ConsoleActivityPresentation.What(call));
-        Assert.DoesNotContain("/api/", ConsoleActivityPresentation.What(call), StringComparison.Ordinal);
+    [Theory]
+    [InlineData("admin.post", "Changed")]
+    [InlineData("admin.put", "Changed")]
+    [InlineData("admin.delete", "Deleted")]
+    public void GenericAdminCallsReadAsAChange(string action, string expectedAction) =>
+        Assert.Equal(expectedAction, ConsoleActivityPresentation.ActionText(GenericAdminCall(action, "/api/v1/admin/")));
+
+    [Theory]
+    [InlineData("/api/v1/admin/import/upload", "Import upload")]
+    [InlineData("/api/v1/admin/connections/{id}", "Connections")]
+    [InlineData("/api/v1/admin/", "Server settings")]
+    public void GenericAdminCallsNeverShowTheApiPath(string route, string expectedWhat)
+    {
+        var what = ConsoleActivityPresentation.What(GenericAdminCall("admin.post", route));
+
+        Assert.Equal(expectedWhat, what);
+        Assert.DoesNotContain("/api/", what, StringComparison.Ordinal);
     }
 }
