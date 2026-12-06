@@ -36,11 +36,11 @@
                             <dl class="console-layer-tile-templates" data-layer-tile-templates>
                                 @foreach (var template in TileTemplates)
                                 {
-                                    var url = TileUrl(endpoint.Url!, template);
+                                    var tileUrl = TileUrl(endpoint.Url!, template);
                                     <dt>@template.Label</dt>
                                     <dd data-layer-tile-template="@template.Format">
-                                        <code>@url</code>
-                                        <ConsoleCopyButton Text="@url" Label="@($"Copy {template.Label} template")" />
+                                        <code>@tileUrl</code>
+                                        <ConsoleCopyButton Text="@tileUrl" Label="@($"Copy {template.Label} template")" />
                                         <small class="console-muted">@template.QgisHint</small>
                                     </dd>
                                 }
