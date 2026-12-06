@@ -359,7 +359,7 @@
     private IReadOnlyList<OpsFindingView> Notices => (_findings ?? []).Where(finding => !finding.IsOpen).ToArray();
 
     private RenderFragment FindingCard(OpsFindingView finding) => @<text>
-        <article class="console-panel operate-metric-card" id="finding-@finding.Id" data-finding-id="@finding.Id">
+        <article class="console-panel operate-metric-card" id="finding-@finding.Id" data-finding-id="@finding.Id" data-finding-rule="@finding.Rule">
             <div class="console-panel-heading">
                 <div>
                     <p class="console-kicker">@finding.RuleLabel</p>
