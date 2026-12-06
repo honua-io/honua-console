@@ -97,6 +97,20 @@ public sealed class ApiKeyManagementTests
     }
 
     [Fact]
+    public void CustomExpiryWithoutADateIsRefusedBeforeAnyRequest()
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.Render<OperateApiKeysPage>();
+        page.WaitForAssertion(() => Assert.Contains("No API keys", page.Markup));
+        page.Find("#api-key-name").Change("Reporting app");
+        page.Find("#api-key-permissions").Input("admin:read");
+        page.Find("[data-apikey-expiry-preset]").Change("custom");
+        page.Find("form").Submit();
+        Assert.Contains("Choose an expiry date.", page.Markup);
+        Assert.Equal(0, fixture.Handler.Mutations);
+    }
+
+    [Fact]
     public void FailedWriteRequiresReadingTheListBeforeAnotherAttempt()
     {
         using var fixture = new Fixture();

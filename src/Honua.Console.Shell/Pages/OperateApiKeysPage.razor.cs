@@ -169,6 +169,11 @@ public partial class OperateApiKeysPage
             _issue = new("Invalid request", "API keys", "Enter a name and select at least one permission.");
             return;
         }
+        if (_expiryPreset == "custom" && _expiry is null)
+        {
+            _issue = new("Invalid request", "API keys", "Choose an expiry date.");
+            return;
+        }
 
         _busy = true;
         _needsRefresh = true;
