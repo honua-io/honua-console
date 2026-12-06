@@ -75,9 +75,9 @@
                     <OperateStatusPill Label="@(_autonomy.Settings.KillSwitchEnabled ? "All rules propose-only" : "Per-rule modes enforced")"
                         CssClass="@(_autonomy.Settings.KillSwitchEnabled ? "console-state-warning" : "console-state-success")" />
                 </div>
-                <p>
+                <p data-kill-switch-effect>
                     @(_autonomy.Settings.KillSwitchEnabled
-                        ? "No rule can auto-apply. In-flight actions finish under their existing gateway decision."
+                        ? "No rule can auto-apply. In-flight actions finish under their existing gateway decision. A watchdog that is on keeps probing and notifying but does not act."
                         : "Eligible rules may auto-apply only after every server-side guardrail passes.")
                 </p>
                 <p class="console-muted" data-autonomy-last-changed>@LastChanged(_autonomy.Settings.UpdatedAt, _autonomy.Settings.UpdatedBy)</p>
@@ -88,9 +88,9 @@
                         <strong>
                             Confirm @(requestedKillSwitch ? "emergency stop" : "resume configured autonomy")?
                         </strong>
-                        <p>
+                        <p data-kill-switch-confirm-effect>
                             @(requestedKillSwitch
-                                ? "Every rule goes back to proposing fixes for approval. Maps, services, imports and scheduled jobs keep running."
+                                ? "Every rule goes back to proposing fixes for approval. Maps, services, imports and scheduled jobs keep running. A watchdog that is on keeps probing the site and database and sending notices; it stops acting."
                                 : "This restores each rule's persisted mode; all other guardrails still apply.")
                         </p>
                         <button type="button" class="console-button console-button-primary"

@@ -7,7 +7,8 @@
 <section class="console-page" data-connection-objects="@ConnectionId">
     <ConsolePageHeading Title="@(_result?.Value?.Bucket is { Length: > 0 } bucket ? bucket : "Bucket")">
         <ChildContent>
-            <p>Files in this bucket, with the kind Honua detected from each file header. Cloud-optimized GeoTIFF, PMTiles and GeoParquet files can be used as a source.</p>
+            <p>Files in this bucket, with the kind Honua detected from each file header. This page lists files; it does not publish them.</p>
+            <p class="console-muted" data-objects-cog-serving>Honua serves a cloud-optimized GeoTIFF only in Web Mercator (EPSG:3857) on the Web Mercator tile grid. Registering a file Honua cannot serve is refused, and the server says why and how to fix the file.</p>
         </ChildContent>
         <Actions>
             <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/connections")">All connections</a>
