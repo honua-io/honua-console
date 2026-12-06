@@ -1,4 +1,3 @@
-using System.Net;
 using Bunit;
 using Bunit.TestDoubles;
 using Honua.Console.Contracts;
@@ -51,16 +50,11 @@ public sealed class ConnectionsOverhaulTests
     }
 
     [Fact]
-    public async Task ConnectionOperation_DiscoversDatabasesAndReadsDetailFromServerContracts()
+    public async Task ConnectionOperation_ReadsDetailFromServerContracts()
     {
         var handler = new ScriptedConnectionHandler(MauiConnectionId);
         using var client = CreateClient(handler);
         var operation = new HonuaServerConsoleConnectionCreateOperation(client);
-
-        var discovered = await operation.DiscoverDatabasesAsync(DraftCommand("Prefer"));
-        Assert.True(discovered.Succeeded);
-        Assert.Equal(["maui_gis", "parcels_prod"], discovered.Databases);
-        Assert.Contains("POST /api/v1/admin/connections/discover-databases", handler.Requests);
 
         var detail = await operation.GetDetailAsync(MauiConnectionId.ToString("D"));
         Assert.NotNull(detail);
@@ -69,7 +63,7 @@ public sealed class ConnectionsOverhaulTests
     }
 
     [Fact]
-    public async Task ConnectionOperation_UpdatesAndDeletesAndReportsDiscoveryUnsupportedOnOlderServers()
+    public async Task ConnectionOperation_UpdatesAndDeletes()
     {
         var handler = new ScriptedConnectionHandler(MauiConnectionId);
         using var client = CreateClient(handler);
@@ -87,11 +81,6 @@ public sealed class ConnectionsOverhaulTests
         var deleted = await operation.DeleteAsync(MauiConnectionId.ToString("D"));
         Assert.True(deleted.Succeeded);
         Assert.Contains($"DELETE /api/v1/admin/connections/{MauiConnectionId:D}", handler.Requests);
-
-        handler.DiscoverStatus = HttpStatusCode.NotFound;
-        var unsupported = await operation.DiscoverDatabasesAsync(DraftCommand(ConsoleSslModes.Default));
-        Assert.False(unsupported.Succeeded);
-        Assert.True(unsupported.Unsupported);
     }
 
     [Fact]
@@ -138,27 +127,15 @@ public sealed class ConnectionsOverhaulTests
     }
 
     [Fact]
-    public void ConnectionNewPage_DiscoversDatabasesAndBuildsAStructuredSecretReference()
+    public void ConnectionNewPage_TakesTheDatabaseNameAndBuildsAStructuredSecretReference()
     {
         using var ctx = new BunitContext();
-        var page = RenderNewConnectionPage(ctx, new OverhaulConnectionOperation
-        {
-            DiscoveryResult = new ConsoleDatabaseDiscoveryResult
-            {
-                Succeeded = true,
-                State = "Discovered",
-                Detail = "Found 2 databases.",
-                Databases = ["honua_maui", "postgres"]
-            }
-        });
+        var page = RenderNewConnectionPage(ctx, new OverhaulConnectionOperation());
 
-        page.Find("input[placeholder='db-prod.honua.internal']").Input("db.maui.local");
-        page.Find("input[placeholder='honua_reader']").Input("postgres");
-        page.Find("input[type='password']").Input("secret-pass");
-        page.Find("[data-discover-databases]").Click();
-        var databases = page.Find("[data-discovered-databases]");
-        Assert.Contains("honua_maui", databases.InnerHtml, StringComparison.Ordinal);
-        Assert.Contains("postgres", databases.InnerHtml, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("[data-discover-databases],[data-discovered-databases]"));
+        Assert.DoesNotContain("Discover Databases", page.Markup, StringComparison.Ordinal);
+        page.Find("[data-database-input]").Input("honua_maui");
+        Assert.Equal("honua_maui", page.Find("[data-database-input]").GetAttribute("value"));
 
         page.Find("[data-credential-source]").Change("secret");
         page.Find("[data-secret-store]").Change(SecretReferenceCodec.AwsStore);
@@ -201,17 +178,6 @@ public sealed class ConnectionsOverhaulTests
 
     private static HonuaAdminOperateHttpClient CreateClient(ScriptedConnectionHandler handler) =>
         new(new HttpClient(handler), new(new Uri("https://server.example")));
-
-    private static ConsoleConnectionCreateCommand DraftCommand(string sslMode) => new()
-    {
-        Name = "draft",
-        Provider = "postgis",
-        Host = "db.internal",
-        Port = 5432,
-        Username = "gis",
-        Password = "secret",
-        SslMode = sslMode
-    };
 
     private static IRenderedComponent<OperateConnectionNewPage> RenderNewConnectionPage(BunitContext ctx, OverhaulConnectionOperation connections)
     {

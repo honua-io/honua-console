@@ -11,8 +11,15 @@ public static class OpsFindingsRoutes
     [OpsParityRoute("POST")]
     public const string ProposeTemplate = List + "/{findingId}/propose";
 
-    public static string Propose(string findingId) =>
-        ProposeTemplate.Replace("{findingId}", Uri.EscapeDataString(findingId), StringComparison.Ordinal);
+    [OpsParityRoute("POST")]
+    public const string AcknowledgeTemplate = List + "/{findingId}/acknowledge";
+
+    public static string Propose(string findingId) => ForFinding(ProposeTemplate, findingId);
+
+    public static string Acknowledge(string findingId) => ForFinding(AcknowledgeTemplate, findingId);
+
+    private static string ForFinding(string template, string findingId) =>
+        template.Replace("{findingId}", Uri.EscapeDataString(findingId), StringComparison.Ordinal);
 }
 
 public sealed class OpsFindingsListResponse
@@ -43,6 +50,12 @@ public sealed class OpsFindingResponse
 
     [JsonPropertyName("detectedAt")]
     public DateTimeOffset DetectedAt { get; set; }
+
+    [JsonPropertyName("acknowledgedAt")]
+    public DateTimeOffset? AcknowledgedAt { get; set; }
+
+    [JsonPropertyName("acknowledgedBy")]
+    public string? AcknowledgedBy { get; set; }
 
     [JsonPropertyName("subject")]
     public OpsFindingSubjectResponse? Subject { get; set; }
@@ -113,11 +126,24 @@ public sealed class OpsFindingProposeResponse
     public string? Message { get; set; }
 }
 
+public sealed class OpsFindingAcknowledgeResponse
+{
+    [JsonPropertyName("findingId")]
+    public string? FindingId { get; set; }
+
+    [JsonPropertyName("acknowledgedAt")]
+    public DateTimeOffset? AcknowledgedAt { get; set; }
+
+    [JsonPropertyName("acknowledgedBy")]
+    public string? AcknowledgedBy { get; set; }
+}
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(OpsFindingsListResponse))]
 [JsonSerializable(typeof(OpsFindingProposeResponse))]
+[JsonSerializable(typeof(OpsFindingAcknowledgeResponse))]
 public sealed partial class OpsFindingsJsonContext : JsonSerializerContext
 {
 }

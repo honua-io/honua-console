@@ -89,10 +89,15 @@
                     <p>Create the read-only IAM role manually in your account, then paste its Role ARN below:</p>
                     <ol>
                         <li>Name the role with prefix <code>@RoleNamePrefix</code> (for example, <code>@SuggestedRoleName</code>).</li>
-                        <li>In the trust policy, allow this installation's AWS principal to call <code>sts:AssumeRole</code> with condition <code>sts:ExternalId</code> equal to <code>@setup.ExternalId</code>.</li>
+                        <li data-object-storage-trusted-principal>In the trust policy, allow <code>@(KnownOr(setup.TrustedPrincipalArn, "this installation's AWS principal"))</code> to call <code>sts:AssumeRole</code> with condition <code>sts:ExternalId</code> equal to <code>@setup.ExternalId</code>.</li>
+                        <li data-object-storage-installation-tag>Tag the role <code>honua-installation</code> = <code>@(KnownOr(setup.InstallationId, "<InstallationId>"))</code>.</li>
                         <li>Grant read-only permissions: <code>s3:GetObject</code> on <code>@ObjectResourceArn</code>, plus <code>s3:ListBucket</code>, <code>s3:GetBucketLocation</code>, and <code>s3:GetBucketRequestPayment</code> on <code>@BucketResourceArn</code>.</li>
                     </ol>
-                    <p>To enable the quick-create link, an administrator can set <code>Connections__ObjectStorage__QuickCreateTemplateUrl</code> to an HTTPS CloudFormation template URL.</p>
+                    @foreach (var note in setup.UnknownValueNotes)
+                    {
+                        <p data-object-storage-unknown-value-note>@note</p>
+                    }
+                    <p>To enable the quick-create link, an administrator sets <code>Connections__ObjectStorage__QuickCreateTemplateUrl</code> (an HTTPS CloudFormation template URL), <code>Connections__ObjectStorage__TrustedPrincipalArn</code> and <code>Connections__ObjectStorage__InstallationId</code>.</p>
                 </div>
             }
         }
@@ -257,6 +262,9 @@
             _busy = false;
         }
     }
+
+    private static string KnownOr(string? serverValue, string placeholder) =>
+        string.IsNullOrWhiteSpace(serverValue) ? placeholder : serverValue;
 
     private static string? QuickCreateHref(ObjectStorageSetupResponse setup) =>
         Uri.TryCreate(setup.QuickCreateUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps

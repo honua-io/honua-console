@@ -8,6 +8,4 @@ public interface IConsoleBrowserAuthentication
     DateTimeOffset? SessionExpiresAt => null;
     Task<Uri?> SignOutAsync(CancellationToken cancellationToken = default);
     Task SignInAsync(string password, CancellationToken cancellationToken = default);
-    Task SignInAsync(string username, string password, CancellationToken cancellationToken = default) =>
-        SignInAsync(password, cancellationToken);
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Honua.Console.Contracts;
 
 namespace Honua.Console.Shell.Services;
@@ -96,23 +97,47 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
         }
     }
 
-    public async Task<OperateSectionResult<OpsFindingProposeResponse>> ProposeAsync(
+    public Task<OperateSectionResult<OpsFindingProposeResponse>> ProposeAsync(
         string findingId,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(findingId);
+        return SendFindingMutationAsync(
+            new FindingMutation<OpsFindingProposeResponse>(
+                OpsFindingsRoutes.Propose(findingId),
+                OpsFindingsJsonContext.Default.OpsFindingProposeResponse,
+                "This finding's condition has cleared or it no longer has a recommended action. The list has been refreshed."),
+            cancellationToken);
+    }
 
+    public Task<OperateSectionResult<OpsFindingAcknowledgeResponse>> AcknowledgeAsync(
+        string findingId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(findingId);
+        return SendFindingMutationAsync(
+            new FindingMutation<OpsFindingAcknowledgeResponse>(
+                OpsFindingsRoutes.Acknowledge(findingId),
+                OpsFindingsJsonContext.Default.OpsFindingAcknowledgeResponse,
+                "This finding is no longer open at Warning or Critical, so there is nothing to acknowledge. The list has been refreshed."),
+            cancellationToken);
+    }
+
+    private sealed record FindingMutation<T>(string Route, JsonTypeInfo<T> ResponseType, string NotFoundMessage);
+
+    private async Task<OperateSectionResult<T>> SendFindingMutationAsync<T>(
+        FindingMutation<T> mutation,
+        CancellationToken cancellationToken)
+    {
         var profile = await _profileStore.GetActiveProfileAsync(cancellationToken).ConfigureAwait(false);
         if (profile is null)
         {
-            return OperateSectionResult<OpsFindingProposeResponse>.Denied(
-                OperateSectionStatus.Unavailable,
-                NoProfileMessage);
+            return OperateSectionResult<T>.Denied(OperateSectionStatus.Unavailable, NoProfileMessage);
         }
 
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
-            ConsoleServerHttp.BuildUri(profile.ServerBaseUri, OpsFindingsRoutes.Propose(findingId)));
+            ConsoleServerHttp.BuildUri(profile.ServerBaseUri, mutation.Route));
         var authentication = await ConsoleServerHttp.AttachMutationAuthenticationAsync(
             request,
             _operatorBearerProvider,
@@ -122,9 +147,7 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
             cancellationToken).ConfigureAwait(false);
         if (!authentication.IsAuthenticated)
         {
-            return OperateSectionResult<OpsFindingProposeResponse>.Denied(
-                OperateSectionStatus.Forbidden,
-                authentication.Message);
+            return OperateSectionResult<T>.Denied(OperateSectionStatus.Forbidden, authentication.Message);
         }
 
         try
@@ -133,28 +156,29 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
 
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return OperateSectionResult<T>.Denied(OperateSectionStatus.Missing, mutation.NotFoundMessage);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                // A 404 means the finding's condition cleared (or it never carried an
-                // action) between listing and proposing — the page treats this as a
-                // stale-finding refresh cue rather than a hard failure.
-                var message = response.StatusCode == HttpStatusCode.NotFound
-                    ? "This finding's condition has cleared or it no longer has a recommended action. The list has been refreshed."
-                    : $"The honua-server ops-findings API returned {(int)response.StatusCode} {response.ReasonPhrase}.";
-                return OperateSectionResult<OpsFindingProposeResponse>.Denied(MapStatus(response.StatusCode), message);
+                var problem = await ConsoleServerHttp.ReadProblemAsync(
+                    response,
+                    $"The honua-server ops-findings API returned {(int)response.StatusCode} {response.ReasonPhrase}.",
+                    cancellationToken).ConfigureAwait(false);
+                return OperateSectionResult<T>.Denied(MapStatus(response.StatusCode), problem.Message, problem.Detail);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            var value = await JsonSerializer.DeserializeAsync(
-                stream,
-                OpsFindingsJsonContext.Default.OpsFindingProposeResponse,
-                cancellationToken).ConfigureAwait(false);
+            var value = await JsonSerializer.DeserializeAsync(stream, mutation.ResponseType, cancellationToken)
+                .ConfigureAwait(false);
 
             return value is null
-                ? OperateSectionResult<OpsFindingProposeResponse>.Denied(
+                ? OperateSectionResult<T>.Denied(
                     OperateSectionStatus.Unavailable,
-                    "The honua-server ops-findings API returned an empty propose response.")
-                : OperateSectionResult<OpsFindingProposeResponse>.Allowed(value);
+                    "The honua-server ops-findings API returned an empty response.")
+                : OperateSectionResult<T>.Allowed(value);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -162,7 +186,7 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
-            return OperateSectionResult<OpsFindingProposeResponse>.Denied(
+            return OperateSectionResult<T>.Denied(
                 OperateSectionStatus.Unavailable,
                 "The honua-server ops-findings API is unreachable or returned an unreadable response.");
         }

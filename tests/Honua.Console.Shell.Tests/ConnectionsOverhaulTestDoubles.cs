@@ -10,19 +10,10 @@ internal sealed class ScriptedConnectionHandler(Guid connectionId) : HttpMessage
 {
     public List<string> Requests { get; } = [];
 
-    public HttpStatusCode DiscoverStatus { get; set; } = HttpStatusCode.OK;
-
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var path = request.RequestUri!.AbsolutePath;
         Requests.Add($"{request.Method.Method} {path}");
-
-        if (path.EndsWith("/discover-databases", StringComparison.Ordinal))
-        {
-            return Task.FromResult(DiscoverStatus == HttpStatusCode.OK
-                ? JsonOk(new { success = true, data = new { databases = new[] { "parcels_prod", "maui_gis" }, provider = "postgis" } })
-                : new HttpResponseMessage(DiscoverStatus));
-        }
 
         var addressesConnection = path.EndsWith(connectionId.ToString("D"), StringComparison.OrdinalIgnoreCase);
         return Task.FromResult(addressesConnection ? ConnectionResponse(request.Method) : new HttpResponseMessage(HttpStatusCode.NotFound));
@@ -81,8 +72,6 @@ internal sealed class OverhaulConnectionOperation : IConsoleConnectionCreateOper
 
     public ConsoleConnectionDeleteResult DeleteResult { get; set; } = ConsoleConnectionDeleteResult.Ok("Deleted", "Deleted.");
 
-    public ConsoleDatabaseDiscoveryResult DiscoveryResult { get; set; } = ConsoleDatabaseDiscoveryResult.NotSupported("Unsupported.");
-
     public List<string> TestedIds { get; } = [];
 
     public List<string> DeletedIds { get; } = [];
@@ -118,9 +107,6 @@ internal sealed class OverhaulConnectionOperation : IConsoleConnectionCreateOper
         DeletedIds.Add(connectionId);
         return Task.FromResult(DeleteResult);
     }
-
-    public Task<ConsoleDatabaseDiscoveryResult> DiscoverDatabasesAsync(ConsoleConnectionCreateCommand command, CancellationToken cancellationToken = default) =>
-        Task.FromResult(DiscoveryResult);
 }
 
 internal sealed class OverhaulPublishOperation : IServiceLayerPublishOperation

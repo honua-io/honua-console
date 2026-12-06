@@ -122,34 +122,6 @@ public sealed record ConsoleConnectionDeleteResult : ConsoleOperationResult<Cons
     };
 }
 
-public sealed record ConsoleDatabaseDiscoveryResult
-{
-    public bool Succeeded { get; init; }
-
-    public bool Unsupported { get; init; }
-
-    public required string State { get; init; }
-
-    public string? Detail { get; init; }
-
-    public IReadOnlyList<string> Databases { get; init; } = [];
-
-    public static ConsoleDatabaseDiscoveryResult NotSupported(string detail) => new()
-    {
-        Succeeded = false,
-        Unsupported = true,
-        State = "Unsupported",
-        Detail = detail
-    };
-
-    public static ConsoleDatabaseDiscoveryResult Failed(string state, string? detail) => new()
-    {
-        Succeeded = false,
-        State = state,
-        Detail = detail
-    };
-}
-
 public sealed record ConsoleConnectionCreateFieldError(
     string Code,
     string Message,

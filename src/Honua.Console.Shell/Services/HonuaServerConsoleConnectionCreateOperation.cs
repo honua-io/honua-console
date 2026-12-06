@@ -224,32 +224,6 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
             issue?.Detail ?? "Could not delete the connection.");
     }
 
-    public async Task<ConsoleDatabaseDiscoveryResult> DiscoverDatabasesAsync(
-        ConsoleConnectionCreateCommand command,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-
-        var request = ToDiscoverRequest(command);
-
-        var result = await _client.DiscoverDatabasesAsync(request, cancellationToken).ConfigureAwait(false);
-        if (result.Data is { } discovered)
-        {
-            return Discovered(discovered);
-        }
-
-        var issue = result.Issue;
-        if (IsUnsupportedStatus(issue))
-        {
-            return ConsoleDatabaseDiscoveryResult.NotSupported(
-                "This server version does not support database discovery. Enter the database name manually.");
-        }
-
-        return ConsoleDatabaseDiscoveryResult.Failed(
-            issue?.State ?? "Unavailable",
-            issue?.Detail ?? "Could not list databases from the server.");
-    }
-
     private static HonuaAdminUpdateConnectionRequest ToUpdateRequest(ConsoleConnectionUpdateCommand command) => new()
     {
         Description = command.Description,
@@ -264,42 +238,6 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
         SecretReference = string.IsNullOrWhiteSpace(command.SecretReference) ? null : command.SecretReference,
         SecretType = string.IsNullOrWhiteSpace(command.SecretType) ? null : command.SecretType
     };
-
-    private static HonuaAdminDiscoverDatabasesRequest ToDiscoverRequest(ConsoleConnectionCreateCommand command)
-    {
-        var usesSecret = command.UsesSecretReference;
-        return new HonuaAdminDiscoverDatabasesRequest
-        {
-            Provider = command.Provider,
-            Host = usesSecret ? null : command.Host,
-            Port = usesSecret ? null : command.Port,
-            Username = usesSecret ? null : command.Username,
-            Password = usesSecret ? null : command.Password,
-            SslRequired = ConsoleSslModes.Encrypts(command.SslMode),
-            SslMode = command.SslMode,
-            SecretReference = usesSecret ? command.SecretReference : null,
-            SecretType = usesSecret ? command.SecretType : null
-        };
-    }
-
-    private static ConsoleDatabaseDiscoveryResult Discovered(HonuaAdminDiscoverDatabasesResponse discovered)
-    {
-        var databases = (discovered.Databases ?? [])
-            .Where(database => !string.IsNullOrWhiteSpace(database))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(database => database, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        return new ConsoleDatabaseDiscoveryResult
-        {
-            Succeeded = true,
-            State = "Discovered",
-            Detail = databases.Length == 0
-                ? "Connected, but no databases were listed. You can still type a database name manually."
-                : $"Found {databases.Length} database{(databases.Length == 1 ? string.Empty : "s")}.",
-            Databases = databases
-        };
-    }
 
     private static bool IsUnsupportedStatus(HonuaAdminEndpointIssue? issue) =>
         issue is not null
