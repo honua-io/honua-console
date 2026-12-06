@@ -14,7 +14,7 @@
         }
         else if (_overallHealth is { } overall)
         {
-            <OperateStatusPill Status="@overall" />
+            <OperateStatusPill Status="@OpsFindingsMapper.WithOpenFindings(overall, _openFindings)" />
         }
         else
         {

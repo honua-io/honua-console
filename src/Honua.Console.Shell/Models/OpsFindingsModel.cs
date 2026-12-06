@@ -94,6 +94,13 @@ public static partial class OpsFindingsMapper
 
     public static int CountOpen(IEnumerable<OpsFindingView> findings) => findings.Count(finding => finding.IsOpen);
 
+    public static OperateStatus WithOpenFindings(OperateStatus overall, int? openFindings) =>
+        openFindings is > 0 and var count && !overall.IsBreach && !overall.IsNeutral
+            ? new OperateStatus("degraded", $"{OpenFindingsText(count)} to review.")
+            : overall;
+
+    public static string OpenFindingsText(int count) => count == 1 ? "1 open finding" : $"{count} open findings";
+
     public static string Humanize(string identifier)
     {
         var words = identifier.Replace('-', ' ').Replace('_', ' ').Trim();

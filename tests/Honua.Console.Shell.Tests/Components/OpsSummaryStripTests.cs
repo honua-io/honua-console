@@ -1,6 +1,7 @@
 using Bunit;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Components;
+using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -124,6 +125,53 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         Assert.Equal("/operate/copilot", cut.Find("[data-summary-tile='findings']").GetAttribute("href"));
 
         Assert.Equal("/operate/health#health-breaches", cut.Find("[data-summary-tile='breaches']").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void HealthySnapshotWithAnOpenFinding_IsNotShownAsHealthy()
+    {
+        Services.AddSingleton<IOpsHealthDataSource>(new StubHealthDataSource
+        {
+            Result = OperateSectionResult<OpsHealthView>.Allowed(HealthyView()),
+        });
+        Services.AddSingleton<IConsoleOpsFindingsClient>(new StubFindingsClient
+        {
+            Result = OperateSectionResult<OpsFindingsListResponse>.Allowed(new OpsFindingsListResponse
+            {
+                Findings = [new OpsFindingResponse { Id = "job", Rule = "background-job-failed", Severity = "Warning" }],
+            }),
+        });
+
+        var cut = Render<OpsSummaryStrip>();
+
+        var pill = cut.Find("[data-summary-tile='health'] .console-status");
+        Assert.Equal("degraded", pill.TextContent.Trim());
+        Assert.Equal("1 open finding to review.", pill.GetAttribute("title"));
+    }
+
+    [Fact]
+    public void HealthKpiStrip_ReplacesWithinTargetWithAnOpenFindingsLink()
+    {
+        var cut = Render<OperateHealthKpiStrip>(parameters => parameters
+            .Add(strip => strip.View, HealthyView())
+            .Add(strip => strip.OpenFindings, 2));
+
+        Assert.DoesNotContain("within target", cut.Markup, StringComparison.Ordinal);
+        var link = cut.Find("[data-health-open-findings] a");
+        Assert.Equal("2 open findings", link.TextContent.Trim());
+        Assert.Equal("/operate/copilot", link.GetAttribute("href"));
+        Assert.Equal("degraded", cut.Find("[data-kpi='overall-health'] h2").TextContent.Trim());
+    }
+
+    [Fact]
+    public void HealthKpiStrip_WithoutOpenFindingsStaysWithinTarget()
+    {
+        var cut = Render<OperateHealthKpiStrip>(parameters => parameters
+            .Add(strip => strip.View, HealthyView())
+            .Add(strip => strip.OpenFindings, 0));
+
+        Assert.Contains("All monitored signals within target.", cut.Markup, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("[data-health-open-findings]"));
     }
 
     [Fact]
