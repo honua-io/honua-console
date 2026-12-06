@@ -282,6 +282,7 @@ async function mountAuthorizedMap(maplibregl, { container, options, isCurrent })
     return { map, releaseSession: bindMapSession(map, authorize, globalThis.honuaConsoleSubscribeSession) };
 }
 
+const PAYLOAD_TOO_LARGE = 413;
 const DENSE_LAYER_PROBLEM = 'This layer is too dense to draw at this zoom; zoom in.';
 
 // Turns a MapLibre error event into a sentence the admin can act on, or null when it is not about
@@ -294,7 +295,7 @@ export function mapProblemFor(event) {
         return known ? `The layer style could not be loaded (${status}).` : 'The layer style could not be loaded.';
     }
     if (!known) return null;
-    if (status === 413) return DENSE_LAYER_PROBLEM;
+    if (status === PAYLOAD_TOO_LARGE) return DENSE_LAYER_PROBLEM;
     return `Map tiles for this layer could not be loaded (${status}).`;
 }
 

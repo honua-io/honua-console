@@ -15,6 +15,11 @@ export function publishedMapPath(route) {
 
 const FEATURE_SERVICE_PROTOCOL = 'geoservices-feature-service';
 
+function hasFeatureLocator(source) {
+    const layerId = source.locator?.layerId;
+    return Number.isSafeInteger(layerId) && layerId >= 0 && typeof source.locator.url === 'string';
+}
+
 /**
  * Current-reader descriptors supply data routes; identifiers never become guessed service names.
  * Sources the viewer cannot draw, such as map services, are left out so the renderer reports
@@ -30,8 +35,7 @@ export function audienceCatalog(catalog, dataBase) {
         ids.add(source.id);
         return source.protocol === FEATURE_SERVICE_PROTOCOL;
     }).map(source => {
-        if (!Number.isSafeInteger(source.locator?.layerId) || source.locator.layerId < 0
-            || typeof source.locator.url !== 'string')
+        if (!hasFeatureLocator(source))
             throw new Error('The published map has incompatible source metadata.');
         const target = new URL(source.locator.url, dataBase);
         const match = target.pathname.match(/\/rest\/services\/((?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)+FeatureServer)$/);
