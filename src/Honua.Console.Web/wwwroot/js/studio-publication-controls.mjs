@@ -294,6 +294,28 @@ function createDefinitionPreview(session, run) {
         render() { output.textContent = value ?? ''; output.hidden = value === undefined; } };
 }
 
+// A republish that moves the live route or narrows its audience needs a confirmation that matches the current changes.
+function createLiveChangeConfirmation(session) {
+    const checkbox = document.createElement('input'); checkbox.type = 'checkbox';
+    checkbox.dataset.publicationConfirmLiveChange = '';
+    const field = document.createElement('label'); field.dataset.publicationLiveChange = '';
+    const text = document.createElement('span');
+    field.append(checkbox, ' ', text);
+    let confirmedChanges = '';
+    const consequences = changes => [
+        changes.includes('route') ? `its route moves from ${session.reviewed.live.route}, so the current link stops working` : '',
+        changes.includes('audience') ? 'fewer people will be able to see it' : ''].filter(Boolean).join(' and ');
+    return { field,
+        confirmed: () => checkbox.checked,
+        reset() { checkbox.checked = false; },
+        render(intent) {
+            const changes = intent ? session.republishChanges(intent) : [];
+            field.hidden = changes.length === 0; checkbox.required = !field.hidden;
+            if (changes.join() !== confirmedChanges) { checkbox.checked = false; confirmedChanges = changes.join(); }
+            text.textContent = changes.length === 0 ? '' : `I understand this changes the live publication: ${consequences(changes)}.`;
+        } };
+}
+
 let sourceAccessSequence = 0;
 
 export function mountStudioPublicationControls({ app, host, status }) {
@@ -317,11 +339,7 @@ export function mountStudioPublicationControls({ app, host, status }) {
     sourceAccess.id = `studio-publication-source-access-${++sourceAccessSequence}`;
     sourceAccess.dataset.publicationSourceAccess = '';
     sourceAccess.textContent = 'Publishing a public map does not change access to its source services. Anonymous viewers cannot see layers that require sign-in. Review service access before publishing.';
-    const liveChange = document.createElement('input'); liveChange.type = 'checkbox';
-    liveChange.dataset.publicationConfirmLiveChange = '';
-    const liveChangeField = document.createElement('label'); liveChangeField.dataset.publicationLiveChange = '';
-    const liveChangeText = document.createElement('span');
-    liveChangeField.append(liveChange, ' ', liveChangeText);
+    const liveChange = createLiveChangeConfirmation(session);
     const warning = document.createElement('textarea');
     warning.maxLength = 2000; warning.setAttribute('aria-label', 'Validation warning acknowledgement');
     const warningField = document.createElement('label'); warningField.append('Acknowledge the validation warnings ', warning);
@@ -344,11 +362,11 @@ export function mountStudioPublicationControls({ app, host, status }) {
     publish.className = 'console-button';
     const fields = document.createElement('div'); fields.className = 'publish-field-grid'; fields.append(routeField, audienceField);
     const actions = document.createElement('div'); actions.className = 'console-action-row'; actions.append(publish, cancel);
-    form.append(summary, fields, liveChangeField, sourceAccess, diagnostics, warningField, actions);
+    form.append(summary, fields, liveChange.field, sourceAccess, diagnostics, warningField, actions);
     section.append(notice, form, refresh, retry, acknowledge, inbox, audienceActions, definitionOutput);
     const canvas = host.querySelector('[data-studio-mount]');
     if (canvas) canvas.before(section); else host.append(section);
-    let busy = false, disposed = false, selectedContext, hasReview = false, confirmedChanges = '';
+    let busy = false, disposed = false, selectedContext, hasReview = false;
     const active = captured => {
         try { return !disposed && host.isConnected && app.isConnected && session.viewContext() === captured; }
         catch { return false; }
@@ -399,12 +417,7 @@ export function mountStudioPublicationControls({ app, host, status }) {
             } else form.hidden = !hasReview;
         } catch (error) { section.hidden = false; notice.textContent = error.message; }
         if (definition.hidden) definitionPreview.clear();
-        const changes = form.hidden ? [] : session.republishChanges({ route: route.value.trim(), visibility: audience.value });
-        liveChangeField.hidden = changes.length === 0; liveChange.required = !liveChangeField.hidden;
-        if (changes.join() !== confirmedChanges) { liveChange.checked = false; confirmedChanges = changes.join(); }
-        liveChangeText.textContent = changes.length === 0 ? '' : `I understand this changes the live publication: ${[
-            changes.includes('route') ? `its route moves from ${session.reviewed.live.route}, so the current link stops working` : '',
-            changes.includes('audience') ? 'fewer people will be able to see it' : ''].filter(Boolean).join(' and ')}.`;
+        liveChange.render(form.hidden ? undefined : { route: route.value.trim(), visibility: audience.value });
         sourceAccess.hidden = form.hidden || audience.value !== 'public';
         if (sourceAccess.hidden) audience.removeAttribute('aria-describedby');
         else audience.setAttribute('aria-describedby', sourceAccess.id);
@@ -423,7 +436,7 @@ export function mountStudioPublicationControls({ app, host, status }) {
         event.preventDefault();
         if (!form.reportValidity() || !hasReview) return;
         void run(() => session.submit({ intent: { route: route.value.trim(), visibility: audience.value },
-            confirmedLiveChanges: liveChange.checked,
+            confirmedLiveChanges: liveChange.confirmed(),
             ...(warning.value.trim() ? { warningAcknowledgement: warning.value.trim() } : {}) }));
     });
     audience.addEventListener('change', update);
@@ -444,7 +457,7 @@ export function mountStudioPublicationControls({ app, host, status }) {
                 const intent = session.reviewed?.live ?? version.envelope?.publicationIntent;
                 route.value = intent?.route || '';
                 audience.value = audiences.has(intent?.visibility) ? intent.visibility : 'personal';
-                liveChange.checked = false;
+                liveChange.reset();
                 warning.value = ''; warningField.hidden = version.validation?.status !== 'warning';
                 warning.required = !warningField.hidden;
                 diagnostics.replaceChildren();

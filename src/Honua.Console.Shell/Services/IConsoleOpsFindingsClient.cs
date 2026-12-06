@@ -13,7 +13,7 @@ public interface IConsoleOpsFindingsClient
         string findingId,
         CancellationToken cancellationToken = default);
 
-    // Stops reminders for the finding's current episode; a 404 means it is no longer open at Warning or Critical.
+    // Stops reminders for the finding's current episode; a 404 means the finding is not open at Warning or Critical.
     Task<OperateSectionResult<OpsFindingAcknowledgeResponse>> AcknowledgeAsync(
         string findingId,
         CancellationToken cancellationToken = default) =>
