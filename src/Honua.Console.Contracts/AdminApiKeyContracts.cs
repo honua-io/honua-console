@@ -1,7 +1,7 @@
 namespace Honua.Console.Contracts;
 
-// SHIM: API-key models match the Admin SDK plus `kind`, which Honua.Sdk.Admin 6.4.0 does not carry.
-// Remove this file when the SDK projects it.
+// SHIM: Honua.Sdk.Admin 6.4.0 API-key models carry neither `kind` nor the restrictions update.
+// Remove this file when the SDK projects both.
 public sealed class CreateAdminApiKeyRequest
 {
     public required string Name { get; init; }

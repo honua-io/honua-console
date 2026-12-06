@@ -1,4 +1,3 @@
-using Honua.Sdk.Studio.Content;
 using Bunit;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
@@ -6,8 +5,6 @@ using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-// The server wire enum, not the editor-catalog enum of the same simple name (mirrors the data sources).
-using StudioPackageFamily = Honua.Sdk.Studio.Content.StudioContentKind;
 
 namespace Honua.Console.IntegrationTests;
 
