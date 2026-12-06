@@ -110,6 +110,11 @@
             </div>
         }
 
+        @if (_mapProblem is not null)
+        {
+            <p class="map-preview-problem" role="status" data-map-preview-problem>@_mapProblem</p>
+        }
+
         @* Zoom chrome. Drives the live MapLibre camera when one is bound; disabled over the static
            schematic placeholder (no camera to move) so it is never a clickable no-op. *@
         <div class="map-preview-zoom" role="group" aria-label="Zoom controls">
@@ -224,6 +229,8 @@
     private long _initializingVersion = -1;
     private bool _needsCleanup;
     private bool _liveMapBound;
+    private string? _mapProblem;
+    private DotNetObjectReference<MapPreview>? _problemReporter;
     private bool _disposed;
     private string? _boundStyleUrl;
     private string? _requestedStyleUrl;
@@ -436,6 +443,8 @@
         }
 
         _needsCleanup = true;
+        _mapProblem = null;
+        _problemReporter ??= DotNetObjectReference.Create(this);
         var bound = await module.InvokeAsync<bool>(
             "init",
             _canvas,
@@ -446,6 +455,7 @@
                 zoom = CameraZoom,
                 bounds = Bounds,
                 showScale = true,
+                problemReporter = _problemReporter,
             });
         if (bound && IsCurrent(version))
         {
@@ -456,6 +466,18 @@
     }
 
     private bool IsCurrent(long version) => !_disposed && version == _bindingVersion;
+
+    [JSInvokable]
+    public Task ReportMapProblem(string? problem)
+    {
+        if (_disposed || string.Equals(problem, _mapProblem, StringComparison.Ordinal))
+        {
+            return Task.CompletedTask;
+        }
+
+        _mapProblem = problem;
+        return InvokeAsync(StateHasChanged);
+    }
 
     private async Task<IJSObjectReference?> ImportModuleAsync()
     {
@@ -584,5 +606,7 @@
                 // Ignore teardown failures during disconnect or prerender.
             }
         }
+
+        _problemReporter?.Dispose();
     }
 }

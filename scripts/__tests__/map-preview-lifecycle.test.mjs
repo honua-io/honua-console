@@ -283,3 +283,44 @@ test('projected, whole-world and empty bounds fall through to the feature frame'
         });
     }
 });
+
+test('explicit bounds frame the preview on load, before any tile arrives', async () => {
+    await fixture('camera-explicit-first', async ({ init, dispose, maps }) => {
+        const container = {};
+        assert.equal(await init(container, { styleUrl: 'https://api.example/styles/dense.json', center: [0, 0], zoom: 1,
+            bounds: [-156.69, 20.57, -155.98, 21.03] }), true);
+        const map = maps[0];
+        map.queryRenderedFeatures = () => { throw new Error('no tile has loaded'); };
+        map.fire('load');
+        assert.ok(map.center[0] < -155 && map.center[0] > -157);
+        assert.equal(map.zoom, 16);
+        dispose(container);
+    });
+});
+
+test('a refused tile with no bounds reports the dense layer, and zooming clears it', async () => {
+    await fixture('problem-dense', async ({ init, dispose, maps }) => {
+        const container = {};
+        const problems = [];
+        const problemReporter = { invokeMethodAsync: async (method, problem) => { problems.push([method, problem]); } };
+        assert.equal(await init(container, { styleUrl: 'https://api.example/styles/dense.json', problemReporter }), true);
+        const map = maps[0];
+        const fail = event => map.events.get('error')(event);
+        fail({ sourceId: 'osm-basemap', tile: {}, error: { status: 500 } });
+        fail({ sourceId: 'layer', tile: {}, error: { name: 'AbortError' } });
+        fail({ sourceId: 'layer', tile: {}, error: { status: 413 } });
+        fail({ sourceId: 'layer', tile: {}, error: { status: 413 } });
+        assert.deepEqual(problems, [['ReportMapProblem', 'This layer is too dense to draw at this zoom; zoom in.']]);
+        map.fire('zoomend');
+        assert.deepEqual(problems.at(-1), ['ReportMapProblem', null]);
+        dispose(container);
+    });
+});
+
+test('style and tile failures name their status', async () => {
+    const { mapProblemFor } = await import('../../src/Honua.Console.Shell/wwwroot/map-preview.js?problems=status');
+    assert.equal(mapProblemFor({ error: { status: 403 } }), 'The layer style could not be loaded (403).');
+    assert.equal(mapProblemFor({ sourceId: 'layer', tile: {}, error: { status: 404 } }),
+        'Map tiles for this layer could not be loaded (404).');
+    assert.equal(mapProblemFor({ error: new Error('no status') }), null);
+});

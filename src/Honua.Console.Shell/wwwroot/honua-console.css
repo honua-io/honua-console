@@ -5921,6 +5921,20 @@ p {
     cursor: pointer;
 }
 
+.map-preview-problem {
+    position: absolute;
+    top: 10px;
+    left: 46px;
+    right: 10px;
+    z-index: 2;
+    margin: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--c-border, #d0d0d0);
+    border-radius: 4px;
+    background: var(--honua-surface, #ffffff);
+    font-size: 0.8rem;
+}
+
 .map-preview-layer-list {
     position: absolute;
     top: 10px;
