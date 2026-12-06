@@ -595,9 +595,9 @@
                                             <dd><a href="@Navigation.ToConsoleLinkHref(run.ProvenanceUrl)">Workflow history</a></dd>
                                         }
                                     </dl>
-                                    @if (IsPublication(run))
+                                    @if (StudioWorkflowPublicationActions.IsPublication(run))
                                     {
-                                        @PublicationActions(run)
+                                        <StudioWorkflowPublicationActions Run="run" Busy="_busy" OnChange="ChangePublicationAsync" />
                                     }
                                     @if (run.Artifacts.Count > 0)
                                     {
@@ -790,7 +790,6 @@
         await RefreshRunHistoryAsync();
     }
 
-    // A never-saved draft has no content item, so this short-circuits to an empty history rather than probing the server.
     private async Task RefreshRunHistoryAsync()
     {
         if (_draft is null || string.IsNullOrWhiteSpace(_draft.ContentItemId))
@@ -994,48 +993,22 @@
         StudioWorkflowRunStatus.IsFailure(run.Status) ? "Failed" : run.Status;
 
     private string? _publicationIssue;
-    private string? _publicationPendingDelete;
-
-    private static bool IsPublication(StudioWorkflowRunHistoryEntry run) =>
-        !string.IsNullOrWhiteSpace(run.PublicationId)
-        && run.Status is StudioWorkflowRunStatus.Published or StudioWorkflowRunStatus.Disabled;
-
-    private RenderFragment PublicationActions(StudioWorkflowRunHistoryEntry run) => @<div class="console-action-row" data-publication-actions="@run.PublicationId">
-        @if (_publicationPendingDelete == run.PublicationId)
-        {
-            <span>Delete this publication and its schedule?</span>
-            <button type="button" class="console-button console-button-danger console-button-small" disabled="@_busy"
-                    data-publication-delete-confirm @onclick="() => ChangePublicationAsync(new(run.PublicationId, StudioWorkflowPublicationAction.Delete))">Delete</button>
-            <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_busy"
-                    @onclick="() => _publicationPendingDelete = null">Keep</button>
-        }
-        else
-        {
-            var disabled = string.Equals(run.Status, StudioWorkflowRunStatus.Disabled, StringComparison.Ordinal);
-            <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_busy"
-                    data-publication-toggle="@(disabled ? "enable" : "disable")"
-                    @onclick="() => ChangePublicationAsync(new(run.PublicationId, disabled ? StudioWorkflowPublicationAction.Enable : StudioWorkflowPublicationAction.Disable))">
-                @(disabled ? "Enable" : "Disable")
-            </button>
-            <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_busy"
-                    data-publication-delete @onclick="() => _publicationPendingDelete = run.PublicationId">Delete…</button>
-        }
-    </div>;
 
     private async Task ChangePublicationAsync(StudioWorkflowPublicationChange change)
     {
         if (_busy) return;
+        var generation = _pageGeneration;
         _busy = true;
         try
         {
             var issue = await Workflows.ChangePublicationAsync(change);
+            if (generation != _pageGeneration) return;
             _publicationIssue = issue?.Detail;
-            _publicationPendingDelete = null;
             await RefreshRunHistoryAsync();
         }
         finally
         {
-            _busy = false;
+            if (generation == _pageGeneration) _busy = false;
         }
     }
 

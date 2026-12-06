@@ -105,26 +105,9 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
         ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
 
         var result = await _client.GetGeoservicesImportJobAsync(jobId, cancellationToken).ConfigureAwait(false);
-        if (result.Data is { } p)
+        if (result.Data is { } progress)
         {
-            var (label, terminal, succeeded) = MapStatus(p.Status);
-            var differences = ImportDifferences(p);
-            var unverified = p.Status == GeoservicesImportStatus.Completed && differences.Count > 0;
-            return new ConsoleServiceImportJob
-            {
-                JobId = jobId,
-                Status = unverified ? "Completed, unverified" : label,
-                Terminal = terminal,
-                Succeeded = succeeded && !unverified,
-                Unverified = unverified,
-                Differences = differences,
-                FeaturesProcessed = p.FeaturesProcessed,
-                EstimatedTotalFeatures = p.EstimatedTotalFeatures,
-                PercentComplete = p.PercentComplete,
-                TableName = p.TableName,
-                PublishedLayerId = p.PublishedLayerId,
-                Detail = p.ErrorMessage ?? p.CurrentPhase,
-            };
+            return MapJob(jobId, progress);
         }
 
         var issue = result.Issue;
@@ -161,6 +144,28 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
             408 or 429 => true,
             >= 500 => true,
             _ => false,
+        };
+    }
+
+    private static ConsoleServiceImportJob MapJob(string jobId, HonuaAdminGeoservicesImportProgress progress)
+    {
+        var (label, terminal, succeeded) = MapStatus(progress.Status);
+        var differences = ImportDifferences(progress);
+        var unverified = progress.Status == GeoservicesImportStatus.Completed && differences.Count > 0;
+        return new ConsoleServiceImportJob
+        {
+            JobId = jobId,
+            Status = unverified ? "Completed, unverified" : label,
+            Terminal = terminal,
+            Succeeded = succeeded && !unverified,
+            Unverified = unverified,
+            Differences = differences,
+            FeaturesProcessed = progress.FeaturesProcessed,
+            EstimatedTotalFeatures = progress.EstimatedTotalFeatures,
+            PercentComplete = progress.PercentComplete,
+            TableName = progress.TableName,
+            PublishedLayerId = progress.PublishedLayerId,
+            Detail = progress.ErrorMessage ?? progress.CurrentPhase,
         };
     }
 

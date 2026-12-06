@@ -826,7 +826,7 @@ public sealed record HonuaAdminGeoservicesImportJob
     public string? CancelUrl { get; init; }
 }
 
-public sealed record HonuaAdminGeoservicesImportProgress
+public sealed partial record HonuaAdminGeoservicesImportProgress
 {
     public string? JobId { get; init; }
 
@@ -848,18 +848,6 @@ public sealed record HonuaAdminGeoservicesImportProgress
     public string? ErrorMessage { get; init; }
 
     public string? CurrentPhase { get; init; }
-
-    public int FailedFeatures { get; init; }
-
-    public int AttachmentsProcessed { get; init; }
-
-    public int FailedAttachments { get; init; }
-
-    public IReadOnlyList<string> Warnings { get; init; } = [];
-
-    public string? FidelityVerdict { get; init; }
-
-    public IReadOnlyList<MigrationFidelityDifference> FidelityDifferences { get; init; } = [];
 }
 
 public sealed record HonuaAdminExternalServiceSummary

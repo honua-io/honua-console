@@ -1,0 +1,42 @@
+<div class="console-action-row" data-publication-actions="@Run.PublicationId">
+    @if (_confirmingDelete)
+    {
+        <span>Delete this publication and its schedule?</span>
+        <button type="button" class="console-button console-button-danger console-button-small" disabled="@Busy"
+                data-publication-delete-confirm @onclick="() => ChangeAsync(StudioWorkflowPublicationAction.Delete)">Delete</button>
+        <button type="button" class="console-button console-button-secondary console-button-small" disabled="@Busy"
+                @onclick="() => _confirmingDelete = false">Keep</button>
+    }
+    else
+    {
+        <button type="button" class="console-button console-button-secondary console-button-small" disabled="@Busy"
+                data-publication-toggle="@(IsDisabled ? "enable" : "disable")"
+                @onclick="() => ChangeAsync(IsDisabled ? StudioWorkflowPublicationAction.Enable : StudioWorkflowPublicationAction.Disable)">
+            @(IsDisabled ? "Enable" : "Disable")
+        </button>
+        <button type="button" class="console-button console-button-secondary console-button-small" disabled="@Busy"
+                data-publication-delete @onclick="() => _confirmingDelete = true">Delete…</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public StudioWorkflowRunHistoryEntry Run { get; set; } = default!;
+
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public EventCallback<StudioWorkflowPublicationChange> OnChange { get; set; }
+
+    private bool _confirmingDelete;
+
+    private bool IsDisabled => string.Equals(Run.Status, StudioWorkflowRunStatus.Disabled, StringComparison.Ordinal);
+
+    public static bool IsPublication(StudioWorkflowRunHistoryEntry run) =>
+        !string.IsNullOrWhiteSpace(run.PublicationId)
+        && run.Status is StudioWorkflowRunStatus.Published or StudioWorkflowRunStatus.Disabled;
+
+    private async Task ChangeAsync(StudioWorkflowPublicationAction action)
+    {
+        _confirmingDelete = false;
+        await OnChange.InvokeAsync(new StudioWorkflowPublicationChange(Run.PublicationId, action));
+    }
+}
