@@ -151,6 +151,49 @@ public sealed class ServiceImportOperationTests
         Assert.False(job.Succeeded);
     }
 
+    [Fact]
+    public async Task GetImportJob_CompletedWithAnUnverifiedVerdict_IsNotASuccess()
+    {
+        var operation = CreateOperation(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new
+            {
+                jobId = "job-1",
+                status = "Completed",
+                fidelityVerdict = "unverified",
+                failedAttachments = 2,
+                attachmentsProcessed = 8,
+                warnings = new[] { "Layer left unstyled." },
+                fidelityDifferences = new[] { new { code = "fidelity.renderer.partial", severity = "warning", summary = "Unsupported renderer parts were dropped." } },
+            }),
+        });
+
+        var job = await operation.GetImportJobAsync("job-1");
+
+        Assert.Equal("Completed, unverified", job.Status);
+        Assert.True(job.Terminal);
+        Assert.False(job.Succeeded);
+        Assert.True(job.Unverified);
+        Assert.Equal(
+            ["Fidelity: unverified.", "2 of 10 attachment(s) were not copied.", "Unsupported renderer parts were dropped.", "Layer left unstyled."],
+            job.Differences);
+    }
+
+    [Fact]
+    public async Task GetImportJob_CompletedAtFullFidelity_StaysASuccess()
+    {
+        var operation = CreateOperation(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { jobId = "job-1", status = "Completed", fidelityVerdict = "full-fidelity" }),
+        });
+
+        var job = await operation.GetImportJobAsync("job-1");
+
+        Assert.Equal("Completed", job.Status);
+        Assert.True(job.Succeeded);
+        Assert.Empty(job.Differences);
+    }
+
     public static IEnumerable<object[]> ServerStatuses()
     {
         foreach (var status in StatusContract)

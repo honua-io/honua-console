@@ -6,6 +6,8 @@ namespace Honua.Console.Shell.Services;
 
 public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceImportOperation
 {
+    private const string FullFidelityVerdict = "full-fidelity";
+
     private readonly IHonuaAdminOperateClient _client;
 
     public HonuaServerConsoleServiceImportOperation(IHonuaAdminOperateClient client)
@@ -106,12 +108,16 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
         if (result.Data is { } p)
         {
             var (label, terminal, succeeded) = MapStatus(p.Status);
+            var differences = ImportDifferences(p);
+            var unverified = p.Status == GeoservicesImportStatus.Completed && differences.Count > 0;
             return new ConsoleServiceImportJob
             {
                 JobId = jobId,
-                Status = label,
+                Status = unverified ? "Completed, unverified" : label,
                 Terminal = terminal,
-                Succeeded = succeeded,
+                Succeeded = succeeded && !unverified,
+                Unverified = unverified,
+                Differences = differences,
                 FeaturesProcessed = p.FeaturesProcessed,
                 EstimatedTotalFeatures = p.EstimatedTotalFeatures,
                 PercentComplete = p.PercentComplete,
@@ -156,6 +162,32 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
             >= 500 => true,
             _ => false,
         };
+    }
+
+    private static IReadOnlyList<string> ImportDifferences(HonuaAdminGeoservicesImportProgress progress)
+    {
+        var differences = new List<string>();
+        if (progress.FidelityVerdict is { Length: > 0 } verdict && verdict != FullFidelityVerdict)
+        {
+            differences.Add($"Fidelity: {verdict}.");
+        }
+
+        if (progress.FailedFeatures > 0)
+        {
+            differences.Add($"{progress.FailedFeatures:N0} feature(s) failed to copy.");
+        }
+
+        if (progress.FailedAttachments > 0)
+        {
+            differences.Add($"{progress.FailedAttachments:N0} of {progress.AttachmentsProcessed + progress.FailedAttachments:N0} attachment(s) were not copied.");
+        }
+
+        differences.AddRange(progress.FidelityDifferences
+            .Select(difference => difference.Summary)
+            .OfType<string>()
+            .Where(summary => summary.Length > 0));
+        differences.AddRange(progress.Warnings.Where(warning => !string.IsNullOrWhiteSpace(warning)));
+        return differences.Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private static (string Label, bool Terminal, bool Succeeded) MapStatus(GeoservicesImportStatus? status) => status switch

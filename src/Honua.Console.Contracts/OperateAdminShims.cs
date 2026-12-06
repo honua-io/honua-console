@@ -848,6 +848,29 @@ public sealed record HonuaAdminGeoservicesImportProgress
     public string? ErrorMessage { get; init; }
 
     public string? CurrentPhase { get; init; }
+
+    public int FailedFeatures { get; init; }
+
+    public int AttachmentsProcessed { get; init; }
+
+    public int FailedAttachments { get; init; }
+
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    public string? FidelityVerdict { get; init; }
+
+    public IReadOnlyList<HonuaAdminImportFidelityDifference> FidelityDifferences { get; init; } = [];
+}
+
+public sealed record HonuaAdminImportFidelityDifference
+{
+    public string? Code { get; init; }
+
+    public string? Severity { get; init; }
+
+    public string? Subject { get; init; }
+
+    public string? Summary { get; init; }
 }
 
 public sealed record HonuaAdminExternalServiceSummary
