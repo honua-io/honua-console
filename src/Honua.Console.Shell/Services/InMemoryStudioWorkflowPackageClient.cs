@@ -309,7 +309,8 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
         lock (_gate)
         {
             bool IsTarget(StudioWorkflowRunHistoryEntry run) =>
-                string.Equals(run.RunId, change.PublicationId, StringComparison.Ordinal);
+                string.Equals(run.PublicationId, change.PublicationId, StringComparison.Ordinal)
+                && run.Status is StudioWorkflowRunStatus.Published or StudioWorkflowRunStatus.Disabled;
             if (change.Action == StudioWorkflowPublicationAction.Delete)
             {
                 _runs.RemoveAll(IsTarget);

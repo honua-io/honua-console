@@ -48,7 +48,7 @@ public static class ConsoleActivityPresentation
         var hasAgent = query.Actor switch
         {
             ConsoleActivityActorFilter.Agent => "true",
-            ConsoleActivityActorFilter.Person or ConsoleActivityActorFilter.ApiKey => "false",
+            ConsoleActivityActorFilter.Person or ConsoleActivityActorFilter.ApiKey or ConsoleActivityActorFilter.System => "false",
             _ => null,
         };
         if (hasAgent is not null) parts.Add($"hasAgent={hasAgent}");

@@ -184,8 +184,7 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
 
         differences.AddRange(progress.FidelityDifferences
             .Select(difference => difference.Summary)
-            .OfType<string>()
-            .Where(summary => summary.Length > 0));
+            .Where(summary => !string.IsNullOrWhiteSpace(summary)));
         differences.AddRange(progress.Warnings.Where(warning => !string.IsNullOrWhiteSpace(warning)));
         return differences.Distinct(StringComparer.Ordinal).ToArray();
     }

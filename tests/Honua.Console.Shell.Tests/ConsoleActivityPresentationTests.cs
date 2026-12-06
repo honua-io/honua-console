@@ -37,7 +37,7 @@ public sealed class ConsoleActivityPresentationTests
     [InlineData(ConsoleActivityActorFilter.Agent, null, "?eventType=AdminAction,ConfigChange,DataDelete&pageSize=25&hasAgent=true")]
     [InlineData(ConsoleActivityActorFilter.Person, "a b", "?eventType=AdminAction,ConfigChange,DataDelete&pageSize=25&actorType=UserId&hasAgent=false&cursor=a%20b")]
     [InlineData(ConsoleActivityActorFilter.ApiKey, null, "?eventType=AdminAction,ConfigChange,DataDelete&pageSize=25&actorType=ApiKey&hasAgent=false")]
-    [InlineData(ConsoleActivityActorFilter.System, null, "?eventType=AdminAction,ConfigChange,DataDelete&pageSize=25&actorType=System")]
+    [InlineData(ConsoleActivityActorFilter.System, null, "?eventType=AdminAction,ConfigChange,DataDelete&pageSize=25&actorType=System&hasAgent=false")]
     public void QueryString_AsksForChangesOnly(ConsoleActivityActorFilter actor, string? cursor, string expected) =>
         Assert.Equal(expected, ConsoleActivityPresentation.QueryString(new ConsoleActivityFeedQuery(actor, cursor)));
 

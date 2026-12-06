@@ -545,7 +545,7 @@
 
                 <section id="workflow-history" class="console-panel workflow-run-history" aria-label="Workflow run history">
                     <div class="workflow-section-heading">
-                        <p class="console-kicker">Run history</p>
+                        <p class="console-kicker">History</p>
                         <h2>Publications</h2>
                     </div>
                     @if (_publicationIssue is not null)
@@ -998,7 +998,7 @@
 
     private static bool IsPublication(StudioWorkflowRunHistoryEntry run) =>
         !string.IsNullOrWhiteSpace(run.PublicationId)
-        && string.Equals(run.RunId, run.PublicationId, StringComparison.Ordinal);
+        && run.Status is StudioWorkflowRunStatus.Published or StudioWorkflowRunStatus.Disabled;
 
     private RenderFragment PublicationActions(StudioWorkflowRunHistoryEntry run) => @<div class="console-action-row" data-publication-actions="@run.PublicationId">
         @if (_publicationPendingDelete == run.PublicationId)

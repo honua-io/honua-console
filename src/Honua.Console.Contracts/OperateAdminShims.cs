@@ -859,18 +859,7 @@ public sealed record HonuaAdminGeoservicesImportProgress
 
     public string? FidelityVerdict { get; init; }
 
-    public IReadOnlyList<HonuaAdminImportFidelityDifference> FidelityDifferences { get; init; } = [];
-}
-
-public sealed record HonuaAdminImportFidelityDifference
-{
-    public string? Code { get; init; }
-
-    public string? Severity { get; init; }
-
-    public string? Subject { get; init; }
-
-    public string? Summary { get; init; }
+    public IReadOnlyList<MigrationFidelityDifference> FidelityDifferences { get; init; } = [];
 }
 
 public sealed record HonuaAdminExternalServiceSummary

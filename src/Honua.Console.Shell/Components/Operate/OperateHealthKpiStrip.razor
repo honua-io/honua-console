@@ -18,13 +18,13 @@
         {
             <p class="console-muted">@View.BreachCount signal(s) need attention.</p>
         }
-        else if (OpenFindings is > 0 and var openFindings)
+        @if (OpenFindings is > 0 and var openFindings)
         {
             <p class="console-muted" data-health-open-findings="@openFindings">
                 <a href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")">@OpsFindingsMapper.OpenFindingsText(openFindings)</a>
             </p>
         }
-        else
+        else if (View.BreachCount == 0)
         {
             <p class="console-muted">All monitored signals within target.</p>
         }

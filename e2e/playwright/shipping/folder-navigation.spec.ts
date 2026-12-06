@@ -13,7 +13,7 @@ test('shipping Folder → Service → Layer navigation survives reload', async (
   await expect(page.getByRole('heading', { name: 'Shipping Folder', exact: true, level: 1 })).toBeVisible();
   await expect(page.locator('[data-folder-count]')).toContainText('1 service · 2 layers');
   await screenshot(page, info, 'folder');
-  const service = page.getByRole('region', { name: 'Folder Services', exact: true })
+  const service = page.getByRole('region', { name: 'Folder services', exact: true })
     .getByRole('link', { name: 'folder-navigation-check', exact: true });
   await expect(service).toHaveAttribute('href', servicePath);
   await service.click();
