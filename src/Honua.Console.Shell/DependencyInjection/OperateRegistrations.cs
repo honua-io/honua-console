@@ -60,16 +60,16 @@ internal static class OperateRegistrations
         services.AddServerBound<IConsoleTimeInfoOperation, HonuaServerConsoleTimeInfoOperation, UnsupportedConsoleTimeInfoOperation>(server);
         AddServerBoundLayerAndAccessOperations(services, server);
         services.AddServerBound<IConsoleLayerFilterOperation, HonuaServerConsoleLayerFilterOperation, UnsupportedConsoleLayerFilterOperation>(server);
-        if (server.BaseUri is { } runtimeBaseUri)
+        if (server.BaseUri is { } corsBaseUri)
         {
-            services.TryAddSingleton<IConsoleServerRuntimeSettingsOperation>(provider =>
-                HonuaServerRuntimeSettingsOperation.CreateOwned(
-                    HonuaServerClientFactory.Create(provider, runtimeBaseUri),
+            services.TryAddSingleton<IConsoleCorsPolicyOperation>(provider =>
+                HonuaServerCorsPolicyOperation.CreateOwned(
+                    HonuaServerClientFactory.Create(provider, corsBaseUri),
                     server.AdminApiKey));
         }
         else
         {
-            services.TryAddSingleton<IConsoleServerRuntimeSettingsOperation, UnsupportedConsoleServerRuntimeSettingsOperation>();
+            services.TryAddSingleton<IConsoleCorsPolicyOperation, UnsupportedConsoleCorsPolicyOperation>();
         }
     }
 

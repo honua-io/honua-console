@@ -89,7 +89,7 @@
         Unsaved = new()
         {
             ChangedFieldCount = DraftValues.Zip(_baseline).Count(pair => pair.First != pair.Second),
-            PendingOperationCount = (_loading ? 1 : 0) + (_busy ? 1 : 0) + (_testing ? 1 : 0) + (_discovering ? 1 : 0)
+            PendingOperationCount = (_loading ? 1 : 0) + (_busy ? 1 : 0) + (_testing ? 1 : 0)
         }
     };
 
@@ -122,71 +122,34 @@
             {
                 <label>
                     <span>Host</span>
-                    <input class="console-input" @bind="_host" @bind:event="oninput" @bind:after="OnConnectionTargetEdit" placeholder="db-prod.honua.internal" />
+                    <input class="console-input" @bind="_host" @bind:event="oninput" @bind:after="OnEdit" placeholder="db-prod.honua.internal" />
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Host" State="_validation" />
                 </label>
                 <label>
                     <span>Port</span>
-                    <input class="console-input" type="number" min="1" max="65535" @bind="_port" @bind:after="OnConnectionTargetEdit" />
+                    <input class="console-input" type="number" min="1" max="65535" @bind="_port" @bind:after="OnEdit" />
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Port" State="_validation" />
                 </label>
                 <label>
                     <span>Username</span>
-                    <input class="console-input" @bind="_username" @bind:event="oninput" @bind:after="OnConnectionTargetEdit" placeholder="honua_reader" />
+                    <input class="console-input" @bind="_username" @bind:event="oninput" @bind:after="OnEdit" placeholder="honua_reader" />
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Username" State="_validation" />
                 </label>
                 <label>
                     <span>Password</span>
-                    <input class="console-input" type="password" @bind="_password" @bind:event="oninput" @bind:after="OnConnectionTargetEdit" placeholder="••••••••••••" />
+                    <input class="console-input" type="password" @bind="_password" @bind:event="oninput" @bind:after="OnEdit" placeholder="••••••••••••" />
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Password" State="_validation" />
                 </label>
-                <div class="console-database-field">
-                    <div class="console-database-field__header">
-                        <span>@CurrentProvider.DatabaseLabel</span>
-                        <button type="button"
-                                class="console-button console-button-secondary console-button-small"
-                                disabled="@(!CanDiscoverDatabases || _discovering || _busy || _testing)"
-                                data-discover-databases
-                                @onclick="DiscoverDatabasesAsync">
-                            @(_discovering ? "Discovering…" : "Connect & Discover Databases")
-                        </button>
-                    </div>
-                    @if (_discoveredDatabases.Count > 0 && !_manualDatabaseEntry)
-                    {
-                        <select class="console-input" aria-label="@CurrentProvider.DatabaseLabel"
-                                value="@_database"
-                                data-discovered-databases
-                                @onchange="OnDiscoveredDatabaseSelected">
-                            <option value="">Select a database…</option>
-                            @foreach (var db in _discoveredDatabases)
-                            {
-                                <option value="@db">@db</option>
-                            }
-                            <option value="__manual__">Enter database name manually…</option>
-                        </select>
-                    }
-                    else
-                    {
-                        <input class="console-input" aria-label="@CurrentProvider.DatabaseLabel"
-                               @bind="_database" @bind:event="oninput" @bind:after="OnEdit"
-                               placeholder="honua_geo" data-database-input />
-                        @if (_discoveredDatabases.Count > 0)
-                        {
-                            <button type="button" class="console-link-button" @onclick="() => _manualDatabaseEntry = false">
-                                Choose from @_discoveredDatabases.Count discovered database@(_discoveredDatabases.Count == 1 ? "" : "s")
-                            </button>
-                        }
-                    }
-                    @if (_discoveryStatus is { } status)
-                    {
-                        <small class="console-muted" role="status" data-discover-databases-status>@status</small>
-                    }
-                    else if (CurrentProvider.DatabaseHint is { } hint)
+                <label>
+                    <span>@CurrentProvider.DatabaseLabel</span>
+                    <input class="console-input" @bind="_database" @bind:event="oninput" @bind:after="OnEdit"
+                           placeholder="honua_geo" data-database-input />
+                    @if (CurrentProvider.DatabaseHint is { } hint)
                     {
                         <small class="console-muted">@hint</small>
                     }
                     <ValidationMessageInline FieldKey="@ConnectionFieldKeys.Database" State="_validation" />
-                </div>
+                </label>
             }
             else
             {
@@ -334,22 +297,11 @@
     private string _sslMode = ConsoleSslModes.Default;
     private string _description = string.Empty;
     private ConsoleConnectionProviderAvailability? _providerAvailability;
-    private IReadOnlyList<string> _discoveredDatabases = [];
-    private bool _discovering;
-    private bool _manualDatabaseEntry;
-    private string? _discoveryStatus;
 
     private ProviderOption[] AvailableProviders => Providers.Where(provider => _providerAvailability?.Allows(provider.Value) == true).ToArray();
     private ProviderOption[] UnavailableProviders => Providers.Where(provider => _providerAvailability?.Allows(provider.Value) == false).ToArray();
     private bool CanUseProvider => _providerAvailability?.Allows(_provider) == true;
     private bool UsesSecret => string.Equals(_credentialSource, "secret", StringComparison.OrdinalIgnoreCase);
-    private bool CanDiscoverDatabases =>
-        CanUseProvider && !UsesSecret
-        && !string.IsNullOrWhiteSpace(_host)
-        && _port is >= 1 and <= 65535
-        && !string.IsNullOrWhiteSpace(_username)
-        && !string.IsNullOrWhiteSpace(_password);
-
     private string? SecretTypeFromReference => SecretReferenceCodec.ExtractSecretType(_secretReference);
 
     private string SecretPlaceholder => _secretStore switch
@@ -423,15 +375,6 @@
     private void OnProviderChanged()
     {
         _port = CurrentProvider.DefaultPort;
-        _discoveredDatabases = [];
-        _discoveryStatus = null;
-        _manualDatabaseEntry = false;
-        OnEdit();
-    }
-
-    private void OnConnectionTargetEdit()
-    {
-        _discoveryStatus = null;
         OnEdit();
     }
 
@@ -439,57 +382,6 @@
     {
         _secretReference = SecretReferenceCodec.Build(_secretStore, _secretPath);
         OnEdit();
-    }
-
-    private void OnDiscoveredDatabaseSelected(ChangeEventArgs e)
-    {
-        var value = e.Value?.ToString() ?? string.Empty;
-        if (string.Equals(value, "__manual__", StringComparison.Ordinal))
-        {
-            _manualDatabaseEntry = true;
-            _database = string.Empty;
-        }
-        else
-        {
-            _database = value;
-        }
-
-        OnEdit();
-    }
-
-    private async Task DiscoverDatabasesAsync()
-    {
-        if (_disposed || _discovering || !CanDiscoverDatabases) return;
-
-        var revision = _editRevision;
-        _discovering = true;
-        _discoveryStatus = null;
-        try
-        {
-            var result = await ConnectionCreate.DiscoverDatabasesAsync(BuildCommand());
-            if (_disposed || revision != _editRevision) return;
-
-            _discoveryStatus = result.Detail;
-            if (result.Succeeded && result.Databases.Count > 0)
-            {
-                _discoveredDatabases = result.Databases;
-                _manualDatabaseEntry = false;
-                if (string.IsNullOrWhiteSpace(_database))
-                {
-                    _database = result.Databases[0];
-                    Revalidate();
-                }
-            }
-            else
-            {
-                _discoveredDatabases = [];
-                _manualDatabaseEntry = true;
-            }
-        }
-        finally
-        {
-            _discovering = false;
-        }
     }
 
     private void OnEdit()

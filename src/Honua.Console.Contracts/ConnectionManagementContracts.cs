@@ -72,40 +72,6 @@ public sealed record HonuaAdminUpdateConnectionRequest
     public string? SecretType { get; init; }
 }
 
-public sealed record HonuaAdminDiscoverDatabasesRequest
-{
-    public string Provider { get; init; } = "postgis";
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Host { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? Port { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Username { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Password { get; init; }
-
-    public bool SslRequired { get; init; }
-
-    public string SslMode { get; init; } = "Prefer";
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? SecretReference { get; init; }
-
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? SecretType { get; init; }
-}
-
-public sealed record HonuaAdminDiscoverDatabasesResponse
-{
-    public IReadOnlyList<string> Databases { get; init; } = [];
-
-    public string? Provider { get; init; }
-}
-
 public partial interface IHonuaAdminOperateClient
 {
     Task<HonuaAdminEndpointResult<HonuaAdminConnectionDetail>> GetConnectionDetailAsync(
@@ -127,11 +93,6 @@ public partial interface IHonuaAdminOperateClient
         Task.FromResult(HonuaAdminEndpointResult<bool>.FromIssue(
             new HonuaAdminEndpointIssue("Unsupported", "DELETE /api/v1/admin/connections/{id}", "This server does not support deleting connections.")));
 
-    Task<HonuaAdminEndpointResult<HonuaAdminDiscoverDatabasesResponse>> DiscoverDatabasesAsync(
-        HonuaAdminDiscoverDatabasesRequest request,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(HonuaAdminEndpointResult<HonuaAdminDiscoverDatabasesResponse>.FromIssue(
-            new HonuaAdminEndpointIssue("Unsupported", "POST /api/v1/admin/connections/discover-databases", "This server does not support database discovery.")));
 }
 
 public sealed partial class HonuaAdminOperateHttpClient
@@ -177,15 +138,4 @@ public sealed partial class HonuaAdminOperateHttpClient
         return _transport.SendAsync(call, cancellationToken);
     }
 
-    public Task<HonuaAdminEndpointResult<HonuaAdminDiscoverDatabasesResponse>> DiscoverDatabasesAsync(
-        HonuaAdminDiscoverDatabasesRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        return SendEnvelopeAsync<HonuaAdminDiscoverDatabasesResponse>(
-            () => JsonRequest(HttpMethod.Post, "/api/v1/admin/connections/discover-databases", request),
-            "POST /api/v1/admin/connections/discover-databases",
-            cancellationToken);
-    }
 }
