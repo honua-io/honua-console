@@ -52,6 +52,7 @@ internal static class OperateRegistrations
     {
         services.AddServerBound<IConsolePublicationNavigationSource, ServerConsolePublicationNavigationSource, UnsupportedConsolePublicationNavigationSource>(server);
         services.AddServerBound<IConsoleConnectionCreateOperation, HonuaServerConsoleConnectionCreateOperation, UnsupportedConsoleConnectionCreateOperation>(server);
+        services.AddServerBound<IConsoleCatalogDeletionOperation, HonuaServerConsoleCatalogDeletionOperation, UnsupportedConsoleCatalogDeletionOperation>(server);
         services.AddServerBound<IConsoleFileImportOperation, HonuaServerConsoleFileImportOperation, UnsupportedConsoleFileImportOperation>(server);
         services.AddServerBound<IConsoleServiceImportOperation, HonuaServerConsoleServiceImportOperation, UnsupportedConsoleServiceImportOperation>(server);
         services.AddServerBound<IOperateTransitionDataSource, HonuaServerOperateTransitionDataSource, UnsupportedOperateTransitionDataSource>(server);

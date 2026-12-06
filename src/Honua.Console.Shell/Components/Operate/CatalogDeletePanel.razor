@@ -1,0 +1,112 @@
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+<div class="console-catalog-delete" data-catalog-delete="@Subject.Kind">
+    @if (Subject.Target is null)
+    {
+        <p class="console-muted" data-catalog-delete-unavailable>@Subject.UnavailableReason</p>
+    }
+    else if (!_confirming)
+    {
+        <button type="button" class="console-button console-button-secondary" data-catalog-delete-toggle
+                disabled="@_deleting" @onclick="() => { _confirming = true; _result = null; }">
+            Delete @Subject.Kind
+        </button>
+    }
+    else
+    {
+        <div class="console-panel console-state-warning" role="alertdialog" aria-label="Confirm delete @Subject.Kind" data-catalog-delete-confirm>
+            <p class="console-kicker">Delete @Subject.Kind</p>
+            <p>Delete <strong>@Subject.Name</strong>? This cannot be undone.</p>
+            <p>Goes: its catalog entries, served rows, replicas, scheduled exports, cached responses and public Exports.@GoesExtra</p>
+            <p>Stays: the source table and the connection.</p>
+            <div class="console-action-row">
+                <button type="button" class="console-button console-button-danger" disabled="@_deleting" data-catalog-delete-accept @onclick="DeleteAsync">
+                    @(_deleting ? "Deleting…" : $"Delete {Subject.Kind}")
+                </button>
+                <button type="button" class="console-button console-button-secondary" disabled="@_deleting" @onclick="() => _confirming = false">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    }
+
+    @if (_result is { Succeeded: false } refused)
+    {
+        <div class="console-panel console-state-danger" role="alert" data-catalog-delete-error>
+            <p class="console-kicker">@refused.State</p>
+            <p>@refused.Detail</p>
+            @if (refused.References.Count > 0)
+            {
+                <p>The @Subject.Kind was kept. Remove it from each of these, then delete again:</p>
+                <ul data-catalog-delete-references>
+                    @foreach (var reference in refused.References)
+                    {
+                        <li data-catalog-reference="@reference.Kind">
+                            @if (ReferenceHref(reference) is { } href)
+                            {
+                                <a href="@href">@ReferenceLabel(reference)</a>
+                            }
+                            else
+                            {
+                                @ReferenceLabel(reference)
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private const string RelationshipKind = "relationship";
+
+    [Parameter, EditorRequired] public CatalogDeletionSubject Subject { get; set; } = default!;
+
+    private IConsoleCatalogDeletionOperation Deletion =>
+        Services.GetService<IConsoleCatalogDeletionOperation>() ?? new UnsupportedConsoleCatalogDeletionOperation();
+
+    private bool _confirming;
+    private bool _deleting;
+    private ConsoleCatalogDeletionResult? _result;
+
+    private string? GoesExtra => Subject.Target?.ServiceName is null
+        ? null
+        : " Layers this service shares with another service keep serving there.";
+
+    private async Task DeleteAsync()
+    {
+        if (_deleting || Subject.Target is not { } target)
+        {
+            return;
+        }
+
+        _deleting = true;
+        try
+        {
+            _result = await Deletion.DeleteAsync(target);
+            _confirming = false;
+            if (_result.Succeeded)
+            {
+                Navigation.NavigateTo(Navigation.ToConsoleHref(Subject.AfterDeleteHref));
+            }
+        }
+        finally
+        {
+            _deleting = false;
+        }
+    }
+
+    private string? ReferenceHref(HonuaAdminCatalogReference reference) =>
+        string.Equals(reference.Kind, RelationshipKind, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(reference.Id)
+            ? null
+            : Navigation.ToConsoleHref($"/catalog/{Uri.EscapeDataString(reference.Id)}");
+
+    private static string ReferenceLabel(HonuaAdminCatalogReference reference)
+    {
+        var kind = string.IsNullOrWhiteSpace(reference.Kind) ? "Item" : char.ToUpperInvariant(reference.Kind[0]) + reference.Kind[1..];
+        var name = string.IsNullOrWhiteSpace(reference.Name) ? reference.Id : reference.Name;
+        return $"{kind} {name}";
+    }
+}
