@@ -158,6 +158,24 @@ public sealed partial class ConsoleOpsFindingsClientTests
     }
 
     [Fact]
+    public async Task AcknowledgeShowsTheServerReasonWhenAcknowledgementIsUnavailable()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+        {
+            Content = new StringContent(
+                """{"title":"Service Unavailable","detail":"Acknowledgements need the PostgreSQL control-plane store, which this server is not using."}""",
+                System.Text.Encoding.UTF8,
+                "application/problem+json")
+        });
+        var client = CreateClient(handler, sessions: BearerSessions());
+
+        var result = await client.AcknowledgeAsync("slo-burn");
+
+        Assert.Equal(OperateSectionStatus.Unavailable, result.Status);
+        Assert.Contains("PostgreSQL control-plane store", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ListNoProfileReturnsMissingBindingWithoutCallingServer()
     {
         var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));

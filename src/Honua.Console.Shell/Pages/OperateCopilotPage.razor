@@ -437,7 +437,13 @@
                         </section>
                     }
 
-                    @if (CanAcknowledge(finding))
+                    @if (finding.Acknowledgement is { } acknowledgement)
+                    {
+                        <p class="console-muted" data-finding-acknowledged="@finding.Id">
+                            Acknowledged by @acknowledgement.AcknowledgedBy at @acknowledgement.AcknowledgedAt. Honua reminds again if it recurs or gets worse.
+                        </p>
+                    }
+                    else if (CanAcknowledge(finding))
                     {
                         <div class="console-action-row">
                             <button type="button" class="console-button console-button-secondary"
@@ -1102,6 +1108,7 @@
 
         if (result.IsAllowed || result.Status == OperateSectionStatus.Missing)
         {
+            CancelConfirmation();
             await LoadAsync(clearNotice: false);
         }
 

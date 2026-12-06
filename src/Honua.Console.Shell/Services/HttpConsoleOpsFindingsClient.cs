@@ -156,12 +156,18 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
 
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return OperateSectionResult<T>.Denied(OperateSectionStatus.Missing, mutation.NotFoundMessage);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                var message = response.StatusCode == HttpStatusCode.NotFound
-                    ? mutation.NotFoundMessage
-                    : $"The honua-server ops-findings API returned {(int)response.StatusCode} {response.ReasonPhrase}.";
-                return OperateSectionResult<T>.Denied(MapStatus(response.StatusCode), message);
+                var problem = await ConsoleServerHttp.ReadProblemAsync(
+                    response,
+                    $"The honua-server ops-findings API returned {(int)response.StatusCode} {response.ReasonPhrase}.",
+                    cancellationToken).ConfigureAwait(false);
+                return OperateSectionResult<T>.Denied(MapStatus(response.StatusCode), problem.Message, problem.Detail);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);

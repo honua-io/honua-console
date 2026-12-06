@@ -15,7 +15,8 @@ public sealed record OpsFindingView(
     IReadOnlyList<OpsFindingSubjectRow> Subject,
     IReadOnlyList<string> EvidenceRefs,
     OpsFindingActionView? RecommendedAction,
-    string? OperationId = null)
+    string? OperationId = null,
+    OpsFindingAcknowledgement? Acknowledgement = null)
 {
     public bool HasAction => RecommendedAction is not null;
 
@@ -23,6 +24,8 @@ public sealed record OpsFindingView(
         ? $"{OperateObservabilityRoutes.Observability}#events"
         : CorrelationIdRoutes.Resolve(CorrelationIdKind.OperationId, OperationId);
 }
+
+public sealed record OpsFindingAcknowledgement(string AcknowledgedAt, string AcknowledgedBy);
 
 public sealed record OpsFindingSubjectRow(string Label, string Value);
 
@@ -65,7 +68,10 @@ public static class OpsFindingsMapper
                     finding.RecommendedAction.Reason ?? string.Empty,
                     finding.RecommendedAction.AutoSafe,
                     Math.Max(1, finding.RecommendedAction.BlastRadius)),
-            finding.Subject?.OperationId);
+            finding.Subject?.OperationId,
+            finding.AcknowledgedAt is { } acknowledgedAt
+                ? new OpsFindingAcknowledgement(FormatTimestamp(acknowledgedAt), finding.AcknowledgedBy ?? "an operator")
+                : null);
     }
 
     private static IReadOnlyList<OpsFindingSubjectRow> MapSubject(OpsFindingSubjectResponse? subject)

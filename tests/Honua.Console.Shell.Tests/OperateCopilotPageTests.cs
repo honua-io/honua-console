@@ -236,6 +236,26 @@ public sealed partial class OperateCopilotPageTests
     }
 
     [Fact]
+    public void AnAcknowledgedFindingShowsWhoAcknowledgedItInsteadOfTheAction()
+    {
+        using var ctx = new BunitContext();
+        var list = BuildList();
+        list.Findings![0].AcknowledgedAt = DateTimeOffset.Parse("2026-06-06T10:05:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        list.Findings[0].AcknowledgedBy = "admin";
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new StubOpsFindingsClient
+        {
+            List = OperateSectionResult<OpsFindingsListResponse>.Allowed(list)
+        });
+        ctx.Services.AddSingleton<IConsoleOpsAutonomyClient>(UnsupportedAutonomy());
+        ctx.Services.AddSingleton<IConsoleProposalsClient>(NoProposals());
+
+        var page = ctx.Render<OperateCopilotPage>();
+
+        Assert.Empty(page.FindAll("[data-acknowledge-finding]"));
+        Assert.Contains("Acknowledged by admin", page.Find("[data-finding-acknowledged='platform-release-skew-abc123']").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AcknowledgeFailureKeepsTheListAndShowsTheServerMessage()
     {
         using var ctx = new BunitContext();

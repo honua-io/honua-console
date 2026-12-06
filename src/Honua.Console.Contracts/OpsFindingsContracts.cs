@@ -51,6 +51,12 @@ public sealed class OpsFindingResponse
     [JsonPropertyName("detectedAt")]
     public DateTimeOffset DetectedAt { get; set; }
 
+    [JsonPropertyName("acknowledgedAt")]
+    public DateTimeOffset? AcknowledgedAt { get; set; }
+
+    [JsonPropertyName("acknowledgedBy")]
+    public string? AcknowledgedBy { get; set; }
+
     [JsonPropertyName("subject")]
     public OpsFindingSubjectResponse? Subject { get; set; }
 
