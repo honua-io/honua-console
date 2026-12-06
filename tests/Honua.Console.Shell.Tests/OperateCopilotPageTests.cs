@@ -321,6 +321,32 @@ public sealed partial class OperateCopilotPageTests
     }
 
     [Fact]
+    public void EnabledKillSwitchSaysTheWatchdogKeepsProbingWithoutActing()
+    {
+        using var ctx = new BunitContext();
+        var snapshot = BuildAutonomySnapshot();
+        var autonomy = new StubOpsAutonomyClient
+        {
+            LoadResult = OperateSectionResult<OpsAutonomySnapshot>.Allowed(snapshot with
+            {
+                Settings = snapshot.Settings with { KillSwitchEnabled = true }
+            })
+        };
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new StubOpsFindingsClient
+        {
+            List = OperateSectionResult<OpsFindingsListResponse>.Allowed(BuildAutonomyFindings())
+        });
+        ctx.Services.AddSingleton<IConsoleOpsAutonomyClient>(autonomy);
+        ctx.Services.AddSingleton<IConsoleProposalsClient>(NoProposals());
+
+        var page = ctx.Render<OperateCopilotPage>();
+
+        var effect = page.Find("[data-kill-switch-effect]").TextContent;
+        Assert.Contains("No rule can auto-apply", effect, StringComparison.Ordinal);
+        Assert.Contains("A watchdog that is on keeps probing and notifying but does not act", effect, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void KillSwitchRequiresConfirmationAndRendersReturnedServerState()
     {
         using var ctx = new BunitContext();
@@ -347,6 +373,10 @@ public sealed partial class OperateCopilotPageTests
 
         Assert.Empty(autonomy.KillSwitchCalls);
         Assert.NotNull(page.Find("[data-confirm-kill-switch]"));
+        var confirmEffect = page.Find("[data-kill-switch-confirm-effect]").TextContent;
+        Assert.Contains("proposing fixes for approval", confirmEffect, StringComparison.Ordinal);
+        Assert.Contains("A watchdog that is on keeps probing", confirmEffect, StringComparison.Ordinal);
+        Assert.Contains("it stops acting", confirmEffect, StringComparison.Ordinal);
         Assert.Contains("Kill switch disabled", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Per-rule modes enforced", page.Markup, StringComparison.Ordinal);
 
