@@ -257,7 +257,7 @@ public sealed class OperateServiceNavigationTests
     {
         while (page.FindAll("[data-allowed-role-pill] button").Count > 0)
         {
-            page.FindAll("[data-allowed-role-pill] button")[0].Click();
+            page.WaitForAssertion(() => page.FindAll("[data-allowed-role-pill] button")[0].Click());
         }
         AddReadRoles(page, roles);
     }
@@ -266,7 +266,7 @@ public sealed class OperateServiceNavigationTests
     {
         while (page.FindAll("[data-allowed-write-role-pill] button").Count > 0)
         {
-            page.FindAll("[data-allowed-write-role-pill] button")[0].Click();
+            page.WaitForAssertion(() => page.FindAll("[data-allowed-write-role-pill] button")[0].Click());
         }
         AddWriteRoles(page, roles);
     }
