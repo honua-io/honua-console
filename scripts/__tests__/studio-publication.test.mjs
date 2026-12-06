@@ -305,9 +305,9 @@ test('a republish starts from the live route and audience and confirms a moved r
 
 test('the resolver confirms the retained live publication, rules out another item\'s route and keeps it when unreachable', async () => {
     const responses = {
-        'https://api.example/api/v1/studio/published/parcels': { status: 200, body: { data: { route: '/parcels', visibility: 'public', itemId: 'ITEM' } } },
-        'https://api.example/api/v1/studio/published/taken': { status: 200, body: { data: { route: '/taken', visibility: 'public', itemId: 'another-item' } } },
-        'https://api.example/api/v1/studio/published/down': { status: 503, body: {} },
+        'https://api.example/api/v1/studio/published/parcels?includeSources=true': { status: 200, body: { data: { route: '/parcels', visibility: 'public', itemId: 'ITEM' } } },
+        'https://api.example/api/v1/studio/published/taken?includeSources=true': { status: 200, body: { data: { route: '/taken', visibility: 'public', itemId: 'another-item' } } },
+        'https://api.example/api/v1/studio/published/down?includeSources=true': { status: 503, body: {} },
     };
     const reader = nativeLivePublicationReader({ apiBase: 'https://api.example/',
         authorize: async () => Object.assign(url => ({ api: true, url, headers: {}, credentials: 'omit' }), { current: () => true }),

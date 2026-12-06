@@ -12,16 +12,13 @@ const sameId = (left, right) => typeof left === 'string' && typeof right === 'st
  * Returns the live intent, null when the resolver says the route is not this item's live publication, or
  * undefined when it cannot tell (no native API, no session, or an unavailable server).
  */
-export function nativeLivePublicationReader({ apiBase = globalThis.honuaConsoleApiBase,
-    authorize = () => globalThis.honuaConsoleCaptureResourceAuthorization?.(), fetchImpl = globalThis.fetch } = {}) {
+export function nativeLivePublicationReader(options = {}) {
+    const connect = nativeViewerConnection(options);
     return async (version, route) => {
-        if (!route || typeof apiBase !== 'string' || !apiBase.endsWith('/')) return undefined;
-        const authorization = await authorize();
-        if (typeof authorization !== 'function') return undefined;
-        const decision = authorization(new URL(`api/v1/studio/published/${publishedMapPath(route).slice('/maps/published/'.length)}`, apiBase).href);
-        if (decision?.api !== true) return undefined;
-        const response = await fetchImpl(decision.url, { method: 'GET', headers: { ...decision.headers, Accept: 'application/json' },
-            credentials: decision.credentials, redirect: 'error', cache: 'no-store' });
+        if (!route) return undefined;
+        let response;
+        try { ({ response } = await connect(publishedMapPath(route).slice('/maps/published/'.length))); }
+        catch { return undefined; }
         if (response.status === 404) return null;
         if (!response.ok) return undefined;
         const artifact = (await response.json())?.data;
