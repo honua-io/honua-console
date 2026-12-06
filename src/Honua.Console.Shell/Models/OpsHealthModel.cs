@@ -19,7 +19,7 @@ public sealed record OpsHealthView(
 
     public IReadOnlyList<string> Breaches =>
     [
-        .. ServingLatency.Rows.Where(row => row.Status.IsBreach).Select(row => $"{row.Protocol} serving latency"),
+        .. ServingLatency.Rows.Where(row => row.Status.IsBreach).Select(row => $"{row.Protocol} latency or error rate"),
         .. Geoprocessing.Status.IsBreach ? ["Geoprocessing queue"] : Array.Empty<string>(),
         .. AlertDispatch.Status.IsBreach ? ["Alert delivery"] : Array.Empty<string>(),
         .. Deploy.Status.IsBreach ? ["Deploy readiness"] : Array.Empty<string>(),

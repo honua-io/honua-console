@@ -181,14 +181,17 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
             Title = "An infrastructure alarm recovered"
         });
         var warning = new OpsFindingResponse { Id = "latency", Rule = "serving-latency-slo-breach", Severity = "Warning", Title = "Slow" };
+        var unreported = new OpsFindingResponse { Id = "unreported", Rule = "deployment-completed", Severity = "", Title = "Deployed" };
+        var unrecognized = new OpsFindingResponse { Id = "unrecognized", Rule = "deployment-completed", Severity = "Notice", Title = "Deployed" };
         Services.AddSingleton<IConsoleOpsFindingsClient>(new StubFindingsClient
         {
-            Result = OperateSectionResult<OpsFindingsListResponse>.Allowed(new OpsFindingsListResponse { Findings = [.. notices, warning] }),
+            Result = OperateSectionResult<OpsFindingsListResponse>.Allowed(new OpsFindingsListResponse { Findings = [.. notices, warning, unreported, unrecognized] }),
         });
 
         var cut = Render<OpsSummaryStrip>();
 
         Assert.Equal("1", cut.Find("[data-summary-value='findings']").TextContent.Trim());
+        Assert.EndsWith("operate/health#health-breaches", cut.Find("[data-summary-tile='breaches']").GetAttribute("href"), StringComparison.Ordinal);
     }
 
     [Fact]

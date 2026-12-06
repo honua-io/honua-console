@@ -168,6 +168,14 @@ public static class ConsoleActivityPresentation
         row is not { Action: "operation.rejected", Outcome: "Denied" };
 
     public static (string Href, string Label)? Reference(ObservabilityAuditRecordResponse row) =>
+        ImportReportId(row) is { } reportId
+            ? (ImportReportPresentation.ReportRoute(reportId).TrimStart('/'), "import report")
+            : RecordReference(row);
+
+    private static string? ImportReportId(ObservabilityAuditRecordResponse row) =>
+        row.Action.StartsWith("import.", StringComparison.Ordinal) ? DetailText(row, "reportId") : null;
+
+    private static (string Href, string Label)? RecordReference(ObservabilityAuditRecordResponse row) =>
         (row.ResourceType, Clean(row.ResourceId), Clean(row.CorrelationId)) switch
         {
             (ProposalResource, { } proposal, _) => (CorrelationIdRoutes.Resolve(CorrelationIdKind.ProposalId, proposal) + "&source=serving", "proposal"),

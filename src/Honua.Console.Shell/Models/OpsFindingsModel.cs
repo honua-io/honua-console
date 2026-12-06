@@ -20,7 +20,7 @@ public sealed record OpsFindingView(
 {
     public bool HasAction => RecommendedAction is not null;
 
-    public bool IsOpen => Severity.State is not ("info" or "success" or "neutral");
+    public bool IsOpen => Severity.State is "critical" or "warning";
 
     public string RuleLabel => OpsFindingsMapper.Humanize(Rule);
 

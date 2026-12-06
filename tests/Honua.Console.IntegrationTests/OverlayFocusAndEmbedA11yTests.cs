@@ -94,7 +94,7 @@ public sealed class OverlayFocusAndEmbedA11yTests
 
         var page = ctx.Render<EmbedMapPage>(p => p.Add(x => x.MapId, "map-public-field"));
 
-        Assert.Contains("Its owner may not have shared it for embedding", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("It may not be shared for embedding, or the server could not be reached", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("token", page.Markup, StringComparison.OrdinalIgnoreCase);
     }
 

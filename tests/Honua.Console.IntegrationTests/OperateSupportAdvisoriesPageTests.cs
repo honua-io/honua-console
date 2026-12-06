@@ -15,7 +15,8 @@ public sealed class OperateSupportAdvisoriesPageTests
         using var context = CreateContext(new UnsupportedConsoleSupportPortalClient());
         var page = context.Render<OperateSupportAdvisoriesPage>();
 
-        page.WaitForAssertion(() => Assert.Contains("HonuaSupport:BaseUrl", page.Markup));
+        page.WaitForAssertion(() => Assert.Contains("supportPortalBffBaseUrl", page.Markup));
+        Assert.DoesNotContain("ApiKey", page.Markup, StringComparison.Ordinal);
         Assert.Equal("Support & Security Advisories", page.Find("h1").TextContent);
         Assert.Empty(page.FindAll("[data-advisories-table]"));
         Assert.Empty(page.FindAll("[data-fleet-table]"));

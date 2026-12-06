@@ -671,8 +671,8 @@
     private string _tab = "link";
     private string? _itemIdInput;
 
-    // Client-side validation (item-id format + future-dated expiry) and unsaved-changes tracking. Share has no
-    // server body-validator (catalog), so the findings are purely client-side and surfaced inline.
+    // Item-id format validation and unsaved-changes tracking happen in the browser; the catalog has no
+    // server body validator for Share, so findings are surfaced inline.
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
 
