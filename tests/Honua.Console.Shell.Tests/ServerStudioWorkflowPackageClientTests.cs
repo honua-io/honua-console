@@ -1,6 +1,7 @@
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using RunWorkflowPublicationRequest = Honua.Sdk.Admin.Models.RunWorkflowPublicationRequest;
 
 namespace Honua.Console.Shell.Tests;
 

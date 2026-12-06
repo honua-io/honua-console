@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Honua.Sdk.Admin.Models;
 
 namespace Honua.Console.Contracts;
 
@@ -332,14 +333,6 @@ public sealed record PublishWorkflowPackageRequest
     [JsonPropertyName("processId")] public string? ProcessId { get; init; }
     [JsonPropertyName("schedule")] public WorkflowSchedule? Schedule { get; init; }
     [JsonPropertyName("enabled")] public bool Enabled { get; init; } = true;
-}
-
-public sealed record RunWorkflowPublicationRequest
-{
-    [JsonPropertyName("idempotencyKey")] public string? IdempotencyKey { get; init; }
-    [JsonPropertyName("parameters")]
-    public IReadOnlyDictionary<string, string> Parameters { get; init; } =
-        new Dictionary<string, string>();
 }
 
 #endregion

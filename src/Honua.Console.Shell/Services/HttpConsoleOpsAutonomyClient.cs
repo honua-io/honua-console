@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
+using OpsAutonomySettingsResponse = Honua.Sdk.Admin.Models.OpsAutonomySettingsResponse;
 
 namespace Honua.Console.Shell.Services;
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Honua.Console.Contracts;
+using OpsAutonomySettingsResponse = Honua.Sdk.Admin.Models.OpsAutonomySettingsResponse;
 
 namespace Honua.Console.Shell.Models;
 

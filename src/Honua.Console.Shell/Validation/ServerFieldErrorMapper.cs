@@ -1,4 +1,4 @@
-using Honua.Sdk.Studio.Packages;
+using Honua.Sdk.Studio.Content;
 using System.Text.Json.Serialization;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
@@ -97,12 +97,12 @@ public sealed class ServerFieldErrorMapper
         return new ConsoleFieldError(fieldKey, code, severity, message, locator);
     }
 
-    private static ConsoleValidationSeverity MapStudioSeverity(StudioPackageDiagnosticSeverity severity) => severity switch
+    private static ConsoleValidationSeverity MapStudioSeverity(StudioContentDiagnosticSeverity severity) => severity switch
     {
-        StudioPackageDiagnosticSeverity.Info => ConsoleValidationSeverity.Info,
-        StudioPackageDiagnosticSeverity.Warning => ConsoleValidationSeverity.Warning,
-        StudioPackageDiagnosticSeverity.Error => ConsoleValidationSeverity.Error,
-        StudioPackageDiagnosticSeverity.Blocker => ConsoleValidationSeverity.Blocker,
+        StudioContentDiagnosticSeverity.Info => ConsoleValidationSeverity.Info,
+        StudioContentDiagnosticSeverity.Warning => ConsoleValidationSeverity.Warning,
+        StudioContentDiagnosticSeverity.Error => ConsoleValidationSeverity.Error,
+        StudioContentDiagnosticSeverity.Blocker => ConsoleValidationSeverity.Blocker,
         _ => ConsoleValidationSeverity.Error,
     };
 
