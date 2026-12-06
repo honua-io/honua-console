@@ -62,21 +62,18 @@ public sealed class BrowserSignInPageTests
     }
 
     [Fact]
-    public async Task PasswordSignInRendersPrefilledAdminUsernameAndBreakGlassGuidance()
+    public async Task PasswordSignInAsksOnlyForTheAdminPassword()
     {
         await using var context = CreateContext();
         context.Services.AddSingleton<IConsoleBrowserAuthentication>(new PendingAuthentication());
         var page = context.Render<AuthSignInPage>();
 
-        var username = page.Find("[data-signin-username]");
-        Assert.Equal("username", username.GetAttribute("name"));
-        Assert.Equal("username", username.GetAttribute("autocomplete"));
-        Assert.Equal("admin", username.GetAttribute("value"));
-        Assert.False(username.HasAttribute("readonly"));
-
-        var password = page.Find("input[type=password]");
+        Assert.Empty(page.FindAll("input[name=username],[data-signin-username]"));
+        var password = Assert.Single(page.FindAll("form input"));
+        Assert.Equal("password", password.GetAttribute("type"));
         Assert.Equal("current-password", password.GetAttribute("autocomplete"));
-        Assert.Contains("username and password", page.Find("[data-signin-breakglass]").TextContent, StringComparison.Ordinal);
+        Assert.Contains("admin password", page.Find("[data-signin-breakglass]").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("username", page.Find("form").TextContent, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -93,7 +90,6 @@ public sealed class BrowserSignInPageTests
         Assert.Contains("The password was not accepted", page.Find("[role=alert]").TextContent);
         Assert.DoesNotContain("private server details", page.Markup);
         Assert.Equal(string.Empty, page.Find("input[type=password]").GetAttribute("value") ?? string.Empty);
-        Assert.Equal("admin", page.Find("[data-signin-username]").GetAttribute("value"));
         Assert.False(page.Find("button").HasAttribute("disabled"));
         Assert.EndsWith("/auth/signin?returnTo=%2Foperate%2Fconnections", context.Services.GetRequiredService<NavigationManager>().Uri);
     }
