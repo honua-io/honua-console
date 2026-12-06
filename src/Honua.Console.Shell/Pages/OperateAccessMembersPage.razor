@@ -7,16 +7,14 @@
 @inject IRbacAccessDataSource RbacData
 @inject IServiceProvider Services
 
-@* Settings > Access > Members: the members table (role/scope/
-   last-active/source), the pending-invitations list, and the right-hand scoped-invite drawer with
-   Identity / Role / Scope / Limits plus a "what this grants" preview. Binds to the server-owned Console
-   metadata/RBAC contract (honua-server#1162); renders missing-binding when unconfigured (Charter §11). *@
+@* Settings > Access > Members: the members table and pending invitations. People are added in the
+   identity provider, not here. Renders missing-binding when no server is configured. *@
 
 <section class="console-page rbac-members" data-rbac-members>
     @if (V4Enabled)
     {
         <ConsolePageHeading Title="Users">
-            <ChildContent><p class="console-muted rbac-lede">People sign in through your identity provider. Users it provisions to Honua and everyone holding a built-in role are listed here.</p></ChildContent>
+            <ChildContent><p class="console-muted rbac-lede" data-rbac-users-source>People sign in through your identity provider. Users it provisions to Honua and everyone holding a built-in role are listed here.</p></ChildContent>
             <Actions>@HeaderActions</Actions>
         </ConsolePageHeading>
         <nav class="console-chip-row rbac-navigation" aria-label="Access settings">
@@ -30,7 +28,7 @@
             <div>
                 <p class="console-kicker">Settings <span class="console-crumb-sep">/</span> Access <span class="console-crumb-sep">/</span> Users</p>
                 <h1>Users @if (_membership is { } headerView) { <text>· @headerView.DisplayEnvironment</text> }</h1>
-                <p class="console-muted rbac-lede">People sign in through your identity provider. Users it provisions to Honua and everyone holding a built-in role are listed here.</p>
+                <p class="console-muted rbac-lede" data-rbac-users-source>People sign in through your identity provider. Users it provisions to Honua and everyone holding a built-in role are listed here.</p>
             </div>
             <div class="console-detail-actions">@HeaderActions</div>
         </div>
@@ -165,8 +163,6 @@
                                             </td>
                                             <td><span class="console-inline-code">@(invitation.Scope ?? "—")</span></td>
                                             <td class="console-muted">@(invitation.Status ?? "pending")</td>
-                                            <td><button class="console-button" type="button" disabled
-                                                    title="Invitation re-send is managed on honua-server; not available from this read-only view.">Resend</button></td>
                                         </tr>
                                     }
                                 </tbody>
@@ -175,123 +171,6 @@
                     </div>
                 }
             </div>
-
-            @if (_inviteOpen)
-            {
-                <ConsoleOverlayFocusTrap OnDismiss="CloseInvite"
-                                         class="rbac-invite-drawer"
-                                         role="dialog"
-                                         data-rbac-invite-drawer
-                                         aria-label="Scoped invitation">
-                    <header class="rbac-invite-head">
-                        <strong>Invite to @membership.DisplayEnvironment</strong>
-                        <p class="console-muted">scoped per-env or per-content if you want</p>
-                    </header>
-                    <div class="rbac-invite-body">
-                        <fieldset class="rbac-invite-group" data-rbac-invite-group="identity">
-                            <legend>Identity</legend>
-                            <label class="studio-form-label"><span>Email or group</span>
-                                <input class="console-input" placeholder="name@example.gov" @bind="_inviteEmail" @bind:after="OnInviteEdit" />
-                                <ValidationMessageInline FieldKey="@RbacInviteFieldKeys.Email" State="_inviteValidation" /></label>
-                            <label class="studio-form-label"><span>Send via</span>
-                                <select class="console-input" @bind="_inviteSendVia">
-                                    <option>Email · OIDC sign-in link</option>
-                                    <option>SAML · invited</option>
-                                </select></label>
-                        </fieldset>
-
-                        <fieldset class="rbac-invite-group" data-rbac-invite-group="role">
-                            <legend>Role</legend>
-                            <label class="studio-form-label"><span>Base role</span>
-                                <select class="console-input" @bind="_inviteRoleId">
-                                    @foreach (var role in (_overview?.Roles ?? Array.Empty<RbacRoleView>()))
-                                    {
-                                        <option value="@role.Id">@role.Name</option>
-                                    }
-                                </select></label>
-                            <div class="rbac-invite-grants" data-rbac-invite-grants>
-                                <span class="console-muted rbac-grants-caption">What this grants <small>derived from role definition</small></span>
-                                @if (SelectedRole is { } selected)
-                                {
-                                    <ul class="rbac-grants-list">
-                                        @foreach (var grant in selected.Grants.Where(g => !g.IsNotGranted))
-                                        {
-                                            <li><span class="console-status console-state-success rbac-grant-dot">●</span> @PermissionLabel(grant.Permission)@(string.IsNullOrWhiteSpace(grant.Qualifier) ? null : $" · {grant.Qualifier}")</li>
-                                        }
-                                        @{
-                                            var denied = selected.Grants
-                                                .Where(g => g.IsNotGranted)
-                                                .Select(g => PermissionLabel(g.Permission).ToLowerInvariant())
-                                                .ToArray();
-                                        }
-                                        @if (denied.Length > 0)
-                                        {
-                                            <li class="console-muted rbac-grants-deny">— no @string.Join(" · no ", denied)</li>
-                                        }
-                                    </ul>
-                                }
-                            </div>
-                        </fieldset>
-
-                        <fieldset class="rbac-invite-group" data-rbac-invite-group="scope">
-                            <legend>Scope</legend>
-                            <div class="rbac-invite-scope">
-                                <span class="console-muted">Environments</span>
-                                <label class="rbac-check"><input type="checkbox" @bind="_scopeDev" @bind:after="OnInviteEdit" /> dev</label>
-                                <label class="rbac-check"><input type="checkbox" @bind="_scopeStaging" @bind:after="OnInviteEdit" /> staging</label>
-                                <label class="rbac-check"><input type="checkbox" @bind="_scopeProd" @bind:after="OnInviteEdit" /> prod</label>
-                                <ValidationMessageInline FieldKey="@RbacInviteFieldKeys.Scope" State="_inviteValidation" />
-                            </div>
-                            <div class="rbac-invite-scope">
-                                <span class="console-muted">Content scope (optional)</span>
-                                <label class="rbac-check"><input type="radio" name="rbac-content-scope" checked /> All content in chosen envs</label>
-                                <label class="rbac-check"><input type="radio" name="rbac-content-scope" /> Only specific items…</label>
-                            </div>
-                        </fieldset>
-
-                        <fieldset class="rbac-invite-group" data-rbac-invite-group="limits">
-                            <legend>Limits</legend>
-                            <label class="studio-form-label"><span>Expires</span>
-                                <select class="console-input" @bind="_inviteExpires">
-                                    <option value="in 30 days · renew required">in 30 days · renew required</option>
-                                    <option value="no expiry">no expiry</option>
-                                </select></label>
-                            <label class="rbac-check"><input type="checkbox" @bind="_inviteMfaRequired" /> MFA required</label>
-                            <label class="studio-form-label"><span>IP allowlist</span>
-                                <input class="console-input" placeholder="(none · global)" @bind="_inviteIpAllowlist" @bind:after="OnInviteEdit" />
-                                <ValidationMessageInline FieldKey="@RbacInviteFieldKeys.IpAllowlist" State="_inviteValidation" /></label>
-                        </fieldset>
-
-                        @if (_inviteValidation.HasBlockingClientErrors)
-                        {
-                            <div class="console-validation-summary" data-rbac-invite-validation="blocking" role="alert">
-                                <p class="console-kicker">Resolve before inviting</p>
-                                <ul>
-                                    @foreach (var error in _inviteValidation.Summary.Where(e => e.IsBlocking))
-                                    {
-                                        <li>@error.Message</li>
-                                    }
-                                </ul>
-                            </div>
-                        }
-
-                        <p class="rbac-invite-callout" data-rbac-invite-callout>
-                            Invitation creates a scoped role binding. Revoke or narrow scope any time. Every change is audited.
-                        </p>
-                    </div>
-                    <footer class="rbac-invite-foot">
-                        <button class="console-button console-button-secondary" type="button" @onclick="CloseInvite">Cancel</button>
-                        @* Invite send / template-save have no honua-server mutation contract (the RBAC
-                           projection is read-only, honua-server#1162). The drawer remains a live scoped-invite
-                           preview with client-side validation, but the write actions are honestly disabled
-                           rather than shipping clickable no-ops (Charter §11). *@
-                        <button class="console-button console-button-secondary" type="button" disabled
-                                title="Saving invite templates is managed on honua-server; not available from this read-only view.">Save as template</button>
-                        <button class="console-button" type="button" data-rbac-invite-send disabled
-                                title="Sending invitations is managed on honua-server; not available from this read-only view.">Send invite</button>
-                    </footer>
-                </ConsoleOverlayFocusTrap>
-            }
         </div>
     }
     else
@@ -307,18 +186,8 @@
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
 
     private RenderFragment HeaderActions => @<text>
-            @* Membership/invitations are a read-only projection of honua-server's RBAC contract
-               (honua-server#1162) — there is no roster-export or invite-mutation surface, so the
-               write/export controls are honestly disabled rather than shipping clickable no-ops
-               (Charter §11). Re-enable when a server-side export/invite contract lands. *@
             <button class="console-button console-button-secondary" type="button" disabled
                     title="Roster export is managed on honua-server; not available from this read-only view.">Export CSV</button>
-            <button class="console-button"
-                    type="button"
-                    data-rbac-invite-open
-                    @onclick="OpenInvite"
-                    disabled="@(!(_membership?.CanInvite ?? false))">+ Invite</button>
-
     </text>;
 
 }

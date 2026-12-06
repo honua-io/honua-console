@@ -104,8 +104,7 @@ public sealed partial class OperateTemporalPageRenderTests
         page.WaitForAssertion(
             () => Assert.Contains("Temporal capability is not bound", page.Markup, StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
-        Assert.Contains("honua-server#1166", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("honua-server#1167", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("honua-server#1166 / honua-server#1167", page.Markup, StringComparison.Ordinal);
         // Not an empty viewer: no source table is rendered behind the explanation.
         Assert.DoesNotContain("<table", page.Markup, StringComparison.Ordinal);
         if (enabled) CatalogAdminPreview.Capture("temporal-missing", page.Markup);

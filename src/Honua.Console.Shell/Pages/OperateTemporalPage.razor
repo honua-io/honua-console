@@ -45,7 +45,7 @@
         <ConsoleStateView HeadingLevel="2" Kind="missing"
                           Kicker="@_bindingState.State"
                           Title="Temporal capability is not bound"
-                          Message="@($"{_bindingState.Detail} (contract: {_bindingState.Contract})")" />
+                          Message="@_bindingState.Detail" />
     }
     else
     {
@@ -67,10 +67,6 @@
                                 </div>
                             </div>
                             <p class="console-muted">@state.Detail</p>
-                            <dl class="console-definition-list">
-                                <dt>Contract</dt>
-                                <dd>@state.Contract</dd>
-                            </dl>
                         </article>
                     }
                 </div>
@@ -1338,7 +1334,7 @@
     };
 
     private static string DescribeBlocked(TemporalBindingState state) =>
-        $"{state.State}: {state.Detail} (contract: {state.Contract})";
+        $"{state.State}: {state.Detail}";
 
     private static string DescribeAttributeChanges(TemporalFeatureChange change)
     {

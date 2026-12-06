@@ -77,6 +77,8 @@ public sealed class BrowserSignInPageTests
         var password = page.Find("input[type=password]");
         Assert.Equal("current-password", password.GetAttribute("autocomplete"));
         Assert.Contains("username and password", page.Find("[data-signin-breakglass]").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("initial setup", page.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("built-in", page.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

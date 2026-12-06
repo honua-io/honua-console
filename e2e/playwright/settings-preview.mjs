@@ -21,7 +21,7 @@ await runV4PagePresentation({
       assert.equal(await page.locator("h1").evaluate(element => getComputedStyle(element).fontSize), width === 390 ? "22px" : "28px");
       assert.equal(await page.getByRole("heading", { name: "Server Information" }).count(), 1);
     } else {
-      assert.equal(await page.locator(".console-page-heading-v4").count(), 0);
+      assert.equal(await page.locator(".console-page-heading-v4").count(), 1);
     }
   },
 });

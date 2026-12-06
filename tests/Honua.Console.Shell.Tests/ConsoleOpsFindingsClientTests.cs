@@ -155,6 +155,31 @@ public sealed partial class ConsoleOpsFindingsClientTests
         Assert.DoesNotContain(info.Subject, row => row.Label == "Channel");
     }
 
+    [Fact]
+    public void MapperShowsAShortResourceNameAndKeepsTheFullIdentifierForDetails()
+    {
+        const string target = "arn:aws:cloudwatch:us-east-1:000000000000:alarm:honua-database-storage";
+        var finding = Assert.Single(OpsFindingsMapper.Map(new OpsFindingsListResponse
+        {
+            Findings =
+            [
+                new OpsFindingResponse
+                {
+                    Id = "alarm", Rule = "watchdog-incident", Severity = "Info",
+                    Title = "Watchdog incident: diagnosed:database_storage_low",
+                    Subject = new OpsFindingSubjectResponse { TargetId = target }
+                }
+            ]
+        }));
+
+        var row = Assert.Single(finding.Subject);
+        Assert.Equal("honua-database-storage", row.Value);
+        Assert.Equal(target, row.FullValue);
+        Assert.Equal("Watchdog incident: database storage low", finding.Title);
+        Assert.Equal("Watchdog incident", finding.RuleLabel);
+        Assert.False(finding.IsOpen);
+    }
+
     private static HttpConsoleOpsFindingsClient CreateClient(
         HttpMessageHandler handler,
         string? adminApiKey = null,

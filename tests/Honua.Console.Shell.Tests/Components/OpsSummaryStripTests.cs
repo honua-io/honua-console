@@ -98,7 +98,7 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         {
             Result = OperateSectionResult<OpsFindingsListResponse>.Allowed(new OpsFindingsListResponse
             {
-                Findings = [new OpsFindingResponse { Id = "f-1" }, new OpsFindingResponse { Id = "f-2" }],
+                Findings = [new OpsFindingResponse { Id = "f-1", Severity = "Warning" }, new OpsFindingResponse { Id = "f-2", Severity = "Critical" }],
             }),
         });
         Services.AddSingleton<IConsoleApprovalInboxClient>(new StubInboxClient
@@ -123,7 +123,7 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         Assert.Equal("2", cut.Find("[data-summary-value='findings']").TextContent.Trim());
         Assert.Equal("/operate/copilot", cut.Find("[data-summary-tile='findings']").GetAttribute("href"));
 
-        Assert.Equal("/operate/health", cut.Find("[data-summary-tile='breaches']").GetAttribute("href"));
+        Assert.Equal("/operate/health#health-breaches", cut.Find("[data-summary-tile='breaches']").GetAttribute("href"));
     }
 
     [Fact]
@@ -168,6 +168,30 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         Assert.Equal("—", cut.Find("[data-summary-value='approvals']").TextContent.Trim());
         Assert.Equal("—", cut.Find("[data-summary-value='findings']").TextContent.Trim());
         Assert.Equal("—", cut.Find("[data-summary-value='breaches']").TextContent.Trim());
+    }
+
+    [Fact]
+    public void OpenFindings_CountsOnlyWarningAndCritical_AndBreachTileLinksToTheBreachSummary()
+    {
+        var notices = Enumerable.Range(0, 18).Select(index => new OpsFindingResponse
+        {
+            Id = $"notice-{index}",
+            Rule = "alarm-recovered",
+            Severity = "Info",
+            Title = "An infrastructure alarm recovered"
+        });
+        var warning = new OpsFindingResponse { Id = "latency", Rule = "serving-latency-slo-breach", Severity = "Warning", Title = "Slow" };
+        var unreported = new OpsFindingResponse { Id = "unreported", Rule = "deployment-completed", Severity = "", Title = "Deployed" };
+        var unrecognized = new OpsFindingResponse { Id = "unrecognized", Rule = "deployment-completed", Severity = "Notice", Title = "Deployed" };
+        Services.AddSingleton<IConsoleOpsFindingsClient>(new StubFindingsClient
+        {
+            Result = OperateSectionResult<OpsFindingsListResponse>.Allowed(new OpsFindingsListResponse { Findings = [.. notices, warning, unreported, unrecognized] }),
+        });
+
+        var cut = Render<OpsSummaryStrip>();
+
+        Assert.Equal("1", cut.Find("[data-summary-value='findings']").TextContent.Trim());
+        Assert.EndsWith("operate/health#health-breaches", cut.Find("[data-summary-tile='breaches']").GetAttribute("href"), StringComparison.Ordinal);
     }
 
     [Fact]

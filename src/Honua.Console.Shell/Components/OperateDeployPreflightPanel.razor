@@ -1,18 +1,8 @@
 @using Honua.Console.Shell.Models
 
-@* Deploy preflight gate (console#290 acceptance criterion 3): renders the connected
-   server's GET /api/v1/admin/deploy/preflight readiness — pending contract migration
-   scripts, database compatibility, and platform-release co-versioning — so an upgrade
-   card can block submit with a clear explanation rather than a silent bypass.
-
-   There is no gateway-mediated "override" actuator for a pending contract-migration block
-   today (the server's only override is the operator/infra-side
-   Database:MigrationSafety Enforce=false / HONUA_APPROVE_CONTRACT_MIGRATIONS environment
-   toggle — an out-of-band restart, not an admin API call). Rather than render a button
-   that claims to route an override through governance when none exists (the same
-   fake-affordance anti-pattern this ticket's addendum item 2 tells us to kill for Reject),
-   the override path below is stated as operator guidance. This is a documented deviation
-   from the issue body's literal wording — see the PR description. *@
+@* Renders the connected server's GET /api/v1/admin/deploy/preflight readiness so an upgrade card
+   can block submit with a clear explanation. Pending contract migrations are approved out of band with
+   the one-time code the preflight reports; the Console never applies that approval itself. *@
 <div class="console-panel operate-preflight-panel" data-preflight-panel>
     @if (Result is null)
     {
@@ -46,15 +36,26 @@
                 @if (preflight.PendingScripts.Count > 0)
                 {
                     <details class="operate-preflight-override">
-                        <summary>Override path (operator/infra action, never a Console bypass)</summary>
+                        <summary>How to approve these migrations</summary>
                         <p class="console-muted">
-                            There is no gateway-mediated override for a pending contract migration today. An
-                            operator with infra access can review the pending script(s) via
-                            <span class="console-mono">GET /api/v1/admin/observability/migrations</span>, then set
-                            <span class="console-mono">HONUA_APPROVE_CONTRACT_MIGRATIONS=true</span> (or
-                            <span class="console-mono">Database:MigrationSafety:Enforce=false</span>) on the target
-                            instance and restart it. This Console never performs that override on your behalf.
+                            Review the pending scripts below, then restart the target instance with
+                            <span class="console-mono">HONUA_APPROVE_CONTRACT_MIGRATIONS</span> set to the one-time
+                            approval code for exactly these scripts. Remove the setting once the migrations have run.
+                            The Console never applies this approval for you.
                         </p>
+                        @if (preflight.ContractApprovalNonce is { } approvalCode)
+                        {
+                            <p data-preflight-approval-code>
+                                Approval code: <code>@approvalCode</code>
+                                <ConsoleCopyButton Text="@approvalCode" Label="Copy approval code" />
+                            </p>
+                        }
+                        else
+                        {
+                            <p class="console-muted" data-preflight-approval-code-missing>
+                                This server did not report an approval code. Run the server's migrate-only command; it prints the code.
+                            </p>
+                        }
                         <ul class="operate-note-list">
                             @foreach (var script in preflight.PendingScripts)
                             {

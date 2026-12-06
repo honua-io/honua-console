@@ -36,7 +36,7 @@
                           HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
                           Kicker="@_bindingState.State"
                           Title="Form lifecycle is not bound"
-                          Message="@($"{_bindingState.Detail} (contract: {_bindingState.Contract})")" />
+                          Message="@_bindingState.Detail" />
     }
     else
     {
@@ -52,10 +52,6 @@
                                 <span class="sfb-status-pill sfb-status-pill--warn">@state.State</span>
                             </div>
                             <p class="console-muted">@state.Detail</p>
-                            <dl class="console-definition-list">
-                                <dt>Contract</dt>
-                                <dd>@state.Contract</dd>
-                            </dl>
                         </article>
                     }
                 </div>

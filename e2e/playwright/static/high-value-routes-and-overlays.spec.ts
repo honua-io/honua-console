@@ -5,7 +5,6 @@ import { startStaticBundleServer } from '../static-bundle-server.mjs';
 import { alertingCapability, createContractApi } from '../static-contract-server.mjs';
 import { signInWithFixturePassword } from './fixture-sign-in';
 import { mockPopulatedConsoleApis } from './v4-populated-fixture';
-import { populatedMembersFixture } from './populated-members-fixture';
 
 const staticOrigin = 'http://127.0.0.1:5185';
 const bundleDirectory = fileURLToPath(new URL('../../../artifacts/static-publish/wwwroot/console', import.meta.url));
@@ -252,35 +251,6 @@ async function assertFocusCyclesWithinOverlay(page: Page, overlaySelector: strin
   }
   expect(seen.size).toBeGreaterThanOrEqual(expectedCount);
 }
-
-test('rbac invite drawer moves focus on open, traps Tab, and restores trigger on Escape', async ({ page }) => {
-  const fixture = await populatedMembersFixture(true);
-  try {
-    const address = fixture.server.address();
-    if (!address || typeof address === 'string') throw new Error('Fixture did not bind TCP');
-    await page.goto(`http://127.0.0.1:${address.port}/console/operate/access/members?environment=first`);
-    const trigger = page.locator('[data-rbac-invite-open]');
-    await expect(trigger).toBeVisible();
-    await trigger.focus();
-    await page.keyboard.press('Enter');
-
-    const drawer = page.locator('[data-rbac-invite-drawer]');
-    await expect(drawer).toBeVisible();
-    const emailInput = drawer.locator('input[placeholder="name@example.gov"]');
-    await expect(emailInput).toBeFocused();
-
-    await page.keyboard.press('Shift+Tab');
-    await expect(drawer.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(emailInput).toBeFocused();
-
-    await page.keyboard.press('Escape');
-    await expect(drawer).toHaveCount(0);
-    await expect(trigger).toBeFocused();
-  } finally {
-    await closeServer(fixture.server);
-  }
-});
 
 test('import service replacement confirmation moves focus, traps Tab, and restores trigger on Escape', async ({ page }) => {
   await mockPopulatedConsoleApis(page, staticOrigin);

@@ -78,12 +78,14 @@
                     @if (_browserAuth?.SupportsPasswordSignIn == true)
                     {
                         <p class="console-muted console-signin-local-note" data-signin-breakglass>
-                            Sign in with your Honua username and password, or use the built-in <code>admin</code> account.
+                            @(_providers.Count > 0
+                                ? "Use a password only when your identity provider is unavailable."
+                                : "Sign in with your Honua username and password.")
                         </p>
                         <label class="console-field">
                             <span>Username</span>
                             <input class="console-input" type="text" name="username" autocomplete="username" required
-                                   placeholder="admin"
+                                   placeholder="Username"
                                    @bind="_username" disabled="@_signingIn" data-signin-username />
                         </label>
                         <label class="console-field">

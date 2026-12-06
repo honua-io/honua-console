@@ -24,7 +24,7 @@ import { defineConfig, devices } from '@playwright/test';
 //   - That server's Public:BaseUrl AND PUBLIC_BASE_URL set to this Console origin
 //     (http://127.0.0.1:${HONUA_CONSOLE_E2E_LIVE_PORT}, default port 5274), with
 //     Oidc:Generic enabled against that IdP, Authentication:OperatorBearer enabled,
-//     RateLimiting disabled, and the IdP TLS cert trusted for the server's backchannel.
+//     and the IdP TLS cert trusted for the server's backchannel.
 //     Use a server dedicated to this suite. The slice-1 stack's public base URL also
 //     builds STAC/OGC links, so it cannot be retargeted at the Console.
 //   - Source database inputs (HONUA_CONSOLE_E2E_SOURCE_*) and HONUA_TEST_DB_DSN inside

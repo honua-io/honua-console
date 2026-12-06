@@ -74,7 +74,7 @@
         {
             CatalogReadStatus.Missing => ("missing", "Missing map", "Embedded map not found", "The embedded map is not available."),
             CatalogReadStatus.UnsupportedContentBinding => ("unsupported-package", "Unsupported", "Unsupported map binding", message),
-            _ => ("unavailable", "Unavailable", "Embed unavailable", "This embed is private, expired, missing a valid fragment token, or no longer allowed.")
+            _ => ("unavailable", "Unavailable", "Embed unavailable", "This map cannot be shown here. It may not be shared for embedding, or the server could not be reached.")
         };
 
         builder.OpenComponent<ConsoleStateView>(0);

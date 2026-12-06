@@ -116,8 +116,9 @@ test('Console reflects agent changes in the customer quickstart', async ({ page 
           await scrollForMilestone(managed);
           await captureMilestone(page, info, '02-health-degraded');
           await go('/operate/copilot');
-          await expect(page.locator('body')).toContainText('managed-compose-service-unhealthy', { timeout: 45_000 });
-          await scrollForMilestone(page.getByText('managed-compose-service-unhealthy', { exact: true }).first());
+          const finding = page.locator('[data-finding-rule="managed-compose-service-unhealthy"]').first();
+          await expect(finding).toContainText(/managed compose service unhealthy/i, { timeout: 45_000 });
+          await scrollForMilestone(finding);
           await captureMilestone(page, info, '03-finding-shown');
         });
         if (stage === 'pending') {

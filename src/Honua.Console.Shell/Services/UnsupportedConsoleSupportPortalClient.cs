@@ -5,8 +5,8 @@ namespace Honua.Console.Shell.Services;
 public sealed class UnsupportedConsoleSupportPortalClient : IConsoleSupportPortalClient
 {
     internal const string SetupGuidance =
-        "Support & Security Advisories is not configured for this Console host. " +
-        "Set HonuaSupport:BaseUrl (or HONUA_SUPPORT_BASE_URL) and HonuaSupport:ApiKey (or HONUA_SUPPORT_API_KEY) on the host to enable it.";
+        "Support & Security Advisories is not configured for this Console. " +
+        "Set supportPortalBffBaseUrl in the Console's config.json to the address of your support service to enable it.";
 
     public Task<SupportPortalResult<SupportPreflightResponse>> RunPreflightAsync(
         SupportPreflightRequest request,

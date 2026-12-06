@@ -26,8 +26,8 @@
             <p class="console-kicker">Operate <span class="console-crumb-sep">/</span> Catalogs</p>
             <h1>Catalogs</h1>
             <p class="console-muted">
-                Discovery endpoints consumers browse to find your data. Server-wide on/off lives in
-                <a href="@ConsoleNavigation.ToConsoleHref("/operate/settings")">Settings → Catalog endpoints</a>. Per-service registration is in each service's settings.
+                Discovery endpoints consumers browse to find your data. The public services directory is turned on or off in
+                <a href="@ConsoleNavigation.ToConsoleHref("/operate/settings")">Settings → General</a>. Per-service registration is in each service's settings.
             </p>
         </div>
     </div>
@@ -161,8 +161,7 @@
                         {
                             <div class="console-overview-card-body catalogs-card__disabled">
                                 <p class="console-status console-state-info catalogs-card__callout" data-catalog-disabled>
-                                    <strong>Endpoint disabled.</strong> Turn on in
-                                    <a href="@ConsoleNavigation.ToConsoleHref("/operate/settings")">Settings → Catalog endpoints</a> to expose it to consumers.
+                                    <strong>Endpoint disabled.</strong> This server's configuration turns it off, so consumers cannot browse it.
                                     @(endpoint.IsAutoDefault
                                         ? "Already-registered entries will resume on re-enable."
                                         : "Resources can opt in once enabled.")

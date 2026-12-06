@@ -21,10 +21,10 @@ public sealed partial class OperateCopilotPageTests
             List = OperateSectionResult<OpsFindingsListResponse>.Allowed(BuildList())
         });
 
-        Assert.Contains("Copilot Findings", html);
+        Assert.Contains("<h1>Findings</h1>", html);
         Assert.Contains("Platform planes are skewed", html);
         Assert.Contains("not co-versioned", html);              // explanation.
-        Assert.Contains("platform-release-skew", html);         // rule id.
+        Assert.Contains("Platform release skew", html);         // rule, in words.
         Assert.Contains("Propose fix", html);                   // action button.
         Assert.Contains("Geoprocessing queue is idle", html);
 
@@ -227,12 +227,12 @@ public sealed partial class OperateCopilotPageTests
         var page = ctx.Render<OperateCopilotPage>();
 
         Assert.Contains("Autonomy policy", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Server-confirmed", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("Automatic fixes", page.Markup, StringComparison.Ordinal);
         Assert.Contains("2 actions / 60 minutes", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Max blast radius", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Yes — blast radius 1", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("Most resources one fix may change", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("Yes — changes 1 resource(s)", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Not automatable", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Effective config/default projection", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("Default settings (not yet changed)", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Proposals raised", page.Markup, StringComparison.Ordinal);
         Assert.Contains(">12<", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Auto-applied", page.Markup, StringComparison.Ordinal);
@@ -278,7 +278,7 @@ public sealed partial class OperateCopilotPageTests
 
         var page = ctx.Render<OperateCopilotPage>();
 
-        Assert.Contains("config-backed effective mode", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("This rule uses its default setting.", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Pin propose-only", page.Markup, StringComparison.Ordinal);
         Assert.Contains("data-finding-autonomy=\"PolicyNotReported\"", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Enable auto-apply", page.Markup, StringComparison.Ordinal);

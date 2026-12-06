@@ -33,7 +33,7 @@
                           HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
                           Kicker="@_binding.State"
                           Title="Automation authoring is not bound"
-                          Message="@($"{_binding.Detail} (contract: {_binding.Contract})")"
+                          Message="@_binding.Detail"
                           ActionHref="/studio/automations"
                           ActionLabel="Back to automations" />
     }

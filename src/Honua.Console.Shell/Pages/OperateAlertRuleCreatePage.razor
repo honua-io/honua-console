@@ -53,7 +53,7 @@
             <ConsoleStateView HeadingLevel="@StateHeadingLevel" Kind="@StateKind(binding.State)"
                               Kicker="@binding.State"
                               Title="Alert-rule creation is not bound"
-                              Message="@(binding.Detail + " (contract: " + binding.Contract + ")")" />
+                              Message="@binding.Detail" />
         }
         else
         {
@@ -84,7 +84,7 @@
                 <ConsoleStateView HeadingLevel="@StateHeadingLevel" Kind="@StateKind(resultBinding.State)"
                                   Kicker="@resultBinding.State"
                                   Title="Rule was not created"
-                                  Message="@(resultBinding.Detail + " (contract: " + resultBinding.Contract + ")")" />
+                                  Message="@resultBinding.Detail" />
             }
         }
     </text>;
