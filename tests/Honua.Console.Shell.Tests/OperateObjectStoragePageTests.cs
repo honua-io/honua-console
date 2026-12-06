@@ -69,7 +69,58 @@ public sealed class OperateObjectStoragePageTests
         Assert.Contains("s3:GetBucketRequestPayment", manual, StringComparison.Ordinal);
         Assert.Contains("arn:aws:s3:::imagery-2026", manual, StringComparison.Ordinal);
         Assert.Contains("Connections__ObjectStorage__QuickCreateTemplateUrl", manual, StringComparison.Ordinal);
+        Assert.Contains("Connections__ObjectStorage__TrustedPrincipalArn", manual, StringComparison.Ordinal);
+        Assert.Contains("Connections__ObjectStorage__InstallationId", manual, StringComparison.Ordinal);
         Assert.False(page.Find("[data-object-storage-create]").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void ManualRoleStepsNameTheTrustedPrincipalAndInstallationTag()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        client.Setup = OperateSectionResult<ObjectStorageSetupResponse>.Allowed(new ObjectStorageSetupResponse
+        {
+            ExternalId = "ext-trust-1",
+            RoleNamePrefix = "honua-connection-",
+            TrustedPrincipalArn = "arn:aws:iam::123456789012:role/honua-server-task",
+            InstallationId = "8d3c1f0a-1111-4222-8333-944445555666"
+        });
+        var page = context.Render<OperateConnectionObjectStorageNewPage>();
+        Fill(page);
+
+        page.Find("[data-object-storage-setup]").Click();
+
+        Assert.Contains("arn:aws:iam::123456789012:role/honua-server-task", page.Find("[data-object-storage-trusted-principal]").TextContent, StringComparison.Ordinal);
+        var tag = page.Find("[data-object-storage-installation-tag]").TextContent;
+        Assert.Contains("honua-installation", tag, StringComparison.Ordinal);
+        Assert.Contains("8d3c1f0a-1111-4222-8333-944445555666", tag, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("[data-object-storage-unknown-value-note]"));
+    }
+
+    [Fact]
+    public void ManualRoleStepsShowServerNotesForUnknownValues()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        client.Setup = OperateSectionResult<ObjectStorageSetupResponse>.Allowed(new ObjectStorageSetupResponse
+        {
+            ExternalId = "ext-unknown-1",
+            RoleNamePrefix = "honua-connection-",
+            UnknownValueNotes =
+            [
+                "This server does not know the principal to trust.",
+                "This server does not know its installation id."
+            ]
+        });
+        var page = context.Render<OperateConnectionObjectStorageNewPage>();
+        Fill(page);
+
+        page.Find("[data-object-storage-setup]").Click();
+
+        var notes = page.FindAll("[data-object-storage-unknown-value-note]").Select(note => note.TextContent).ToArray();
+        Assert.Equal(["This server does not know the principal to trust.", "This server does not know its installation id."], notes);
+        Assert.Contains("<InstallationId>", page.Find("[data-object-storage-installation-tag]").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
