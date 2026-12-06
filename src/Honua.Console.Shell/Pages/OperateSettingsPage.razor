@@ -122,9 +122,8 @@
                             <tbody>
                                 @if (_editOrigins.Count == 0)
                                 {
-                                    <tr data-cors-allow-all>
-                                        <td><code class="console-mono">*</code> <span class="console-muted">(Allow all origins)</span></td>
-                                        <td><span class="console-muted">Default open policy</span></td>
+                                    <tr data-cors-no-origins>
+                                        <td colspan="2">No origins allowed: all cross-origin browser requests are refused.</td>
                                     </tr>
                                 }
                                 else
@@ -163,11 +162,11 @@
                             <label class="console-toggle-row">
                                 <input type="checkbox"
                                        @bind="_editAllowCredentials"
-                                       disabled="@(_savingCors || HasWildcardOrigin)"
+                                       disabled="@_savingCors"
                                        data-cors-allow-credentials />
                                 <span>
                                     <strong>Allow credentials</strong>
-                                    <small class="console-muted">Send cookies or Authorization headers across origins (requires explicit origins, not <code>*</code>).</small>
+                                    <small class="console-muted">Send cookies or Authorization headers across origins (requires explicit origins).</small>
                                 </span>
                             </label>
 
@@ -267,7 +266,7 @@
                                placeholder="https://maps.example.com or https://*.example.com"
                                @bind="_modalOriginInput"
                                data-cors-modal-input />
-                        <small class="console-muted">Include scheme and host (no trailing path). Examples: <code>https://gis.county.gov</code>, <code>https://*.county.gov</code>, or <code>*</code>.</small>
+                        <small class="console-muted">Include scheme and host (no trailing path). Examples: <code>https://gis.county.gov</code> or <code>https://*.county.gov</code>. The server refuses <code>*</code>.</small>
                     </label>
                     @if (!string.IsNullOrWhiteSpace(_modalOriginError))
                     {
@@ -333,7 +332,6 @@
     private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
 
-    private bool HasWildcardOrigin => _editOrigins.Any(origin => string.Equals(origin.Trim(), "*", StringComparison.Ordinal));
 
     protected override void OnParametersSet()
     {
@@ -452,15 +450,20 @@
         var candidate = _modalOriginInput.Trim().TrimEnd('/');
         if (string.IsNullOrWhiteSpace(candidate))
         {
-            _modalOriginError = "Enter an origin such as https://maps.example.com or *.";
+            _modalOriginError = "Enter an origin such as https://maps.example.com.";
             return;
         }
 
-        if (candidate != "*"
-            && !candidate.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        if (candidate == "*")
+        {
+            _modalOriginError = "The server refuses *. Add each origin, or a pattern such as https://*.example.com.";
+            return;
+        }
+
+        if (!candidate.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
             && !candidate.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
         {
-            _modalOriginError = "Origin must start with https:// or http:// (or be *).";
+            _modalOriginError = "Origin must start with https:// or http://.";
             return;
         }
 
@@ -478,11 +481,6 @@
         else
         {
             _editOrigins.Add(candidate);
-        }
-
-        if (candidate == "*")
-        {
-            _editAllowCredentials = false;
         }
 
         _originModalOpen = false;
@@ -507,7 +505,7 @@
             var update = new ConsoleCorsPolicyUpdate
             {
                 AllowedOrigins = _editOrigins.ToArray(),
-                AllowCredentials = HasWildcardOrigin ? false : _editAllowCredentials,
+                AllowCredentials = _editAllowCredentials,
                 PreflightMaxAgeMinutes = Math.Clamp(_editPreflightMinutes, 0, 1440)
             };
             var result = await CorsPolicyOp.SaveCorsPolicyAsync(update, _lifetime.Token);

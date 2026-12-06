@@ -207,7 +207,7 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
             .Select(origin => origin.Trim())
             .ToArray(),
         AllowCredentials = dto.AllowCredentials,
-        PreflightMaxAgeMinutes = dto.PreflightMaxAgeMinutes > 0 ? dto.PreflightMaxAgeMinutes : 10,
+        PreflightMaxAgeMinutes = Math.Max(0, dto.PreflightMaxAgeMinutes),
         Source = string.IsNullOrWhiteSpace(dto.Source) ? "configuration" : dto.Source,
         UpdatedAt = dto.UpdatedAt,
         UpdatedBy = dto.UpdatedBy
