@@ -13,17 +13,26 @@ export function publishedMapPath(route) {
     return `/maps/published/${key.split('/').map(encodeURIComponent).join('/')}`;
 }
 
-/** Current-reader descriptors supply data routes; identifiers never become guessed service names. */
+const FEATURE_SERVICE_PROTOCOL = 'geoservices-feature-service';
+
+/**
+ * Current-reader descriptors supply data routes; identifiers never become guessed service names.
+ * Sources the viewer cannot draw, such as map services, are left out so the renderer reports
+ * their layers as unavailable while the rest of the map still renders.
+ */
 export function audienceCatalog(catalog, dataBase) {
     if (!Array.isArray(catalog) || catalog.length > 1000)
         throw new Error('Current-viewer source metadata is unavailable.');
     const ids = new Set();
-    return catalog.map(source => {
-        if (typeof source?.id !== 'string' || ids.has(source.id)
-            || source.protocol !== 'geoservices-feature-service' || !Number.isSafeInteger(source.locator?.layerId)
-            || source.locator.layerId < 0 || typeof source.locator.url !== 'string')
+    return catalog.filter(source => {
+        if (typeof source?.id !== 'string' || ids.has(source.id))
             throw new Error('The published map has incompatible source metadata.');
         ids.add(source.id);
+        return source.protocol === FEATURE_SERVICE_PROTOCOL;
+    }).map(source => {
+        if (!Number.isSafeInteger(source.locator?.layerId) || source.locator.layerId < 0
+            || typeof source.locator.url !== 'string')
+            throw new Error('The published map has incompatible source metadata.');
         const target = new URL(source.locator.url, dataBase);
         const match = target.pathname.match(/\/rest\/services\/((?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)+FeatureServer)$/);
         if (!/^https?:$/.test(target.protocol) || target.username || target.password || target.search || target.hash || !match

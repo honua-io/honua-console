@@ -70,6 +70,34 @@ test('current-reader descriptors rebind their actual service path without derivi
     assert.equal(source.locator.url, 'https://server.test/rest/services/actual-folder/actual-service/FeatureServer');
 });
 
+test('a map-service source is left out so the feature layers still render and the rest is reported unavailable', async () => {
+    const mixed = artifact();
+    mixed.envelope.body.layers.push({sourceId: 'parcels-map-service'});
+    mixed.sourceCatalog.push({id: 'parcels-map-service', protocol: 'geoservices-map-service',
+        locator: {url: 'https://server.test/rest/services/actual-folder/parcels/MapServer', layerId: 0}});
+    const h = harness(() => publishedResponse(mixed));
+    h.runtime.createReadOnlyCompositionView = options => {
+        h.renders.push(options);
+        const missing = options.body.layers.filter(layer => !options.projection.catalog.some(entry => entry.id === layer.sourceId));
+        return {status: 'ready', statusDetail: `${missing.length} map layer unavailable to this reader: ${missing[0].sourceId}.`,
+            renderedFeatureCount: 3, settled: async () => {}, dispose() {}};
+    };
+    await h.viewer.reload();
+    assert.equal(h.renders.length, 1);
+    assert.deepEqual(h.renders[0].projection.catalog.map(entry => entry.id), ['opaque-source-id']);
+    assert.equal(h.container.dataset.renderedFeatureCount, '3');
+    assert.match(h.status.textContent, /Some map content is unavailable\. 1 map layer unavailable to this reader: parcels-map-service/);
+    h.viewer.dispose();
+});
+
+test('a malformed or duplicate source still stops the map', () => {
+    const base = `${origin}/api/studio/viewer/data`;
+    const source = artifact().sourceCatalog[0];
+    assert.throws(() => audienceCatalog([source, {...source, protocol: 'geoservices-map-service'}], base), /incompatible source metadata/);
+    assert.throws(() => audienceCatalog([{...source, locator: {url: source.locator.url, layerId: -1}}], base), /incompatible source metadata/);
+    assert.throws(() => audienceCatalog([{protocol: 'geoservices-map-service'}], base), /incompatible source metadata/);
+});
+
 test('loads canonical envelope body untouched into the read-only canvas with current projection', async () => {
     const current = artifact();
     const h = harness(() => publishedResponse(current));
