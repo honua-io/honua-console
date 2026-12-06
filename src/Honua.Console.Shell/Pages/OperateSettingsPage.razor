@@ -11,7 +11,7 @@
 <section class="console-page console-settings-overhaul" data-settings-page>
     <ConsolePageHeading Title="Settings">
         <ChildContent>
-            <p>Configure runtime GIS behavior, browser CORS origins, and server security policies.</p>
+            <p>Review server information, configure browser CORS origins, and manage server security policies.</p>
         </ChildContent>
         <Actions>
             <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/settings/api-keys")">API Keys</a>
@@ -21,7 +21,7 @@
 
     <ConsoleTabs Tabs="SettingsTabs" Label="Server settings sections" SelectedId="@_selectedTab" SelectedIdChanged="OnTabSelected" />
 
-    @* Tab 1: General Runtime Settings + Server Info *@
+    @* Tab 1: Server Info *@
     <section id="settings-general-panel"
              class="console-overhaul-stack"
              role="tabpanel"
@@ -29,121 +29,6 @@
              hidden="@(_selectedTab != GeneralTabId)"
              tabindex="0"
              data-settings-tab-panel="general">
-
-        <ConsolePanel Title="Runtime GIS Settings" HeadingId="runtime-settings-heading">
-            <Actions>
-                @if (_runtimeSettings.Bound)
-                {
-                    <span class="console-status console-state-neutral" data-runtime-settings-source>
-                        @(_runtimeSettings.Source == "database" ? "Saved in database" : "Server default")
-                    </span>
-                }
-            </Actions>
-            <ChildContent>
-                @if (_loadingRuntime)
-                {
-                    <p class="console-muted" role="status">Loading runtime settings…</p>
-                }
-                else if (!_runtimeSettings.Bound)
-                {
-                    <div class="console-state console-state-neutral" role="status" data-runtime-settings-fallback>
-                        <p>@_runtimeSettings.Detail</p>
-                    </div>
-                }
-                else
-                {
-                    <div class="console-form-constrained" data-runtime-settings-form>
-                        <label class="console-toggle-row">
-                            <input type="checkbox" @bind="_editPublicCatalogEnabled" data-settings-public-catalog />
-                            <span>
-                                <strong>Public Services Directory enabled</strong>
-                                <small class="console-muted">Allow unauthenticated browsers and GIS clients to browse the root services directory.</small>
-                            </span>
-                        </label>
-
-                        @if (!_editPublicCatalogEnabled)
-                        {
-                            <div class="console-state console-state-warning" role="alert" data-settings-catalog-warning>
-                                <p><strong>Public directory disabled:</strong> Unauthenticated catalog discovery and public map previews will be hidden until re-enabled.</p>
-                            </div>
-                        }
-
-                        <div class="console-form-grid-2">
-                            <label class="console-field">
-                                <span>Default max record count</span>
-                                <input class="console-input"
-                                       type="number"
-                                       min="1"
-                                       max="100000"
-                                       @bind="_editMaxRecordCount"
-                                       data-settings-max-records />
-                                <small class="console-muted">Maximum features returned per query when a layer does not specify its own limit (1 – 100,000).</small>
-                            </label>
-
-                            <label class="console-field">
-                                <span>Default basemap URL</span>
-                                <input class="console-input"
-                                       type="url"
-                                       placeholder="https://demotiles.maplibre.org/style.json"
-                                       @bind="_editBasemapUrl"
-                                       data-settings-basemap-url />
-                                <small class="console-muted">MapLibre style JSON URL used by default in layer previews and maps. Leave empty for server default.</small>
-                            </label>
-                        </div>
-
-                        <div class="console-form-grid-2">
-                            <label class="console-field">
-                                <span>Mapbox token</span>
-                                <input class="console-input console-mono"
-                                       type="password"
-                                       autocomplete="off"
-                                       placeholder="@(_runtimeSettings.HasMapboxToken ? "Configured (enter a new token to replace)" : "pk.eyJ1...")"
-                                       disabled="@_clearMapboxToken"
-                                       @bind="_editMapboxToken"
-                                       data-settings-mapbox-token />
-                                <small class="console-muted">
-                                    @(_runtimeSettings.HasMapboxToken
-                                        ? "A Mapbox token is currently stored on the server. Leave blank to keep it unchanged."
-                                        : "Optional access token for Mapbox basemaps and 3D terrain tiles.")
-                                </small>
-                            </label>
-
-                            @if (_runtimeSettings.HasMapboxToken)
-                            {
-                                <label class="console-toggle-row console-toggle-row--inline">
-                                    <input type="checkbox" @bind="_clearMapboxToken" data-settings-clear-mapbox />
-                                    <span>Clear stored Mapbox token</span>
-                                </label>
-                            }
-                        </div>
-
-                        <div class="console-action-row">
-                            <button type="button"
-                                    class="console-button"
-                                    disabled="@_savingRuntime"
-                                    @onclick="SaveRuntimeSettingsAsync"
-                                    data-settings-runtime-save>
-                                @(_savingRuntime ? "Saving…" : "Save settings")
-                            </button>
-                            <button type="button"
-                                    class="console-button console-button-secondary"
-                                    disabled="@_savingRuntime"
-                                    @onclick="ResetRuntimeDraft"
-                                    data-settings-runtime-reset>
-                                Reset
-                            </button>
-                        </div>
-
-                        @if (_runtimeSaveResult is { } rsr)
-                        {
-                            <div class="console-state @(rsr.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-settings-runtime-result>
-                                <p><strong>@rsr.State:</strong> @rsr.Detail</p>
-                            </div>
-                        }
-                    </div>
-                }
-            </ChildContent>
-        </ConsolePanel>
 
         <OperateCapabilityStateList States="@_states" />
         <ConsoleConnectionNotice Heading="Could not read server info" Error="@_loadError" Busy="@_loading" OnRetry="LoadServerInfoAsync" />
@@ -410,8 +295,8 @@
     [SupplyParameterFromQuery(Name = "tab")]
     public string? Tab { get; set; }
 
-    private IConsoleServerRuntimeSettingsOperation RuntimeSettingsOp =>
-        Services.GetService<IConsoleServerRuntimeSettingsOperation>() ?? new UnsupportedConsoleServerRuntimeSettingsOperation();
+    private IConsoleCorsPolicyOperation CorsPolicyOp =>
+        Services.GetService<IConsoleCorsPolicyOperation>() ?? new UnsupportedConsoleCorsPolicyOperation();
 
     private IReadOnlyList<ConsoleTab> SettingsTabs =>
     [
@@ -431,16 +316,6 @@
     private IReadOnlyList<OperateCapabilityState> _states = [];
     private bool _loading;
     private string? _loadError;
-
-    private ConsoleServerRuntimeSettings _runtimeSettings = ConsoleServerRuntimeSettings.Unbound("Loading…");
-    private bool _loadingRuntime;
-    private bool _savingRuntime;
-    private ConsoleServerRuntimeSettingsSaveResult? _runtimeSaveResult;
-    private bool _editPublicCatalogEnabled = true;
-    private int _editMaxRecordCount = 1000;
-    private string _editBasemapUrl = string.Empty;
-    private string _editMapboxToken = string.Empty;
-    private bool _clearMapboxToken;
 
     private ConsoleCorsPolicy _corsPolicy = ConsoleCorsPolicy.Unbound("Loading…");
     private bool _loadingCors;
@@ -476,7 +351,7 @@
     }
 
     protected override Task OnInitializedAsync() =>
-        Task.WhenAll(LoadServerInfoAsync(), LoadRuntimeSettingsAsync(), LoadCorsPolicyAsync());
+        Task.WhenAll(LoadServerInfoAsync(), LoadCorsPolicyAsync());
 
     private void OnTabSelected(string tabId)
     {
@@ -523,75 +398,13 @@
         }
     }
 
-    private async Task LoadRuntimeSettingsAsync()
-    {
-        if (_disposed) return;
-        _loadingRuntime = true;
-        try
-        {
-            var settings = await RuntimeSettingsOp.GetRuntimeSettingsAsync(_lifetime.Token);
-            if (_disposed) return;
-            _runtimeSettings = settings;
-            ResetRuntimeDraft();
-        }
-        catch (Exception) when (_disposed) { }
-        finally
-        {
-            if (!_disposed) _loadingRuntime = false;
-        }
-    }
-
-    private void ResetRuntimeDraft()
-    {
-        _editPublicCatalogEnabled = _runtimeSettings.PublicCatalogEnabled;
-        _editMaxRecordCount = _runtimeSettings.DefaultMaxRecordCount > 0 ? _runtimeSettings.DefaultMaxRecordCount : 1000;
-        _editBasemapUrl = _runtimeSettings.DefaultBasemapUrl ?? string.Empty;
-        _editMapboxToken = string.Empty;
-        _clearMapboxToken = false;
-        _runtimeSaveResult = null;
-    }
-
-    private async Task SaveRuntimeSettingsAsync()
-    {
-        if (_savingRuntime || _disposed) return;
-        _savingRuntime = true;
-        _runtimeSaveResult = null;
-        try
-        {
-            var update = new ConsoleServerRuntimeSettingsUpdate
-            {
-                PublicCatalogEnabled = _editPublicCatalogEnabled,
-                DefaultMaxRecordCount = Math.Clamp(_editMaxRecordCount, 1, 100000),
-                DefaultBasemapUrl = _editBasemapUrl.Trim(),
-                MapboxToken = !_clearMapboxToken && !string.IsNullOrWhiteSpace(_editMapboxToken) ? _editMapboxToken.Trim() : null,
-                ClearMapboxToken = _clearMapboxToken
-            };
-            var result = await RuntimeSettingsOp.SaveRuntimeSettingsAsync(update, _lifetime.Token);
-            if (_disposed) return;
-            _runtimeSaveResult = result;
-            if (result.Succeeded && result.Settings is { } saved)
-            {
-                _runtimeSettings = saved;
-                _editPublicCatalogEnabled = saved.PublicCatalogEnabled;
-                _editMaxRecordCount = saved.DefaultMaxRecordCount;
-                _editBasemapUrl = saved.DefaultBasemapUrl ?? string.Empty;
-                _editMapboxToken = string.Empty;
-                _clearMapboxToken = false;
-            }
-        }
-        finally
-        {
-            if (!_disposed) _savingRuntime = false;
-        }
-    }
-
     private async Task LoadCorsPolicyAsync()
     {
         if (_disposed) return;
         _loadingCors = true;
         try
         {
-            var policy = await RuntimeSettingsOp.GetCorsPolicyAsync(_lifetime.Token);
+            var policy = await CorsPolicyOp.GetCorsPolicyAsync(_lifetime.Token);
             if (_disposed) return;
             _corsPolicy = policy;
             ResetCorsDraft();
@@ -697,7 +510,7 @@
                 AllowCredentials = HasWildcardOrigin ? false : _editAllowCredentials,
                 PreflightMaxAgeMinutes = Math.Clamp(_editPreflightMinutes, 0, 1440)
             };
-            var result = await RuntimeSettingsOp.SaveCorsPolicyAsync(update, _lifetime.Token);
+            var result = await CorsPolicyOp.SaveCorsPolicyAsync(update, _lifetime.Token);
             if (_disposed) return;
             _corsSaveResult = result;
             if (result.Succeeded && result.Policy is { } saved)

@@ -12,4 +12,12 @@ public interface IConsoleOpsFindingsClient
     Task<OperateSectionResult<OpsFindingProposeResponse>> ProposeAsync(
         string findingId,
         CancellationToken cancellationToken = default);
+
+    // Stops reminders for the finding's current episode; a 404 means the finding is not open at Warning or Critical.
+    Task<OperateSectionResult<OpsFindingAcknowledgeResponse>> AcknowledgeAsync(
+        string findingId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(OperateSectionResult<OpsFindingAcknowledgeResponse>.Denied(
+            OperateSectionStatus.Unsupported,
+            "Acknowledging findings is not available on this Console binding."));
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StudioPublicationSession } from '../../src/Honua.Console.Web/wwwroot/js/studio-publication-controls.mjs';
+import { StudioPublicationSession, nativeLivePublicationReader } from '../../src/Honua.Console.Web/wwwroot/js/studio-publication-controls.mjs';
 
 function fixture() {
     const records = new Map();
@@ -139,7 +139,8 @@ test('legacy workspace journal is recoverable only by its original account and a
         return { status: 'accepted', itemId: 'item', versionId: 'version', requestId: 'request' };
     };
     await session.retry(); session.acknowledge();
-    assert.equal(session.read(), null); assert.equal(records.size, 0);
+    assert.equal(session.read(), null);
+    assert.deepEqual([...records.keys()].filter(key => !key.startsWith('honua.studio.live-publication.')), []);
 });
 
 test('a new conversation recovers the same map command without opening a second proposal', async () => {
@@ -269,6 +270,67 @@ test('a confirmed accepted result can be acknowledged before reviewing another p
     session.acknowledge();
     assert.equal(session.read(), null);
     await session.review('version');
+});
+
+test('a republish starts from the live route and audience and confirms a moved route or narrower audience', async () => {
+    const { session, app, calls } = fixture();
+    app.publishWorkspaceVersion = async (_selected, publishedInput) => {
+        calls.push(publishedInput);
+        return { status: 'accepted', itemId: 'item', versionId: app.currentVersion ?? 'version', requestId: 'request' };
+    };
+    const live = { intent: { route: '/parcels', visibility: 'public' } };
+    await session.review('version');
+    await session.submit(live);
+    session.acknowledge();
+
+    const second = { itemId: 'item', versionId: 'version-2', contentHash: 'hash-2', versionNumber: 2, packageKey: 'map' };
+    app.reviewWorkspacePublication = async () => second;
+    app.currentVersion = 'version-2';
+    await session.review('version-2');
+    assert.deepEqual(session.reviewed.live, { route: '/parcels', visibility: 'public' });
+    assert.deepEqual(session.republishChanges({ route: '/parcels', visibility: 'public' }), []);
+    assert.deepEqual(session.republishChanges({ route: '/parcels-v2', visibility: 'public' }), ['route']);
+    assert.deepEqual(session.republishChanges({ route: '/parcels', visibility: 'organization' }), ['audience']);
+
+    await assert.rejects(session.submit({ intent: { route: '/parcels-v2', visibility: 'public' } }), /Confirm the change/);
+    await assert.rejects(session.submit({ intent: { route: '/parcels', visibility: 'personal' } }), /Confirm the change/);
+    assert.equal(calls.length, 1, 'an unconfirmed change is never sent');
+    await session.submit(live);
+    assert.deepEqual(calls.at(-1), live, 'a default republish keeps the public route');
+    session.acknowledge();
+    await session.review('version-2');
+    await session.submit({ intent: { route: '/parcels-v2', visibility: 'public' }, confirmedLiveChanges: true });
+    assert.equal(calls.at(-1).intent.route, '/parcels-v2');
+});
+
+test('the resolver confirms the retained live publication, rules out another item\'s route and keeps it when unreachable', async () => {
+    const responses = {
+        'https://api.example/api/v1/studio/published/parcels?includeSources=true': { status: 200, body: { data: { route: '/parcels', visibility: 'public', itemId: 'ITEM' } } },
+        'https://api.example/api/v1/studio/published/taken?includeSources=true': { status: 200, body: { data: { route: '/taken', visibility: 'public', itemId: 'another-item' } } },
+        'https://api.example/api/v1/studio/published/down?includeSources=true': { status: 503, body: {} },
+    };
+    const reader = nativeLivePublicationReader({ apiBase: 'https://api.example/',
+        authorize: async () => Object.assign(url => ({ api: true, url, headers: {}, credentials: 'omit' }), { current: () => true }),
+        fetchImpl: async url => { const response = responses[url] ?? { status: 404, body: {} };
+            return { ok: response.status === 200, status: response.status, json: async () => response.body }; } });
+    const version = { itemId: 'item', packageKey: 'map' };
+    assert.deepEqual(await reader(version, '/parcels'), { route: '/parcels', visibility: 'public' });
+    assert.equal(await reader(version, '/taken'), null);
+    assert.equal(await reader(version, '/gone'), null);
+    assert.equal(await reader(version, '/down'), undefined);
+    assert.equal(await nativeLivePublicationReader({ apiBase: undefined })(version, '/parcels'), undefined);
+
+    const { session, app } = fixture();
+    app.publishWorkspaceVersion = async () => ({ status: 'accepted', itemId: 'item', versionId: 'version', requestId: 'request' });
+    await session.review('version'); await session.submit(input); session.acknowledge();
+    for (const [answer, expected] of [[undefined, input.intent], [null, null], [{ route: '/maps/parcels', visibility: 'team' }, { route: '/maps/parcels', visibility: 'team' }]]) {
+        session.readLivePublication = async () => answer;
+        await session.review('version');
+        assert.deepEqual(session.reviewed.live, expected);
+    }
+    session.readLivePublication = async () => { throw new Error('offline'); };
+    await session.review('version');
+    assert.deepEqual(session.reviewed.live, input.intent, 'an unreachable resolver keeps the retained publication');
 });
 
 test('corrupt recovery records and invalid routes do not dispatch', async () => {

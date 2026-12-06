@@ -7,10 +7,9 @@ using Honua.Console.Shell.Models;
 
 namespace Honua.Console.Shell.Services;
 
-public sealed class HonuaServerRuntimeSettingsOperation : IConsoleServerRuntimeSettingsOperation, IDisposable
+public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation, IDisposable
 {
     private const string ApiKeyHeader = "X-API-Key";
-    private const string RuntimeSettingsPath = "/api/v1/admin/settings/runtime";
     private const string CorsPath = "/api/v1/admin/security/cors";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -23,65 +22,14 @@ public sealed class HonuaServerRuntimeSettingsOperation : IConsoleServerRuntimeS
     private readonly string? _adminApiKey;
     private bool _ownsHttp;
 
-    public HonuaServerRuntimeSettingsOperation(HttpClient http, string? adminApiKey = null)
+    public HonuaServerCorsPolicyOperation(HttpClient http, string? adminApiKey = null)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _adminApiKey = string.IsNullOrWhiteSpace(adminApiKey) ? null : adminApiKey.Trim();
     }
 
-    internal static HonuaServerRuntimeSettingsOperation CreateOwned(HttpClient http, string? adminApiKey = null) =>
+    internal static HonuaServerCorsPolicyOperation CreateOwned(HttpClient http, string? adminApiKey = null) =>
         new(http, adminApiKey) { _ownsHttp = true };
-
-    public async Task<ConsoleServerRuntimeSettings> GetRuntimeSettingsAsync(CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            using var request = CreateRequest(HttpMethod.Get, RuntimeSettingsPath);
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (IsUnsupported(response.StatusCode))
-            {
-                return ConsoleServerRuntimeSettings.Unbound(
-                    "Editable runtime server settings are not available on this server version. Review the read-only server info below.");
-            }
-
-            if (!response.IsSuccessStatusCode)
-            {
-                var detail = await ReadErrorDetailAsync(response, cancellationToken).ConfigureAwait(false);
-                return ConsoleServerRuntimeSettings.Unavailable(detail);
-            }
-
-            var envelope = await response.Content.ReadFromJsonAsync<ApiEnvelope<RuntimeSettingsDto>>(JsonOptions, cancellationToken).ConfigureAwait(false);
-            return envelope?.Data is { } data
-                ? MapRuntimeSettings(data)
-                : ConsoleServerRuntimeSettings.Unavailable("The server returned an empty runtime settings payload.");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
-        {
-            return ConsoleServerRuntimeSettings.Unavailable("Could not reach the server to read runtime settings.");
-        }
-    }
-
-    public async Task<ConsoleServerRuntimeSettingsSaveResult> SaveRuntimeSettingsAsync(
-        ConsoleServerRuntimeSettingsUpdate update,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(update);
-        try
-        {
-            using var request = BuildRuntimeUpdateRequest(update);
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            return await ReadRuntimeSaveResponseAsync(response, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
-        {
-            return new()
-            {
-                Succeeded = false,
-                State = "Unavailable",
-                Detail = "Could not save runtime server settings. Check server connectivity and retry."
-            };
-        }
-    }
 
     public async Task<ConsoleCorsPolicy> GetCorsPolicyAsync(CancellationToken cancellationToken = default)
     {
@@ -132,48 +80,6 @@ public sealed class HonuaServerRuntimeSettingsOperation : IConsoleServerRuntimeS
                 Detail = "Could not save CORS origins. Check server connectivity and retry."
             };
         }
-    }
-
-    private HttpRequestMessage BuildRuntimeUpdateRequest(ConsoleServerRuntimeSettingsUpdate update)
-    {
-        var request = CreateRequest(HttpMethod.Put, RuntimeSettingsPath);
-        request.Content = JsonContent.Create(new RuntimeSettingsUpdateDto
-        {
-            PublicCatalogEnabled = update.PublicCatalogEnabled,
-            DefaultMaxRecordCount = update.DefaultMaxRecordCount,
-            DefaultBasemapUrl = update.DefaultBasemapUrl,
-            MapboxToken = update.ClearMapboxToken ? string.Empty : update.MapboxToken,
-            ClearMapboxToken = update.ClearMapboxToken ? true : null
-        }, options: JsonOptions);
-        return request;
-    }
-
-    private static async Task<ConsoleServerRuntimeSettingsSaveResult> ReadRuntimeSaveResponseAsync(
-        HttpResponseMessage response,
-        CancellationToken cancellationToken)
-    {
-        if (await TryReadSaveFailureAsync(
-            response,
-            "This server version does not support editing runtime settings from the Console.",
-            cancellationToken).ConfigureAwait(false) is { } failure)
-        {
-            return new()
-            {
-                Succeeded = false,
-                Unsupported = failure.Unsupported,
-                State = failure.State,
-                Detail = failure.Detail
-            };
-        }
-
-        var envelope = await response.Content.ReadFromJsonAsync<ApiEnvelope<RuntimeSettingsDto>>(JsonOptions, cancellationToken).ConfigureAwait(false);
-        return new()
-        {
-            Succeeded = true,
-            State = "Saved",
-            Detail = "Runtime server settings were updated and take effect immediately.",
-            Settings = envelope?.Data is { } data ? MapRuntimeSettings(data) : null
-        };
     }
 
     private HttpRequestMessage BuildCorsUpdateRequest(ConsoleCorsPolicyUpdate update)
@@ -292,20 +198,6 @@ public sealed class HonuaServerRuntimeSettingsOperation : IConsoleServerRuntimeS
         return $"Request failed with HTTP {(int)response.StatusCode}.";
     }
 
-    private static ConsoleServerRuntimeSettings MapRuntimeSettings(RuntimeSettingsDto dto) => new()
-    {
-        Bound = true,
-        Supported = true,
-        PublicCatalogEnabled = dto.PublicCatalogEnabled,
-        DefaultMaxRecordCount = dto.DefaultMaxRecordCount > 0 ? dto.DefaultMaxRecordCount : 1000,
-        DefaultBasemapUrl = dto.DefaultBasemapUrl,
-        MapboxToken = dto.MapboxToken,
-        HasMapboxToken = dto.HasMapboxToken,
-        Source = string.IsNullOrWhiteSpace(dto.Source) ? "configuration" : dto.Source,
-        UpdatedAt = dto.UpdatedAt,
-        UpdatedBy = dto.UpdatedBy
-    };
-
     private static ConsoleCorsPolicy MapCorsPolicy(CorsPolicyDto dto) => new()
     {
         Bound = true,
@@ -333,27 +225,6 @@ public sealed class HonuaServerRuntimeSettingsOperation : IConsoleServerRuntimeS
     {
         public bool Success { get; set; }
         public T? Data { get; set; }
-    }
-
-    private sealed class RuntimeSettingsDto
-    {
-        public bool PublicCatalogEnabled { get; set; } = true;
-        public int DefaultMaxRecordCount { get; set; } = 1000;
-        public string? DefaultBasemapUrl { get; set; }
-        public string? MapboxToken { get; set; }
-        public bool HasMapboxToken { get; set; }
-        public string? Source { get; set; }
-        public DateTimeOffset? UpdatedAt { get; set; }
-        public string? UpdatedBy { get; set; }
-    }
-
-    private sealed class RuntimeSettingsUpdateDto
-    {
-        public bool? PublicCatalogEnabled { get; set; }
-        public int? DefaultMaxRecordCount { get; set; }
-        public string? DefaultBasemapUrl { get; set; }
-        public string? MapboxToken { get; set; }
-        public bool? ClearMapboxToken { get; set; }
     }
 
     private sealed class CorsPolicyDto

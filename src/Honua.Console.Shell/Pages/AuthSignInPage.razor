@@ -80,14 +80,8 @@
                         <p class="console-muted console-signin-local-note" data-signin-breakglass>
                             @(_providers.Count > 0
                                 ? "Use a password only when your identity provider is unavailable."
-                                : "Sign in with your Honua username and password.")
+                                : "Sign in with the admin password.")
                         </p>
-                        <label class="console-field">
-                            <span>Username</span>
-                            <input class="console-input" type="text" name="username" autocomplete="username" required
-                                   placeholder="Username"
-                                   @bind="_username" disabled="@_signingIn" data-signin-username />
-                        </label>
                         <label class="console-field">
                             <span>Password</span>
                             <input class="console-input" type="password" name="password" autocomplete="current-password"
@@ -123,7 +117,6 @@
     private string? _serverAuthMessage;
     private IConsoleBrowserAuthentication? _browserAuth;
     private bool PasswordSignIn => _browserAuth?.SupportsPasswordSignIn == true;
-    private string _username = "admin";
     private string _password = string.Empty;
     private bool _signingIn;
     private IConsoleOidcAuthentication? _oidc;
@@ -211,19 +204,18 @@
         {
             return;
         }
-        var username = string.IsNullOrWhiteSpace(_username) ? "admin" : _username.Trim();
         _signingIn = true;
         _serverAuthHeading = "Server sign-in required";
         _serverAuthMessage = null;
         try
         {
-            await _browserAuth.SignInAsync(username, _password);
+            await _browserAuth.SignInAsync(_password);
             Navigation.NavigateTo(Navigation.ToConsoleHref(_returnTo));
         }
         catch (HttpRequestException exception) when (exception.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
         {
             _serverAuthHeading = "Sign-in rejected";
-            _serverAuthMessage = "The password was not accepted. Check your username and password and try again.";
+            _serverAuthMessage = "The password was not accepted. Check the admin password and try again.";
         }
         catch (HttpRequestException exception) when (TryApplyTransientFailure(exception))
         {

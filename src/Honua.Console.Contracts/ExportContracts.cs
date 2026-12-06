@@ -132,6 +132,12 @@ public sealed record ObjectStorageSetupResponse
     public string? QuickCreateUrl { get; init; }
 
     public string? RoleNamePrefix { get; init; }
+
+    public string? TrustedPrincipalArn { get; init; }
+
+    public string? InstallationId { get; init; }
+
+    public IReadOnlyList<string> UnknownValueNotes { get; init => field = value ?? []; } = [];
 }
 
 public sealed record ObjectStorageConnectionResponse

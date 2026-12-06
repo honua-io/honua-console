@@ -22,6 +22,7 @@
     @Subject
     @Details
     @NextStep
+    @Acknowledgement
 </article>
 
 @code {
@@ -36,6 +37,8 @@
     [Parameter] public bool Busy { get; set; }
 
     [Parameter] public EventCallback<string> OnPropose { get; set; }
+
+    [Parameter] public EventCallback<string> OnAcknowledge { get; set; }
 
     private string InboxHref => ConsoleNavigation.ToConsoleHref("/inbox");
 
@@ -158,6 +161,25 @@
                     @onclick="() => OnPropose.InvokeAsync(Finding.Id)">
                 Propose fix
             </button>
+        }
+    </text>;
+
+    private RenderFragment Acknowledgement => @<text>
+        @if (Finding.Acknowledgement is { } acknowledgement)
+        {
+            <p class="console-muted" data-finding-acknowledged="@Finding.Id">
+                Acknowledged by @acknowledgement.AcknowledgedBy at @acknowledgement.AcknowledgedAt. Honua reminds again if it recurs or gets worse.
+            </p>
+        }
+        else if (Finding.IsOpen)
+        {
+            <div class="console-action-row">
+                <button type="button" class="console-button console-button-secondary"
+                        disabled="@Busy" data-acknowledge-finding="@Finding.Id"
+                        @onclick="() => OnAcknowledge.InvokeAsync(Finding.Id)">
+                    Acknowledge
+                </button>
+            </div>
         }
     </text>;
 }
