@@ -68,7 +68,7 @@ public sealed class ServiceAccessAndSignInTests
     }
 
     [Fact]
-    public async Task AuthSignInPage_AllowsEditingUsernameAndForwardsUsernameAndPassword()
+    public async Task AuthSignInPage_ForwardsOnlyThePassword()
     {
         await using var ctx = new BunitContext();
         var profileStore = new InMemoryConsoleEnvironmentProfileStore(
@@ -81,17 +81,12 @@ public sealed class ServiceAccessAndSignInTests
         ctx.Services.AddSingleton<IConsoleBrowserAuthentication>(browserAuth);
 
         var cut = ctx.Render<AuthSignInPage>();
-        var usernameInput = cut.Find("[data-signin-username]");
 
-        Assert.Equal("admin", usernameInput.GetAttribute("value"));
-        Assert.False(usernameInput.HasAttribute("readonly"));
-
-        usernameInput.Change("alice");
-        cut.Find("input[type=password]").Change("alice-secret-2026");
+        Assert.Empty(cut.FindAll("[data-signin-username]"));
+        cut.Find("input[type=password]").Change("admin-secret-2026");
         await cut.Find("form").SubmitAsync();
 
-        Assert.Equal("alice", browserAuth.LastUsername);
-        Assert.Equal("alice-secret-2026", browserAuth.LastPassword);
+        Assert.Equal("admin-secret-2026", browserAuth.LastPassword);
     }
 
     private static (BunitContext Context, FakeServiceConfigurationOperation ServiceConfig) CreateServiceDetailContext()
@@ -121,13 +116,10 @@ public sealed class ServiceAccessAndSignInTests
     private sealed class RecordingBrowserAuthentication : IConsoleBrowserAuthentication
     {
         public bool SupportsPasswordSignIn => true;
-        public string? LastUsername { get; private set; }
         public string? LastPassword { get; private set; }
         public Task<Uri?> SignOutAsync(CancellationToken cancellationToken = default) => Task.FromResult<Uri?>(null);
-        public Task SignInAsync(string password, CancellationToken cancellationToken = default) => SignInAsync("admin", password, cancellationToken);
-        public Task SignInAsync(string username, string password, CancellationToken cancellationToken = default)
+        public Task SignInAsync(string password, CancellationToken cancellationToken = default)
         {
-            LastUsername = username;
             LastPassword = password;
             return Task.CompletedTask;
         }

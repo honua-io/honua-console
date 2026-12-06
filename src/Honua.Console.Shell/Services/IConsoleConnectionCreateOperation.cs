@@ -40,10 +40,4 @@ public interface IConsoleConnectionCreateOperation
         Task.FromResult(ConsoleConnectionDeleteResult.Fail(
             "Unsupported",
             "Deleting connections is not supported by this server binding."));
-
-    Task<ConsoleDatabaseDiscoveryResult> DiscoverDatabasesAsync(
-        ConsoleConnectionCreateCommand command,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(ConsoleDatabaseDiscoveryResult.NotSupported(
-            "Database discovery is not supported by this server. Enter the database name manually."));
 }

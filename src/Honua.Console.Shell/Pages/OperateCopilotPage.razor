@@ -363,7 +363,8 @@
                                                                        Outcome="@_outcomes.GetValueOrDefault(finding.Id)"
                                                                        PendingProposalId="@PendingProposal(finding.Id)?.ProposalId"
                                                                        Busy="_busy"
-                                                                       OnPropose="ProposeAsync" />;
+                                                                       OnPropose="ProposeAsync"
+                                                                       OnAcknowledge="AcknowledgeAsync" />;
 
     private bool _loaded;
     private bool _busy;
@@ -987,6 +988,35 @@
         {
             _busy = false;
         }
+    }
+
+    private async Task AcknowledgeAsync(string findingId)
+    {
+        if (_busy || string.IsNullOrEmpty(findingId))
+        {
+            return;
+        }
+
+        _busy = true;
+        OperateSectionResult<OpsFindingAcknowledgeResponse> result;
+        try
+        {
+            result = await Findings.AcknowledgeAsync(findingId);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (result.IsAllowed || result.Status == OperateSectionStatus.Missing)
+        {
+            CancelConfirmation();
+            await LoadAsync(clearNotice: false);
+        }
+
+        _notice = result.IsAllowed
+            ? "Finding acknowledged. Honua stops reminding about it until it recurs or gets worse."
+            : result.Message;
     }
 
     // The propose outcome statuses honua-server serializes (OperationGatewayOutcome ->

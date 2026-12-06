@@ -1,5 +1,5 @@
 {
   "repository": "honua-io/honua-server",
-  "commit": "003c598dd5187f5fd826fcda4a8863eab6ec1418",
+  "commit": "b6c8ed40ca1ea95fc4171054e5f9c6e47437a12e",
   "path": "tests/dotnet/Honua.Ai.Tests/ConformanceSchemas/geospatial-mcp/ops-parity-map.yaml"
 }

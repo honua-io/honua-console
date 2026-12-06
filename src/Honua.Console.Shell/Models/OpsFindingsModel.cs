@@ -27,7 +27,11 @@ public sealed record OpsFindingView(
     public string InvestigateHref => string.IsNullOrWhiteSpace(OperationId)
         ? $"{OperateObservabilityRoutes.Observability}#events"
         : CorrelationIdRoutes.Resolve(CorrelationIdKind.OperationId, OperationId);
+
+    public OpsFindingAcknowledgement? Acknowledgement { get; init; }
 }
+
+public sealed record OpsFindingAcknowledgement(string AcknowledgedAt, string AcknowledgedBy);
 
 public sealed record OpsFindingSubjectRow(string Label, string Value, string? FullValue = null);
 
@@ -72,7 +76,12 @@ public static partial class OpsFindingsMapper
                     finding.RecommendedAction.Reason ?? string.Empty,
                     finding.RecommendedAction.AutoSafe,
                     Math.Max(1, finding.RecommendedAction.BlastRadius)),
-            finding.Subject?.OperationId);
+            finding.Subject?.OperationId)
+        {
+            Acknowledgement = finding.AcknowledgedAt is { } acknowledgedAt
+                ? new OpsFindingAcknowledgement(FormatTimestamp(acknowledgedAt), finding.AcknowledgedBy ?? "an operator")
+                : null
+        };
     }
 
     private static IReadOnlyList<OpsFindingSubjectRow> MapSubject(OpsFindingSubjectResponse? subject)

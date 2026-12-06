@@ -769,7 +769,12 @@ public sealed partial class OperateCopilotPageTests
         public OperateSectionResult<OpsFindingProposeResponse> ProposeResult { get; init; } =
             OperateSectionResult<OpsFindingProposeResponse>.Denied(OperateSectionStatus.Unavailable, "n/a");
 
+        public OperateSectionResult<OpsFindingAcknowledgeResponse> AcknowledgeResult { get; init; } =
+            OperateSectionResult<OpsFindingAcknowledgeResponse>.Denied(OperateSectionStatus.Unavailable, "n/a");
+
         public List<string> ProposeCalls { get; } = [];
+
+        public List<string> AcknowledgeCalls { get; } = [];
 
         public int ListCalls { get; private set; }
 
@@ -783,6 +788,12 @@ public sealed partial class OperateCopilotPageTests
         {
             ProposeCalls.Add(findingId);
             return Task.FromResult(ProposeResult);
+        }
+
+        public Task<OperateSectionResult<OpsFindingAcknowledgeResponse>> AcknowledgeAsync(string findingId, CancellationToken cancellationToken = default)
+        {
+            AcknowledgeCalls.Add(findingId);
+            return Task.FromResult(AcknowledgeResult);
         }
     }
 
