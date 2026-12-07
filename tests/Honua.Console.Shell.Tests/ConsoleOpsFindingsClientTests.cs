@@ -236,6 +236,46 @@ public sealed partial class ConsoleOpsFindingsClientTests
         Assert.False(finding.IsOpen);
     }
 
+    [Fact]
+    public void MapperFormatsDetectedAndAcknowledgedTimestampsInViewerLocalTimeZone()
+    {
+        var hawaii = TimeZoneInfo.CreateCustomTimeZone("Pacific/Honolulu", TimeSpan.FromHours(-10), "Hawaii Standard Time", "HST");
+        var detectedUtc = DateTimeOffset.Parse("2026-06-06T09:59:00Z");
+        var acknowledgedUtc = DateTimeOffset.Parse("2026-06-06T10:15:30Z");
+        var mapped = OpsFindingsMapper.Map(
+            new OpsFindingsListResponse
+            {
+                Findings =
+                [
+                    new OpsFindingResponse
+                    {
+                        Id = "auth-lockout-1",
+                        Rule = "repeated-sign-in-failures",
+                        Severity = "Warning",
+                        Title = "Repeated sign-in failures",
+                        DetectedAt = detectedUtc,
+                        AcknowledgedAt = acknowledgedUtc,
+                        AcknowledgedBy = "operator@example.com"
+                    },
+                    new OpsFindingResponse
+                    {
+                        Id = "unknown-time",
+                        Rule = "object-storage-unhealthy",
+                        Severity = "Warning",
+                        Title = "Object storage unavailable"
+                    }
+                ]
+            },
+            hawaii);
+
+        Assert.Equal("2026-06-05 23:59:00 HST", mapped[0].DetectedAt);
+        Assert.Equal(detectedUtc, mapped[0].DetectedAtValue);
+        Assert.Equal("2026-06-06 00:15:30 HST", mapped[0].Acknowledgement!.AcknowledgedAt);
+        Assert.Equal(acknowledgedUtc, mapped[0].Acknowledgement!.AcknowledgedAtValue);
+        Assert.Equal("unknown", mapped[1].DetectedAt);
+        Assert.Equal(default, mapped[1].DetectedAtValue);
+    }
+
     private static HttpConsoleOpsFindingsClient CreateClient(
         HttpMessageHandler handler,
         string? adminApiKey = null,

@@ -1,3 +1,4 @@
+@using System.Globalization
 @inject NavigationManager ConsoleNavigation
 
 <article class="console-panel operate-metric-card" id="finding-@Finding.Id" data-finding-id="@Finding.Id" data-finding-rule="@Finding.Rule">
@@ -18,7 +19,7 @@
     </div>
 
     <p>@Finding.Explanation</p>
-    <p class="console-muted">Detected @Finding.DetectedAt</p>
+    <p class="console-muted" data-finding-detected="@Finding.Id">Detected @RenderTimestamp(Finding.DetectedAtValue, Finding.DetectedAt)</p>
     @Subject
     @Details
     @NextStep
@@ -177,7 +178,7 @@
         @if (Finding.Acknowledgement is { } acknowledgement)
         {
             <p class="console-muted" data-finding-acknowledged="@Finding.Id">
-                Acknowledged by @acknowledgement.AcknowledgedBy at @acknowledgement.AcknowledgedAt. Honua reminds again if it recurs or gets worse.
+                Acknowledged by @acknowledgement.AcknowledgedBy at @RenderTimestamp(acknowledgement.AcknowledgedAtValue ?? default, acknowledgement.AcknowledgedAt). Honua reminds again if it recurs or gets worse.
             </p>
         }
         else if (Finding.IsOpen || Finding.IsSetupTask)
@@ -189,6 +190,18 @@
                     Acknowledge
                 </button>
             </div>
+        }
+    </text>;
+
+    private static RenderFragment RenderTimestamp(DateTimeOffset value, string display) => @<text>
+        @if (value == default)
+        {
+            @display
+        }
+        else
+        {
+            <time datetime="@value.ToString("O", CultureInfo.InvariantCulture)"
+                  title="@value.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)">@display</time>
         }
     </text>;
 }

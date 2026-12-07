@@ -33,7 +33,10 @@ public sealed record OpsFindingView(
     public OpsFindingAcknowledgement? Acknowledgement { get; init; }
 }
 
-public sealed record OpsFindingAcknowledgement(string AcknowledgedAt, string AcknowledgedBy);
+public sealed record OpsFindingAcknowledgement(
+    string AcknowledgedAt,
+    string AcknowledgedBy,
+    DateTimeOffset? AcknowledgedAtValue = null);
 
 public sealed record OpsFindingSubjectRow(string Label, string Value, string? FullValue = null);
 
@@ -53,15 +56,15 @@ public static partial class OpsFindingsMapper
     public static bool IsSetupRule(string? rule) =>
         string.Equals(rule?.Trim(), AlertSubscriptionRule, StringComparison.OrdinalIgnoreCase);
 
-    public static IReadOnlyList<OpsFindingView> Map(OpsFindingsListResponse response)
+    public static IReadOnlyList<OpsFindingView> Map(OpsFindingsListResponse response, TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(response);
         return (response.Findings ?? [])
-            .Select(MapFinding)
+            .Select(finding => MapFinding(finding, timeZone))
             .ToArray();
     }
 
-    private static OpsFindingView MapFinding(OpsFindingResponse finding)
+    private static OpsFindingView MapFinding(OpsFindingResponse finding, TimeZoneInfo? timeZone)
     {
         var isSetup = IsSetupRule(finding.Rule);
         var severity = isSetup
@@ -80,7 +83,7 @@ public static partial class OpsFindingsMapper
             severityLabel,
             string.IsNullOrWhiteSpace(finding.Title) ? "(untitled finding)" : ReadableTitle(finding.Title!),
             explanation,
-            FormatTimestamp(finding.DetectedAt),
+            FormatTimestamp(finding.DetectedAt, timeZone),
             finding.DetectedAt,
             MapSubject(finding.Subject),
             finding.EvidenceRefs ?? [],
@@ -94,11 +97,17 @@ public static partial class OpsFindingsMapper
                     Math.Max(1, finding.RecommendedAction.BlastRadius)),
             finding.Subject?.OperationId)
         {
-            Acknowledgement = finding.AcknowledgedAt is { } acknowledgedAt
-                ? new OpsFindingAcknowledgement(FormatTimestamp(acknowledgedAt), finding.AcknowledgedBy ?? "an operator")
-                : null
+            Acknowledgement = MapAcknowledgement(finding, timeZone)
         };
     }
+
+    private static OpsFindingAcknowledgement? MapAcknowledgement(OpsFindingResponse finding, TimeZoneInfo? timeZone) =>
+        finding.AcknowledgedAt is { } acknowledgedAt
+            ? new OpsFindingAcknowledgement(
+                FormatTimestamp(acknowledgedAt, timeZone),
+                finding.AcknowledgedBy ?? "an operator",
+                acknowledgedAt)
+            : null;
 
     private static IReadOnlyList<OpsFindingSubjectRow> MapSubject(OpsFindingSubjectResponse? subject)
     {
@@ -201,8 +210,8 @@ public static partial class OpsFindingsMapper
             _ => new OperateStatus("unknown", severity!)
         };
 
-    private static string FormatTimestamp(DateTimeOffset timestamp) =>
+    private static string FormatTimestamp(DateTimeOffset timestamp, TimeZoneInfo? timeZone) =>
         timestamp == default
             ? "unknown"
-            : Services.ConsoleTimestampFormatter.FormatDateTimeWithSeconds(timestamp);
+            : Services.ConsoleTimestampFormatter.FormatDateTimeWithSeconds(timestamp, timeZone);
 }
