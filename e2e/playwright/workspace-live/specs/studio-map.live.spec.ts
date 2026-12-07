@@ -247,7 +247,7 @@ test('installed workspace: visual and prompted styling persist on the same rende
   await expect(conversation.getByRole('log')).toContainText(prompt);
 
   await page.getByRole('button', { name: 'Saved versions', exact: true }).click();
-  await page.getByRole('button', { name: 'Reopen version 1 as draft', exact: true }).click();
+  await page.getByRole('button', { name: 'Start over from version 1', exact: true }).click();
   await expect.poll(() => identity(page).then(value => Boolean(value?.draftId &&
     value.draftId !== originalDraft.draftId))).toBe(true);
   const reopenedIdentity = (await identity(page))!;

@@ -444,7 +444,7 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
     await savedMap.getByTestId('draft-open').click();
     await expect.poll(() => identity(page).then(value => value?.draftId), { timeout: 30_000 }).toBe(original.draftId);
     await page.getByRole('button', { name: 'Saved versions', exact: true }).click();
-    await page.getByRole('button', { name: 'Reopen version 1 as draft', exact: true }).click();
+    await page.getByRole('button', { name: 'Start over from version 1', exact: true }).click();
     await expect.poll(() => identity(page).then(value => value?.draftId)).not.toBe(original.draftId);
     const reopened = await readDraft((await identity(page))!.draftId);
     expect(reopened.itemId).toBe(authored.itemId);

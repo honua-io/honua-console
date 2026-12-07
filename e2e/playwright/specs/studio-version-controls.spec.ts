@@ -38,7 +38,7 @@ test('version actions require a draft and explicitly save, list and reopen it', 
     await save.click();
     await expect(page.locator('[data-version-test-status]')).toHaveText('Saved version 1.');
     await browse.click();
-    await page.getByRole('button', { name: 'Reopen version 1 as draft' }).click();
+    await page.getByRole('button', { name: 'Start over from version 1' }).click();
     await expect(page.getByRole('list', { name: 'Versions of this map' })).toBeEmpty();
     expect(await page.evaluate(() => (window as any).versionFixture.calls)).toEqual([
         'save', 'list', 'reopen:saved-version',
@@ -87,12 +87,12 @@ test('a version button cannot mutate after the operator authority changes', asyn
     await mount(page);
     await page.evaluate(() => (window as any).versionFixture.select('original'));
     await page.getByRole('button', { name: 'Saved versions', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Reopen version 1 as draft' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start over from version 1' })).toBeVisible();
     await page.evaluate(() => {
         const fixture = (window as any).versionFixture;
         fixture.app.workspaceCookieBinding = { principalId: 'another-human', environmentId: 'local' };
     });
-    await page.getByRole('button', { name: 'Reopen version 1 as draft' }).click();
+    await page.getByRole('button', { name: 'Start over from version 1' }).click();
     expect(await page.evaluate(() => (window as any).versionFixture.calls)).toEqual(['list']);
 });
 

@@ -89,7 +89,7 @@ export async function dashboard(page:Page,info:TestInfo,profile:any,variant:stri
     await expect(page.locator('[data-studio-status]')).toHaveText('Saved version 1.');
     const saved=await fixture.readBody();
     await page.getByRole('button',{name:'Saved versions',exact:true}).click();
-    await page.getByRole('button',{name:'Reopen version 1 as draft',exact:true}).click();
+    await page.getByRole('button',{name:'Start over from version 1',exact:true}).click();
     await expect.poll(()=>identity(page).then(value=>Boolean(value?.draftId && value.draftId!==fixture.draft.draftId))).toBe(true);
     const reopened=(await identity(page))!;
     expect(await fixture.readDraftBody(reopened.draftId)).toEqual(saved);
