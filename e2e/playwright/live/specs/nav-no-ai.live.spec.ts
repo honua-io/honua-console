@@ -82,12 +82,12 @@ test.describe('Operate nav · no AI provider required (live)', () => {
   test('focused operate navigation advertises recovery and inspection, not authoring or AI', async ({ page }) => {
     await page.goto('/operate', { waitUntil: 'domcontentloaded' });
     const nav = await openOperateMenu(page);
-    await expect(nav.locator('a[href]')).toHaveCount(10);
+    await expect(nav.locator('a[href]')).toHaveCount(9);
     expect(await nav.locator('a[href]').evaluateAll(links => links.map(link => link.getAttribute('href'))))
       .toEqual([
         '/operate', '/inbox', '/operate/health', '/operate/copilot',
         '/operate/geoprocessing', '/operate/observability', '/operate/metrics',
-        '/operate/deploy', '/operate/releases', '/operate/support',
+        '/operate/deploy', '/operate/support',
       ]);
     for (const path of ['/operate/ai', '/operate/publishing', '/operate/access', '/operate/settings']) {
       await expect(nav.locator(`a[href="${path}"]`)).toHaveCount(0);
@@ -99,7 +99,7 @@ test.describe('Operate nav · no AI provider required (live)', () => {
 
     const nav = await openOperateMenu(page);
 
-    const manualSurfaces = ['Dashboard', 'Approvals', 'Health', 'Findings', 'Geoprocessing', 'Observability', 'Metrics', 'Deploy', 'Releases', 'Support & Advisories'];
+    const manualSurfaces = ['Dashboard', 'Approvals', 'Health', 'Findings', 'Geoprocessing', 'Observability', 'Metrics', 'Deploy', 'Support & Advisories'];
     for (const label of manualSurfaces) {
       await expect(nav.getByText(label), `menu must show "${label}"`).toBeVisible();
     }
