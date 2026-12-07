@@ -94,7 +94,8 @@ public sealed class OperateLayerStylePageRenderTests
         });
         var page = context.Render<OperateLayerStylePage>(parameters => parameters.Add(p => p.ResourceId, "res-1"));
         Assert.Equal(enabled ? 2 : 0, page.FindAll("section.console-panel[aria-labelledby]").Count);
-        Assert.Equal(mount + "operate/layers/res-1", page.Find("a").GetAttribute("href"));
+        Assert.Equal(mount + "operate/layers/res-1", page.Find("[data-back-to-layer]").GetAttribute("href"));
+        Assert.Equal(mount + "studio/styles", page.Find("[data-studio-styles-link]").GetAttribute("href"));
         Assert.Equal(enabled ? "/operate/layers/res-1/style" : "/", registry.Current.Route);
         if (enabled)
         {

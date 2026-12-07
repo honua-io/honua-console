@@ -55,17 +55,29 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
 
         // Every exposure shares the same canonical resource (and thus the same stored presentation), so
         // one entry represents the layer; its service name is taken from the first exposure for display.
+        return BuildOverrideView(resourceId, first, new(popup.Data?.Document, drawing.Data?.Document));
+    }
+
+    private sealed record LayerPresentationDocuments(JsonElement? Popup, JsonElement? Drawing);
+
+    private static OperateLayerStyleOverrideView BuildOverrideView(
+        string resourceId,
+        OperateLayerExposure first,
+        LayerPresentationDocuments documents)
+    {
+        var layerId = first.Layer.LayerId;
         var layer = new OperateLayerStyleOverride(
             LayerId: layerId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ServiceName: first.Service.Name,
             LayerName: first.Layer.Name,
-            PopupInfoJson: Pretty(popup.Data?.Document),
-            DrawingInfoJson: Pretty(drawing.Data?.Document));
+            PopupInfoJson: Pretty(documents.Popup),
+            DrawingInfoJson: Pretty(documents.Drawing));
 
         return new OperateLayerStyleOverrideView(resourceId, [layer])
         {
             LayerId = layerId,
-            CanonicalResourceId = first.Layer.CanonicalResourceId
+            CanonicalResourceId = first.Layer.CanonicalResourceId,
+            GeometryType = first.Layer.Geometry
         };
     }
 

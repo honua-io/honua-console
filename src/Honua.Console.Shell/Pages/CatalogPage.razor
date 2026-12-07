@@ -145,7 +145,33 @@
     }
     else if (_result.Items.Count == 0)
     {
-        @if (_liveResourceCount is { } liveCount)
+        @if (string.Equals(_search.Type, "map", StringComparison.OrdinalIgnoreCase))
+        {
+            <section class="console-state console-state-empty" aria-live="polite" data-catalog-maps-empty>
+                <p class="console-kicker">Maps</p>
+                <h2>No published maps in the catalog</h2>
+                <p>Saved Studio maps stay in Studio until a version is published to the catalog.</p>
+                <div class="console-action-row">
+                    <a class="console-button-link" href="@Navigation.ToConsoleHref("/studio")">Open Studio maps</a>
+                    @if (ActiveFilters.Count > 0)
+                    {
+                        <button type="button" class="console-button console-button-secondary" @onclick="ClearAllFiltersAsync">Clear filters</button>
+                    }
+                </div>
+            </section>
+        }
+        else if (ActiveFilters.Count > 0)
+        {
+            <section class="console-state console-state-empty" aria-live="polite" data-catalog-filtered-empty>
+                <p class="console-kicker">No matches</p>
+                <h2>No content matched</h2>
+                <p>No catalog items matched the active filters.</p>
+                <div class="console-action-row">
+                    <button type="button" class="console-button console-button-secondary" @onclick="ClearAllFiltersAsync">Clear filters</button>
+                </div>
+            </section>
+        }
+        else if (_liveResourceCount is { } liveCount)
         {
             @* Server-binding bridge (honua-console#312): the catalog has nothing published, but the bound
                server is data-rich. Without this line the empty catalog reads as a flat contradiction against
@@ -405,9 +431,9 @@
         _result = result;
         _liveResourceCount = null;
 
-        // Only the genuine, successful empty state bridges to the server's live resource count. A failed
+        // Only the genuine, unfiltered empty state bridges to the server's live resource count. A failed
         // read renders its own error/retry surface (never the bridge), and a populated catalog needs no bridge.
-        if (_result is { Succeeded: true } && _result.Items.Count == 0)
+        if (_result is { Succeeded: true } && _result.Items.Count == 0 && ActiveFilters.Count == 0)
         {
             var count = await TryReadLiveResourceCountAsync();
             if (generation == _searchGeneration) _liveResourceCount = count;

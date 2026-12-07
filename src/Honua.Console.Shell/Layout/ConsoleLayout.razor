@@ -110,7 +110,7 @@
 
     private IReadOnlyList<ConsoleNavigationGroup> VisibleNavigation => ConsoleNavigation.VisibleGroups(
         ProductMode, Capabilities, ConsoleNavigation.EnabledGroups(
-            CatalogOptions, WorkspaceServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
+            CatalogOptions, WorkspaceServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>(), WorkspaceServices));
 
     private const int CapabilityRefreshTimeoutSeconds = 5;
     private CancellationTokenSource? _capabilityRefreshCancellation;

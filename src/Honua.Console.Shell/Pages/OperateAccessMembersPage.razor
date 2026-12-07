@@ -62,7 +62,7 @@
     }
     else if (_membership is { } membership)
     {
-        @if (V4Enabled)
+        @if (V4Enabled && (membership.Members.Count > 0 || membership.ActiveCount > 0))
         {
             <ConsoleMetricTile Label="Active users" Value="@membership.ActiveCount">
                 <p class="console-muted">@membership.DisplayEnvironment · @membership.PendingCount pending · @membership.DeactivatedCount deactivated</p>
@@ -71,7 +71,7 @@
 
         <div class="rbac-members-layout" data-rbac-members-layout>
             <div class="rbac-members-main">
-                @if (!V4Enabled)
+                @if (!V4Enabled && (membership.Members.Count > 0 || membership.ActiveCount > 0))
                 {
                     <div class="console-toolbar console-toolbar-spread" data-rbac-members-toolbar>
                         <div class="console-chip-row">
@@ -88,6 +88,10 @@
                 @if (membership.Members.Count == 0)
                 {
                     <div data-rbac-members-identity-provider>
+                        @if (!string.IsNullOrWhiteSpace(_signedInIdentity))
+                        {
+                            <p class="console-muted" data-rbac-signed-in-user>Signed in as <strong>@_signedInIdentity</strong>.</p>
+                        }
                         <ConsoleStateView HeadingLevel="2" Kind="empty"
                                           Title="People are managed in your identity provider"
                                           Message="To add someone, create them in your identity provider and add them to its administrator group. On an AWS Launch Stack install that is the stack's Cognito user pool and its admin group. They can sign in right away; they appear here once the identity provider provisions them to Honua." />

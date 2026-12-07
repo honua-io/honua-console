@@ -107,26 +107,33 @@
                                         <span class="console-status @StatusBadgeClass(key.Status)">@key.Status</span>
                                     </td>
                                     <td>
-                                        <div class="console-action-row">
-                                            <button type="button"
-                                                    class="console-button console-button-secondary"
-                                                    disabled="@(_busy || _needsRefresh || isRevoked || _secret is not null)"
-                                                    aria-label="@($"Rotate {key.Name}")"
-                                                    data-apikey-rotate="@key.Id"
-                                                    @onclick="() => ConfirmRotate(key)">Rotate</button>
-                                            <button type="button"
-                                                    class="console-button console-button-secondary"
-                                                    disabled="@(_busy || _needsRefresh || isRevoked)"
-                                                    aria-label="@($"Restrictions for {key.Name}")"
-                                                    data-apikey-restrictions="@key.Id"
-                                                    @onclick="() => OpenRestrictionsEditor(key)">Restrictions</button>
-                                            <button type="button"
-                                                    class="console-button console-button-secondary"
-                                                    disabled="@(_busy || _needsRefresh || isRevoked)"
-                                                    aria-label="@($"Revoke {key.Name}")"
-                                                    data-apikey-revoke="@key.Id"
-                                                    @onclick="() => ConfirmRevoke(key)">Revoke</button>
-                                        </div>
+                                        @if (isRevoked)
+                                        {
+                                            <span class="console-muted" data-apikey-revoked-actions>—</span>
+                                        }
+                                        else
+                                        {
+                                            <div class="console-action-row">
+                                                <button type="button"
+                                                        class="console-button console-button-secondary"
+                                                        disabled="@(_busy || _needsRefresh || _secret is not null)"
+                                                        aria-label="@($"Rotate {key.Name}")"
+                                                        data-apikey-rotate="@key.Id"
+                                                        @onclick="() => ConfirmRotate(key)">Rotate</button>
+                                                <button type="button"
+                                                        class="console-button console-button-secondary"
+                                                        disabled="@(_busy || _needsRefresh)"
+                                                        aria-label="@($"Restrictions for {key.Name}")"
+                                                        data-apikey-restrictions="@key.Id"
+                                                        @onclick="() => OpenRestrictionsEditor(key)">Restrictions</button>
+                                                <button type="button"
+                                                        class="console-button console-button-secondary"
+                                                        disabled="@(_busy || _needsRefresh)"
+                                                        aria-label="@($"Revoke {key.Name}")"
+                                                        data-apikey-revoke="@key.Id"
+                                                        @onclick="() => ConfirmRevoke(key)">Revoke</button>
+                                            </div>
+                                        }
                                     </td>
                                 </tr>
                             }

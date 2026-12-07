@@ -238,7 +238,7 @@ public sealed class ConsoleNavigationRenderTests
         Assert.Equal(["Data", "Studio", "Operate", "Access", "Settings"],
             navigation.FindAll(".console-topnav [data-navigation-menu]").Select(element => element.GetAttribute("data-navigation-menu")));
         Assert.Equal("/studio/processes", navigation.Find("a[href='/studio/processes']").GetAttribute("href"));
-        Assert.Equal(["/studio", "/studio/processes", "/studio/form", "/studio/report"],
+        Assert.Equal(["/studio", "/studio/styles", "/studio/processes", "/studio/form", "/studio/report"],
             navigation.FindAll("[data-navigation-menu='Studio'] a").Select(element => element.GetAttribute("href")));
         Assert.Empty(navigation.FindAll("a[href='/studio'] small, a[href='/studio/processes'] small"));
         Assert.Empty(navigation.FindAll("[data-navigation-menu='Protocols']"));

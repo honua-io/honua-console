@@ -28,7 +28,7 @@ public sealed class OperateLayerStyleNavigationTests
         page.WaitForState(() => page.RenderCount > renders);
 
         Assert.Equal("second draft", page.Find("[data-layer-style-popup]").GetAttribute("value"));
-        Assert.Equal("/operate/layers/second", page.Find("a").GetAttribute("href"));
+        Assert.Equal("/operate/layers/second", page.Find("[data-back-to-layer]").GetAttribute("href"));
         var registry = context.Services.GetRequiredService<ConsoleAgentContextRegistry>();
         Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, registry.Current.Unsaved.ChangedFieldCount);
         Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount);

@@ -22,9 +22,12 @@
         </div>
     }
 
-    <div class="automation-list-actions">
-        <a class="console-button-link" href="@Navigation.ToConsoleHref("/studio/automations/new")">New automation</a>
-    </div>
+    @if (!_loading && _binding is null && !_loadFailed)
+    {
+        <div class="automation-list-actions">
+            <a class="console-button-link" href="@Navigation.ToConsoleHref("/studio/automations/new")">New automation</a>
+        </div>
+    }
 
     @if (_loading)
     {
@@ -38,9 +41,9 @@
     {
         <ConsoleStateView Kind="error"
                           HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
-                          Kicker="@_binding.State"
+                          Kicker="@(_hasActiveServerProfile ? "Unavailable" : _binding.State)"
                           Title="Automation authoring is not bound"
-                          Message="@_binding.Detail" />
+                          Message="@(_hasActiveServerProfile ? "Automations are not enabled on this Console deployment." : _binding.Detail)" />
     }
     else if (_loadFailed)
     {
@@ -124,6 +127,7 @@
 
     private bool _loading = true;
     private bool _loadFailed;
+    private bool _hasActiveServerProfile;
     private CollectAutomationBindingState? _binding;
     private IReadOnlyList<CollectAutomationSummary> _automations = [];
 
@@ -132,6 +136,11 @@
         _loading = true;
         try
         {
+            if (Services.GetService<IConsoleEnvironmentProfileStore>() is { } profiles)
+            {
+                _hasActiveServerProfile = await profiles.GetActiveProfileAsync() is not null;
+            }
+
             // The list never carries its own binding state; probe the editor-open path for the blocked surface
             // so an unbound runtime renders the shared missing-binding state rather than a misleading "empty".
             var context = await Automations.OpenEditorAsync("new");

@@ -109,6 +109,15 @@
                 @ProposeButton
             </section>
         }
+        else if (Finding.IsSetupTask)
+        {
+            <section class="operate-metric-recommendations">
+                <a class="console-button console-button-secondary" data-setup-task-action="@Finding.Id"
+                   href="@ConsoleNavigation.ToConsoleHref("/operate/settings")">
+                    Review server settings
+                </a>
+            </section>
+        }
         else
         {
             <section class="operate-metric-recommendations">
@@ -171,7 +180,7 @@
                 Acknowledged by @acknowledgement.AcknowledgedBy at @acknowledgement.AcknowledgedAt. Honua reminds again if it recurs or gets worse.
             </p>
         }
-        else if (Finding.IsOpen)
+        else if (Finding.IsOpen || Finding.IsSetupTask)
         {
             <div class="console-action-row">
                 <button type="button" class="console-button console-button-secondary"

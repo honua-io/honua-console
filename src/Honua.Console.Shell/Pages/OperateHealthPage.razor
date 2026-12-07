@@ -60,7 +60,7 @@
     }
     else
     {
-        <OperateHealthKpiStrip View="_view" OpenFindings="_openFindings" />
+        <OperateHealthKpiStrip View="_view" OpenFindings="_openFindings" SetupTasks="_setupTasks" />
 
         <p id="health-breaches" class="console-muted" role="status" data-health-breaches="@_view.BreachCount">
             @(_view.Breaches.Count == 0
@@ -536,6 +536,7 @@
     private readonly SemaphoreSlim _historyGate = new(1, 1);
     private OpsHealthView? _view;
     private int? _openFindings;
+    private int? _setupTasks;
     private OperateSectionStatus _status = OperateSectionStatus.Unavailable;
     private string _message = string.Empty;
 
@@ -588,9 +589,11 @@
         try
         {
             if (_disposed) return;
-            var findings = ReadOpenFindingsAsync();
+            var findings = ReadFindingsSummaryAsync();
             var result = await HealthData.GetSnapshotAsync();
-            _openFindings = await findings;
+            var findingsSummary = await findings;
+            _openFindings = findingsSummary?.OpenCount;
+            _setupTasks = findingsSummary?.SetupTaskCount;
             if (_disposed) return;
             _snapshotComplete = result.IsAllowed && !result.PartialResult;
             if (result.IsAllowed)
@@ -612,11 +615,15 @@
         }
     }
 
-    private async Task<int?> ReadOpenFindingsAsync()
+    private sealed record FindingsSummary(int OpenCount, int SetupTaskCount);
+
+    private async Task<FindingsSummary?> ReadFindingsSummaryAsync()
     {
         if (ServiceProvider.GetService<IConsoleOpsFindingsClient>() is not { } findings) return null;
         var result = await findings.ListAsync();
-        return result.IsAllowed ? OpsFindingsMapper.CountOpen(OpsFindingsMapper.Map(result.Value!)) : null;
+        if (!result.IsAllowed) return null;
+        var mapped = OpsFindingsMapper.Map(result.Value!);
+        return new(OpsFindingsMapper.CountOpen(mapped), OpsFindingsMapper.CountSetupTasks(mapped));
     }
 
     private OpsHealthTrendRangeSelection CurrentRangeSelection =>

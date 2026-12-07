@@ -204,10 +204,16 @@
                         <dt>Geometry / SRID</dt>
                         <dd>@r.GeometryType / @r.Srid</dd>
                     </dl>
-                    @if (r.ServiceLayerIndex is { } publishedLayer)
-                    {
-                        <p><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref(ExportPresentation.NewExportRoute(r.ServiceName ?? _serviceName, publishedLayer, r.LayerName))" data-published-export-link>Also export as files</a></p>
-                    }
+                    <div class="console-action-row">
+                        @if (r.LayerId is { } publishedLayerId)
+                        {
+                            <a class="console-button" href="@Nav.ToConsoleHref($"/operate/data/new?resource={publishedLayerId}&step=style")" data-published-continue-style>Continue to style &amp; go live →</a>
+                        }
+                        @if (r.ServiceLayerIndex is { } publishedLayer)
+                        {
+                            <a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref(ExportPresentation.NewExportRoute(r.ServiceName ?? _serviceName, publishedLayer, r.LayerName))" data-published-export-link>Also export as files</a>
+                        }
+                    </div>
                 }
                 @if (r.FieldErrors.Count > 0)
                 {

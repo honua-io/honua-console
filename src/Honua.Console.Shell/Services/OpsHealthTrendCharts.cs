@@ -91,7 +91,7 @@ public static class OpsHealthTrendCharts
                 ["mark"] = new JsonObject { ["type"] = "line", ["point"] = true, ["tooltip"] = true },
                 ["encoding"] = new JsonObject
                 {
-                    ["x"] = new JsonObject { ["field"] = "bucketStart", ["type"] = "temporal", ["title"] = "Time" },
+                    ["x"] = BuildTimeAxisEncoding(rows),
                     ["y"] = new JsonObject { ["field"] = "value", ["type"] = "quantitative", ["title"] = yTitle },
                     ["color"] = new JsonObject { ["field"] = "series", ["type"] = "nominal", ["title"] = "Series" },
                 },
@@ -107,23 +107,43 @@ public static class OpsHealthTrendCharts
 
         if (seamAt is { } seam)
         {
-            layers.Add(new JsonObject
-            {
-                ["data"] = new JsonObject
-                {
-                    ["values"] = new JsonArray
-                    {
-                        new JsonObject { ["at"] = seam.ToUniversalTime().ToString("o") },
-                    },
-                },
-                ["mark"] = new JsonObject { ["type"] = "rule", ["strokeDash"] = new JsonArray { 4, 4 }, ["color"] = "#888888" },
-                ["encoding"] = new JsonObject
-                {
-                    ["x"] = new JsonObject { ["field"] = "at", ["type"] = "temporal" },
-                },
-            });
+            layers.Add(BuildSeamLayer(seam));
         }
 
         return spec.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
+
+    private static JsonObject BuildTimeAxisEncoding(
+        IReadOnlyList<(DateTimeOffset BucketStart, string Series, double Value)> rows)
+    {
+        var span = rows.Max(row => row.BucketStart) - rows.Min(row => row.BucketStart);
+        var format = span > TimeSpan.FromHours(24) ? "%b %d %H:%M" : "%H:%M";
+        return new JsonObject
+        {
+            ["field"] = "bucketStart",
+            ["type"] = "temporal",
+            ["title"] = "Time",
+            ["axis"] = new JsonObject
+            {
+                ["format"] = format,
+                ["labelFlush"] = true,
+            },
+        };
+    }
+
+    private static JsonObject BuildSeamLayer(DateTimeOffset seam) => new()
+    {
+        ["data"] = new JsonObject
+        {
+            ["values"] = new JsonArray
+            {
+                new JsonObject { ["at"] = seam.ToUniversalTime().ToString("o") },
+            },
+        },
+        ["mark"] = new JsonObject { ["type"] = "rule", ["strokeDash"] = new JsonArray { 4, 4 }, ["color"] = "#888888" },
+        ["encoding"] = new JsonObject
+        {
+            ["x"] = new JsonObject { ["field"] = "at", ["type"] = "temporal" },
+        },
+    };
 }

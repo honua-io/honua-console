@@ -65,9 +65,9 @@ public sealed class OperateOverviewPresentationTests
             Assert.Contains("control-plane settings live under Operate", page.Markup);
         }
         Assert.Single(page.FindAll("[data-ops-summary-strip]"));
-        foreach (var route in new[] { "connections", "resources", "services", "publishing", "settings", "releases" })
+        foreach (var route in new[] { "connections", "resources", "services", "publishing", "settings" })
             Assert.Single(page.FindAll($"a[href='/operate/{route}']"));
-        foreach (var route in new[] { "temporal", "sync", "alerts/rules" })
+        foreach (var route in new[] { "temporal", "sync", "alerts/rules", "releases" })
             Assert.Equal(capabilities == CapabilityAdvertisement.All ? 1 : 0, page.FindAll($"a[href='/operate/{route}']").Count);
         Assert.Contains("Honua:Server:BaseUrl", page.Markup);
         Assert.DoesNotContain("County SFTP", page.Markup);

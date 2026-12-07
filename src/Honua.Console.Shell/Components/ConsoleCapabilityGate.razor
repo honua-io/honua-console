@@ -23,7 +23,7 @@ else
 
     private string ResolvedKicker =>
         IsOptInDisabled && string.Equals(Kicker, DefaultKicker, StringComparison.Ordinal)
-            ? "Preview feature (off by default)"
+            ? "Feature unavailable"
             : Kicker;
 
     private string ResolvedTitle =>
@@ -46,7 +46,7 @@ else
     {
         var serverKey = Honua.Console.Shell.Services.ConsoleCapabilityKeys.ServerKey(Capability);
         var keyHint = string.IsNullOrWhiteSpace(serverKey) ? Capability : serverKey;
-        return $"This preview feature is turned off by default on the connected server. Ask an administrator to opt in to \"{keyHint}\" in the server configuration, then refresh to use it here.";
+        return $"This feature is turned off on the connected server. Ask an administrator to enable \"{keyHint}\" in the server configuration, then refresh to use it here.";
     }
 
     protected override void OnInitialized() => Capabilities.Changed += OnCapabilitiesChanged;

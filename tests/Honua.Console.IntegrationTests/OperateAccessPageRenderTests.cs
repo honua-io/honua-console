@@ -407,6 +407,26 @@ public sealed class OperateAccessPageRenderTests
         CanManageRoles = true,
     });
 
+    [Fact]
+    public void MembersPage_WhenExternallyManaged_HidesZeroActiveUsersTileAndShowsSignedInUser()
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        ctx.AddAuthorization().SetAuthorized("admin@example.gov");
+        ctx.Services.AddSingleton<IRbacAccessDataSource>(new FakeRbacDataSource
+        {
+            MembershipLoad = new TeamMembershipLoad(
+                new TeamMembershipView("current", "current", [], [], 0, 0, 0, false), [])
+        });
+
+        var page = ctx.Render<OperateAccessMembersPage>();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-rbac-members-identity-provider]")));
+        Assert.Contains("People are managed in your identity provider", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Active users", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("admin@example.gov", page.Find("[data-rbac-signed-in-user]").TextContent, StringComparison.Ordinal);
+    }
+
     private static TeamMembershipView SampleMembership() => RbacAccessMapper.ToView(new HonuaConsoleTeamMembership
     {
         EnvironmentId = "ws-public-works",

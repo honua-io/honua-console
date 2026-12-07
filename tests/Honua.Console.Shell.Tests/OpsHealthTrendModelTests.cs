@@ -255,6 +255,36 @@ public sealed class OpsHealthTrendModelTests
         Assert.DoesNotContain("dead-lettered", spec);
     }
 
+    [Fact]
+    public void TrendChartUsesUnambiguous24HourAxisFormatting()
+    {
+        var shortRange = new OpsHealthLatencyTrendSeriesView(
+            "GeoServices",
+            null,
+            [
+                new OpsHealthLatencyTrendPointView(DateTimeOffset.Parse("2026-07-07T09:00:00Z"), 10, 20, 30, 0, 10, 0),
+                new OpsHealthLatencyTrendPointView(DateTimeOffset.Parse("2026-07-07T14:30:00Z"), 12, 22, 32, 0, 10, 0),
+            ],
+            false);
+
+        var shortSpec = OpsHealthTrendCharts.BuildLatencySpec(shortRange, seamAt: null);
+        Assert.NotNull(shortSpec);
+        Assert.Contains("\"%H:%M\"", shortSpec, StringComparison.Ordinal);
+
+        var multiDay = new OpsHealthLatencyTrendSeriesView(
+            "GeoServices",
+            null,
+            [
+                new OpsHealthLatencyTrendPointView(DateTimeOffset.Parse("2026-07-01T09:00:00Z"), 10, 20, 30, 0, 10, 0),
+                new OpsHealthLatencyTrendPointView(DateTimeOffset.Parse("2026-07-07T14:30:00Z"), 12, 22, 32, 0, 10, 0),
+            ],
+            false);
+
+        var multiDaySpec = OpsHealthTrendCharts.BuildLatencySpec(multiDay, seamAt: null);
+        Assert.NotNull(multiDaySpec);
+        Assert.Contains("\"%b %d %H:%M\"", multiDaySpec, StringComparison.Ordinal);
+    }
+
     private static OpsHealthSnapshotResponse SnapshotAt(DateTimeOffset generatedAt) => new()
     {
         GeneratedAt = generatedAt,

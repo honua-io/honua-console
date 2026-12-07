@@ -14,11 +14,9 @@ test('unsupported conversation is hidden from shipping navigation and never star
   await expect(page).toHaveURL('http://127.0.0.1:5185/console/operate/connections');
   await expect(page.locator('[data-console-location]')).toHaveAttribute('data-console-location', '/console/operate/connections');
   await expect(page.locator('[data-conversation-toggle]')).toHaveCount(0);
-  const drawer = page.locator('#console-conversation-drawer');
-  await expect(drawer).not.toHaveAttribute('open', '');
-  await expect(drawer).toHaveAttribute('data-workspace-availability', 'unavailable');
-  await expect(drawer).not.toHaveAttribute('data-mounted', 'true');
-  await expect(drawer.locator('textarea, [data-workspace-start], [data-workspace-connect], [data-workspace-send]')).toHaveCount(0);
+  await expect(page.locator('#console-conversation-drawer')).toHaveCount(0);
+  await expect(page.getByText('Conversation is unavailable')).toHaveCount(0);
+  await expect(page.locator('[data-workspace-start], [data-workspace-connect], [data-workspace-send]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await testInfo.attach('conversation-hidden', {
     body: await page.screenshot({ fullPage: true }), contentType: 'image/png',

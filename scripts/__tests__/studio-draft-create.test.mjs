@@ -261,13 +261,34 @@ test('confirmed create rejection can be acknowledged after reload and corrected 
 });
 
 test('unclassified HTTP failures retain the original command because creation may precede a failed attach', async () => {
-    for (const status of [400, 403, 409, 500]) {
+    for (const status of [400, 403, 500]) {
         const f = fixture();
         f.app.createWorkspaceDraft = async () => { throw Object.assign(new Error('Request failed'), { status }); };
         await assert.rejects(f.session.submit('map'), /failed/);
         assert.equal(f.session.read().status, 'submitting');
         assert.throws(() => f.session.acknowledge(), /confirmed outcome/);
         await assert.rejects(f.session.submit('changed-map'), /original/);
+    }
+});
+
+test('key conflict errors clear the submitting lock and allow an immediate fresh map key', async () => {
+    const conflicts = [
+        Object.assign(new Error('Studio package key conflicts with an existing map.'), { status: 409, createDraftRejected: true }),
+        Object.assign(new Error('Conflict'), { status: 409 }),
+        new Error('Studio package key conflicts with existing package "map".'),
+    ];
+    for (const conflict of conflicts) {
+        const f = fixture();
+        f.app.createWorkspaceDraft = async () => { throw conflict; };
+        await assert.rejects(f.session.submit('map'));
+        assert.equal(f.session.read(), null);
+        f.app.createWorkspaceDraft = async (key, commandId) => {
+            f.calls.push({ key, commandId });
+            return { draftId: 'fresh-draft' };
+        };
+        const retry = new StudioDraftCreateSession(f.app, { ...f.options, uuid: () => 'fresh-command' });
+        await retry.submit('map-2');
+        assert.deepEqual(f.calls, [{ key: 'map-2', commandId: 'fresh-command' }]);
     }
 });
 

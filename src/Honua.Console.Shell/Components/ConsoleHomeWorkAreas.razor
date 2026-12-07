@@ -37,5 +37,5 @@
 
     private IReadOnlyList<ConsoleNavigationGroup> VisibleGroups => ConsoleNavigation.VisibleGroups(
         ProductMode, Capabilities, ConsoleNavigation.EnabledGroups(
-            CatalogOptions, Services.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
+            CatalogOptions, Services.GetService<Microsoft.Extensions.Configuration.IConfiguration>(), Services));
 }

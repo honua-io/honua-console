@@ -445,7 +445,7 @@ public sealed class ResourceFirstPublishFlowTests
 
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "file"));
 
-        Assert.Single(cut.FindAll("a[href='/operate/resources/import']"));
+        Assert.Single(cut.FindAll("a[href='/operate/resources/import?from=add-data']"));
         Assert.Empty(cut.FindAll("input[type='file']"));
         Assert.Empty(cut.FindAll("[data-step-body='AddData'] button.console-button"));
     }
@@ -521,7 +521,7 @@ public sealed class ResourceFirstPublishFlowTests
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "table"));
         cut.Find("select[aria-label=\"Connection\"]").Change("conn1");
 
-        Assert.EndsWith("/operate/publishing/quick", nav.Uri, StringComparison.Ordinal);
+        Assert.EndsWith("/operate/publishing/quick?from=add-data", nav.Uri, StringComparison.Ordinal);
     }
 
     // ----------------------------------------------------------------- helpers

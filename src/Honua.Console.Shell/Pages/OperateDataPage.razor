@@ -53,10 +53,23 @@
                                   EmptyText="This dataset is not published yet. Publish it, or pick Map on a published layer."
                                   OnProtocolSelected="OnPreviewProtocolChanged" />
             }
+            @if (_unpublishedTables.Count > 0)
+            {
+                <ConsolePanel Title="Unpublished tables" HeadingId="data-unpublished-tables-heading" Class="operate-unpublished-tables">
+                    @UnpublishedTablesTable
+                </ConsolePanel>
+            }
         }
         else
         {
             @DatasetBrowser
+            @if (_unpublishedTables.Count > 0)
+            {
+                <section class="console-panel operate-unpublished-tables" aria-labelledby="data-unpublished-tables-heading">
+                    <h2 id="data-unpublished-tables-heading">Unpublished tables</h2>
+                    @UnpublishedTablesTable
+                </section>
+            }
         }
 
     }
@@ -91,11 +104,51 @@
     </div>
     </div>;
 
+    private RenderFragment UnpublishedTablesTable => @<text>
+        <p class="console-muted">Imported or database tables that are not yet published as layers.</p>
+        <ConsoleTableRegion Class="console-table-wrap" Label="Unpublished tables">
+            <table class="console-table" data-unpublished-tables>
+                <thead>
+                    <tr>
+                        <th scope="col">Table</th>
+                        <th scope="col">Connection</th>
+                        <th scope="col">Geometry</th>
+                        <th scope="col">SRID</th>
+                        <th scope="col">Rows (est.)</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in _unpublishedTables)
+                    {
+                        <tr data-unpublished-table="@item.Table.QualifiedName">
+                            <td><code>@item.Table.QualifiedName</code></td>
+                            <td>@item.ConnectionName</td>
+                            <td>@(item.Table.GeometryType ?? "—")</td>
+                            <td>@(item.Table.Srid?.ToString() ?? "—")</td>
+                            <td>@(item.Table.EstimatedRows?.ToString("N0") ?? "—")</td>
+                            <td>
+                                <a class="console-button-link console-button-secondary" href="@PublishTableHref(item)" data-unpublished-table-publish>Publish</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </ConsoleTableRegion>
+    </text>;
+
+    private string PublishTableHref(UnpublishedTableRow item) =>
+        Navigation.ToConsoleHref(
+            $"/operate/publishing/quick?connectionId={Uri.EscapeDataString(item.ConnectionId)}&schema={Uri.EscapeDataString(item.Table.Schema)}&table={Uri.EscapeDataString(item.Table.Table)}&from=add-data");
+
+    private sealed record UnpublishedTableRow(string ConnectionId, string ConnectionName, ServiceLayerPublishTable Table);
+
     [SupplyParameterFromQuery(Name = "focus")]
     public string? Focus { get; set; }
 
     private IReadOnlyList<ResourceTreeNode> _nodes = [];
     private IReadOnlyList<OperateCapabilityState> _states = [];
+    private IReadOnlyList<UnpublishedTableRow> _unpublishedTables = [];
     private LayerPreviewPane.PreviewSelection? _preview;
     private IReadOnlyList<LayerPreviewPane.PreviewSelection> _previewProtocols = [];
     private ResourceTreeNode? _selectedResource;
@@ -154,6 +207,7 @@
         _loadError = null;
         _nodes = [];
         _catalogRows = [];
+        _unpublishedTables = [];
         _states = [];
         _preview = null;
         _previewProtocols = [];
@@ -174,6 +228,8 @@
 
         _nodes = ResourcePublicationsTreeBuilder.Build(dataView.ResourceEdits, servicesView.Services);
         if (V4Enabled) _catalogRows = CatalogRows(_nodes, servicesView);
+        _unpublishedTables = await LoadUnpublishedTablesAsync(servicesView, generation);
+        if (generation != _loadGeneration) return;
         _states = OperateCapabilityStateFilters.ForSurface(
             servicesView.CapabilityStates,
             "Resources", "Layers", "Services");
@@ -219,6 +275,62 @@
         var geometry = servicesView.GeometryByCanonicalResourceId();
         return nodes.Select(node => new LayerPreviewCatalog.Row(node, geometry.GetValueOrDefault(node.ResourceId))).ToArray();
     }
+
+    private async Task<IReadOnlyList<UnpublishedTableRow>> LoadUnpublishedTablesAsync(OperateServicesView servicesView, int generation)
+    {
+        if (ServiceProvider.GetService<IServiceLayerPublishOperation>() is not { } publishOp
+            || publishOp is UnsupportedServiceLayerPublishOperation)
+        {
+            return [];
+        }
+
+        try
+        {
+            var connectionsView = await OperateData.GetConnectionsViewAsync();
+            if (generation != _loadGeneration || connectionsView.Connections.Count == 0)
+            {
+                return [];
+            }
+
+            var publishedLayers = servicesView.Services.SelectMany(service => service.Layers).ToArray();
+            var rows = new List<UnpublishedTableRow>();
+            foreach (var connection in connectionsView.Connections)
+            {
+                if (generation != _loadGeneration) return [];
+                try
+                {
+                    var tables = await publishOp.ListTablesAsync(connection.Id);
+                    foreach (var table in tables)
+                    {
+                        if (!IsTablePublished(connection.Id, table, publishedLayers))
+                        {
+                            rows.Add(new UnpublishedTableRow(connection.Id, connection.Name, table));
+                        }
+                    }
+                }
+                catch
+                {
+                    // Skip unreadable connections so published datasets remain browsable.
+                }
+            }
+
+            return rows;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static bool IsTablePublished(
+        string connectionId, ServiceLayerPublishTable table, IReadOnlyList<OperateServiceLayer> layers) =>
+        layers.Any(layer =>
+            (!string.IsNullOrWhiteSpace(layer.Table)
+                && string.Equals(layer.Table, table.Table, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrWhiteSpace(layer.Schema) || string.Equals(layer.Schema, table.Schema, StringComparison.OrdinalIgnoreCase))
+                && (string.IsNullOrWhiteSpace(layer.ConnectionId) || string.Equals(layer.ConnectionId, connectionId, StringComparison.OrdinalIgnoreCase)))
+            || string.Equals(layer.CanonicalResourceName, table.Table, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(layer.CanonicalResourceName, table.QualifiedName, StringComparison.OrdinalIgnoreCase));
 
     private static IReadOnlyList<LayerPreviewPane.PreviewSelection> ProtocolsFor(ResourceTreeNode node) =>
         node.Publications

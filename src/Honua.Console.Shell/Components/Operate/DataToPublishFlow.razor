@@ -66,7 +66,7 @@
                 @if (_flow.Source.Mode == AddDataMode.File)
                 {
                     <p>Choose the original file to preview its coordinate system and import a dataset.</p>
-                    <a class="console-button" href="@Nav.ToConsoleHref(ConsoleWorkspaceFeatures.IsEnabled(Configuration) ? "/operate/resources/import/task" : "/operate/resources/import")">Choose dataset file</a>
+                    <a class="console-button" href="@Nav.ToConsoleHref(ConsoleWorkspaceFeatures.IsEnabled(Configuration) ? "/operate/resources/import/task" : "/operate/resources/import?from=add-data")">Choose dataset file</a>
                 }
                 @if (_flow.Source.Mode == AddDataMode.RemoteService)
                 {
@@ -201,9 +201,22 @@
         {
             _flow.Source.Mode = AddDataMode.ExistingResource;
             _flow.Source.Reference = InitialResource.Trim();
-            if (string.Equals(InitialStep, "publish", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(InitialStep, "publish", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(InitialStep, "style", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(InitialStep, "golive", StringComparison.OrdinalIgnoreCase))
             {
                 ContinueToPublish();
+                if (_flow.Step == FlowStep.Publish)
+                {
+                    if (string.Equals(InitialStep, "style", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _flow.Step = FlowStep.Style;
+                    }
+                    else if (string.Equals(InitialStep, "golive", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _flow.Step = FlowStep.GoLive;
+                    }
+                }
             }
         }
 
@@ -232,7 +245,7 @@
         if (intake.Mode == AddDataMode.Table)
         {
             // The canonical publish-layer form is bound to the same server draft as chat.
-            Nav.NavigateTo(Nav.ToConsoleHref("/operate/publishing/quick"));
+            Nav.NavigateTo(Nav.ToConsoleHref("/operate/publishing/quick?from=add-data"));
             return;
         }
 
@@ -255,7 +268,7 @@
         _missingBinding = null;
         _flow.Resource = new ResourceStaging
         {
-            ResourceId = resourceId,
+            ResourceId = current.Layer.CanonicalResourceId,
             Name = current.Layer.CanonicalResourceName,
             LayerEnabled = current.Layer.Enabled,
         };

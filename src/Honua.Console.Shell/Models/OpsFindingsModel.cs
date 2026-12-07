@@ -20,7 +20,9 @@ public sealed record OpsFindingView(
 {
     public bool HasAction => RecommendedAction is not null;
 
-    public bool IsOpen => Severity.State is "critical" or "warning";
+    public bool IsSetupTask => OpsFindingsMapper.IsSetupRule(Rule);
+
+    public bool IsOpen => !IsSetupTask && Severity.State is "critical" or "warning";
 
     public string RuleLabel => OpsFindingsMapper.Humanize(Rule);
 
@@ -44,7 +46,12 @@ public sealed record OpsFindingActionView(
 
 public static partial class OpsFindingsMapper
 {
+    public const string AlertSubscriptionRule = "ops-alert-subscription-unconfirmed";
+
     private static readonly char[] _identifierSeparators = ['/', ':'];
+
+    public static bool IsSetupRule(string? rule) =>
+        string.Equals(rule?.Trim(), AlertSubscriptionRule, StringComparison.OrdinalIgnoreCase);
 
     public static IReadOnlyList<OpsFindingView> Map(OpsFindingsListResponse response)
     {
@@ -56,14 +63,23 @@ public static partial class OpsFindingsMapper
 
     private static OpsFindingView MapFinding(OpsFindingResponse finding)
     {
-        var severity = SeverityStatus(finding.Severity);
+        var isSetup = IsSetupRule(finding.Rule);
+        var severity = isSetup
+            ? new OperateStatus("info", "Setup task: finish configuring this installation.")
+            : SeverityStatus(finding.Severity);
+        var severityLabel = isSetup
+            ? "Setup task"
+            : string.IsNullOrWhiteSpace(finding.Severity) ? severity.Label : finding.Severity!;
+        var explanation = isSetup
+            ? FormatSetupExplanation(finding.Explanation)
+            : finding.Explanation ?? string.Empty;
         return new OpsFindingView(
             finding.Id ?? string.Empty,
             string.IsNullOrWhiteSpace(finding.Rule) ? "(unknown rule)" : finding.Rule!,
             severity,
-            string.IsNullOrWhiteSpace(finding.Severity) ? severity.Label : finding.Severity!,
+            severityLabel,
             string.IsNullOrWhiteSpace(finding.Title) ? "(untitled finding)" : ReadableTitle(finding.Title!),
-            finding.Explanation ?? string.Empty,
+            explanation,
             FormatTimestamp(finding.DetectedAt),
             finding.DetectedAt,
             MapSubject(finding.Subject),
@@ -103,12 +119,36 @@ public static partial class OpsFindingsMapper
 
     public static int CountOpen(IEnumerable<OpsFindingView> findings) => findings.Count(finding => finding.IsOpen);
 
+    public static int CountSetupTasks(IEnumerable<OpsFindingView> findings) => findings.Count(finding => finding.IsSetupTask);
+
     public static OperateStatus WithOpenFindings(OperateStatus overall, int? openFindings) =>
         openFindings is > 0 and var count && !overall.IsBreach && !overall.IsNeutral
             ? new OperateStatus("degraded", $"{OpenFindingsText(count)} to review.")
             : overall;
 
     public static string OpenFindingsText(int count) => count == 1 ? "1 open finding" : $"{count} open findings";
+
+    public static string SetupTasksText(int count) => count == 1 ? "1 setup task" : $"{count} setup tasks";
+
+    private static string FormatSetupExplanation(string? explanation)
+    {
+        if (string.IsNullOrWhiteSpace(explanation))
+        {
+            return "Confirm the operations email subscription so site-down, watchdog, and server notices can be delivered.";
+        }
+
+        if (explanation.Contains("ask an administrator to resend it", StringComparison.OrdinalIgnoreCase))
+        {
+            return "The operations email address has not confirmed its subscription yet, so site-down, watchdog, and server notices are not delivered until you confirm it. Open the confirmation email sent to that address and click its link, or resend the confirmation from your stack's notification topic.";
+        }
+
+        if (explanation.Contains("Ask an administrator to subscribe an operations email", StringComparison.OrdinalIgnoreCase))
+        {
+            return "No operations email address is subscribed yet, so site-down, watchdog, and server notices are not delivered. Subscribe and confirm an operations email address on your stack's notification topic.";
+        }
+
+        return explanation;
+    }
 
     public static string Humanize(string identifier)
     {
