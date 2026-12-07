@@ -215,6 +215,30 @@
     color: var(--c-text-3);
 }
 
+[data-console-v4="true"] .console-layer-tile-templates {
+    grid-column: 2 / -1;
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+}
+
+[data-console-v4="true"] .console-layer-tile-templates dt {
+    font-size: var(--text-xs);
+    font-weight: 500;
+}
+
+[data-console-v4="true"] .console-layer-tile-templates dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    margin: 0 0 var(--space-1);
+}
+
+[data-console-v4="true"] .console-layer-tile-templates small {
+    flex-basis: 100%;
+}
+
 @media (max-width: 640px) {
     [data-console-v4="true"] .console-layer-endpoints li {
         grid-template-columns: minmax(0, 1fr) auto;

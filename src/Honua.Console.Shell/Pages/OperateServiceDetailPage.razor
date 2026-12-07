@@ -243,6 +243,10 @@
         <div id="service-metadata-editor" tabindex="-1" @ref="_metadataEditor">
             <DiscoveryMetadataEditor Address="@Honua.Console.Contracts.DiscoveryMetadataAddress.ForService(ServiceName)" UnsavedChanged="@(summary => _metadataUnsaved = summary)" />
         </div>
+        @if (_service!.IsLayerService)
+        {
+            <CatalogDeletePanel Subject="ServiceDeletion" />
+        }
     </text>;
 
     private RenderFragment Configuration => @<text>

@@ -73,6 +73,7 @@
                     <nav class="console-action-row" aria-label="Layer pages" data-layer-page-links>
                         @LayerPageLinks
                     </nav>
+                    <CatalogDeletePanel Subject="LayerDeletion" />
                     <DiscoveryMetadataEditor Address="@Honua.Console.Contracts.DiscoveryMetadataAddress.ForLayer(_exposures[0].Layer.LayerId)"
                                              UnsavedChanged="@(summary => _metadataUnsaved = summary)" />
                 </section>
@@ -172,6 +173,7 @@
                 </article>
             </div>
 
+            <CatalogDeletePanel Subject="LayerDeletion" />
             <DiscoveryMetadataEditor Address="@Honua.Console.Contracts.DiscoveryMetadataAddress.ForLayer(_exposures[0].Layer.LayerId)" />
             <article class="console-panel" data-layer-preview>
                 <p class="console-kicker">Preview</p>
@@ -188,6 +190,17 @@
 </section>
 
 @code {
+
+    private CatalogDeletionSubject LayerDeletion => new(
+        "layer",
+        _exposures[0].Layer.Name,
+        ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForService(_exposures[0].Service.Name)))
+    {
+        Target = _exposures[0].Layer.ConnectionId is { Length: > 0 } connectionId
+            ? ConsoleCatalogDeletionTarget.Layer(connectionId, _exposures[0].Layer.LayerId)
+            : null,
+        UnavailableReason = "honua-server did not report the connection that stores this layer, so it cannot be deleted here."
+    };
 
     private string LayerPageHref(string page) => Navigation.ToConsoleHref($"/operate/layers/{Uri.EscapeDataString(CanonicalResourceId)}/{page}");
 

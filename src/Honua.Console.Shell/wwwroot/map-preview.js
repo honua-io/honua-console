@@ -21,6 +21,7 @@ import './map-fetch-guard.js';
 // this module is imported from a blob: URL in some hosts (see e2e map-preview-interop.spec.ts),
 // where relative resolution would have nothing to resolve against.
 const VENDOR_BASE = '_content/Honua.Console.Shell/vendor/maplibre-gl/';
+const BASEMAP_SOURCE_ID = 'osm-basemap';
 const maplibreAsset = (file) =>
     (typeof document !== 'undefined' ? new URL(`${VENDOR_BASE}${file}`, document.baseURI).href : file);
 
@@ -143,7 +144,7 @@ function fitGeographic(map, bounds) {
 
 function renderedFeatureBounds(map) {
     const layers = (map.getStyle().layers) || [];
-    const featureLayers = layers.filter(l => l.id !== 'osm-basemap' && l.type !== 'raster' && l.type !== 'background');
+    const featureLayers = layers.filter(l => l.id !== BASEMAP_SOURCE_ID && l.type !== 'raster' && l.type !== 'background');
     if (featureLayers.length === 0) {
         return null;
     }
@@ -174,7 +175,7 @@ function declaredSourceBounds(map) {
     const acc = [Infinity, Infinity, -Infinity, -Infinity];
     let any = false;
     for (const [id, declared] of Object.entries(sources)) {
-        if (!declared || declared.type === 'raster' || declared.type === 'image' || id === 'osm-basemap') {
+        if (!declared || declared.type === 'raster' || declared.type === 'image' || id === BASEMAP_SOURCE_ID) {
             continue;
         }
         const live = typeof map.getSource === 'function' ? map.getSource(id) : null;
@@ -281,7 +282,43 @@ async function mountAuthorizedMap(maplibregl, { container, options, isCurrent })
     return { map, releaseSession: bindMapSession(map, authorize, globalThis.honuaConsoleSubscribeSession) };
 }
 
+const PAYLOAD_TOO_LARGE = 413;
+const DENSE_LAYER_PROBLEM = 'This layer is too dense to draw at this zoom; zoom in.';
+
+// Turns a MapLibre error event into a sentence the admin can act on, or null when it is not about
+// the layer: basemap tiles, and status-less tile reads that a pan or zoom cancelled.
+export function mapProblemFor(event) {
+    if (!event || event.sourceId === BASEMAP_SOURCE_ID) return null;
+    const status = Number(event.error?.status);
+    const known = Number.isInteger(status) && status > 0;
+    if (!event.sourceId && !event.tile) {
+        return known ? `The layer style could not be loaded (${status}).` : 'The layer style could not be loaded.';
+    }
+    if (!known) return null;
+    if (status === PAYLOAD_TOO_LARGE) return DENSE_LAYER_PROBLEM;
+    return `Map tiles for this layer could not be loaded (${status}).`;
+}
+
+// Reports each new style or tile problem once; zooming clears the density hint so the next tile
+// read can raise it again.
+function reportMapProblems(map, reporter) {
+    if (typeof reporter?.invokeMethodAsync !== 'function') return;
+    let reported = null;
+    const report = problem => {
+        reported = problem;
+        reporter.invokeMethodAsync('ReportMapProblem', problem).catch(() => {});
+    };
+    map.on('error', event => {
+        const problem = mapProblemFor(event);
+        if (problem && problem !== reported) report(problem);
+    });
+    map.on('zoomend', () => {
+        if (reported === DENSE_LAYER_PROBLEM) report(null);
+    });
+}
+
 function configureMapPreview(maplibregl, map, options) {
+    reportMapProblems(map, options.problemReporter);
     if (options.showScale) {
         map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
     }
@@ -300,8 +337,8 @@ function configureMapPreview(maplibregl, map, options) {
             const style = map.getStyle();
             const hasRaster = style && style.sources
                 && Object.values(style.sources).some(s => s && s.type === 'raster');
-            if (!hasRaster && !map.getSource('osm-basemap')) {
-                map.addSource('osm-basemap', {
+            if (!hasRaster && !map.getSource(BASEMAP_SOURCE_ID)) {
+                map.addSource(BASEMAP_SOURCE_ID, {
                     type: 'raster',
                     tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
                     tileSize: 256,
@@ -309,7 +346,7 @@ function configureMapPreview(maplibregl, map, options) {
                 });
                 const layers = (map.getStyle().layers) || [];
                 const firstLayerId = layers.length > 0 ? layers[0].id : undefined;
-                map.addLayer({ id: 'osm-basemap', type: 'raster', source: 'osm-basemap' }, firstLayerId);
+                map.addLayer({ id: BASEMAP_SOURCE_ID, type: 'raster', source: BASEMAP_SOURCE_ID }, firstLayerId);
             }
         } catch {
             /* basemap is best-effort; never break the feature render */

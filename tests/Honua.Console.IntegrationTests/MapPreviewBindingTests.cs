@@ -84,6 +84,23 @@ public sealed class MapPreviewBindingTests
     }
 
     [Fact]
+    public async Task MapPreview_ShowsTheStyleOrTileProblemTheMapReports()
+    {
+        using var ctx = new BunitContext();
+        var module = ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/map-preview.js");
+        module.Setup<bool>("init", _ => true).SetResult(true);
+        var cut = ctx.Render<MapPreview>(parameters => parameters.Add(p => p.StyleUrl, "/style.json"));
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("figure").GetAttribute("data-map-bound")));
+        Assert.Empty(cut.FindAll("[data-map-preview-problem]"));
+
+        await cut.InvokeAsync(() => cut.Instance.ReportMapProblem("The layer style could not be loaded (403)."));
+        Assert.Equal("The layer style could not be loaded (403).", cut.Find("[data-map-preview-problem]").TextContent);
+
+        await cut.InvokeAsync(() => cut.Instance.ReportMapProblem(null));
+        Assert.Empty(cut.FindAll("[data-map-preview-problem]"));
+    }
+
+    [Fact]
     public async Task MapPreview_ClearingStyleWhileImporting_DoesNotInitializeMap()
     {
         using var ctx = new BunitContext();

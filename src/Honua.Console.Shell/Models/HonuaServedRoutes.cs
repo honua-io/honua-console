@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Honua.Console.Shell.Models;
 
 // Only the GeoServices REST server types and the classic OGC services are routed per service; the other
@@ -22,7 +24,7 @@ public static class HonuaServedRoutes
             "Wcs" when service is not null => $"/rest/services/{service}/ImageServer/WCS",
             "Wfs20" => "/wfs",
             "OgcFeatures" => "/ogc/features",
-            "OGC-API-Tiles" => "/ogc/tiles",
+            OgcTilesProtocol => "/ogc/tiles",
             "OGC-API-Maps" => "/ogc/maps",
             "OGC-API-Coverages" => "/ogc/coverages",
             "OData" => "/odata",
@@ -31,6 +33,14 @@ public static class HonuaServedRoutes
             _ => null,
         };
     }
+
+    public const string OgcTilesProtocol = "OGC-API-Tiles";
+
+    // OGC collections advertise a published layer under its storage layer id; the template keeps the
+    // literal {z}/{y}/{x} placeholders that desktop tile clients substitute.
+    public static string OgcTileTemplateFor(string tilesRootUrl, int storageLayerId, string format) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{tilesRootUrl.TrimEnd('/')}/collections/{storageLayerId}/tiles/WebMercatorQuad/{{z}}/{{y}}/{{x}}?f={format}");
 
     public static string CatalogPathFor(string? serviceName, string protocol, string? folderName = null) =>
         PathFor(serviceName, protocol, folderName)
