@@ -140,6 +140,24 @@ public sealed class CatalogDeletionTests
     }
 
     [Fact]
+    public void Panel_UnsupportedServer_ShowsANeutralState()
+    {
+        using var ctx = CreateContext(new RecordingDeletion(new ConsoleCatalogDeletionResult
+        {
+            State = "Unsupported",
+            Detail = "This server does not support deleting layers."
+        }));
+        var panel = RenderLayerPanel(ctx);
+
+        panel.Find("[data-catalog-delete-toggle]").Click();
+        panel.Find("[data-catalog-delete-accept]").Click();
+
+        var state = panel.Find("[data-catalog-delete-error]");
+        Assert.Contains("console-state-neutral", state.ClassName, StringComparison.Ordinal);
+        Assert.Equal("status", state.GetAttribute("role"));
+    }
+
+    [Fact]
     public void Panel_WithoutAConnection_ExplainsWhyItCannotDelete()
     {
         using var ctx = CreateContext(new RecordingDeletion(new ConsoleCatalogDeletionResult()));

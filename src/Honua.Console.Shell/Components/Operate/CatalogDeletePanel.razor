@@ -1,5 +1,6 @@
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
+@implements IDisposable
 
 <div class="console-catalog-delete" data-catalog-delete="@Subject.Kind">
     @if (Subject.Target is null)
@@ -33,7 +34,7 @@
 
     @if (_result is { Succeeded: false } refused)
     {
-        <div class="console-panel console-state-danger" role="alert" data-catalog-delete-error>
+        <div class="console-panel @(IsNeutral(refused) ? "console-state-neutral" : "console-state-danger")" role="@(IsNeutral(refused) ? "status" : "alert")" data-catalog-delete-error>
             <p class="console-kicker">@refused.State</p>
             <p>@refused.Detail</p>
             @if (refused.References.Count > 0)
@@ -67,6 +68,9 @@
     private IConsoleCatalogDeletionOperation Deletion =>
         Services.GetService<IConsoleCatalogDeletionOperation>() ?? new UnsupportedConsoleCatalogDeletionOperation();
 
+    private static readonly HashSet<string> NeutralStates = new(StringComparer.OrdinalIgnoreCase) { "Unsupported", "Missing binding" };
+
+    private bool _disposed;
     private bool _confirming;
     private bool _deleting;
     private ConsoleCatalogDeletionResult? _result;
@@ -85,9 +89,15 @@
         _deleting = true;
         try
         {
-            _result = await Deletion.DeleteAsync(target);
+            var result = await Deletion.DeleteAsync(target);
+            if (_disposed || target != Subject.Target)
+            {
+                return;
+            }
+
+            _result = result;
             _confirming = false;
-            if (_result.Succeeded)
+            if (result.Succeeded)
             {
                 Navigation.NavigateTo(Navigation.ToConsoleHref(Subject.AfterDeleteHref));
             }
@@ -97,6 +107,10 @@
             _deleting = false;
         }
     }
+
+    private static bool IsNeutral(ConsoleCatalogDeletionResult result) => NeutralStates.Contains(result.State);
+
+    public void Dispose() => _disposed = true;
 
     private string? ReferenceHref(HonuaAdminCatalogReference reference) =>
         string.Equals(reference.Kind, RelationshipKind, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(reference.Id)
