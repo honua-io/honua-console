@@ -804,7 +804,7 @@ public sealed record HonuaAdminGeoservicesImportRequest
     public HonuaAdminGeoservicesImportCredentials? Credentials { get; init; }
 }
 
-public sealed record HonuaAdminGeoservicesImportCredentials
+public sealed partial record HonuaAdminGeoservicesImportCredentials
 {
     public string? Mode { get; init; }
 

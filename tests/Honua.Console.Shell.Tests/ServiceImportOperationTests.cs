@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Honua.Sdk.Admin.Models;
 
@@ -41,6 +42,67 @@ public sealed class ServiceImportOperationTests
         Assert.NotNull(requestJson);
         using var document = JsonDocument.Parse(requestJson);
         Assert.Equal(overwriteExisting, document.RootElement.GetProperty("overwriteExisting").GetBoolean());
+    }
+
+    [Fact]
+    public async Task StartLayerImport_ForwardsArcGisTokenCredentialsWithTokenUrlAndReferer()
+    {
+        using var document = await CaptureStartPayloadAsync(new ConsoleServiceImportAuth
+        {
+            Mode = "arcgis-token",
+            Username = "gis-editor",
+            Password = "top-secret-password",
+            TokenUrl = "https://source.example/portal/sharing/rest/generateToken",
+            Referer = "https://console.example",
+        });
+
+        var credentials = document.RootElement.GetProperty("credentials");
+        Assert.Equal("arcgis-token", credentials.GetProperty("mode").GetString());
+        Assert.Equal("gis-editor", credentials.GetProperty("username").GetString());
+        Assert.Equal("top-secret-password", credentials.GetProperty("password").GetString());
+        Assert.Equal("https://source.example/portal/sharing/rest/generateToken", credentials.GetProperty("tokenUrl").GetString());
+        Assert.Equal("https://console.example", credentials.GetProperty("referer").GetString());
+    }
+
+    [Fact]
+    public async Task StartLayerImport_ForwardsTokenAndBasicCredentialsAndOmitsAnonymous()
+    {
+        using var tokenDoc = await CaptureStartPayloadAsync(new ConsoleServiceImportAuth { Mode = "token", Token = "tok-123" });
+        Assert.Equal("token", tokenDoc.RootElement.GetProperty("credentials").GetProperty("mode").GetString());
+        Assert.Equal("tok-123", tokenDoc.RootElement.GetProperty("credentials").GetProperty("accessToken").GetString());
+
+        using var basicDoc = await CaptureStartPayloadAsync(new ConsoleServiceImportAuth { Mode = "basic", Username = "alice", Password = "pw" });
+        Assert.Equal("basic", basicDoc.RootElement.GetProperty("credentials").GetProperty("mode").GetString());
+        Assert.Equal("alice", basicDoc.RootElement.GetProperty("credentials").GetProperty("username").GetString());
+        Assert.Equal("pw", basicDoc.RootElement.GetProperty("credentials").GetProperty("password").GetString());
+
+        using var anonDoc = await CaptureStartPayloadAsync(new ConsoleServiceImportAuth { Mode = "anonymous" });
+        Assert.Equal(JsonValueKind.Null, anonDoc.RootElement.GetProperty("credentials").ValueKind);
+    }
+
+    private static async Task<JsonDocument> CaptureStartPayloadAsync(ConsoleServiceImportAuth auth)
+    {
+        string? requestJson = null;
+        var operation = CreateOperation(request =>
+        {
+            requestJson = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.Accepted)
+            {
+                Content = JsonContent.Create(new { jobId = "job-1", status = 1 }),
+            };
+        });
+
+        var run = await operation.StartLayerImportAsync(new()
+        {
+            ServiceUrl = "https://source.example/arcgis/rest/services/Secured/FeatureServer",
+            LayerId = 0,
+            TableName = "imp_secured_0",
+            Auth = auth,
+        });
+
+        Assert.True(run.Succeeded);
+        Assert.NotNull(requestJson);
+        return JsonDocument.Parse(requestJson);
     }
 
     [Fact]
