@@ -50,7 +50,7 @@
                     <option value="basic">HTTP Basic</option>
                     <option value="oauth">OAuth (client credentials)</option>
                 </select>
-                <small class="console-muted">Credentials are used only for this discovery request and are never stored.</small>
+                <small class="console-muted" data-auth-note>@AuthCredentialNote</small>
             </label>
         </div>
 
@@ -678,10 +678,16 @@
             return;
         }
 
+        var (auth, authError) = ResolveImportAuth();
+        if (authError is not null)
+        {
+            _importError = authError;
+            return;
+        }
+
         _importing = true;
         var revision = _sourceRevision;
         var autoPublish = _autoPublish;
-        var auth = TryBuildAuth(out var built, out _) ? built : null;
         try
         {
             var queueFailures = 0;

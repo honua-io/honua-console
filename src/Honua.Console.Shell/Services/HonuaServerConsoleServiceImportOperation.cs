@@ -218,12 +218,13 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
             return null;
         }
 
-        // Map the discovery auth onto the import credential descriptor. Note: server-side queued imports may
-        // require secret references for non-anonymous modes; inline secrets are forwarded best-effort and the
-        // server surfaces a clear rejection if it requires a stored secret.
+        // Forward discovery credentials onto the import credential descriptor. The server encrypts inline
+        // tokens and passwords in its operation secret store for the job's lifetime and strips them before
+        // enqueueing (or rejects them if the secret store is unavailable).
         return auth.Mode switch
         {
             "token" => new HonuaAdminGeoservicesImportCredentials { Mode = "token", AccessToken = auth.Token },
+            "oauth" => new HonuaAdminGeoservicesImportCredentials { Mode = "oauth", AccessToken = auth.Token },
             "basic" => new HonuaAdminGeoservicesImportCredentials
             {
                 Mode = "basic",
@@ -235,6 +236,8 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
                 Mode = "arcgis-token",
                 Username = auth.Username,
                 Password = auth.Password,
+                TokenUrl = auth.TokenUrl,
+                Referer = auth.Referer,
             },
             _ => new HonuaAdminGeoservicesImportCredentials { Mode = auth.Mode },
         };
