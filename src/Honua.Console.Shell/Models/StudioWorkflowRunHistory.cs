@@ -6,6 +6,8 @@ public static class StudioWorkflowRunStatus
     public const string Running = "running";
     public const string Succeeded = "succeeded";
     public const string Failed = "failed";
+    public const string Published = "published";
+    public const string Disabled = "disabled";
 
     public static bool IsFailure(string status) =>
         string.Equals(status, Failed, StringComparison.OrdinalIgnoreCase);
@@ -50,3 +52,12 @@ public sealed record StudioWorkflowRunHistory(
     public static StudioWorkflowRunHistory Blocked(StudioWorkflowBindingState bindingState) =>
         new([], bindingState);
 }
+
+public enum StudioWorkflowPublicationAction
+{
+    Enable,
+    Disable,
+    Delete,
+}
+
+public sealed record StudioWorkflowPublicationChange(string PublicationId, StudioWorkflowPublicationAction Action);

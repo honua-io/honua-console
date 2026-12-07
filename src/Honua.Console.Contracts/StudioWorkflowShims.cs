@@ -373,7 +373,7 @@ public sealed record WorkflowPackageClientOptions(Uri BaseUri, string? ApiKey = 
 // Thin typed client over the admin-authorized honua-server workflow API (/api/v1/console). Every
 // call returns a WorkflowEndpointResult so callers render shared blocked, missing-binding or forbidden
 // surfaces instead of throwing or fabricating data.
-public interface IWorkflowPackageApiClient
+public partial interface IWorkflowPackageApiClient
 {
     Uri BaseUri { get; }
 
@@ -435,7 +435,7 @@ public interface IWorkflowPackageApiClient
 
 }
 
-public sealed class HttpWorkflowPackageApiClient : IWorkflowPackageApiClient, IDisposable
+public sealed partial class HttpWorkflowPackageApiClient : IWorkflowPackageApiClient, IDisposable
 {
     private const string ConsoleRoot = "/api/v1/console";
 

@@ -45,6 +45,13 @@ public static class ConsoleActivityPresentation
             _ => null,
         };
         if (actorType is not null) parts.Add($"actorType={actorType}");
+        var hasAgent = query.Actor switch
+        {
+            ConsoleActivityActorFilter.Agent => "true",
+            ConsoleActivityActorFilter.Person or ConsoleActivityActorFilter.ApiKey or ConsoleActivityActorFilter.System => "false",
+            _ => null,
+        };
+        if (hasAgent is not null) parts.Add($"hasAgent={hasAgent}");
         if (!string.IsNullOrWhiteSpace(query.Cursor)) parts.Add($"cursor={Uri.EscapeDataString(query.Cursor)}");
         return "?" + string.Join('&', parts);
     }

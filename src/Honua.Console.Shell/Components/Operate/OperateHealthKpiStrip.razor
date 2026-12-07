@@ -1,19 +1,33 @@
 @using Honua.Console.Shell.Models
+@inject NavigationManager ConsoleNavigation
 
 <div class="console-panel-grid operate-monitoring-kpis" data-monitoring-kpi-strip aria-label="Health summary">
     <article class="console-panel operate-kpi-card" data-kpi="overall-health">
         <div class="console-panel-heading">
             <div>
                 <p class="console-kicker">System status</p>
-                <h2>@View.Overall.Label</h2>
+                <h2>@Overall.Label</h2>
             </div>
-            <span class="console-status @View.Overall.CssClass">@HealthyCheckCount / @View.Health.Entries.Count checks</span>
+            <span class="console-status @Overall.CssClass">@HealthyCheckCount / @View.Health.Entries.Count checks</span>
         </div>
         <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Healthy check ratio">
             <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
             <rect x="0" y="2" width="@HealthyCheckBarWidth" height="8" rx="4" fill="var(--c-accent, #0f766e)" />
         </svg>
-        <p class="console-muted">@(View.BreachCount == 0 ? "All monitored signals within target." : $"{View.BreachCount} signal(s) need attention.")</p>
+        @if (View.BreachCount > 0)
+        {
+            <p class="console-muted">@View.BreachCount signal(s) need attention.</p>
+        }
+        @if (OpenFindings is > 0 and var openFindings)
+        {
+            <p class="console-muted" data-health-open-findings="@openFindings">
+                <a href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")">@OpsFindingsMapper.OpenFindingsText(openFindings)</a>
+            </p>
+        }
+        else if (View.BreachCount == 0)
+        {
+            <p class="console-muted">All monitored signals within target.</p>
+        }
     </article>
 
     <article class="console-panel operate-kpi-card" data-kpi="protocol-latency">
@@ -69,6 +83,11 @@
 @code {
     [Parameter, EditorRequired]
     public OpsHealthView View { get; set; } = default!;
+
+    [Parameter]
+    public int? OpenFindings { get; set; }
+
+    private OperateStatus Overall => OpsFindingsMapper.WithOpenFindings(View.Overall, OpenFindings);
 
     private sealed record KpiSparkBar
     {

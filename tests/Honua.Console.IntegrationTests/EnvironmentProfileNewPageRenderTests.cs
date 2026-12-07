@@ -89,6 +89,31 @@ public sealed class EnvironmentProfileNewPageRenderTests
         Assert.False(active.ClientCertificate.Enabled);
     }
 
+    [Fact]
+    public void StaticConsole_NamesItsServerAndOffersNoServerUrl()
+    {
+        var store = new InMemoryConsoleEnvironmentProfileStore([
+            new Honua.Console.Shell.Models.ConsoleEnvironmentProfile { Id = "configured-api", DisplayName = "gis.example.com", ServerBaseUri = new Uri("https://gis.example.com/") },
+        ]);
+        using var ctx = CreateContext(store);
+        ctx.Services.AddSingleton<IConsoleBrowserAuthentication>(new StaticHostAuthentication());
+
+        var page = ctx.Render<EnvironmentProfileNewPage>();
+
+        page.WaitForAssertion(() => Assert.Contains("This Console manages gis.example.com", page.Find("[data-console-bound-server]").TextContent, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll("#environment-server-url"));
+        Assert.DoesNotContain("Connect and continue", page.Markup, StringComparison.Ordinal);
+    }
+
+    private sealed class StaticHostAuthentication : IConsoleBrowserAuthentication
+    {
+        public bool SupportsPasswordSignIn => true;
+
+        public Task<Uri?> SignOutAsync(CancellationToken cancellationToken = default) => Task.FromResult<Uri?>(null);
+
+        public Task SignInAsync(string password, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private static AngleSharp.Dom.IElement FindConnectButton(IRenderedComponent<EnvironmentProfileNewPage> page) =>
         page.FindAll("button").First(b => b.TextContent.Contains("Connect and continue", StringComparison.Ordinal));
 

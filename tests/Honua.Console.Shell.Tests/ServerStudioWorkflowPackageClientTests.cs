@@ -323,6 +323,39 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
         return draft;
     }
 
+    [Fact]
+    public async Task RunHistory_ListsPublicationsAsPublishedOrDisabled_NeverAsSucceededRuns()
+    {
+        var api = new FakeWorkflowApi();
+        api.Publications.Add(new WorkflowPublication { PublicationId = "pub-active", PackageId = "pkg", PackageVersion = 1, Target = WorkflowPublicationTarget.Schedule, CreatedAt = DateTimeOffset.UnixEpoch.AddDays(2) });
+        api.Publications.Add(new WorkflowPublication { PublicationId = "pub-off", PackageId = "pkg", PackageVersion = 1, Status = WorkflowPublicationStatus.Disabled, CreatedAt = DateTimeOffset.UnixEpoch.AddDays(1) });
+        var client = new ServerStudioWorkflowPackageClient(api);
+
+        var history = await client.ListRunHistoryAsync("pkg");
+
+        Assert.Equal(
+            [StudioWorkflowRunStatus.Published, StudioWorkflowRunStatus.Disabled],
+            history.Runs.Select(run => run.Status));
+        Assert.DoesNotContain(history.Runs, run => run.Status == StudioWorkflowRunStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task ChangePublication_DisablesThroughTheStatusEndpointAndDeletes()
+    {
+        var api = new FakeWorkflowApi();
+        api.Publications.Add(new WorkflowPublication { PublicationId = "pub-1", PackageId = "pkg", PackageVersion = 1, Target = WorkflowPublicationTarget.Schedule });
+        api.Publications.Add(new WorkflowPublication { PublicationId = "pub-2", PackageId = "pkg", PackageVersion = 2, Target = WorkflowPublicationTarget.Schedule });
+        var client = new ServerStudioWorkflowPackageClient(api);
+
+        Assert.Null(await client.ChangePublicationAsync(new("pub-1", StudioWorkflowPublicationAction.Disable)));
+        Assert.Null(await client.ChangePublicationAsync(new("pub-2", StudioWorkflowPublicationAction.Delete)));
+
+        Assert.Equal([("pub-1", WorkflowPublicationStatus.Disabled)], api.StatusChanges);
+        Assert.Equal(["pub-2"], api.DeletedPublications);
+        var history = await client.ListRunHistoryAsync("pkg");
+        Assert.Equal(StudioWorkflowRunStatus.Disabled, Assert.Single(history.Runs).Status);
+    }
+
     private sealed class FakeWorkflowApi : IWorkflowPackageApiClient
     {
         private int _packageSequence;
@@ -554,6 +587,31 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(WorkflowEndpointResult<WorkflowPublicationListResponse>.FromData(
                 new WorkflowPublicationListResponse { Items = Publications.ToArray() }));
+
+        public List<(string PublicationId, WorkflowPublicationStatus Status)> StatusChanges { get; } = [];
+
+        public List<string> DeletedPublications { get; } = [];
+
+        public Task<WorkflowEndpointResult<WorkflowPublication>> SetPublicationStatusAsync(
+            string publicationId,
+            WorkflowPublicationStatus status,
+            CancellationToken cancellationToken = default)
+        {
+            StatusChanges.Add((publicationId, status));
+            var index = Publications.FindIndex(p => p.PublicationId == publicationId);
+            Publications[index] = Publications[index] with { Status = status };
+            return Task.FromResult(WorkflowEndpointResult<WorkflowPublication>.FromData(Publications[index]));
+        }
+
+        public Task<WorkflowEndpointResult<WorkflowPublication>> DeletePublicationAsync(
+            string publicationId,
+            CancellationToken cancellationToken = default)
+        {
+            DeletedPublications.Add(publicationId);
+            var publication = Publications.First(p => p.PublicationId == publicationId);
+            Publications.Remove(publication);
+            return Task.FromResult(WorkflowEndpointResult<WorkflowPublication>.FromData(publication));
+        }
 
         public Task<WorkflowEndpointResult<WorkflowPublicationRunResult>> RunPublicationAsync(
             string publicationId,

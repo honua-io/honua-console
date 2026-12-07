@@ -72,6 +72,36 @@ public sealed class OperateSettingsCorsTests
     }
 
     [Fact]
+    public void OperateSettingsPage_CorsModalRefusesTheBareWildcard()
+    {
+        var corsOp = new StubCorsPolicyOperation();
+        using var ctx = CreateSettingsContext(corsOp);
+        var page = ctx.Render<OperateSettingsPage>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("#settings-cors-tab")));
+        page.Find("#settings-cors-tab").Click();
+        page.Find("[data-cors-add-button]").Click();
+
+        page.Find("[data-cors-modal-input]").Change("*");
+        page.Find("[data-cors-modal-confirm]").Click();
+
+        Assert.Contains("The server refuses *", page.Find("[data-cors-modal-error]").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("[data-cors-origin-row]"));
+    }
+
+    [Fact]
+    public async Task HonuaServerCorsPolicyOperation_ReadsAZeroMinutePreflightCacheAsZero()
+    {
+        using var http = new HttpClient(new StubHttpHandler((_, _) =>
+            JsonResponse("""{"success":true,"data":{"allowedOrigins":[],"allowCredentials":false,"preflightMaxAgeMinutes":0,"source":"database"}}""")))
+        { BaseAddress = new Uri("https://server.example.test/") };
+        using var op = new HonuaServerCorsPolicyOperation(http);
+
+        var policy = await op.GetCorsPolicyAsync();
+
+        Assert.Equal(0, policy.PreflightMaxAgeMinutes);
+    }
+
+    [Fact]
     public async Task HonuaServerCorsPolicyOperation_KeepsTheConfiguredApiPathPrefix()
     {
         var requested = new List<string>();
@@ -107,7 +137,8 @@ public sealed class OperateSettingsCorsTests
         StubCorsPolicyOperation corsOp)
     {
         page.Find("#settings-cors-tab").Click();
-        Assert.NotNull(page.Find("[data-cors-allow-all]"));
+        Assert.Contains("No origins allowed: all cross-origin browser requests are refused.", page.Find("[data-cors-no-origins]").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Allow all origins", page.Markup, StringComparison.Ordinal);
         page.Find("[data-cors-add-button]").Click();
         Assert.NotNull(page.Find("[data-cors-modal]"));
         page.Find("[data-cors-modal-input]").Change("https://gis.maui.gov/");

@@ -40,7 +40,8 @@
     <div class="approval-inbox-toolbar" role="group" aria-label="Ops health controls">
         @if (_loaded && _view is not null)
         {
-            <span class="console-status @_view.Overall.CssClass">Overall: @_view.Overall.Label</span>
+            var overall = OpsFindingsMapper.WithOpenFindings(_view.Overall, _openFindings);
+            <span class="console-status @overall.CssClass">Overall: @overall.Label</span>
             <span class="console-muted">Generated @_view.GeneratedAt</span>
         }
         <button type="button" class="console-button console-button-secondary"
@@ -59,7 +60,7 @@
     }
     else
     {
-        <OperateHealthKpiStrip View="_view" />
+        <OperateHealthKpiStrip View="_view" OpenFindings="_openFindings" />
 
         <p id="health-breaches" class="console-muted" role="status" data-health-breaches="@_view.BreachCount">
             @(_view.Breaches.Count == 0
@@ -534,6 +535,7 @@
     private readonly SemaphoreSlim _snapshotGate = new(1, 1);
     private readonly SemaphoreSlim _historyGate = new(1, 1);
     private OpsHealthView? _view;
+    private int? _openFindings;
     private OperateSectionStatus _status = OperateSectionStatus.Unavailable;
     private string _message = string.Empty;
 
@@ -586,7 +588,9 @@
         try
         {
             if (_disposed) return;
+            var findings = ReadOpenFindingsAsync();
             var result = await HealthData.GetSnapshotAsync();
+            _openFindings = await findings;
             if (_disposed) return;
             _snapshotComplete = result.IsAllowed && !result.PartialResult;
             if (result.IsAllowed)
@@ -606,6 +610,13 @@
             _busy = false;
             _snapshotGate.Release();
         }
+    }
+
+    private async Task<int?> ReadOpenFindingsAsync()
+    {
+        if (ServiceProvider.GetService<IConsoleOpsFindingsClient>() is not { } findings) return null;
+        var result = await findings.ListAsync();
+        return result.IsAllowed ? OpsFindingsMapper.CountOpen(OpsFindingsMapper.Map(result.Value!)) : null;
     }
 
     private OpsHealthTrendRangeSelection CurrentRangeSelection =>

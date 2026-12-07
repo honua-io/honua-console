@@ -545,9 +545,13 @@
 
                 <section id="workflow-history" class="console-panel workflow-run-history" aria-label="Workflow run history">
                     <div class="workflow-section-heading">
-                        <p class="console-kicker">Run history</p>
-                        <h2>Queued, Running, Failed, Succeeded</h2>
+                        <p class="console-kicker">History</p>
+                        <h2>Publications</h2>
                     </div>
+                    @if (_publicationIssue is not null)
+                    {
+                        <p class="console-status console-state-danger" role="alert" data-publication-issue>@_publicationIssue</p>
+                    }
                     @if (_runHistory?.BindingState is not null)
                     {
                         <p class="console-status">@_runHistory.BindingState.Detail</p>
@@ -591,6 +595,10 @@
                                             <dd><a href="@Navigation.ToConsoleLinkHref(run.ProvenanceUrl)">Workflow history</a></dd>
                                         }
                                     </dl>
+                                    @if (StudioWorkflowPublicationActions.IsPublication(run))
+                                    {
+                                        <StudioWorkflowPublicationActions Run="run" Busy="_busy" OnChange="ChangePublicationAsync" />
+                                    }
                                     @if (run.Artifacts.Count > 0)
                                     {
                                         <ul class="workflow-compact-list">
@@ -782,9 +790,6 @@
         await RefreshRunHistoryAsync();
     }
 
-    // Loads the execution history for the saved workflow so the editor surfaces queued/running/failed/
-    // succeeded runs, rejected rows, artifacts, and provenance links (#17). A never-saved draft has no content
-    // item, so this short-circuits to an empty history rather than probing the server.
     private async Task RefreshRunHistoryAsync()
     {
         if (_draft is null || string.IsNullOrWhiteSpace(_draft.ContentItemId))
@@ -986,6 +991,26 @@
 
     private static string DescribeRunStatus(StudioWorkflowRunHistoryEntry run) =>
         StudioWorkflowRunStatus.IsFailure(run.Status) ? "Failed" : run.Status;
+
+    private string? _publicationIssue;
+
+    private async Task ChangePublicationAsync(StudioWorkflowPublicationChange change)
+    {
+        if (_busy) return;
+        var generation = _pageGeneration;
+        _busy = true;
+        try
+        {
+            var issue = await Workflows.ChangePublicationAsync(change);
+            if (generation != _pageGeneration) return;
+            _publicationIssue = issue?.Detail;
+            await RefreshRunHistoryAsync();
+        }
+        finally
+        {
+            if (generation == _pageGeneration) _busy = false;
+        }
+    }
 
     private static bool HasDryRunJobEvidence(StudioWorkflowDryRunResult dryRun) =>
         !string.IsNullOrWhiteSpace(dryRun.OperateJobUrl) &&

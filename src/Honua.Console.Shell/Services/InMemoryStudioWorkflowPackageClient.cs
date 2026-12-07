@@ -300,6 +300,33 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
         }
     }
 
+    public Task<StudioWorkflowBindingState?> ChangePublicationAsync(
+        StudioWorkflowPublicationChange change,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            bool IsTarget(StudioWorkflowRunHistoryEntry run) =>
+                string.Equals(run.PublicationId, change.PublicationId, StringComparison.Ordinal)
+                && run.Status is StudioWorkflowRunStatus.Published or StudioWorkflowRunStatus.Disabled;
+            if (change.Action == StudioWorkflowPublicationAction.Delete)
+            {
+                _runs.RemoveAll(IsTarget);
+            }
+            else
+            {
+                var status = change.Action == StudioWorkflowPublicationAction.Disable
+                    ? StudioWorkflowRunStatus.Disabled
+                    : StudioWorkflowRunStatus.Published;
+                foreach (var run in _runs.Where(IsTarget)) run.Status = status;
+            }
+        }
+
+        return Task.FromResult<StudioWorkflowBindingState?>(null);
+    }
+
     private void RecordRun(
         StudioWorkflowPackageDraft draft,
         string jobId,

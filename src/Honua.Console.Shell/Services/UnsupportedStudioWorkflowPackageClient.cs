@@ -65,4 +65,8 @@ public sealed class UnsupportedStudioWorkflowPackageClient : IStudioWorkflowPack
         CancellationToken cancellationToken = default) =>
         Task.FromResult(StudioWorkflowRunHistory.Blocked(MissingBinding));
 
+    public Task<StudioWorkflowBindingState?> ChangePublicationAsync(
+        StudioWorkflowPublicationChange change,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<StudioWorkflowBindingState?>(MissingBinding);
 }

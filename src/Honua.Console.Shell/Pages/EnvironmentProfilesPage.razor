@@ -109,7 +109,12 @@
 @code {
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
 
-    private RenderFragment AddEnvironmentLink => @<a class="console-button" href="@ConsoleNavigation.ToConsoleHref("/environments/new")">Add environment</a>;
+    private RenderFragment AddEnvironmentLink => @<text>
+        @if (!Services.IsBoundToOneServer())
+        {
+            <a class="console-button" href="@ConsoleNavigation.ToConsoleHref("/environments/new")">Add environment</a>
+        }
+    </text>;
 
     private IReadOnlyList<ConsoleEnvironmentProfile> _profiles = Array.Empty<ConsoleEnvironmentProfile>();
     private ConsoleEnvironmentProfile? _activeProfile;

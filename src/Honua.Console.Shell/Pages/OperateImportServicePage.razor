@@ -214,6 +214,15 @@
                                             {
                                                 <small class="console-muted"> · @job.Detail</small>
                                             }
+                                            @if (job.Differences.Count > 0)
+                                            {
+                                                <ul class="console-muted" data-import-differences>
+                                                    @foreach (var difference in job.Differences)
+                                                    {
+                                                        <li>@difference</li>
+                                                    }
+                                                </ul>
+                                            }
                                         </td>
                                         <td class="console-mono">@(job.Features > 0 ? job.Features.ToString("N0") : "—")</td>
                                         <td class="console-mono">@(job.PublishedLayerId?.ToString() ?? "—")</td>
@@ -866,6 +875,8 @@
                     row.Status = job.Status;
                     row.Terminal = job.Terminal;
                     row.Succeeded = job.Succeeded;
+                    row.Unverified = job.Unverified;
+                    row.Differences = job.Differences;
                     row.Features = job.FeaturesProcessed;
                     row.PublishedLayerId = job.PublishedLayerId;
                     row.Detail = job.Detail;
@@ -946,8 +957,12 @@
         StopPolling();
     }
 
-    private static string JobStatusClass(ImportJobRow job) =>
-        job.Terminal && !job.Succeeded ? "console-status console-status-danger" : "console-status";
+    private static string JobStatusClass(ImportJobRow job) => job switch
+    {
+        { Unverified: true } => "console-status console-status-warning",
+        { Terminal: true, Succeeded: false } => "console-status console-status-danger",
+        _ => "console-status",
+    };
 
     private static string BuildTableName(string serviceName, int layerId, string layerName)
     {
@@ -1047,6 +1062,8 @@
         public string Status { get; set; } = "Queued";
         public bool Terminal { get; set; }
         public bool Succeeded { get; set; }
+        public bool Unverified { get; set; }
+        public IReadOnlyList<string> Differences { get; set; } = [];
         public int Features { get; set; }
         public int? PublishedLayerId { get; set; }
         public string? Detail { get; set; }

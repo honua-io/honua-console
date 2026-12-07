@@ -458,6 +458,32 @@ public sealed partial class StudioWorkflowEditorPageTests
         Assert.All(inputs, input => Assert.True(input.HasAttribute("disabled"), input.OuterHtml));
     }
 
+    [Fact]
+    public void PublicationRowsOfferDisableAndConfirmedDelete()
+    {
+        var client = new RecordingWorkflowPackageClient
+        {
+            HistoryHandler = _ => Task.FromResult(new StudioWorkflowRunHistory(
+            [
+                new() { RunId = "pub-1", PublicationId = "pub-1", Status = StudioWorkflowRunStatus.Published, Trigger = "scheduled" },
+            ])),
+        };
+        using var ctx = EditorContext(client, ConsolePresentationMode.Legacy);
+        var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "current"));
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-publication-actions='pub-1']")));
+        Assert.DoesNotContain("succeeded", page.Find("#workflow-history").TextContent, StringComparison.OrdinalIgnoreCase);
+        page.Find("[data-publication-toggle='disable']").Click();
+        page.WaitForAssertion(() => Assert.Single(client.PublicationChanges));
+        page.Find("[data-publication-delete]").Click();
+        Assert.Single(client.PublicationChanges);
+        page.Find("[data-publication-delete-confirm]").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(
+            [new StudioWorkflowPublicationChange("pub-1", StudioWorkflowPublicationAction.Disable), new StudioWorkflowPublicationChange("pub-1", StudioWorkflowPublicationAction.Delete)],
+            client.PublicationChanges));
+    }
+
     private static BunitContext EditorContext(RecordingWorkflowPackageClient client, ConsolePresentationMode presentation)
     {
         var ctx = new BunitContext();
@@ -614,6 +640,14 @@ public sealed partial class StudioWorkflowEditorPageTests
             contentItemId == "earlier" && PendingHistory is not null
                 ? PendingHistory
                 : Task.FromResult(StudioWorkflowRunHistory.Empty);
+
+        public List<StudioWorkflowPublicationChange> PublicationChanges { get; } = [];
+
+        public Task<StudioWorkflowBindingState?> ChangePublicationAsync(StudioWorkflowPublicationChange change, CancellationToken cancellationToken = default)
+        {
+            PublicationChanges.Add(change);
+            return Task.FromResult<StudioWorkflowBindingState?>(null);
+        }
 
     }
 }

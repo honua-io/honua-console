@@ -97,6 +97,10 @@ public sealed record ConsoleServiceImportJob
     public int? PublishedLayerId { get; init; }
 
     public string? Detail { get; init; }
+
+    public bool Unverified { get; init; }
+
+    public IReadOnlyList<string> Differences { get; init; } = [];
 }
 
 // Used for discovery and layer-import requests. The console does not persist these secrets.

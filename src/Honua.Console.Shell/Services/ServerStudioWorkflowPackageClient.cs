@@ -340,9 +340,8 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             return StudioWorkflowRunHistory.Blocked(ToBindingState(publications.Issue));
         }
 
-        // honua-server#1185 lists publications, not per-execution runs; project each publication for this
-        // package into a run-history row. Row-level (processed/rejected) counts and Operate job links are not
-        // exposed on this contract yet, so leave them empty rather than fabricate them (#60 owns job evidence).
+        // The server lists publications, not executions, so each row is a publication with its published or
+        // disabled state; it never claims a run succeeded. Row counts and job links stay empty until runs are listed.
         var runs = (publications.Data.Items ?? [])
             .Where(publication => string.Equals(publication.PackageId, contentItemId, StringComparison.Ordinal))
             .OrderByDescending(publication => publication.CreatedAt)
@@ -350,6 +349,23 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             .ToArray();
 
         return new StudioWorkflowRunHistory(runs);
+    }
+
+    public async Task<StudioWorkflowBindingState?> ChangePublicationAsync(
+        StudioWorkflowPublicationChange change,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var result = change.Action switch
+        {
+            StudioWorkflowPublicationAction.Delete =>
+                await _api.DeletePublicationAsync(change.PublicationId, cancellationToken).ConfigureAwait(false),
+            StudioWorkflowPublicationAction.Disable =>
+                await _api.SetPublicationStatusAsync(change.PublicationId, WorkflowPublicationStatus.Disabled, cancellationToken).ConfigureAwait(false),
+            _ =>
+                await _api.SetPublicationStatusAsync(change.PublicationId, WorkflowPublicationStatus.Active, cancellationToken).ConfigureAwait(false),
+        };
+        return result.IsSuccess ? null : ToBindingState(result.Issue);
     }
 
     private static StudioWorkflowRunHistoryEntry MapRun(WorkflowPublication publication) =>
@@ -362,8 +378,8 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             JobId = string.Empty,
             JobKind = StudioWorkflowContractValues.PublicationJobKind,
             Status = publication.Status == WorkflowPublicationStatus.Active
-                ? StudioWorkflowRunStatus.Succeeded
-                : StudioWorkflowRunStatus.Failed,
+                ? StudioWorkflowRunStatus.Published
+                : StudioWorkflowRunStatus.Disabled,
             Mode = MapPublicationMode(publication.Target),
             Trigger = publication.Target == WorkflowPublicationTarget.Schedule ? "scheduled" : "publish",
             Logs = (publication.Provenance ?? EmptyStringMap)

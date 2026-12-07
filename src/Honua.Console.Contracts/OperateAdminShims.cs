@@ -826,7 +826,7 @@ public sealed record HonuaAdminGeoservicesImportJob
     public string? CancelUrl { get; init; }
 }
 
-public sealed record HonuaAdminGeoservicesImportProgress
+public sealed partial record HonuaAdminGeoservicesImportProgress
 {
     public string? JobId { get; init; }
 
