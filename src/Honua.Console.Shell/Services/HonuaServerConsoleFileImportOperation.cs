@@ -36,7 +36,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
                 State = "Checked",
                 CoordinateSystem = coordinateSystem,
                 AuthorityBinding = binding,
-                Warnings = result.Data.Warnings ?? [],
+                Warnings = FormatWarnings(result.Data.Warnings),
                 Layers = layers,
                 PreviewedLayer = previewed
             };
@@ -46,7 +46,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
                 Succeeded = true,
                 State = "Unchecked",
                 AuthorityBinding = binding,
-                Warnings = result.Data?.Warnings ?? [],
+                Warnings = FormatWarnings(result.Data?.Warnings),
                 Layers = layers,
                 PreviewedLayer = previewed
             };
@@ -144,7 +144,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
                 StoredSrid = data.StoredSrid,
                 Reprojected = data.Reprojected,
                 ValidationErrors = (data.ValidationErrors ?? []).Select(DescribeValidationIssue).ToArray(),
-                Warnings = data.Warnings ?? [],
+                Warnings = FormatWarnings(data.Warnings),
                 ReportId = ConsoleFileImportResult.ReportIdFrom(data.ReportUrl)
             };
         }
@@ -175,8 +175,21 @@ public sealed class HonuaServerConsoleFileImportOperation(
             State = issue?.StatusCode == (int)HttpStatusCode.RequestEntityTooLarge ? RejectedState : issue?.State ?? "Unavailable",
             Detail = ConsoleFileImportLayerChoice.DescribeFailure(issue?.Detail ?? "The server did not accept the file-import request."),
             ValidationErrors = errors.Where(error => error.Code != ImportWarningCode).Select(DescribeFieldError).ToArray(),
-            Warnings = errors.Where(error => error.Code == ImportWarningCode).Select(error => error.Message).ToArray()
+            Warnings = FormatWarnings(errors.Where(error => error.Code == ImportWarningCode).Select(error => error.Message))
         };
+    }
+
+    private static IReadOnlyList<string> FormatWarnings(IEnumerable<string>? warnings) =>
+        warnings is null ? [] : warnings.Select(FormatWarning).ToArray();
+
+    internal static string FormatWarning(string warning)
+    {
+        if (string.IsNullOrWhiteSpace(warning)) return warning;
+        return warning
+            .Replace("import again with sourceSrid set to its EPSG code", "choose its EPSG code in the Source coordinate system picker and import again", StringComparison.OrdinalIgnoreCase)
+            .Replace("Supply the EPSG code of the source CRS as sourceSrid.", "Choose the source coordinate system in the picker above.", StringComparison.OrdinalIgnoreCase)
+            .Replace("Supply the EPSG code of the data's coordinate system as sourceSrid.", "Choose the data's coordinate system in the picker above.", StringComparison.OrdinalIgnoreCase)
+            .Replace("import again without sourceSrid or with sourceSrid ", "clear the Source coordinate system override or choose EPSG:", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string DescribeValidationIssue(HonuaAdminImportValidationIssue issue) => DescribeRowIssue(

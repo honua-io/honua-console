@@ -13,7 +13,7 @@ namespace Honua.Console.IntegrationTests;
 public sealed class UploadFileEntryTests
 {
     [Theory]
-    [InlineData(false, "/operate/resources/import")]
+    [InlineData(false, "/operate/resources/import?from=add-data")]
     [InlineData(true, "/operate/resources/import/task")]
     public void UploadFileUsesTheImplementedImportUnlessWorkspaceIsEnabled(bool experimental, string expected)
     {

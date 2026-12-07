@@ -24,6 +24,7 @@ public sealed record OperateLayerStyleOverrideView(
 {
     public int? LayerId { get; init; }
     public string? CanonicalResourceId { get; init; }
+    public string? GeometryType { get; init; }
 }
 
 // PopupInfoJson is the GeoServices popupInfo document and DrawingInfoJson is the drawingInfo renderer. Empty means nothing is stored.

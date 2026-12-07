@@ -12,8 +12,10 @@
     @if (V4Enabled)
     {
         <ConsolePageHeading Title="Layer presentation">
-            <ChildContent><p>@Intro</p></ChildContent>
-            <Actions><a class="console-button-link console-button-secondary" href="@LayerHref">Back to layer</a></Actions>
+            <ChildContent>
+                <p>Edit this layer's drawing and popup settings. Every service exposing the layer uses these shared settings. Author <a href="@StudioStylesHref" data-studio-styles-link>shared catalog Styles in Studio</a>.</p>
+            </ChildContent>
+            <Actions><a class="console-button-link console-button-secondary" href="@LayerHref" data-back-to-layer>Back to layer</a></Actions>
         </ConsolePageHeading>
     }
     else
@@ -21,12 +23,13 @@
         <div class="console-page-heading">
             <p class="console-kicker">Operate / Layers</p>
             <h1>Layer presentation</h1>
-            <p>@Intro</p>
-            <p><a href="@LayerHref">Back to layer</a></p>
+            <p>Edit this layer's drawing and popup settings. Every service exposing the layer uses these shared settings. Author <a href="@StudioStylesHref" data-studio-styles-link>shared catalog Styles in Studio</a>.</p>
+            <p><a href="@LayerHref" data-back-to-layer>Back to layer</a></p>
         </div>
     }
 
     <LayerStyleBuilderPanel ResourceId="@ResourceId"
+                            GeometryType="@_overrides.GeometryType"
                             StandalonePageChrome="true"
                             UnsavedCountChanged="HandleUnsavedCountChanged"
                             PendingCountChanged="HandlePendingCountChanged"
@@ -35,7 +38,6 @@
 
 @code {
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-    private const string Intro = "Edit this layer's drawing and popup settings. Every service exposing the layer uses these shared settings. Author shared catalog Styles in Studio.";
 
     [Parameter]
     public string ResourceId { get; set; } = string.Empty;
@@ -48,6 +50,7 @@
 
     private string LayerRoute => ConsoleAgentRoutes.ForRequestedLayer(_overrides.CanonicalResourceId ?? ResourceId);
     private string LayerHref => Navigation.ToConsoleHref(LayerRoute);
+    private string StudioStylesHref => Navigation.ToConsoleHref("/studio/styles");
     private ConsoleAgentEntity? LayerEntity => _loaded && _overrides.BindingState is null && _overrides.LayerId is { } id && _overrides.CanonicalResourceId is { } resource
         ? ConsoleAgentEntity.ForLayer(id, resource)
         : null;

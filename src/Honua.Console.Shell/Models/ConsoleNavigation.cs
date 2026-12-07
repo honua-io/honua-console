@@ -8,6 +8,7 @@ public sealed record ConsoleNavigationDestination(string Path, string Label)
     public bool FullModeOnly { get; init; }
     public string? RequiredArea { get; init; }
     public string? RequiredCapability { get; init; }
+    public bool RequiresSupportPortal { get; init; }
 }
 
 public sealed record ConsoleNavigationGroup(string Name, IReadOnlyList<ConsoleNavigationDestination> Destinations);
@@ -37,14 +38,14 @@ public static class ConsoleNavigation
             new("/catalog", "Catalog") { RequiredArea = "catalog" },
             new("/share/public", "Share") { RequiredArea = "share" },
             new("/share/manage", "Open Data access") { FullModeOnly = true, RequiredArea = "share" }]),
-        new("Studio", [Studio, new("/catalog", "Map from catalog") { FullModeOnly = true, RequiredArea = "catalog" }, new("/studio/processes", "Processes"),
+        new("Studio", [Studio, new("/studio/styles", "Styles") { FullModeOnly = true }, new("/catalog", "Map from catalog") { FullModeOnly = true, RequiredArea = "catalog" }, new("/studio/processes", "Processes"),
             new("/studio/form", "Forms") { FullModeOnly = true }, new("/studio/report", "Reports") { FullModeOnly = true }]),
         new("Operate", [new("/operate", "Dashboard"), new("/inbox", "Approvals"), Health,
             new("/operate/copilot", "Findings") { FullModeOnly = true }, new("/operate/geoprocessing", "Geoprocessing"),
             new("/operate/observability", "Observability"), new("/operate/metrics", "Metrics"),
             new("/operate/deploy", "Deploy"),
             new("/operate/releases", "Releases") { RequiredCapability = ConsoleCapabilityKeys.CrossEnvironmentPromotion },
-            new("/operate/support", "Support & Advisories") { FullModeOnly = true }]),
+            new("/operate/support", "Support & Advisories") { FullModeOnly = true, RequiresSupportPortal = true }]),
         new("Access", [new("/operate/access/members", "Users") { FullModeOnly = true },
             new("/operate/access", "Roles") { FullModeOnly = true }]),
         new("Settings", [new("/operate/settings", "Server settings") { FullModeOnly = true },
@@ -67,10 +68,30 @@ public static class ConsoleNavigation
     public static IReadOnlyList<ConsoleNavigationGroup> Definitions(CatalogAdminOptions options) =>
         options.Enabled ? CatalogAdminGroups : Groups;
 
-    public static IEnumerable<ConsoleNavigationGroup> EnabledGroups(CatalogAdminOptions options, IConfiguration? configuration)
+    public static IEnumerable<ConsoleNavigationGroup> EnabledGroups(
+        CatalogAdminOptions options, IConfiguration? configuration, IServiceProvider? services = null)
     {
         var studioEnabled = bool.TryParse(configuration?["Studio:EmbedJsStudio"], out var enabled) && enabled;
-        return Definitions(options).Where(group => group.Name != "Studio" || studioEnabled);
+        var supportPortalConfigured = IsSupportPortalConfigured(services, configuration);
+        return Definitions(options)
+            .Where(group => group.Name != "Studio" || studioEnabled)
+            .Select(group => group with
+            {
+                Destinations = group.Destinations
+                    .Where(entry => !entry.RequiresSupportPortal || supportPortalConfigured)
+                    .ToArray()
+            })
+            .Where(group => group.Destinations.Count > 0);
+    }
+
+    private static bool IsSupportPortalConfigured(IServiceProvider? services, IConfiguration? configuration)
+    {
+        if (services?.GetService(typeof(IConsoleSupportPortalClient)) is { } client)
+        {
+            return client is not UnsupportedConsoleSupportPortalClient;
+        }
+
+        return !string.IsNullOrWhiteSpace(configuration?["SupportPortalBffBaseUrl"]);
     }
 
     private static IReadOnlyList<ConsoleNavigationGroup> CreateCatalogAdministrationGroups()
@@ -135,6 +156,7 @@ public static class ConsoleNavigation
     public static bool IsVisible(ConsoleNavigationDestination destination, IConsoleProductMode mode, IConsoleCapabilityManifest capabilities)
     {
         if (mode.IsWitness && destination.FullModeOnly) return false;
+        if (destination.RequiredCapability is { } capability && !capabilities.IsAdvertised(capability)) return false;
         return destination.RequiredArea is not { } areaId ||
             (mode.ShowsArea(areaId) && ConsoleRouteMap.FindArea(areaId)?.IsAvailable(capabilities) == true);
     }

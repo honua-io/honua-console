@@ -25,14 +25,14 @@
             <div data-discovery-impact>
                 <h3>Affected layers</h3>
                 <p>Service / local layer identifier</p>
-                @if (_loaded.AffectedPublications.Count == 0)
+                @if (DistinctAffectedPublications.Count == 0)
                 {
                     <p>This metadata has no layers yet.</p>
                 }
                 else
                 {
                     <ul>
-                        @foreach (var publication in _loaded.AffectedPublications)
+                        @foreach (var publication in DistinctAffectedPublications)
                         {
                             <li>@publication.ServiceName / @publication.Identifier <small>(@publication.PublicationId)</small></li>
                         }
@@ -140,6 +140,14 @@
     private bool _saving;
     private bool _saved;
     private long _viewRevision;
+
+    private IReadOnlyList<DiscoveryPublicationImpact> DistinctAffectedPublications =>
+        (_loaded?.AffectedPublications ?? [])
+            .DistinctBy(
+                publication => (
+                    (publication.ServiceName ?? string.Empty).Trim().ToUpperInvariant(),
+                    (publication.Identifier ?? string.Empty).Trim().ToUpperInvariant()))
+            .ToArray();
 
     private IHonuaDiscoveryMetadataClient? Client => Services.GetService<IHonuaDiscoveryMetadataClient>()
         ?? Services.GetService<IHonuaAdminOperateClient>() as IHonuaDiscoveryMetadataClient;

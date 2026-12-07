@@ -1,11 +1,14 @@
+@using Honua.Console.Shell.Models
 @using Honua.Console.Web.Runtime
+@using Microsoft.Extensions.DependencyInjection
 @inject NavigationManager Navigation
+@inject IServiceProvider Services
 
 <ErrorBoundary>
     <ChildContent>
         <ConsoleTheme />
         <Routes />
-        @if (!ConsoleEmbedRoutes.IsEmbed(Navigation))
+        @if (!ConsoleEmbedRoutes.IsEmbed(Navigation) && ConversationEnabled)
         {
             <Honua.Console.Shell.Layout.ConsoleConversationDrawer IsAvailable="false" />
         }
@@ -20,5 +23,7 @@
 </ErrorBoundary>
 
 @code {
+    private bool ConversationEnabled => Services.GetService<ConsoleConversationOptions>()?.Enabled ?? false;
+
     private void ReloadConsole() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
 }

@@ -110,7 +110,7 @@
 
     private string? AlertStatusTitleOverride =>
         _result.Status == OperateSectionStatus.Unsupported && Capabilities?.IsOptInDisabled(ConsoleCapabilityKeys.RealtimeAlerting) == true
-            ? "Preview feature (off by default)"
+            ? "Alerts are turned off"
             : null;
 
     private void OnAuthorityChanged()

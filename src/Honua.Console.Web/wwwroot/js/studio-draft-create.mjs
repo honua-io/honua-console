@@ -7,6 +7,10 @@ const terminalStatuses = ['completed', 'rejected', 'failed', 'cancelled'];
 const terminal = status => terminalStatuses.includes(status);
 class UnreadableHandoffError extends Error {}
 const validKey = value => typeof value === 'string' && /^[A-Za-z0-9._-]{1,200}$/.test(value);
+const httpConflict = 409;
+const isKeyConflict = error =>
+    error?.status === httpConflict
+    || (typeof error?.message === 'string' && /studio package key conflicts/i.test(error.message));
 
 export class StudioDraftCreateSession {
     constructor(app, { storage = app.workspace?.storage, uuid = () => crypto.randomUUID(), readOperation, isCurrent = () => true } = {}) {
@@ -85,11 +89,14 @@ export class StudioDraftCreateSession {
         this.save(record, context);
         return record;
     }
+    clearIfCurrent(context) {
+        if (this.context() === context) this.storage?.removeItem(this.storageKey());
+    }
     async create(record, context) {
         try { return await this.app.createWorkspaceDraft(record.packageKey, record.commandId); }
         catch (error) {
-            // HTTP status alone also describes failures while attaching an already-created draft.
-            if (error?.createDraftRejected === true) this.save({ ...record, status: 'rejected' }, context);
+            if (isKeyConflict(error)) this.clearIfCurrent(context);
+            else if (error?.createDraftRejected === true) this.save({ ...record, status: 'rejected' }, context);
             throw error;
         }
     }

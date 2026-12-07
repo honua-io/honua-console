@@ -93,7 +93,7 @@ public sealed class ConsoleUxWalkthroughTests
     }
 
     [Fact]
-    public async Task OptInDisabledCapabilitiesShowPreviewOffBadgesAndGuidance()
+    public async Task OptInDisabledCapabilitiesAreHiddenFromNavigationAndShowNoPreviewBanners()
     {
         var manifest = await CreateOptInDisabledManifestAsync();
         Assert.False(manifest.IsAdvertised(ConsoleCapabilityKeys.RealtimeAlerting));
@@ -106,18 +106,22 @@ public sealed class ConsoleUxWalkthroughTests
         ctx.Services.AddSingleton<IConsoleAlertInboxClient>(new StubAlertInboxClient());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
 
-        var nav = ctx.Render<ConsoleTopNavigation>(parameters => parameters.Add(p => p.Groups, ConsoleNavigation.Groups));
-        var releasesLink = nav.Find("a[href='/operate/releases']");
-        Assert.Equal("opt-in-off", releasesLink.GetAttribute("data-capability-state"));
-        Assert.Contains("Preview · Off", releasesLink.TextContent, StringComparison.Ordinal);
+        var visibleGroups = ConsoleNavigation.VisibleGroups(
+            new ConfiguredConsoleProductMode(ConsoleProductMode.Full),
+            manifest,
+            ConsoleNavigation.Groups);
+        var nav = ctx.Render<ConsoleTopNavigation>(parameters => parameters.Add(p => p.Groups, visibleGroups));
+        Assert.Empty(nav.FindAll("a[href='/operate/releases']"));
+        Assert.DoesNotContain("Preview · Off", nav.Markup, StringComparison.Ordinal);
 
         var alertsPage = ctx.Render<OperateAlertRulesPage>();
-        Assert.Contains("Preview feature (off by default)", alertsPage.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Preview feature", alertsPage.Markup, StringComparison.Ordinal);
         Assert.Contains("alerts.geofence", alertsPage.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Unsupported by this server", alertsPage.Markup, StringComparison.Ordinal);
 
         var alertsPanel = ctx.Render<OperationsAlertsPanel>();
-        alertsPanel.WaitForAssertion(() => Assert.Contains("Preview feature (off by default)", alertsPanel.Markup, StringComparison.Ordinal));
+        alertsPanel.WaitForAssertion(() => Assert.Contains("Alerts are turned off", alertsPanel.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain("Preview feature", alertsPanel.Markup, StringComparison.Ordinal);
         Assert.Contains("Alerts are not enabled or available on this server.", alertsPanel.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Unsupported by this server", alertsPanel.Markup, StringComparison.Ordinal);
     }

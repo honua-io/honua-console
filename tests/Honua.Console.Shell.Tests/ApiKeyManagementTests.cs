@@ -59,6 +59,9 @@ public sealed class ApiKeyManagementTests
         page.WaitForAssertion(() => Assert.Equal(1, fixture.Handler.Mutations));
         Assert.EndsWith($"/{Fixture.KeyId:D}/revoke", fixture.Handler.Path);
         page.WaitForAssertion(() => Assert.Contains("revoked", page.Markup));
+        Assert.Empty(page.FindAll("[data-apikey-rotate]"));
+        Assert.Empty(page.FindAll("[data-apikey-restrictions]"));
+        Assert.Empty(page.FindAll("[data-apikey-revoke]"));
     }
 
     [Theory]

@@ -28,6 +28,12 @@
         {
             <p class="console-muted">All monitored signals within target.</p>
         }
+        @if (SetupTasks is > 0 and var setupTasks)
+        {
+            <p class="console-muted" data-health-setup-tasks="@setupTasks">
+                <a href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")">@OpsFindingsMapper.SetupTasksText(setupTasks)</a>
+            </p>
+        }
     </article>
 
     <article class="console-panel operate-kpi-card" data-kpi="protocol-latency">
@@ -86,6 +92,9 @@
 
     [Parameter]
     public int? OpenFindings { get; set; }
+
+    [Parameter]
+    public int? SetupTasks { get; set; }
 
     private OperateStatus Overall => OpsFindingsMapper.WithOpenFindings(View.Overall, OpenFindings);
 

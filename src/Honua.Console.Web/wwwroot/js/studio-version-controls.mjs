@@ -55,9 +55,10 @@ export function mountStudioVersionControls({ app, host, status }) {
             const label = document.createElement('span');
             label.textContent = `Version ${version.versionNumber} `;
             const reopen = document.createElement('button');
-            reopen.type = 'button'; reopen.textContent = 'Reopen as draft';
+            const reopenLabel = `Start over from version ${version.versionNumber}`;
+            reopen.type = 'button'; reopen.textContent = reopenLabel;
             reopen.className = 'console-button console-button-secondary console-button-small';
-            reopen.setAttribute('aria-label', `Reopen version ${version.versionNumber} as draft`);
+            reopen.setAttribute('aria-label', reopenLabel);
             reopen.addEventListener('click', () => {
                 if (!active(captured) || !versions.contains(reopen)) return;
                 void run(() => app.reopenWorkspaceVersion(version.versionId));

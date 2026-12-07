@@ -28,12 +28,27 @@
 </section>
 
 @code {
+    [SupplyParameterFromQuery(Name = "from")]
+    public string? FromFlow { get; set; }
+
+    private bool IsAddDataFlow => string.Equals(FromFlow, "add-data", StringComparison.OrdinalIgnoreCase);
+
+    private string CancelHref => Nav.ToConsoleHref(IsAddDataFlow ? "/operate/data/new" : "/operate/data");
+
     private string PublishHref(ConsoleFileImportResult result)
     {
         const string route = "/operate/publishing/quick";
-        return Nav.ToConsoleHref(string.IsNullOrWhiteSpace(result.Schema) || string.IsNullOrWhiteSpace(result.PhysicalTableName)
-            ? route
-            : $"{route}?schema={Uri.EscapeDataString(result.Schema)}&table={Uri.EscapeDataString(result.PhysicalTableName)}");
+        var query = new List<string>(3);
+        if (!string.IsNullOrWhiteSpace(result.Schema) && !string.IsNullOrWhiteSpace(result.PhysicalTableName))
+        {
+            query.Add($"schema={Uri.EscapeDataString(result.Schema)}");
+            query.Add($"table={Uri.EscapeDataString(result.PhysicalTableName)}");
+        }
+        if (IsAddDataFlow)
+        {
+            query.Add("from=add-data");
+        }
+        return Nav.ToConsoleHref(query.Count == 0 ? route : $"{route}?{string.Join("&", query)}");
     }
 
     private static bool IsPendingOutcome(ConsoleFileImportResult result) =>
@@ -228,7 +243,7 @@
             <button class="console-button" type="button" disabled="@(!CanImport)" @onclick="ImportAsync">
                 @(_busy ? "Working…" : "Import file")
             </button>
-            <a href="@Nav.ToConsoleHref("/operate/connections")">Cancel</a>
+            <a href="@CancelHref" data-import-cancel>Cancel</a>
         </div>
 
     </text>;

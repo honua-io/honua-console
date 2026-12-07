@@ -38,6 +38,7 @@
             @(_loaded && _openFindings is { } findings ? findings.ToString(CultureInfo.InvariantCulture) : "—")
         </strong>
         @if (_loaded && _openFindings is null) { <small>@ReadStatus(_findingsStatus)</small> }
+        @if (_loaded && _setupTasks is > 0 and var setupTasks) { <small data-summary-setup-tasks>@OpsFindingsMapper.SetupTasksText(setupTasks)</small> }
     </a>
 
     <a class="ops-summary-tile" href="@ConsoleNavigation.ToConsoleHref(OpsHealthView.BreachSummaryHref)" data-summary-tile="breaches">
@@ -88,6 +89,7 @@
     private OperateStatus? _overallHealth;
     private int? _awaitingApprovals;
     private int? _openFindings;
+    private int? _setupTasks;
     private int? _sloBreaches;
     private OperateSectionStatus? _healthStatus;
     private OperateSectionStatus? _findingsStatus;
@@ -169,8 +171,18 @@
             "The findings read did not respond in time.", _lifetimeToken);
         if (_disposed) return;
         _findingsStatus = result.Status;
-        _openFindings = result.IsAllowed ? OpsFindingsMapper.CountOpen(OpsFindingsMapper.Map(result.Value!)) : null;
-        if (result.IsAllowed) _lastFindingsReadUtc = _lastRefreshedAtUtc = DateTimeOffset.UtcNow;
+        if (result.IsAllowed)
+        {
+            var mapped = OpsFindingsMapper.Map(result.Value!);
+            _openFindings = OpsFindingsMapper.CountOpen(mapped);
+            _setupTasks = OpsFindingsMapper.CountSetupTasks(mapped);
+            _lastFindingsReadUtc = _lastRefreshedAtUtc = DateTimeOffset.UtcNow;
+        }
+        else
+        {
+            _openFindings = null;
+            _setupTasks = null;
+        }
     }
 
     private Task OnRefreshRequiredAsync() => InvokeAsync(async () =>

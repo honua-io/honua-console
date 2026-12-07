@@ -172,3 +172,36 @@ test('a failed New map keeps its proposal link for review but offers no approval
         mounted.dispose();
     } finally { globalThis.document = original; }
 });
+
+test('map key conflict keeps the key input editable and the New map button enabled', async () => {
+    const original = globalThis.document;
+    globalThis.document = { createElement: element };
+    try {
+        const records = new Map();
+        const storage = { getItem: key => records.get(key) ?? null, setItem: (key, value) => records.set(key, value), removeItem: key => records.delete(key) };
+        let form;
+        const host = { isConnected: true, querySelector: () => ({ before: value => { form = value; } }) };
+        const app = {
+            isConnected: true,
+            workspaceCookieBinding: { principalId: 'human', environmentId: 'local' },
+            workspace: { workspaceId: 'workspace', storage },
+            createWorkspaceDraft: async () => {
+                throw Object.assign(new Error('Studio package key conflicts with an existing map.'), { status: 409 });
+            },
+        };
+        const mounted = mountStudioDraftCreate({ app, host });
+        form.reportValidity = () => true;
+        const key = form.children.find(child => child.tagName === 'input');
+        const submit = form.children.find(child => child.type === 'submit');
+        const notice = form.children.find(child => child.tagName === 'p');
+        key.value = 'existing-map';
+        form.listeners.submit({ preventDefault() {} });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(key.disabled, false);
+        assert.equal(key.value, 'existing-map');
+        assert.equal(submit.disabled, false);
+        assert.equal(submit.textContent, 'New map');
+        assert.equal(notice.textContent, 'Studio package key conflicts with an existing map.');
+        mounted.dispose();
+    } finally { globalThis.document = original; }
+});

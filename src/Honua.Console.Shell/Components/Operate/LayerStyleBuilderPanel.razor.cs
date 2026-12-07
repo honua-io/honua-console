@@ -40,7 +40,11 @@ public partial class LayerStyleBuilderPanel : IDisposable
     private readonly Dictionary<string, LayerStyleDraft> _drafts = new(StringComparer.Ordinal);
 
     private string? EffectiveGeometryType =>
-        !string.IsNullOrWhiteSpace(GeometryType) ? GeometryType : PublicationContext?.Selection?.GeometryType;
+        !string.IsNullOrWhiteSpace(GeometryType)
+            ? GeometryType
+            : !string.IsNullOrWhiteSpace(_overrides.GeometryType)
+                ? _overrides.GeometryType
+                : PublicationContext?.Selection?.GeometryType;
 
     private IReadOnlyList<ConsoleLayerField> EffectiveFields =>
         Fields is { Count: > 0 } supplied ? supplied : _fetchedFields;
@@ -174,7 +178,21 @@ public partial class LayerStyleBuilderPanel : IDisposable
 
             if (!string.IsNullOrWhiteSpace(effectiveGeometry))
             {
-                draft.Drawing.GeometryKind = LayerStyleJsonCodec.ClassifyGeometry(effectiveGeometry);
+                var classified = LayerStyleJsonCodec.ClassifyGeometry(effectiveGeometry);
+                if (draft.Drawing.GeometryKind != classified)
+                {
+                    var isDirty = draft.RawDrawingJson != (layer.DrawingInfoJson ?? string.Empty);
+                    if (!isDirty)
+                    {
+                        var reparsed = LayerStyleJsonCodec.ParseDrawingInfo(layer.DrawingInfoJson, effectiveGeometry, EffectiveFields);
+                        draft.Drawing = reparsed.Model;
+                        draft.DrawingJsonError = reparsed.IsValidJson ? null : reparsed.ErrorMessage;
+                    }
+                    else
+                    {
+                        draft.Drawing.GeometryKind = classified;
+                    }
+                }
             }
 
             if (attrFields.Count > 0)

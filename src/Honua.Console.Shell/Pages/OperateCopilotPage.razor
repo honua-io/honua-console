@@ -329,6 +329,23 @@
                 }
             </div>
         }
+        if (SetupTasks.Count > 0)
+        {
+            <section class="operate-section" aria-labelledby="setup-tasks-heading" data-setup-tasks>
+                <div class="operate-section-heading">
+                    <div>
+                        <p class="console-kicker">Initial configuration</p>
+                        <h2 id="setup-tasks-heading">Setup tasks (@SetupTasks.Count)</h2>
+                    </div>
+                </div>
+                <div class="console-panel-grid">
+                    @foreach (var task in SetupTasks)
+                    {
+                        @FindingCard(task)
+                    }
+                </div>
+            </section>
+        }
         if (Notices.Count > 0)
         {
             <details class="console-panel" data-recent-notices>
@@ -356,7 +373,9 @@
 
     private IReadOnlyList<OpsFindingView> OpenFindings => (_findings ?? []).Where(finding => finding.IsOpen).ToArray();
 
-    private IReadOnlyList<OpsFindingView> Notices => (_findings ?? []).Where(finding => !finding.IsOpen).ToArray();
+    private IReadOnlyList<OpsFindingView> SetupTasks => (_findings ?? []).Where(finding => finding.IsSetupTask).ToArray();
+
+    private IReadOnlyList<OpsFindingView> Notices => (_findings ?? []).Where(finding => !finding.IsOpen && !finding.IsSetupTask).ToArray();
 
     private RenderFragment FindingCard(OpsFindingView finding) => @<OpsFindingCard Finding="finding"
                                                                        Autonomy="FindingAutonomyState(finding)"
