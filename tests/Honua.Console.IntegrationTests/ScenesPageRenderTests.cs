@@ -242,6 +242,21 @@ public sealed class ScenesPageRenderTests
     }
 
     [Fact]
+    public void PointCloudIngestNotAdvertised_EmptyCatalogDoesNotPointAtTheUpload()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton<IConsoleSceneClient>(new EmptySceneClient());
+        ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest([ConsoleCapabilityKeys.SceneCatalog]));
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+
+        var page = ctx.Render<OperateScenesPage>();
+
+        page.WaitForAssertion(() => Assert.Contains("No scenes published", page.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain("Ingest a LAS point cloud above", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PointCloudIngestNotAdvertised_HidesTheUploadButListsScenes()
     {
         using var ctx = new BunitContext();
@@ -255,6 +270,17 @@ public sealed class ScenesPageRenderTests
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-scenes-table]")));
         Assert.Contains("Point cloud upload is not available on this install", page.Markup, StringComparison.Ordinal);
         Assert.Empty(page.FindAll("[data-pointcloud-file]"));
+    }
+
+    private sealed class EmptySceneClient : IConsoleSceneClient
+    {
+        public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(SceneReadResult<SceneListResponse>.Ok(new SceneListResponse()));
+        public Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default)
+            => Task.FromResult<string?>(null);
+        public Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(
+            PointCloudIngestRequest request, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
     }
 
     private sealed class LateCapabilityManifest : IConsoleCapabilityManifest

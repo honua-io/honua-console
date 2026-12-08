@@ -205,7 +205,9 @@
         {
             <OperateSectionStatusPanel Heading="Scenes" Empty="true"
                 EmptyTitle="No scenes published"
-                EmptyMessage="The connected server has no renderable 3D scenes. Ingest a LAS point cloud above to create one." />
+                EmptyMessage="@(PointCloudUploadServed
+                    ? "The connected server has no renderable 3D scenes. Ingest a LAS point cloud above to create one."
+                    : "The connected server has no renderable 3D scenes.")" />
         }
         else
         {
