@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../admin-api';
 import { hasGovernedOperatorSession } from '../operator-session';
 import { SOURCE_DB, sourceConnectionBody } from '../source-db';
+import { serviceLayerIndexOf } from '../layer-identity';
 
 // Live e2e for the core admin workflow: data connection -> pick a datasource table -> publish a service
 // layer, then verify the output THREE independent ways (per the workflow goal):
@@ -253,18 +254,18 @@ test.describe('Operate · Publish layer workflow (live)', () => {
     test.slow();
     const base = admin.serverUrl;
     const headers = { 'X-API-Key': ADMIN_KEY, 'Content-Type': 'application/json' };
-    // Resolve the published layer's id instead of assuming it. Honua layer ids are GLOBAL — the
-    // FeatureServer exposes the very id the admin metadata API takes — so a literal 1 is right only
-    // when e2e_src_fs is the first layer ever published on this server. That holds on the console's
-    // own throwaway testbed and nowhere else: against a harness that seeded services of its own the
-    // PUTs below silently retargeted somebody else's layer and the read-back failed.
-    const fsMeta = await (await page.request.get(`${base}/rest/services/${SERVICE_NAME}/FeatureServer?f=json`, { headers })).json();
-    const publishedLayer = (fsMeta.layers ?? []).find((l: any) => l.name === LAYER_NAME) ?? (fsMeta.layers ?? [])[0];
-    expect(publishedLayer, `${SERVICE_NAME} should expose its published layer`).toBeTruthy();
-    const LID = publishedLayer.id;
+    // The admin metadata API takes the storage layer id; FeatureServer addresses the same layer by its index
+    // within the service. Resolve both from the publishing connection's listing instead of assuming either.
+    const conn = await admin.findConnectionByName(PUB_CONNECTION_NAME);
+    expect(conn, `publishing connection ${PUB_CONNECTION_NAME} should exist`).toBeTruthy();
+    const layers = await admin.listLayers(conn!.connectionId, SERVICE_NAME);
+    const publishedLayer = layers.find((l: any) => l.layerName === LAYER_NAME) ?? layers[0];
+    expect(publishedLayer, `${SERVICE_NAME} should list its published layer`).toBeTruthy();
+    const storageLayerId = publishedLayer.layerId;
+    const serviceLayerIndex = serviceLayerIndexOf(publishedLayer);
 
     // Author a UniqueValue renderer, a popupInfo template, and a (self-)relationship via the new admin setters.
-    await page.request.put(`${base}/api/v1/admin/metadata/layers/${LID}/drawing-info`, {
+    await page.request.put(`${base}/api/v1/admin/metadata/layers/${storageLayerId}/drawing-info`, {
       headers,
       data: {
         renderer: {
@@ -276,15 +277,15 @@ test.describe('Operate · Publish layer workflow (live)', () => {
         },
       },
     });
-    await page.request.put(`${base}/api/v1/admin/metadata/layers/${LID}/popup-info`, {
+    await page.request.put(`${base}/api/v1/admin/metadata/layers/${storageLayerId}/popup-info`, {
       headers,
       data: { title: '{name}', fieldInfos: [{ fieldName: 'name', label: 'Name', visible: true }] },
     });
-    const relationships = await page.request.put(`${base}/api/v1/admin/metadata/layers/${LID}/relationships`, {
+    const relationships = await page.request.put(`${base}/api/v1/admin/metadata/layers/${storageLayerId}/relationships`, {
       headers,
       data: {
         relationships: [
-          { id: 'rel0', name: 'self', relatedStorageLayerId: LID, role: 'origin', cardinality: 'one-to-many', originField: 'id', destinationField: 'id', esriRelationshipId: 7 },
+          { id: 'rel0', name: 'self', relatedStorageLayerId: storageLayerId, role: 'origin', cardinality: 'one-to-many', originField: 'id', destinationField: 'id', esriRelationshipId: 7 },
         ],
       },
     });
@@ -294,7 +295,7 @@ test.describe('Operate · Publish layer workflow (live)', () => {
     await expect
       .poll(
         async () => {
-          const r = await page.request.get(`${base}/rest/services/${SERVICE_NAME}/FeatureServer/${LID}?f=json`, { headers });
+          const r = await page.request.get(`${base}/rest/services/${SERVICE_NAME}/FeatureServer/${serviceLayerIndex}?f=json`, { headers });
           if (!r.ok()) return null;
           return (await r.json()).drawingInfo?.renderer?.type ?? null;
         },
@@ -302,7 +303,7 @@ test.describe('Operate · Publish layer workflow (live)', () => {
       )
       .toBe('uniqueValue');
 
-    const layer = await (await page.request.get(`${base}/rest/services/${SERVICE_NAME}/FeatureServer/${LID}?f=json`, { headers })).json();
+    const layer = await (await page.request.get(`${base}/rest/services/${SERVICE_NAME}/FeatureServer/${serviceLayerIndex}?f=json`, { headers })).json();
     expect(layer.popupInfo?.title, 'popupInfo emitted').toBe('{name}');
     expect((layer.relationships ?? []).length, 'relationship emitted').toBeGreaterThan(0);
   });

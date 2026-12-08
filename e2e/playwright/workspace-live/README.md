@@ -23,7 +23,7 @@ From `e2e/playwright`, set these inputs and run
   fail before sending a paid turn.
 - `HONUA_WORKSPACE_E2E_SERVICE`: an existing published service on the dedicated
   evaluation deployment.
-- `HONUA_WORKSPACE_E2E_LAYER`: its numeric layer id, containing renderable features.
+- `HONUA_WORKSPACE_E2E_LAYER`: its service layer index (the FeatureServer layer number), containing renderable features.
   At least one authorized string or numeric field must have two distinct values
   among the first twenty queried features for the thematic styling checks.
 

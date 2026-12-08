@@ -36,8 +36,8 @@ test.describe('Service types · connection publish (live)', () => {
     expect((catalog.services ?? []).some((s: any) => s.name === service), `catalog lists ${service}`).toBeTruthy();
 
     const fsMeta = await (await page.request.get(`${base}/rest/services/${service}/FeatureServer?f=json`, { headers: ADMIN_HEADERS })).json();
-    expect((fsMeta.layers ?? []).map((l: any) => l.id), `${service} exposes the seeded layer`).toContain(seeded.layerId);
-    const query = await (await page.request.get(`${base}/rest/services/${service}/FeatureServer/${seeded.layerId}/query?where=1%3D1&outFields=*&f=json`, { headers: ADMIN_HEADERS })).json();
+    expect((fsMeta.layers ?? []).map((l: any) => l.id), `${service} exposes the seeded layer`).toContain(seeded.serviceLayerIndex);
+    const query = await (await page.request.get(`${base}/rest/services/${service}/FeatureServer/${seeded.serviceLayerIndex}/query?where=1%3D1&outFields=*&f=json`, { headers: ADMIN_HEADERS })).json();
     expect(query.features?.length, 'live query returns the seeded features').toBe(3);
   });
 

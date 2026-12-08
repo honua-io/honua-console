@@ -199,6 +199,11 @@
                         <dd data-published-layer-id>@r.LayerId</dd>
                         <dt>Service</dt>
                         <dd data-published-service>@r.ServiceName</dd>
+                        @if (r.ServiceLayerIndex is { } serviceLayerIndex)
+                        {
+                            <dt>Service layer</dt>
+                            <dd data-published-service-layer-index>@serviceLayerIndex</dd>
+                        }
                         <dt>Endpoints</dt>
                         <dd><a href="@Nav.ToConsoleLinkHref($"/operate/services/{Uri.EscapeDataString(r.ServiceName ?? _serviceName)}/settings")">Open service settings &amp; endpoints</a></dd>
                         <dt>Geometry / SRID</dt>
