@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, request, type Page } from '@playwright/test';
-import { withLayerId } from '../layer-identity';
+import { serviceLayerIndexOf } from '../layer-identity';
 import { sourceConnectionBody } from '../source-db';
 import { accessibility, createRecipe, customerIdentity, identity, observeHealth, observeLifecycle, paintedFeatures, read, scrollForMilestone, serverUrl, signIn, sourceFor, type Draft } from '../studio-customer';
 
@@ -51,7 +51,7 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
       completed.push('publisher-auth');
       return session;
     });
-    const services: Array<{ service: string; layerId: number; title: string }> = [];
+    const services: Array<{ service: string; layerId: number; serviceLayerIndex: number; title: string }> = [];
     // Provision the private source connection as test infrastructure only. Neither customer import nor
     // publication uses this verifier's key, and the key is absent from the Console container.
     const verifier = await request.newContext({ baseURL: serverUrl,
@@ -106,7 +106,9 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
           await expect(page.getByRole('heading', { name: 'Layer published', exact: true })).toBeVisible();
           const layerId = Number(await page.locator('[data-published-layer-id]').textContent());
           expect(Number.isSafeInteger(layerId)).toBe(true);
-          const prefix = `/rest/services/${service}/FeatureServer/${layerId}`;
+          const serviceLayerIndex = Number(await page.locator('[data-published-service-layer-index]').textContent());
+          expect(Number.isSafeInteger(serviceLayerIndex)).toBe(true);
+          const prefix = `/rest/services/${service}/FeatureServer/${serviceLayerIndex}`;
           const metadataResponse = await verifier.get(`${prefix}?f=json`);
           expect(metadataResponse.ok()).toBe(true);
           const metadata = await metadataResponse.json();
@@ -141,7 +143,7 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
           expect(items.features.map((feature: any) => feature.properties.category).sort()).toEqual(['east', 'west']);
           expect(items.features.map((feature: any) => feature.properties.population).sort((a: number, b: number) => a - b)).toEqual([10, 20]);
           expect(items.features.map((feature: any) => feature.properties.rating).sort()).toEqual([1.5, 2.5]);
-          services.push({ service, layerId, title });
+          services.push({ service, layerId, serviceLayerIndex, title });
           completed.push(`import-publish-${file}`);
         });
       }
@@ -209,7 +211,7 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
     await page.goto('/studio');
     await expect(page.locator('[data-studio-status]')).toContainText('Connected to');
     const packageKey = `customer-map-${nonce()}`;
-    const source = await sourceFor(page, services[0].service, services[0].layerId);
+    const source = await sourceFor(page, services[0].service, services[0].serviceLayerIndex);
     await observeLifecycle(page);
     await createRecipe(page, source!.id, packageKey);
     await accessibility(page, info, 'recipe-map');
@@ -400,7 +402,7 @@ test('fresh install publisher imports, authors, saves and reopens a map', async 
         const render = async (name: string, negative?: 'swapped' | 'empty') => {
           const uniqueValueInfos = negative === 'swapped'
             ? rules.map((rule, index) => ({ ...rule, symbol: rules[1 - index].symbol })) : rules;
-          const dynamicLayers = [{ id: 0, source: { type: 'mapLayer', mapLayerId: services[0].layerId },
+          const dynamicLayers = [{ id: 0, source: { type: 'mapLayer', mapLayerId: services[0].serviceLayerIndex },
             ...(negative === 'empty' ? { definitionExpression: '1=0' } : {}),
             drawingInfo: { renderer: { type: 'uniqueValue', field1: expression[1][1],
               defaultSymbol: symbol(expression[6]), uniqueValueInfos } } }];
@@ -598,7 +600,7 @@ test('widget transport control: real recipe table and filter use the host sessio
         geometryColumn: 'geom', primaryKey: 'id', srid: 4326,
       } });
       expect(publication.status()).toBe(201);
-      layerId = withLayerId((await publication.json()).data).layerId;
+      layerId = serviceLayerIndexOf((await publication.json()).data);
     }
     const features = await verifier.get(`/rest/services/${service}/FeatureServer/${layerId}/query?where=1%3D1&outFields=*&f=json`);
     expect(features.status()).toBe(200);
@@ -710,7 +712,7 @@ test('import typing control: published GeoJSON retains scalar attribute fields',
       schema: physical.schema, table: physical.table, layerName: 'Typed imported regions', serviceName: service, enabled: true,
     } });
     expect(publication.status()).toBe(201);
-    const layerId = withLayerId((await publication.json()).data).layerId;
+    const layerId = serviceLayerIndexOf((await publication.json()).data);
     const metadataResponse = await verifier.get(`/rest/services/${service}/FeatureServer/${layerId}?f=json`);
     expect(metadataResponse.status()).toBe(200);
     const metadata = await metadataResponse.json();
