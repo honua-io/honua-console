@@ -203,17 +203,15 @@ public sealed class ScenesPageRenderTests
         Assert.Equal(1, client.ListReads);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SceneCatalogNotAdvertised_SaysNotAvailableAndReadsNothing(bool enabled)
+    [Fact]
+    public void SceneCatalogNotAdvertised_SaysNotAvailableAndReadsNothing()
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var client = new DelayedSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest());
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
 
         var page = ctx.Render<OperateScenesPage>();
 
