@@ -18,6 +18,7 @@ public sealed class ScenesPageRenderTests
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         ctx.Services.AddSingleton<NavigationManager>(new MountedNavigationManager("/console/", "operate"));
         var page = ctx.Render<OperateScenesPage>();
@@ -41,6 +42,7 @@ public sealed class ScenesPageRenderTests
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         var registry = new ConsoleAgentContextRegistry();
         ctx.Services.AddSingleton(registry);
@@ -63,6 +65,7 @@ public sealed class ScenesPageRenderTests
         using var ctx = new Bunit.BunitContext();
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
 
         var page = ctx.Render<OperateScenesPage>();
 
@@ -90,6 +93,7 @@ public sealed class ScenesPageRenderTests
         // component keeps its schematic placeholder (the no-mock contract).
         ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
 
         var page = ctx.Render<OperateScenesPage>(parameters =>
             parameters.Add(p => p.SceneId, "demo-pointcloud"));
@@ -110,6 +114,7 @@ public sealed class ScenesPageRenderTests
         using var ctx = new Bunit.BunitContext();
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         ctx.Services.AddSingleton<IConsoleSceneClient, UnsupportedConsoleSceneClient>();
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
 
         var page = ctx.Render<OperateScenesPage>();
 
@@ -127,6 +132,7 @@ public sealed class ScenesPageRenderTests
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         var registry = new ConsoleAgentContextRegistry();
         ctx.Services.AddSingleton(registry);
@@ -154,6 +160,7 @@ public sealed class ScenesPageRenderTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var client = new DelayedSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         var page = ctx.Render<OperateScenesPage>();
         page.Find("[data-pointcloud-display-name]").Change("Survey");
@@ -182,6 +189,7 @@ public sealed class ScenesPageRenderTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var client = new DelayedSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var page = ctx.Render<OperateScenesPage>();
         page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("LAS sample", "survey.las"));
@@ -193,6 +201,41 @@ public sealed class ScenesPageRenderTests
         await pending;
 
         Assert.Equal(1, client.ListReads);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SceneCatalogNotAdvertised_SaysNotAvailableAndReadsNothing(bool enabled)
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var client = new DelayedSceneClient();
+        ctx.Services.AddSingleton<IConsoleSceneClient>(client);
+        ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest());
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+
+        var page = ctx.Render<OperateScenesPage>();
+
+        Assert.Contains("3D scenes are not available on this install", page.Markup, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("[data-pointcloud-file]"));
+        Assert.Equal(0, client.ListReads);
+    }
+
+    [Fact]
+    public void PointCloudIngestNotAdvertised_HidesTheUploadButListsScenes()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
+        ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest([ConsoleCapabilityKeys.SceneCatalog]));
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+
+        var page = ctx.Render<OperateScenesPage>();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-scenes-table]")));
+        Assert.Contains("Point cloud upload is not available on this install", page.Markup, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("[data-pointcloud-file]"));
     }
 
     private sealed class DelayedSceneClient : IConsoleSceneClient

@@ -8,10 +8,15 @@
 @using Microsoft.AspNetCore.Components.Forms
 @inject NavigationManager Navigation
 @inject IConsoleSceneClient Scenes
+@inject IConsoleCapabilityManifest Capabilities
 @inject IServiceProvider ServiceProvider
 
 <ConsoleAgentContext Context="@AgentContext" />
 
+<ConsoleCapabilityGate Capability="@ConsoleCapabilityKeys.SceneCatalog"
+                       Kicker="Not available"
+                       Title="3D scenes are not available on this install"
+                       Message="The connected server does not serve 3D scenes, so there is nothing to browse or upload here.">
 <section class="console-page" data-scenes-page>
     @if (V4Enabled)
     {
@@ -49,7 +54,12 @@
     }
 
     @* ---- Ingest a LAS point cloud ---- *@
-    @if (V4Enabled)
+    @if (!PointCloudUploadServed)
+    {
+        <ConsoleStateView HeadingLevel="2" Kind="unsupported" Title="Point cloud upload is not available on this install"
+                          Message="The connected server does not accept point cloud files." />
+    }
+    else if (V4Enabled)
         {
             <div class="console-section" data-pointcloud-ingest>
                 <ConsolePanel Title="Ingest a point cloud" HeadingId="scene-ingest-heading">@IngestContent</ConsolePanel>
@@ -78,6 +88,7 @@
             </section>
         }
 </section>
+</ConsoleCapabilityGate>
 
 @code {
     private ConsoleAgentPageContext AgentContext => new()
@@ -92,6 +103,8 @@
     };
 
     private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
+
+    private bool PointCloudUploadServed => Capabilities.IsAdvertised(ConsoleCapabilityKeys.ScenePointCloudIngest);
 
     private RenderFragment SceneViewerContent => @<div>
 <div class="console-detail-actions">
@@ -252,8 +265,26 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Capabilities.Changed += OnCapabilitiesChanged;
+        await LoadScenesWhenServedAsync().ConfigureAwait(false);
+    }
+
+    // The capability manifest can arrive after the page; scenes are read only once the server advertises them.
+    private async Task LoadScenesWhenServedAsync()
+    {
+        if (_disposed || _scenes is not null || !Capabilities.IsAdvertised(ConsoleCapabilityKeys.SceneCatalog))
+        {
+            return;
+        }
+
         _scenes = await Scenes.ListScenesAsync().ConfigureAwait(false);
     }
+
+    private void OnCapabilitiesChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadScenesWhenServedAsync().ConfigureAwait(false);
+        if (!_disposed) StateHasChanged();
+    });
 
     protected override async Task OnParametersSetAsync()
     {
@@ -363,6 +394,7 @@
     {
         _disposed = true;
         _viewerGeneration++;
+        Capabilities.Changed -= OnCapabilitiesChanged;
     }
 
     private static OperateSectionStatus MapStatus(SceneReadStatus status) => status switch
