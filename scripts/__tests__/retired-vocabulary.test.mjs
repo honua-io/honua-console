@@ -31,6 +31,11 @@ const RULES = [
   },
   { id: "domain-slot", expression: /\b(?:publication|layer|service|FeatureServer) slots?\b/iu, use: "Layer or endpoint" },
   { id: "tenant-label", expression: /Label="Tenant"|<dt>Tenant<\/dt>/u, use: "no tenant surface in a single-tenant UI" },
+  {
+    id: "release-tier-label",
+    expression: /\bpreview features?\b|\bin this preview\b|\bopt-in preview\b|\(off by default\)|\bis experimental\b/iu,
+    use: "plain text: the feature, what it does, that it is not turned on, and the setting that turns it on",
+  },
 ];
 
 // Exact exceptions: source-format readers that must name the foreign format, and wire literals.
@@ -81,6 +86,9 @@ test("retired phrases are caught and protocol or agent words are not", () => {
     "queryable through its FeatureServer slot.",
     'ContextRow Label="Tenant"',
     "public sealed record ConsoleMapPackage",
+    'OptInTitle="Disconnected sync review — Preview Feature (off by default)"',
+    "<p>Saving and proposals are unavailable in this preview.</p>",
+    "The conversation import task is experimental.",
   ];
   for (const line of caught) {
     assert.notDeepEqual(findRetiredVocabulary("src/Honua.Console.Shell/Pages/X.razor", line), [], line);
@@ -90,6 +98,8 @@ test("retired phrases are caught and protocol or agent words are not", () => {
     "Coordinate projection EPSG:3857",
     "honua.map-package.v1",
     "Available slots",
+    "<h3>Preview</h3>",
+    "Interactive Form Preview",
   ];
   for (const line of kept) {
     assert.deepEqual(findRetiredVocabulary("src/Honua.Console.Shell/Pages/X.razor", line), [], line);
