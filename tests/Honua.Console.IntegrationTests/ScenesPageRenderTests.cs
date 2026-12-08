@@ -223,6 +223,27 @@ public sealed class ScenesPageRenderTests
     }
 
     [Fact]
+    public void SceneCatalogAdvertisedAfterRender_ListsScenesOnce()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var client = new DelayedSceneClient();
+        var capabilities = new LateCapabilityManifest();
+        ctx.Services.AddSingleton<IConsoleSceneClient>(client);
+        ctx.Services.AddSingleton<IConsoleCapabilityManifest>(capabilities);
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        var page = ctx.Render<OperateScenesPage>();
+        Assert.Equal(0, client.ListReads);
+
+        capabilities.Advertise(ConsoleCapabilityKeys.SceneCatalog);
+        capabilities.Advertise(ConsoleCapabilityKeys.ScenePointCloudIngest);
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-scenes-table]")));
+        Assert.NotEmpty(page.FindAll("[data-pointcloud-file]"));
+        Assert.Equal(1, client.ListReads);
+    }
+
+    [Fact]
     public void PointCloudIngestNotAdvertised_HidesTheUploadButListsScenes()
     {
         using var ctx = new BunitContext();
@@ -236,6 +257,19 @@ public sealed class ScenesPageRenderTests
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-scenes-table]")));
         Assert.Contains("Point cloud upload is not available on this install", page.Markup, StringComparison.Ordinal);
         Assert.Empty(page.FindAll("[data-pointcloud-file]"));
+    }
+
+    private sealed class LateCapabilityManifest : IConsoleCapabilityManifest
+    {
+        private readonly HashSet<string> _advertised = new(StringComparer.Ordinal);
+        public event Action? Changed;
+        public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public bool IsAdvertised(string capabilityKey) => _advertised.Contains(capabilityKey);
+        public void Advertise(string capabilityKey)
+        {
+            _advertised.Add(capabilityKey);
+            Changed?.Invoke();
+        }
     }
 
     private sealed class DelayedSceneClient : IConsoleSceneClient

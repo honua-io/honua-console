@@ -248,6 +248,7 @@
     public string? SceneId { get; set; }
 
     private SceneReadResult<SceneListResponse>? _scenes;
+    private Task? _sceneDiscovery;
     private SceneReadResult<PointCloudIngestResult>? _ingestResult;
     private string? _viewerTilesetUrl;
     // Active environment profile id the scene proxy URL is pinned to.
@@ -269,20 +270,21 @@
         await LoadScenesWhenServedAsync().ConfigureAwait(false);
     }
 
-    // The capability manifest can arrive after the page; scenes are read only once the server advertises them.
-    private async Task LoadScenesWhenServedAsync()
+    private Task LoadScenesWhenServedAsync()
     {
-        if (_disposed || _scenes is not null || !Capabilities.IsAdvertised(ConsoleCapabilityKeys.SceneCatalog))
+        if (_disposed || !Capabilities.IsAdvertised(ConsoleCapabilityKeys.SceneCatalog))
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _scenes = await Scenes.ListScenesAsync().ConfigureAwait(false);
+        return _sceneDiscovery ??= ReadScenesAsync();
     }
+
+    private async Task ReadScenesAsync() => _scenes = await Scenes.ListScenesAsync().ConfigureAwait(false);
 
     private void OnCapabilitiesChanged() => _ = InvokeAsync(async () =>
     {
-        await LoadScenesWhenServedAsync().ConfigureAwait(false);
+        await LoadScenesWhenServedAsync();
         if (!_disposed) StateHasChanged();
     });
 
