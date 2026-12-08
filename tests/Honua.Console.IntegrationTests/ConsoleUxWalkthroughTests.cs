@@ -98,7 +98,7 @@ public sealed class ConsoleUxWalkthroughTests
         var manifest = await CreateOptInDisabledManifestAsync();
         Assert.False(manifest.IsAdvertised(ConsoleCapabilityKeys.RealtimeAlerting));
         Assert.True(manifest.IsOptInDisabled(ConsoleCapabilityKeys.RealtimeAlerting));
-        Assert.True(manifest.IsOptInDisabled(ConsoleCapabilityKeys.CrossEnvironmentPromotion));
+        Assert.True(((IConsoleCapabilityManifest)manifest).IsTurnedOffByConfiguration(ConsoleCapabilityKeys.CrossEnvironmentPromotion));
 
         await using var ctx = new BunitContext();
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(manifest);
@@ -115,8 +115,10 @@ public sealed class ConsoleUxWalkthroughTests
         Assert.DoesNotContain("Preview · Off", nav.Markup, StringComparison.Ordinal);
 
         var alertsPage = ctx.Render<OperateAlertRulesPage>();
-        Assert.DoesNotContain("Preview feature", alertsPage.Markup, StringComparison.Ordinal);
-        Assert.Contains("alerts.geofence", alertsPage.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("preview feature", alertsPage.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Alert rules are not turned on", alertsPage.Markup, StringComparison.Ordinal);
+        Assert.Contains("not turned on for this install", alertsPage.Markup, StringComparison.Ordinal);
+        Assert.Contains("Capabilities:Experimental:alerts.geofence:Enabled", alertsPage.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Unsupported by this server", alertsPage.Markup, StringComparison.Ordinal);
 
         var alertsPanel = ctx.Render<OperationsAlertsPanel>();
@@ -194,8 +196,8 @@ public sealed class ConsoleUxWalkthroughTests
             Bound = true,
             Descriptors =
             [
-                new CapabilityDescriptor { Id = "alerts.geofence", Available = false, Supported = true, ReasonCode = "opt-in-disabled", OptInRequired = true, Lifecycle = "Preview" },
-                new CapabilityDescriptor { Id = "gitops.release-manifest", Available = false, Supported = true, ReasonCode = "opt-in-disabled", OptInRequired = true, Lifecycle = "Preview" },
+                new CapabilityDescriptor { Id = "alerts.geofence", Available = false, Supported = true, ReasonCode = "experimental-disabled", OptInRequired = true, Lifecycle = "preview" },
+                new CapabilityDescriptor { Id = "gitops.release-manifest", Available = false, Supported = true, ReasonCode = "disabled-by-configuration", OptInRequired = false, Lifecycle = "implemented" },
             ]
         }));
         await manifest.RefreshAsync();

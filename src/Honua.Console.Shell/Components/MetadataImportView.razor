@@ -35,12 +35,12 @@
             {
                 <ul>@foreach (var unmapped in Import.Unmapped) { <li><code>@unmapped.SourcePath</code><p>@unmapped.Content</p><p>@unmapped.Reason</p></li> }</ul>
             }
-            <p>No original attachment is stored in this preview.</p>
+            <p>The original attachment is not stored.</p>
         </section>
         <div class="metadata-save-bar">
             <p role="status">@Import.Rows.Count(Selected) of @Import.Rows.Count mapped fields selected · nothing imported or proposed</p>
             <button type="button" class="console-button console-button-secondary" data-import-reset disabled="@(!IsDirty)" @onclick="Reset">Reset local selection</button>
-            <p>Import and proposals are unavailable in this preview.</p>
+            <p>The Console cannot import or propose these fields yet.</p>
         </div>
     }
 </div>

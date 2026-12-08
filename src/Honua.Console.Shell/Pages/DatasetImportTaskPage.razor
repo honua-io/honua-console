@@ -28,7 +28,7 @@ else if (V4Enabled)
 {
     <section class="console-page">
         <ConsolePageHeading Title="Import a file">
-            <ChildContent>@ExperimentalNotice</ChildContent>
+            <ChildContent>@FileImportNotice</ChildContent>
             <Actions>@FileImportLink</Actions>
         </ConsolePageHeading>
     </section>
@@ -37,7 +37,7 @@ else
 {
     <section class="console-page">
         <h1>Import a file</h1>
-        @ExperimentalNotice
+        @FileImportNotice
         @FileImportLink
     </section>
 }
@@ -45,8 +45,8 @@ else
 @code {
     private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
 
-    private RenderFragment ExperimentalNotice =>
-        @<p>The conversation import task is experimental. Use file import to preview the coordinate system and import a dataset.</p>;
+    private RenderFragment FileImportNotice =>
+        @<p>No conversation import task is open. Use file import to preview the coordinate system and import a dataset.</p>;
 
     private RenderFragment FileImportLink =>
         @<a class="console-button" href="@Nav.ToConsoleHref("/operate/resources/import")">Open file import</a>;

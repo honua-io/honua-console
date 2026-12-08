@@ -58,7 +58,7 @@
         <div class="metadata-save-bar">
             <p role="status">@(IsDirty ? "Unsaved local changes · nothing saved or proposed" : "Local fields unchanged")</p>
             <button type="button" class="console-button console-button-secondary" data-metadata-discard disabled="@(!IsDirty)" @onclick="Discard">Discard local edits</button>
-            <p>Saving and proposals are unavailable in this preview.</p>
+            <p>The Console cannot save or propose metadata changes yet.</p>
         </div>
     }
 </div>

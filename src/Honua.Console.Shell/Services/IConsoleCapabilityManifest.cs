@@ -18,6 +18,21 @@ public interface IConsoleCapabilityManifest
     // True when the connected server reports the capability as opt-in and currently disabled.
     bool IsOptInDisabled(string capabilityKey) =>
         GetDescriptor(capabilityKey) is { Available: false, OptInRequired: true };
+
+    // True when the server reports the capability off because its configuration does not turn it on.
+    bool IsTurnedOffByConfiguration(string capabilityKey) =>
+        GetDescriptor(capabilityKey) is
+        {
+            Available: false,
+            ReasonCode: ConsoleCapabilityReasonCodes.DisabledByConfiguration or ConsoleCapabilityReasonCodes.ExperimentalDisabled
+        };
+}
+
+public static class ConsoleCapabilityReasonCodes
+{
+    public const string DisabledByConfiguration = "disabled-by-configuration";
+
+    public const string ExperimentalDisabled = "experimental-disabled";
 }
 
 public static class ConsoleCapabilityKeys

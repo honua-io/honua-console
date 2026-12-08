@@ -11,7 +11,7 @@ Server-backed Console gates consume `GET /api/v1/capabilities/manifest` through
 `Honua.Sdk.Studio`. They use the connected operator's server binding and require
 both `supported` and `available` on the mapped predicate. This enforces the
 2026.1 promise that Console agrees with the server's runtime availability,
-including Preview opt-ins.
+including features that are off by default.
 
 | Console key | Server predicate |
 | --- | --- |
@@ -25,9 +25,11 @@ including Preview opt-ins.
 `persistent-catalog` gates Catalog, Share, open-data and the catalog map viewer: until the server keeps
 that content across restarts, those routes point to Data & Layers and stay out of the navigation.
 
-Opt-in Preview features — such as Geofence Alerts (`alerts.geofence`) — are off
-by default in 2026.1-rc.2. When disabled on the server, Console displays a clear
-Preview / opt-in status rather than treating the surface as missing or broken.
+Some features, such as geofence alerts (`alerts.geofence`), are off by default.
+Console hides them from the navigation. When the server reports one off with
+reason `experimental-disabled` or `disabled-by-configuration`, its page opened by URL names the feature,
+says what it does and gives the server setting that turns it on
+(`ConsoleFeatureOffNotices`), rather than treating the surface as missing or broken.
 Geoprocessing services (`GPServer` and OGC API - Processes) are non-layer
 services that expose executable processes/tasks rather than feature layers.
 

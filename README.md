@@ -40,10 +40,9 @@ lands here. Honest signal on maturity:
   conversation. `honua-studio` is its active editor dependency, not a separate product to launch.
   Legacy standalone generated-package builder routes provide direct workspace guidance; capability flags
   cannot restore them. Real operations, automation and Processes authoring remain available.
-- **Realtime alerting is an opt-in Preview feature.** Operate jobs and events
-  are first-release floor; geofence alerting (`alerts.geofence`) is off by
-  default in 2026.1-rc.2 and displays a Preview status until explicitly enabled
-  on the bound server.
+- **Realtime alerting is off by default.** Operate jobs and events are always
+  on; geofence alerting (`alerts.geofence`) stays out of the navigation until the
+  bound server turns it on, and its pages opened by URL say how to turn it on.
 - **Geoprocessing services expose processes, not feature layers.** `GPServer`
   and OGC API - Processes services display their executable tasks/processes
   rather than feature-layer tables.

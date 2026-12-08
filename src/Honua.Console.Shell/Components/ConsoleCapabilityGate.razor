@@ -19,35 +19,24 @@ else
     private const string DefaultKicker = "Not in this release";
     private bool _disposed;
 
-    private bool IsOptInDisabled => Capabilities.IsOptInDisabled(Capability);
+    private bool IsTurnedOff => Capabilities.IsTurnedOffByConfiguration(Capability);
 
     private string ResolvedKicker =>
-        IsOptInDisabled && string.Equals(Kicker, DefaultKicker, StringComparison.Ordinal)
+        IsTurnedOff && string.Equals(Kicker, DefaultKicker, StringComparison.Ordinal)
             ? "Feature unavailable"
             : Kicker;
 
-    private string ResolvedTitle =>
-        IsOptInDisabled && !string.IsNullOrWhiteSpace(OptInTitle)
-            ? OptInTitle
-            : Title;
+    private ConsoleFeatureOffNotice FeatureOffNotice => ConsoleFeatureOffNotices.For(Capability);
 
-    private string ResolvedMessage =>
-        IsOptInDisabled
-            ? (!string.IsNullOrWhiteSpace(OptInMessage) ? OptInMessage : DefaultOptInMessage())
-            : Message;
+    private string ResolvedTitle => IsTurnedOff ? FeatureOffNotice.Title : Title;
+
+    private string ResolvedMessage => IsTurnedOff ? FeatureOffNotice.Message : Message;
 
     private string? ResolvedActionHref =>
-        !string.IsNullOrWhiteSpace(ActionHref) ? ActionHref : IsOptInDisabled ? "/operate" : null;
+        !string.IsNullOrWhiteSpace(ActionHref) ? ActionHref : IsTurnedOff ? "/operate" : null;
 
     private string? ResolvedActionLabel =>
-        !string.IsNullOrWhiteSpace(ActionLabel) ? ActionLabel : IsOptInDisabled ? "Back to Operate" : null;
-
-    private string DefaultOptInMessage()
-    {
-        var serverKey = Honua.Console.Shell.Services.ConsoleCapabilityKeys.ServerKey(Capability);
-        var keyHint = string.IsNullOrWhiteSpace(serverKey) ? Capability : serverKey;
-        return $"This feature is turned off on the connected server. Ask an administrator to enable \"{keyHint}\" in the server configuration, then refresh to use it here.";
-    }
+        !string.IsNullOrWhiteSpace(ActionLabel) ? ActionLabel : IsTurnedOff ? "Back to Operate" : null;
 
     protected override void OnInitialized() => Capabilities.Changed += OnCapabilitiesChanged;
 
@@ -77,12 +66,6 @@ else
 
     [Parameter]
     public string Title { get; set; } = "Capability not available in this release";
-
-    [Parameter]
-    public string? OptInTitle { get; set; }
-
-    [Parameter]
-    public string? OptInMessage { get; set; }
 
     [Parameter]
     public string? ActionHref { get; set; }
