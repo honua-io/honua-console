@@ -60,6 +60,21 @@ public sealed class ApprovalInboxTests
         Assert.Null(ApprovalInboxPresentation.DisplayName("Lee Park", null));
     }
 
+    [Fact]
+    public void DevOpsSummary_NamesTheRequesterAndAgentByTheirReportedIdentities()
+    {
+        var summary = ConsoleDevOpsProposalNormalization.MapSummary(new GitOpsProposalBridgeWire
+        {
+            ProposalId = "gitops-1",
+            Requester = "lee@example.org",
+            Agent = "honua-devops",
+        });
+
+        Assert.Equal("lee@example.org", summary.RequestedByName);
+        Assert.Equal("honua-devops", summary.RequestedByAgentName);
+        Assert.Equal(new ApprovalRequester("honua-devops", "Agent · on behalf of lee@example.org"), ApprovalInboxPresentation.Requester(summary));
+    }
+
     [Theory]
     [InlineData("DataImport", ConsoleProposalKind.DataImport)]
     [InlineData("ImportDataset", ConsoleProposalKind.DataImport)]

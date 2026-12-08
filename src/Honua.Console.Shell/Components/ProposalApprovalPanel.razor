@@ -15,6 +15,7 @@
     var supportInitiated = ConsoleProposalPresentation.IsSupportAgentInitiated(detail);
     var cveIds = ConsoleProposalPresentation.ExtractCveIdentifiers(detail);
     var pinnedDigests = ConsoleProposalPresentation.ExtractPinnedImageDigests(detail);
+    var actors = ProposalActors(detail);
     var isUrgentCvePatch = cveIds.Count > 0 || pinnedDigests.Count > 0;
 
     <section class="console-panel proposal-approval-panel @cardVariant"
@@ -82,20 +83,10 @@
                     @ConsoleProposalPresentation.RiskLabel(detail.RiskLevel)
                 </span>
             </dd>
-            @if (ApprovalInboxPresentation.DisplayName(detail.RequestedByName, detail.RequestedBy) is { } requestedBy)
+            @foreach (var actor in actors)
             {
-                <dt>Requested by</dt>
-                <dd data-proposal-requested-by>@requestedBy</dd>
-            }
-            @if (ApprovalInboxPresentation.DisplayName(detail.RequestedByAgentName, detail.RequestedByAgent) is { } agent)
-            {
-                <dt>Agent</dt>
-                <dd data-proposal-agent>@agent</dd>
-            }
-            @if (ApprovalInboxPresentation.DisplayName(detail.ResolvedByName, detail.ResolvedBy) is { } resolvedBy)
-            {
-                <dt>Resolved by</dt>
-                <dd data-proposal-resolved-by>@resolvedBy</dd>
+                <dt>@actor.Role</dt>
+                <dd @attributes="MarkerAttributes(actor.MarkerAttribute)">@ApprovalInboxPresentation.DisplayName(actor.Name, actor.ActorId)</dd>
             }
             @if (!string.IsNullOrWhiteSpace(detail.ResolutionReason))
             {
@@ -108,15 +99,15 @@
                 <dd><CorrelationIdChip Value="@detail.ExecutionOperationId" Kind="CorrelationIdKind.OperationId" /></dd>
             }
         </dl>
-        @if (ActorIds(detail) is { Count: > 0 } actorIds)
+        @if (actors.Count > 0)
         {
             <details class="proposal-approval-actor-ids" data-proposal-actor-ids>
                 <summary>Identifiers</summary>
                 <dl class="console-definition-list">
-                    @foreach (var (label, actorId) in actorIds)
+                    @foreach (var actor in actors)
                     {
-                        <dt>@label</dt>
-                        <dd class="console-mono">@actorId</dd>
+                        <dt>@actor.Role</dt>
+                        <dd class="console-mono">@actor.ActorId</dd>
                     }
                 </dl>
             </details>
@@ -387,16 +378,19 @@
     [Parameter, EditorRequired]
     public required string ProposalId { get; set; }
 
-    private static IReadOnlyList<(string Label, string ActorId)> ActorIds(ConsoleProposalDetail detail) =>
-        new (string Label, string? ActorId)[]
+    private static IReadOnlyList<(string Role, string MarkerAttribute, string? Name, string ActorId)> ProposalActors(ConsoleProposalDetail detail) =>
+        new (string Role, string MarkerAttribute, string? Name, string? ActorId)[]
             {
-                ("Requested by", detail.RequestedBy),
-                ("Agent", detail.RequestedByAgent),
-                ("Resolved by", detail.ResolvedBy),
+                ("Requested by", "data-proposal-requested-by", detail.RequestedByName, detail.RequestedBy),
+                ("Agent", "data-proposal-agent", detail.RequestedByAgentName, detail.RequestedByAgent),
+                ("Resolved by", "data-proposal-resolved-by", detail.ResolvedByName, detail.ResolvedBy),
             }
             .Where(entry => !string.IsNullOrWhiteSpace(entry.ActorId))
-            .Select(entry => (entry.Label, entry.ActorId!))
+            .Select(entry => (entry.Role, entry.MarkerAttribute, entry.Name, entry.ActorId!))
             .ToArray();
+
+    private static IReadOnlyDictionary<string, object> MarkerAttributes(string attribute) =>
+        new Dictionary<string, object> { [attribute] = true };
 
     [Parameter]
     public int ReloadToken { get; set; }
