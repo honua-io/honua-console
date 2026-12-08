@@ -17,6 +17,7 @@ public sealed class SceneIngestRequestRenderTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var client = new RecordingSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = false });
         var page = ctx.Render<OperateScenesPage>();
         page.Find("[data-pointcloud-display-name]").Change("Original survey");
@@ -53,6 +54,7 @@ public sealed class SceneIngestRequestRenderTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var client = new RecordingSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var page = ctx.Render<OperateScenesPage>();
         var file = new DeferredFile();
