@@ -255,9 +255,9 @@
                                         <span class="approval-inbox-row-summary">@item.Proposal.Summary</span>
                                         <span class="console-muted approval-inbox-row-sub">
                                             <span class="console-mono">@item.ProposalId</span>
-                                            @if (!string.IsNullOrWhiteSpace(item.Proposal.RequestedBy))
+                                            @if (ApprovalInboxPresentation.DisplayName(item.Proposal.RequestedByName, item.Proposal.RequestedBy) is { } requestedBy)
                                             {
-                                                <text> &middot; @item.Proposal.RequestedBy</text>
+                                                <text> &middot; @requestedBy</text>
                                             }
                                         </span>
                                     </button>

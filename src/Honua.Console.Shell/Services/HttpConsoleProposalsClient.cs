@@ -405,6 +405,8 @@ public sealed class HttpConsoleProposalsClient : IConsoleProposalsClient
         CreatedAt: wire.CreatedAt,
         UpdatedAt: wire.UpdatedAt)
     {
+        RequestedByName = wire.RequestedByName,
+        RequestedByAgentName = wire.RequestedByAgentName,
         FindingId = wire.FindingId,
         AutonomyRule = wire.AutonomyRule,
         ActionDiscriminator = wire.ActionDiscriminator,
@@ -441,6 +443,9 @@ public sealed class HttpConsoleProposalsClient : IConsoleProposalsClient
         RequiresReproposal = wire.RequiresReproposal,
         ApprovalRemediation = wire.ApprovalRemediation,
         ExecutionPayload = FormatExecutionPayload(wire.ExecutionPayload),
+        RequestedByName = wire.RequestedByName,
+        RequestedByAgentName = wire.RequestedByAgentName,
+        ResolvedByName = wire.ResolvedByName,
     };
 
     internal static string? FormatExecutionPayload(JsonElement? payload)
@@ -533,6 +538,8 @@ public sealed record ProposalSummaryWire
     public string? Status { get; init; }
     public string? RequestedBy { get; init; }
     public string? RequestedByAgent { get; init; }
+    public string? RequestedByName { get; init; }
+    public string? RequestedByAgentName { get; init; }
     public string? Summary { get; init; }
     public string? RiskLevel { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
@@ -558,6 +565,8 @@ public sealed record ProposalDetailWire
     public string? Status { get; init; }
     public string? RequestedBy { get; init; }
     public string? RequestedByAgent { get; init; }
+    public string? RequestedByName { get; init; }
+    public string? RequestedByAgentName { get; init; }
     public string? Summary { get; init; }
     public IReadOnlyList<string>? Diff { get; init; }
     public IReadOnlyList<string>? DryRun { get; init; }
@@ -566,6 +575,7 @@ public sealed record ProposalDetailWire
     public IReadOnlyList<string>? Warnings { get; init; }
     public string? GuardrailTier { get; init; }
     public string? ResolvedBy { get; init; }
+    public string? ResolvedByName { get; init; }
     public string? ResolutionReason { get; init; }
     public string? ExecutionOperationId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

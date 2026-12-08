@@ -82,20 +82,20 @@
                     @ConsoleProposalPresentation.RiskLabel(detail.RiskLevel)
                 </span>
             </dd>
-            @if (!string.IsNullOrWhiteSpace(detail.RequestedBy))
+            @if (ApprovalInboxPresentation.DisplayName(detail.RequestedByName, detail.RequestedBy) is { } requestedBy)
             {
                 <dt>Requested by</dt>
-                <dd>@detail.RequestedBy</dd>
+                <dd data-proposal-requested-by>@requestedBy</dd>
             }
-            @if (!string.IsNullOrWhiteSpace(detail.RequestedByAgent))
+            @if (ApprovalInboxPresentation.DisplayName(detail.RequestedByAgentName, detail.RequestedByAgent) is { } agent)
             {
                 <dt>Agent</dt>
-                <dd class="console-mono">@detail.RequestedByAgent</dd>
+                <dd data-proposal-agent>@agent</dd>
             }
-            @if (!string.IsNullOrWhiteSpace(detail.ResolvedBy))
+            @if (ApprovalInboxPresentation.DisplayName(detail.ResolvedByName, detail.ResolvedBy) is { } resolvedBy)
             {
                 <dt>Resolved by</dt>
-                <dd>@detail.ResolvedBy</dd>
+                <dd data-proposal-resolved-by>@resolvedBy</dd>
             }
             @if (!string.IsNullOrWhiteSpace(detail.ResolutionReason))
             {
@@ -108,6 +108,19 @@
                 <dd><CorrelationIdChip Value="@detail.ExecutionOperationId" Kind="CorrelationIdKind.OperationId" /></dd>
             }
         </dl>
+        @if (ActorIds(detail) is { Count: > 0 } actorIds)
+        {
+            <details class="proposal-approval-actor-ids" data-proposal-actor-ids>
+                <summary>Identifiers</summary>
+                <dl class="console-definition-list">
+                    @foreach (var (label, actorId) in actorIds)
+                    {
+                        <dt>@label</dt>
+                        <dd class="console-mono">@actorId</dd>
+                    }
+                </dl>
+            </details>
+        }
 
         @if (!string.IsNullOrWhiteSpace(detail.PlanHash)
             || !string.IsNullOrWhiteSpace(detail.OperationId)
@@ -373,6 +386,17 @@
 @code {
     [Parameter, EditorRequired]
     public required string ProposalId { get; set; }
+
+    private static IReadOnlyList<(string Label, string ActorId)> ActorIds(ConsoleProposalDetail detail) =>
+        new (string Label, string? ActorId)[]
+            {
+                ("Requested by", detail.RequestedBy),
+                ("Agent", detail.RequestedByAgent),
+                ("Resolved by", detail.ResolvedBy),
+            }
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.ActorId))
+            .Select(entry => (entry.Label, entry.ActorId!))
+            .ToArray();
 
     [Parameter]
     public int ReloadToken { get; set; }

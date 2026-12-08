@@ -109,6 +109,7 @@ public static class ConsoleDevOpsProposalNormalization
             UpdatedAt: ParseTimestamp(wire.UpdatedAt, fallback: created))
         {
             Source = ConsoleProposalSource.DevOps,
+            RequestedByAgentName = wire.Agent,
         };
     }
 

@@ -80,6 +80,31 @@ public sealed class ConsoleProposalsClientTests
     }
 
     [Fact]
+    public async Task ListAndDetailMapTheActorDisplayNamesBesideTheIds()
+    {
+        const string actors = """
+            "requestedBy": "subject:issuer:kai",
+            "requestedByAgent": "api-key:7f1c",
+            "requestedByName": "kai@example.org",
+            "requestedByAgentName": "Claude Desktop",
+            """;
+        var list = $$"""{"proposals":[{"proposalId":"prop-1","kind":"ServicePublish","status":"AwaitingApproval",{{actors}}"summary":"Publish table 'honua_data.roads' as Layer 'Roads'.","createdAt":"2026-06-28T10:00:00Z","updatedAt":"2026-06-28T10:00:00Z"}]}""";
+        var detail = $$"""{"proposalId":"prop-1","kind":"Geoprocess","status":"Rejected",{{actors}}"resolvedBy":"subject:issuer:lee","resolvedByName":"Lee Park","summary":"Cancel job 'job-9'.","createdAt":"2026-06-28T10:00:00Z","updatedAt":"2026-06-28T10:00:00Z"}""";
+        var listClient = CreateClient(new RecordingHandler(_ => Json(list)));
+        var detailClient = CreateClient(new RecordingHandler(_ => Json(detail)));
+
+        var summary = Assert.Single((await listClient.ListAsync()).Value!);
+        var read = (await detailClient.GetAsync("prop-1")).Value!;
+
+        Assert.Equal(ConsoleProposalKind.ServicePublish, summary.Kind);
+        Assert.Equal(("subject:issuer:kai", "kai@example.org"), (summary.RequestedBy, summary.RequestedByName));
+        Assert.Equal(("api-key:7f1c", "Claude Desktop"), (summary.RequestedByAgent, summary.RequestedByAgentName));
+        Assert.Equal(ConsoleProposalKind.Geoprocess, read.Kind);
+        Assert.Equal(("subject:issuer:lee", "Lee Park"), (read.ResolvedBy, read.ResolvedByName));
+        Assert.Equal("Claude Desktop", read.ToSummary().RequestedByAgentName);
+    }
+
+    [Fact]
     public async Task ListForwardsStatusAndKindFiltersToQuery()
     {
         var handler = new RecordingHandler(_ => Json("""{ "proposals": [] }"""));

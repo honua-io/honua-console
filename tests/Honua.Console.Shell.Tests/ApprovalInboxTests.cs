@@ -28,7 +28,36 @@ public sealed class ApprovalInboxTests
         Assert.Equal(ApprovalTicketType.DataImport, ApprovalTicketPresentation.Classify(ConsoleProposalKind.DataImport));
         Assert.Equal(ApprovalTicketType.ServerUpgrade, ApprovalTicketPresentation.Classify(ConsoleProposalKind.Deploy));
         Assert.Equal(ApprovalTicketType.AccessConfig, ApprovalTicketPresentation.Classify(ConsoleProposalKind.AdminConfigChange));
+        Assert.Equal(ApprovalTicketType.PublishData, ApprovalTicketPresentation.Classify(ConsoleProposalKind.ServicePublish));
+        Assert.Equal(ApprovalTicketType.Other, ApprovalTicketPresentation.Classify(ConsoleProposalKind.Geoprocess));
         Assert.Equal(ApprovalTicketType.Other, ApprovalTicketPresentation.Classify(ConsoleProposalKind.Unknown));
+    }
+
+    [Theory]
+    [InlineData(ConsoleProposalKind.ServicePublish, "Publish / update data")]
+    [InlineData(ConsoleProposalKind.Geoprocess, "Geoprocessing job")]
+    [InlineData(ConsoleProposalKind.StudioDraftMutation, "Studio draft change")]
+    [InlineData(ConsoleProposalKind.DataImport, "Data import")]
+    public void KindLabel_NamesTheServerKinds(ConsoleProposalKind kind, string label) =>
+        Assert.Equal(label, ConsoleProposalPresentation.KindLabel(kind));
+
+    [Fact]
+    public void Requester_UsesDisplayNamesAndComparesTheIds()
+    {
+        var onBehalf = Proposal("p-1", ConsoleProposalKind.ServicePublish) with
+        {
+            RequestedBy = "subject:issuer:kai",
+            RequestedByAgent = "api-key:7f1c",
+            RequestedByName = "kai@example.org",
+            RequestedByAgentName = "Claude Desktop",
+        };
+        var sameActor = onBehalf with { RequestedBy = "api-key:7f1c", RequestedByName = "Claude Desktop" };
+        var unnamed = onBehalf with { RequestedByName = null, RequestedByAgentName = null };
+
+        Assert.Equal(new ApprovalRequester("Claude Desktop", "Agent · on behalf of kai@example.org"), ApprovalInboxPresentation.Requester(onBehalf));
+        Assert.Equal(new ApprovalRequester("Claude Desktop", "Agent"), ApprovalInboxPresentation.Requester(sameActor));
+        Assert.Equal(new ApprovalRequester("Name not reported", "Agent · on behalf of Name not reported"), ApprovalInboxPresentation.Requester(unnamed));
+        Assert.Null(ApprovalInboxPresentation.DisplayName("Lee Park", null));
     }
 
     [Theory]
@@ -37,6 +66,9 @@ public sealed class ApprovalInboxTests
     [InlineData("import", ConsoleProposalKind.DataImport)]
     [InlineData("metadata-release", ConsoleProposalKind.MetadataRelease)]
     [InlineData("ADMINCONFIGCHANGE", ConsoleProposalKind.AdminConfigChange)]
+    [InlineData("ServicePublish", ConsoleProposalKind.ServicePublish)]
+    [InlineData("Geoprocess", ConsoleProposalKind.Geoprocess)]
+    [InlineData("StudioDraftMutation", ConsoleProposalKind.StudioDraftMutation)]
     [InlineData("nonsense", ConsoleProposalKind.Unknown)]
     public void MapKind_ParsesWireStringsCaseAndShapeInsensitively(string raw, ConsoleProposalKind expected)
     {
