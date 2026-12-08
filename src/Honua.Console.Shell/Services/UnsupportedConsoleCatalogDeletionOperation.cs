@@ -8,5 +8,5 @@ public sealed class UnsupportedConsoleCatalogDeletionOperation : IConsoleCatalog
         ConsoleCatalogDeletionTarget target,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleCatalogDeletionResult.MissingBinding(
-            "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL so Console can delete layers and services on honua-server."));
+            "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL so Console can delete layers, services and imported tables on honua-server."));
 }

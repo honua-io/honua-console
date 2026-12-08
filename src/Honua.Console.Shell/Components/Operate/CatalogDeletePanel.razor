@@ -19,8 +19,8 @@
         <div class="console-panel console-state-warning" role="alertdialog" aria-label="Confirm delete @Subject.Kind" data-catalog-delete-confirm>
             <p class="console-kicker">Delete @Subject.Kind</p>
             <p>Delete <strong>@Subject.Name</strong>? This cannot be undone.</p>
-            <p>Goes: its catalog entries, served rows, replicas, scheduled exports, cached responses and public Exports.@GoesExtra</p>
-            <p>Stays: the source table and the connection.</p>
+            <p>Goes: @Goes</p>
+            <p>Stays: @Stays</p>
             <div class="console-action-row">
                 <button type="button" class="console-button console-button-danger" disabled="@_deleting" data-catalog-delete-accept @onclick="DeleteAsync">
                     @(_deleting ? "Deleting…" : $"Delete {Subject.Kind}")
@@ -39,7 +39,7 @@
             <p>@refused.Detail</p>
             @if (refused.References.Count > 0)
             {
-                <p>The @Subject.Kind was kept. Remove it from each of these, then delete again:</p>
+                <p>@KeptGuidance</p>
                 <ul data-catalog-delete-references>
                     @foreach (var reference in refused.References)
                     {
@@ -61,9 +61,11 @@
 </div>
 
 @code {
-    private const string RelationshipKind = "relationship";
+    private static readonly HashSet<string> UnlinkedReferenceKinds = new(StringComparer.OrdinalIgnoreCase) { "relationship", "layer" };
 
     [Parameter, EditorRequired] public CatalogDeletionSubject Subject { get; set; } = default!;
+
+    [Parameter] public EventCallback OnDeleted { get; set; }
 
     private IConsoleCatalogDeletionOperation Deletion =>
         Services.GetService<IConsoleCatalogDeletionOperation>() ?? new UnsupportedConsoleCatalogDeletionOperation();
@@ -75,9 +77,22 @@
     private bool _deleting;
     private ConsoleCatalogDeletionResult? _result;
 
-    private string? GoesExtra => Subject.Target?.ServiceName is null
-        ? null
-        : " Layers this service shares with another service keep serving there.";
+    private const string CatalogEntriesGo = "its catalog entries, served rows, replicas, scheduled exports, cached responses and public Exports.";
+
+    private bool IsTable => Subject.Target?.ImportedTable is not null;
+
+    private string Goes => Subject.Target switch
+    {
+        { ImportedTable: not null } => "the table and every row in it.",
+        { ServiceName: not null } => $"{CatalogEntriesGo} Layers this service shares with another service keep serving there.",
+        _ => CatalogEntriesGo
+    };
+
+    private string Stays => IsTable ? "the connection and its other tables." : "the source table and the connection.";
+
+    private string KeptGuidance => IsTable
+        ? "The table was kept. Delete each of these layers, then delete again:"
+        : $"The {Subject.Kind} was kept. Remove it from each of these, then delete again:";
 
     private async Task DeleteAsync()
     {
@@ -99,7 +114,7 @@
             _confirming = false;
             if (result.Succeeded)
             {
-                Navigation.NavigateTo(Navigation.ToConsoleHref(Subject.AfterDeleteHref));
+                await AfterDeleteAsync();
             }
         }
         finally
@@ -108,12 +123,23 @@
         }
     }
 
+    private Task AfterDeleteAsync()
+    {
+        if (OnDeleted.HasDelegate)
+        {
+            return OnDeleted.InvokeAsync();
+        }
+
+        Navigation.NavigateTo(Navigation.ToConsoleHref(Subject.AfterDeleteHref));
+        return Task.CompletedTask;
+    }
+
     private static bool IsNeutral(ConsoleCatalogDeletionResult result) => NeutralStates.Contains(result.State);
 
     public void Dispose() => _disposed = true;
 
     private string? ReferenceHref(HonuaAdminCatalogReference reference) =>
-        string.Equals(reference.Kind, RelationshipKind, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(reference.Id)
+        UnlinkedReferenceKinds.Contains(reference.Kind) || string.IsNullOrWhiteSpace(reference.Id)
             ? null
             : Navigation.ToConsoleHref($"/catalog/{Uri.EscapeDataString(reference.Id)}");
 
