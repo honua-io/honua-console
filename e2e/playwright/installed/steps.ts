@@ -2,29 +2,38 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import path from 'node:path';
 import { createRecipe, identity, paintedFeatures, sourceFor } from '../live/studio-customer';
 import { deleteCreatedTables, deleteService, deleteStudioMap, revokeApiKey } from './cleanup';
+import { installedOperator, signIn } from './operator';
 import {
-  agentDataset, apiKeyName, consolePath, fixtures, importedTable, imports, layerTitle, packageKey, serviceName, sites,
+  agentDataset, apiKeyName, consolePath, consoleUrl, fixtures, importedTable, imports, layerTitle, packageKey, serviceName, sites,
   sitesLocation, stackPath, storedTable,
 } from './run';
 import { expectReadableLayerName, getOk, mcpClient, opaquePixels, tileAt, xmlBlocks, xmlText } from './stack-checks';
 
-export interface Journey {
-  readonly page: Page;
-  readonly api: APIRequestContext;
-  readonly reportLinks: Map<string, string>;
-  apiKey: string;
-  proposalId: string;
-  consoleVersion: string | null;
+// What earlier steps learned; each step returns its additions and the runner carries them forward.
+export interface JourneyFindings {
+  readonly reportLinks: ReadonlyMap<string, string>;
+  readonly apiKey: string;
+  readonly proposalId: string;
+  readonly consoleVersion: string | null;
 }
 
-export async function readConsoleVersion({ page }: Journey) {
+export interface Journey extends JourneyFindings {
+  readonly page: Page;
+  readonly api: APIRequestContext;
+}
+
+export type JourneyStep = (journey: Journey) => Promise<Partial<JourneyFindings> | void>;
+
+export async function signInAndReadVersion({ page }: Journey) {
+  await signIn(page, consoleUrl, installedOperator());
   await page.goto(consolePath('support'));
   const version = page.locator('.support-context-row').filter({ has: page.getByText('Console version', { exact: true }) }).locator('dd');
   await expect(version, 'the support page reports the Console version').toHaveText(/\S/);
-  return (await version.innerText()).trim();
+  return { consoleVersion: (await version.innerText()).trim() };
 }
 
-export async function importFixtures({ page, reportLinks }: Journey) {
+export async function importFixtures({ page }: Journey) {
+  const reportLinks = new Map<string, string>();
   for (const item of imports) {
     await page.goto(consolePath('operate/resources/import'));
     const picker = page.locator('input[type=file]');
@@ -37,6 +46,7 @@ export async function importFixtures({ page, reportLinks }: Journey) {
     await expect(page.locator('[data-imported-stored-table]')).toHaveText(storedTable(item.table));
     reportLinks.set(item.table, (await page.locator('[data-import-report-link]').getAttribute('href'))!);
   }
+  return { reportLinks };
 }
 
 export async function readImportReports({ page, reportLinks }: Journey) {
@@ -108,19 +118,19 @@ export async function buildStudioMap({ page }: Journey) {
   await expect.poll(async () => paintedFeatures(page, (await categoryStyledLayer(page))!), { timeout: 45_000 }).toBeGreaterThan(0);
 }
 
-export async function mintAgentKey(journey: Journey) {
-  const { page } = journey;
+export async function mintAgentKey({ page }: Journey) {
   await page.goto(consolePath('operate/settings/api-keys'));
   await page.locator('#api-key-name').fill(apiKeyName);
   await page.locator('[data-apikey-preset="ai-agent"]').click();
   for (const grant of ['admin:read', 'admin:write']) await page.locator(`[data-apikey-grant="${grant}"]`).check();
   await page.locator('#api-key-expiry-preset').selectOption('30d');
   await page.getByRole('button', { name: 'Create key', exact: true }).click();
-  journey.apiKey = await page.locator('#api-key-secret').inputValue();
-  expect(journey.apiKey.length).toBeGreaterThan(20);
+  const apiKey = await page.locator('#api-key-secret').inputValue();
+  expect(apiKey.length).toBeGreaterThan(20);
   // A failed request prints its headers; keep the minted key out of the job log.
-  if (process.env.GITHUB_ACTIONS) console.log(`::add-mask::${journey.apiKey}`);
+  if (process.env.GITHUB_ACTIONS) console.log(`::add-mask::${apiKey}`);
   await page.getByRole('button', { name: 'I saved the key', exact: true }).click();
+  return { apiKey };
 }
 
 export async function fetchTiles({ page, api, apiKey }: Journey) {
@@ -186,7 +196,7 @@ export async function useMcp(journey: Journey) {
     format: 'geojson', datasetName: agentDataset, data: JSON.stringify({ type: 'FeatureCollection', features: [point] }),
   } });
   expect(ingest.structuredContent?.status).toBe('AwaitingApproval');
-  journey.proposalId = ingest.structuredContent.proposalId;
+  return { proposalId: ingest.structuredContent.proposalId as string };
 }
 
 export async function approveProposal({ page, proposalId }: Journey) {

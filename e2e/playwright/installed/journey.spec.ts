@@ -2,12 +2,11 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { sweepLeftovers } from './cleanup';
-import { installedOperator, signIn, signOut } from './operator';
-import { consoleUrl } from './run';
+import { signOut } from './operator';
 import { watchStackHealth } from './stack-checks';
 import {
   approveProposal, buildStudioMap, deleteEverything, fetchTiles, importFixtures, mintAgentKey, publishSites,
-  queryOgcFeatures, readConsoleVersion, readImportReports, readWfs, readWms, useMcp, type Journey,
+  queryOgcFeatures, readImportReports, readWfs, readWms, signInAndReadVersion, useMcp, type Journey, type JourneyStep,
 } from './steps';
 
 // journey-installed: one operator's first day on a real installed stack, recorded in journey-installed.json.
@@ -16,11 +15,8 @@ const signInStep = 'sign in with an authenticator code';
 const cleanUpStep = 'delete everything the journey made';
 const healthStep = 'zero console errors and failed network calls';
 
-const steps: Array<[string, (journey: Journey) => Promise<void>]> = [
-  [signInStep, async journey => {
-    await signIn(journey.page, consoleUrl, installedOperator());
-    journey.consoleVersion = await readConsoleVersion(journey);
-  }],
+const steps: Array<[string, JourneyStep]> = [
+  [signInStep, signInAndReadVersion],
   ['add GeoJSON, shapefile and GeoPackage data', importFixtures],
   ['read each import report', readImportReports],
   ['publish the GeoJSON table as a layer', publishSites],
@@ -56,10 +52,11 @@ test.afterAll(() => {
 test('an operator runs a first day on the installed stack', async ({ page, playwright }) => {
   const failures = watchStackHealth(page);
   const api = await playwright.request.newContext({ userAgent: await page.evaluate(() => navigator.userAgent) });
-  const journey: Journey = { page, api, reportLinks: new Map(), apiKey: '', proposalId: '', consoleVersion: null };
+  let journey: Journey = { page, api, reportLinks: new Map(), apiKey: '', proposalId: '', consoleVersion: null };
   try {
     for (const [name, step] of steps) {
-      await test.step(name, () => step(journey));
+      const findings = await test.step(name, () => step(journey));
+      journey = { ...journey, ...findings };
       passedChecks.push(name);
       consoleVersion = journey.consoleVersion;
     }
