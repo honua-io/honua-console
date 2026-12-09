@@ -65,7 +65,7 @@ routes. Path prefixes are frozen for downstream tickets:
 /operate/connections/:id       Detail
 /operate/connections/:id/diagnostics
 /operate/ai                    Omni-prompt AI console — one free-text prompt routes Studio (GIS authoring) vs DevOps (ops → deploy approval queue #197); AI infers intent, human approves (honua-console#203). Alias: /studio/ai
-/operate/data                  Datasets — dataset and layer tree with preview; Services and Layers also have dedicated lists
+/operate/data                  Datasets — dataset and layer tree with preview; unpublished tables with Publish and Delete; Services and Layers also have dedicated lists
 /operate/data/new              Add data → publish flow host (?source=file|table|remoteservice|existingresource; console-ux-redesign §5.2/§5.4)
 /operate/data/imports/:id      Import report — rows read, stored, rejected and repaired, the rows with problems, rejected-rows download
 /operate/resources             REDIRECT → /operate/data (resources fold into the treeview)

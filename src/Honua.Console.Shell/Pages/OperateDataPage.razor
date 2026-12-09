@@ -53,7 +53,7 @@
                                   EmptyText="This dataset is not published yet. Publish it, or pick Map on a published layer."
                                   OnProtocolSelected="OnPreviewProtocolChanged" />
             }
-            @if (_unpublishedTables.Count > 0)
+            @if (_unpublishedTables.Count > 0 || _tableNotice is not null)
             {
                 <ConsolePanel Title="Unpublished tables" HeadingId="data-unpublished-tables-heading" Class="operate-unpublished-tables">
                     @UnpublishedTablesTable
@@ -63,7 +63,7 @@
         else
         {
             @DatasetBrowser
-            @if (_unpublishedTables.Count > 0)
+            @if (_unpublishedTables.Count > 0 || _tableNotice is not null)
             {
                 <section class="console-panel operate-unpublished-tables" aria-labelledby="data-unpublished-tables-heading">
                     <h2 id="data-unpublished-tables-heading">Unpublished tables</h2>
@@ -106,40 +106,59 @@
 
     private RenderFragment UnpublishedTablesTable => @<text>
         <p class="console-muted">Imported or database tables that are not yet published as layers.</p>
-        <ConsoleTableRegion Class="console-table-wrap" Label="Unpublished tables">
-            <table class="console-table" data-unpublished-tables>
-                <thead>
-                    <tr>
-                        <th scope="col">Table</th>
-                        <th scope="col">Connection</th>
-                        <th scope="col">Geometry</th>
-                        <th scope="col">SRID</th>
-                        <th scope="col">Rows (est.)</th>
-                        <th scope="col">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in _unpublishedTables)
-                    {
-                        <tr data-unpublished-table="@item.Table.QualifiedName">
-                            <td><code>@item.Table.QualifiedName</code></td>
-                            <td>@item.ConnectionName</td>
-                            <td>@(item.Table.GeometryType ?? "—")</td>
-                            <td>@(item.Table.Srid?.ToString() ?? "—")</td>
-                            <td>@(item.Table.EstimatedRows?.ToString("N0") ?? "—")</td>
-                            <td>
-                                <a class="console-button-link console-button-secondary" href="@PublishTableHref(item)" data-unpublished-table-publish>Publish</a>
-                            </td>
+        <p role="status" data-unpublished-table-notice>@_tableNotice</p>
+        @if (_unpublishedTables.Count > 0)
+        {
+            <ConsoleTableRegion Class="console-table-wrap" Label="Unpublished tables">
+                <table class="console-table" data-unpublished-tables>
+                    <thead>
+                        <tr>
+                            <th scope="col">Table</th>
+                            <th scope="col">Connection</th>
+                            <th scope="col">Geometry</th>
+                            <th scope="col">SRID</th>
+                            <th scope="col">Rows (est.)</th>
+                            <th scope="col">Actions</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </ConsoleTableRegion>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _unpublishedTables)
+                        {
+                            <tr @key="item" data-unpublished-table="@item.Table.QualifiedName">
+                                <td><code>@item.Table.QualifiedName</code></td>
+                                <td>@item.ConnectionName</td>
+                                <td>@(item.Table.GeometryType ?? "—")</td>
+                                <td>@(item.Table.Srid?.ToString() ?? "—")</td>
+                                <td>@(item.Table.EstimatedRows?.ToString("N0") ?? "—")</td>
+                                <td>
+                                    <div class="console-action-row">
+                                        <a class="console-button-link console-button-secondary" href="@PublishTableHref(item)" data-unpublished-table-publish>Publish</a>
+                                        <CatalogDeletePanel Subject="@TableDeletion(item)" OnDeleted="() => RemoveUnpublishedTable(item)" />
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </ConsoleTableRegion>
+        }
     </text>;
 
     private string PublishTableHref(UnpublishedTableRow item) =>
         Navigation.ToConsoleHref(
             $"/operate/publishing/quick?connectionId={Uri.EscapeDataString(item.ConnectionId)}&schema={Uri.EscapeDataString(item.Table.Schema)}&table={Uri.EscapeDataString(item.Table.Table)}&from=add-data");
+
+    private static CatalogDeletionSubject TableDeletion(UnpublishedTableRow item) =>
+        new("table", item.Table.QualifiedName, "/operate/data")
+        {
+            Target = ConsoleCatalogDeletionTarget.Table(new(item.ConnectionId, item.Table.Schema, item.Table.Table))
+        };
+
+    private void RemoveUnpublishedTable(UnpublishedTableRow deleted)
+    {
+        _unpublishedTables = _unpublishedTables.Where(item => item != deleted).ToArray();
+        _tableNotice = $"Table {deleted.Table.QualifiedName} deleted.";
+    }
 
     private sealed record UnpublishedTableRow(string ConnectionId, string ConnectionName, ServiceLayerPublishTable Table);
 
@@ -149,6 +168,7 @@
     private IReadOnlyList<ResourceTreeNode> _nodes = [];
     private IReadOnlyList<OperateCapabilityState> _states = [];
     private IReadOnlyList<UnpublishedTableRow> _unpublishedTables = [];
+    private string? _tableNotice;
     private LayerPreviewPane.PreviewSelection? _preview;
     private IReadOnlyList<LayerPreviewPane.PreviewSelection> _previewProtocols = [];
     private ResourceTreeNode? _selectedResource;
@@ -208,6 +228,7 @@
         _nodes = [];
         _catalogRows = [];
         _unpublishedTables = [];
+        _tableNotice = null;
         _states = [];
         _preview = null;
         _previewProtocols = [];
