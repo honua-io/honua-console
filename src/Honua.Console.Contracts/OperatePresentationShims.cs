@@ -13,30 +13,6 @@ public sealed record HonuaAdminLayerAuthoringDocument
 
 public sealed partial class HonuaAdminOperateHttpClient
 {
-    public Task<HonuaAdminEndpointResult<HonuaAdminLayerAuthoringDocument>> GetServedLayerDrawingInfoAsync(
-        string serviceName,
-        ServiceLayerIndex serviceLayerIndex,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
-        return _transport.SendAsync(
-            new AdminEndpointCall<HonuaAdminLayerAuthoringDocument>(
-                () => Request(HttpMethod.Get, $"/rest/services/{Uri.EscapeDataString(serviceName)}/FeatureServer/{serviceLayerIndex}?f=json"),
-                "GET /rest/services/{service}/FeatureServer/{layer}",
-                new(
-                    AdminFailureMappings.StatusDetail,
-                    AdminResponseBodies.Optional<ServedLayerBody, HonuaAdminLayerAuthoringDocument>(
-                        BareBody(AdminBodyRead.Buffered, "FeatureServer layer"),
-                        body => new HonuaAdminLayerAuthoringDocument
-                        {
-                            LayerId = serviceLayerIndex.Value,
-                            Document = body?.DrawingInfo is { ValueKind: JsonValueKind.Object } drawingInfo ? drawingInfo : null
-                        }))),
-            cancellationToken);
-    }
-
-    private sealed record ServedLayerBody(JsonElement? DrawingInfo);
-
     public Task<HonuaAdminEndpointResult<HonuaAdminLayerAuthoringDocument>> GetLayerPopupInfoAsync(
         int layerId,
         CancellationToken cancellationToken = default) =>

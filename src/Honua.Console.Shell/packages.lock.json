@@ -2,6 +2,18 @@
   "version": 1,
   "dependencies": {
     "net11.0": {
+      "Honua.Sdk.GeoServices": {
+        "type": "Direct",
+        "requested": "[6.4.0, )",
+        "resolved": "6.4.0",
+        "contentHash": "PsDUiQTmFw/AqZzm8v1KqWTYVm9+DK6WgWHJ+7l9Uf3EVFVD8TKed1DGV9Qf3/416AS+ob6No9jMb8eC8s9baA==",
+        "dependencies": {
+          "Honua.Sdk.Abstractions": "6.4.0",
+          "Honua.Sdk.Geometry": "6.4.0",
+          "Microsoft.Extensions.Http": "10.0.7",
+          "Microsoft.Extensions.Http.Resilience": "10.5.0"
+        }
+      },
       "Honua.Sdk.Studio": {
         "type": "Direct",
         "requested": "[6.4.0, )",
@@ -48,6 +60,17 @@
           "Honua.Sdk.Abstractions": "6.4.0",
           "Microsoft.Extensions.Http": "10.0.7",
           "Microsoft.Extensions.Http.Resilience": "10.5.0"
+        }
+      },
+      "Honua.Sdk.Geometry": {
+        "type": "Transitive",
+        "resolved": "6.4.0",
+        "contentHash": "6VmVjFvPpT7Aq9TCEDyCRXlzrA1k/UQGW/GI+VWQtqHplq1Ak0Jl+oln/YsBOpQegx94Lp/fUcSfWR/ibMzz+Q==",
+        "dependencies": {
+          "Honua.Sdk.Abstractions": "6.4.0",
+          "NetTopologySuite": "2.6.0",
+          "NetTopologySuite.IO.GeoJSON4STJ": "4.0.0",
+          "ProjNET": "2.1.0"
         }
       },
       "Microsoft.AspNetCore.Authorization": {
@@ -253,6 +276,28 @@
         "resolved": "11.0.0",
         "contentHash": "JZlrW64sFEC8jptrWNUD/SsTiZXgH1fcAZawIUyVsAUGGg/FeEAKV8SfYh+wH8N009BAkCl38KRO/gYZu+QUhA=="
       },
+      "NetTopologySuite": {
+        "type": "Transitive",
+        "resolved": "2.6.0",
+        "contentHash": "1B1OTacTd4QtFyBeuIOcThwSSLUdRZU3bSFIwM8vk36XiZlBMi3K36u74e4OqwwHRHUuJC1PhbDx4hyI266X1Q=="
+      },
+      "NetTopologySuite.Features": {
+        "type": "Transitive",
+        "resolved": "2.1.0",
+        "contentHash": "Iq+Ie9WZJj8Pyu3asHZ/UwZLim786QzWC0DmLEzFK2u3BeLHDK7iWfsYBLDb/RCBUql8VBmW6LMlsJ+LKUHduA==",
+        "dependencies": {
+          "NetTopologySuite": "[2.0.0, 3.0.0-A)"
+        }
+      },
+      "NetTopologySuite.IO.GeoJSON4STJ": {
+        "type": "Transitive",
+        "resolved": "4.0.0",
+        "contentHash": "Jdm9qBVDcHkrVn3fm3knw6pGu3Ggn31tGVRyIP1/5HSL+8EDPfUnEZF0+oVFBkOKR9tqu9aV2jmEX42Kq8F2Yw==",
+        "dependencies": {
+          "NetTopologySuite": "[2.0.0, 3.0.0-A)",
+          "NetTopologySuite.Features": "[2.1.0, 3.0.0-A)"
+        }
+      },
       "Polly.Core": {
         "type": "Transitive",
         "resolved": "8.4.2",
@@ -274,6 +319,11 @@
           "Polly.Core": "8.4.2",
           "System.Threading.RateLimiting": "8.0.0"
         }
+      },
+      "ProjNET": {
+        "type": "Transitive",
+        "resolved": "2.1.0",
+        "contentHash": "4F0xEYe+cQCgWgnf1UaDlRPFm9RxTaSFt4C/axNnCgSCNWU1AFDNvTyVdN/RwNmTYoGEWxo4sOYMQrW9kQtwpg=="
       },
       "System.Threading.RateLimiting": {
         "type": "Transitive",

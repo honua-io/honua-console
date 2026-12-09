@@ -4,6 +4,7 @@ using System.Text.Json;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Sdk.GeoServices.FeatureServer;
 
 namespace Honua.Console.IntegrationTests;
 
@@ -51,22 +52,25 @@ public sealed class OperateLayerStyleOverrideServerTests
     public async Task GetOverrides_WithoutAStoredDrawing_ReadsTheServedLayerDrawing()
     {
         var paths = new List<string>();
+        HttpResponseMessage Respond(HttpRequestMessage request)
+        {
+            paths.Add(request.RequestUri!.AbsolutePath);
+            return request.RequestUri.AbsolutePath == "/rest/services/e2e_src_fs/FeatureServer/3"
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"id":3,"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSMS","size":6}}}}""")
+                }
+                : OkDocument(1, null);
+        }
+
         var source = new ServerOperateLayerStyleOverrideDataSource(
-            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source", serviceLayerIndex: 3),
-            CreateClient(request =>
-            {
-                paths.Add(request.RequestUri!.PathAndQuery);
-                return request.RequestUri.AbsolutePath == "/rest/services/e2e_src_fs/FeatureServer/3"
-                    ? new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = new StringContent("""{"id":3,"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSMS","size":6}}}}""")
-                    }
-                    : OkDocument(1, null);
-            }));
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3 },
+            CreateClient(Respond),
+            CreateFeatureServer(Respond));
 
         var layer = Assert.Single((await source.GetOverridesAsync(ResourceId)).Layers);
 
-        Assert.Contains("/rest/services/e2e_src_fs/FeatureServer/3?f=json", paths);
+        Assert.Contains("/rest/services/e2e_src_fs/FeatureServer/3", paths);
         Assert.Equal(string.Empty, layer.DrawingInfoJson);
         Assert.Contains("\"size\": 6", layer.ServedDrawingInfoJson!, StringComparison.Ordinal);
         Assert.Equal(layer.ServedDrawingInfoJson, layer.DrawingBaselineJson);
@@ -77,18 +81,40 @@ public sealed class OperateLayerStyleOverrideServerTests
     {
         var paths = new List<string>();
         var stored = JsonDocument.Parse("""{"renderer":{"type":"simple"}}""").RootElement;
+        HttpResponseMessage Respond(HttpRequestMessage request)
+        {
+            paths.Add(request.RequestUri!.AbsolutePath);
+            return OkDocument(1, request.RequestUri.AbsolutePath.EndsWith("/drawing-info", StringComparison.Ordinal) ? stored : null);
+        }
+
         var source = new ServerOperateLayerStyleOverrideDataSource(
-            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source", serviceLayerIndex: 3),
-            CreateClient(request =>
-            {
-                paths.Add(request.RequestUri!.AbsolutePath);
-                return OkDocument(1, request.RequestUri.AbsolutePath.EndsWith("/drawing-info", StringComparison.Ordinal) ? stored : null);
-            }));
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3 },
+            CreateClient(Respond),
+            CreateFeatureServer(Respond));
 
         var layer = Assert.Single((await source.GetOverridesAsync(ResourceId)).Layers);
 
         Assert.DoesNotContain(paths, path => path.StartsWith("/rest/services/", StringComparison.Ordinal));
         Assert.Equal(layer.DrawingInfoJson, layer.DrawingBaselineJson);
+    }
+
+    [Fact]
+    public async Task GetOverrides_AFailedServedReadOnlyLosesTheSeed()
+    {
+        HttpResponseMessage Respond(HttpRequestMessage request) =>
+            request.RequestUri!.AbsolutePath.StartsWith("/rest/services/", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                : OkDocument(1, null);
+
+        var source = new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3 },
+            CreateClient(Respond),
+            CreateFeatureServer(Respond));
+
+        var view = await source.GetOverridesAsync(ResourceId);
+
+        Assert.Null(view.BindingState);
+        Assert.Equal(string.Empty, Assert.Single(view.Layers).DrawingBaselineJson);
     }
 
     [Fact]
@@ -329,6 +355,9 @@ public sealed class OperateLayerStyleOverrideServerTests
             }),
         };
 
+    private static HonuaFeatureServerClient CreateFeatureServer(Func<HttpRequestMessage, HttpResponseMessage> responder) =>
+        new(new HttpClient(new StubHandler(responder)) { BaseAddress = BaseAddress }, new HonuaFeatureServerClientOptions { RootAddress = BaseAddress });
+
     private static IHonuaAdminOperateClient CreateClient(Func<HttpRequestMessage, HttpResponseMessage> responder)
     {
         var httpClient = new HttpClient(new StubHandler(responder)) { BaseAddress = BaseAddress };
@@ -346,10 +375,12 @@ public sealed class OperateLayerStyleOverrideServerTests
     }
 
     // A presentation operation must resolve only the requested layer.
-    private sealed class FakeLayersSource(int layerId, string resourceId, string serviceName, string layerName, int? serviceLayerIndex = null)
+    private sealed class FakeLayersSource(int layerId, string resourceId, string serviceName, string layerName)
         : IOperateTransitionDataSource
     {
         public List<string> ScopedReads { get; } = [];
+
+        public int? ServiceLayerIndex { get; init; }
 
         public Task<OperateServicesView> GetLayersViewAsync(CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("A presentation operation must not read the entire layer catalog.");
@@ -364,7 +395,7 @@ public sealed class OperateLayerStyleOverrideServerTests
                 CanonicalResourceId: resourceId,
                 CanonicalResourceName: layerName)
             {
-                ServiceLayerIndex = ServiceLayerIndex.From(serviceLayerIndex)
+                ServiceLayerIndex = Honua.Console.Contracts.ServiceLayerIndex.From(ServiceLayerIndex)
             };
             var service = new OperateServiceDetail(
                 Name: serviceName,
