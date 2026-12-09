@@ -29,6 +29,9 @@ const newerItem = {
 
 const publications = [item, newerItem];
 
+// Catalog administration is off in the static bundle, so every admin route says so in place of the page.
+const catalogAdministrationOff = 'Catalogs are not available on this install';
+
 const screens = [
   { id: '10-catalogs', path: catalog },
   { id: '11-catalog-overview', path: catalog + '/coastal' },
@@ -69,7 +72,7 @@ for (const screen of screens) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.goto(origin + screen.path);
     await expect(page.getByRole('heading', {
-      name: screen.heading ?? 'Page not found',
+      name: screen.heading ?? catalogAdministrationOff,
       exact: true,
     })).toBeVisible();
     if (screen.id === '15-public-catalog') {
