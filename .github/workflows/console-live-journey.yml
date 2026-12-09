@@ -66,8 +66,14 @@ concurrency:
 jobs:
   publish-query:
     if: ${{ inputs.suite != 'studio-customer' }}
-    name: Publish and query through a real server
+    name: Publish and query through a real server${{ matrix.server_channel == 'pinned' && ' (release-pinned server)' || '' }}
     runs-on: ubuntu-24.04
+    # The newest certified server image is the default leg, so a server contract change reaches the
+    # Console within a day; the nightly also replays the release-pinned image.
+    strategy:
+      fail-fast: false
+      matrix:
+        server_channel: ${{ github.event_name == 'schedule' && fromJSON('["certified","pinned"]') || fromJSON('["certified"]') }}
     # The publish journey finishes well inside 30 minutes. The complete authenticated suite runs
     # 87 cases serially with up to two retries each, and a 30-minute cap cancelled it before it
     # reported (run 39705471348), so `suite=full` could never produce a result.
@@ -77,6 +83,7 @@ jobs:
       HONUA_CONSOLE_E2E_OIDC: 'true'
       HONUA_CONSOLE_E2E_LIVE_PORT: '5274'
       HONUA_CONSOLE_E2E_SERVER_IMAGE: ${{ inputs.server_image }}
+      HONUA_CONSOLE_E2E_SERVER_CHANNEL: ${{ matrix.server_channel }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -89,7 +96,7 @@ jobs:
           node-version: 20.x
       - name: Fetch the locked Studio release
         uses: ./.github/actions/fetch-studio-release
-      - name: Default to the release-pinned server image
+      - name: Default to the newest certified server image
         run: node scripts/resolve-live-server-image.mjs
       - name: Require an immutable server image
         run: node scripts/require-live-server-image.mjs
@@ -165,7 +172,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: console-live-publish-journey
+          name: console-live-publish-journey${{ matrix.server_channel == 'pinned' && '-pinned' || '' }}
           path: |
             artifacts/live-journey/
             e2e/playwright/test-results/
@@ -192,7 +199,7 @@ jobs:
       - name: Fetch the locked Studio release
         if: ${{ !inputs.console_image }}
         uses: ./.github/actions/fetch-studio-release
-      - name: Default to the release-pinned server image
+      - name: Default to the newest certified server image
         run: node scripts/resolve-live-server-image.mjs
       - name: Validate immutable replay inputs
         env:

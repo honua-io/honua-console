@@ -20,16 +20,47 @@ export function releasePinnedServerImage(manifest) {
   return `${image}@${digest}`;
 }
 
+// honua-server images only certified trunk shas and moves this tag to the newest one.
+const CERTIFIED_SERVER_IMAGE = 'ghcr.io/honua-io/honua-server:nightly-aot';
+const MANIFEST_MEDIA_TYPES = [
+  'application/vnd.oci.image.index.v1+json',
+  'application/vnd.docker.distribution.manifest.list.v2+json',
+  'application/vnd.oci.image.manifest.v1+json',
+].join(', ');
+
+export async function newestCertifiedServerImage(fetchImpl = fetch) {
+  const [, repository, tag] = CERTIFIED_SERVER_IMAGE.match(/^ghcr\.io\/([^:]+):(.+)$/);
+  const token = await fetchImpl(`https://ghcr.io/token?scope=repository:${repository}:pull`);
+  if (!token.ok) throw new Error(`Could not get a GHCR pull token: HTTP ${token.status}`);
+  const manifest = await fetchImpl(`https://ghcr.io/v2/${repository}/manifests/${tag}`, {
+    method: 'HEAD',
+    headers: { Authorization: `Bearer ${(await token.json()).token}`, Accept: MANIFEST_MEDIA_TYPES },
+  });
+  const digest = manifest.headers.get('docker-content-digest');
+  if (!manifest.ok || !/^sha256:[0-9a-f]{64}$/.test(digest ?? '')) {
+    throw new Error(`${CERTIFIED_SERVER_IMAGE} has no digest: HTTP ${manifest.status}`);
+  }
+  return `${CERTIFIED_SERVER_IMAGE}@${digest}`;
+}
+
+async function releasePinnedServerImageFromManifest() {
+  const response = await fetch(MANIFEST_URL);
+  if (!response.ok) throw new Error(`Could not read ${MANIFEST_URL}: HTTP ${response.status}`);
+  return releasePinnedServerImage(await response.text());
+}
+
+// HONUA_CONSOLE_E2E_SERVER_CHANNEL selects the newest certified image (the default) or the release-pinned one.
 async function main() {
   if (process.env.HONUA_CONSOLE_E2E_SERVER_IMAGE) {
     console.log(`Using the requested server image ${process.env.HONUA_CONSOLE_E2E_SERVER_IMAGE}`);
     return;
   }
-  const response = await fetch(MANIFEST_URL);
-  if (!response.ok) throw new Error(`Could not read ${MANIFEST_URL}: HTTP ${response.status}`);
-  const image = releasePinnedServerImage(await response.text());
+  const channel = process.env.HONUA_CONSOLE_E2E_SERVER_CHANNEL || 'certified';
+  const resolvers = { certified: newestCertifiedServerImage, pinned: releasePinnedServerImageFromManifest };
+  if (!resolvers[channel]) throw new Error(`Unknown server image channel ${channel}; use certified or pinned`);
+  const image = await resolvers[channel]();
   appendFileSync(process.env.GITHUB_ENV, `HONUA_CONSOLE_E2E_SERVER_IMAGE=${image}\n`);
-  console.log(`Using the release-pinned server image ${image}`);
+  console.log(`Using the ${channel} server image ${image}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -21,6 +21,8 @@ from quickstart_secrets import read_install_secrets
 ROOT = Path(__file__).resolve().parents[2]
 INSTALL = ROOT / 'e2e' / '.agent-reflection-private'
 SERVER_SOURCE = ROOT / 'e2e' / 'server-source'
+# The disposable KMS the publish journey uses; the server refuses quickstart init without a managed key ring.
+TEST_KMS = ROOT / 'e2e' / 'kms'
 COMPOSE_FILES = ('compose.yaml', 'compose.executor.yaml', 'compose.executor.image.yaml', 'compose.auth.override.yaml')
 SERVER_IMAGE = os.environ['HONUA_CONSOLE_E2E_SERVER_IMAGE']
 CONSOLE_IMAGE = os.environ['HONUA_CONSOLE_E2E_CONSOLE_IMAGE']
@@ -125,13 +127,23 @@ def build_server_tls_environment(auth_env, tls_env):
     return environment
 
 
+def test_kms_environment():
+    lines = (TEST_KMS / 'environment').read_text().splitlines()
+    return dict(line.split('=', 1) for line in lines if line and not line.startswith('#'))
+
+
+def uses_test_kms():
+    return {'env_file': './kms/environment', 'depends_on': {'kms': {'condition': 'service_healthy'}}}
+
+
 def console_services(server_tls):
     """Server, management server and Console wiring. Both servers take the Console's CSRF and OIDC token
     exchange only over HTTPS, so each listens on :8445 with the test certificate (SANs honua, compose-manager)."""
     certs = ['./auth/certs:/certs:ro']
     return {
-        'honua': {'environment': server_tls, 'volumes': certs},
-        'compose-manager': {'environment': server_tls, 'volumes': certs},
+        'kms': {'extends': {'file': './kms/compose.yaml', 'service': 'kms'}},
+        'honua': {'environment': server_tls, 'volumes': certs, **uses_test_kms()},
+        'compose-manager': {'environment': server_tls, 'volumes': certs, **uses_test_kms()},
         'console': {'image': CONSOLE_IMAGE, 'ports': ['127.0.0.1:15274:8080'],
                     'environment': {'ASPNETCORE_ENVIRONMENT': 'Development', 'ASPNETCORE_HTTP_PORTS': '8080',
                                     'HONUA_SERVER_BASE_URL': 'https://honua:8445',
@@ -151,7 +163,9 @@ def setup():
     # Reserve distinct local ports before the product initializer writes its private defaults.
     (INSTALL / '.env').write_text('HONUA_HTTP_PORT=18090\nHONUA_GRPC_PORT=18091\nHONUA_MANAGER_PORT=18092\n')
     os.chmod(INSTALL / '.env', 0o600)
-    run([sys.executable, str(INSTALL / 'quickstart.py'), '--init-only'], cwd=INSTALL)
+    shutil.copytree(TEST_KMS, INSTALL / 'kms')
+    run([sys.executable, str(INSTALL / 'quickstart.py'), '--init-only'], cwd=INSTALL,
+        env={**os.environ, **test_kms_environment()})
     # honua-server #6888 writes the secrets to secrets/<lower-case key>; an rc.1-layout install keeps them in .env.
     values = read_install_secrets(INSTALL)
     REDACTOR.add(*values.values())

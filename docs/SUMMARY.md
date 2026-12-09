@@ -8,7 +8,6 @@
 
 * [Run Console locally and in staging](deployment/LOCAL_AND_STAGING.md)
 * [Deploy the static Console bundle](deployment/STATIC_SPA.md)
-* [Live AWS browser smoke](ops/live-aws-smoke.md)
 * [Manage Folders](runbook/folder-management.md)
 * [Studio assistant](studio-assistant.md)
 
