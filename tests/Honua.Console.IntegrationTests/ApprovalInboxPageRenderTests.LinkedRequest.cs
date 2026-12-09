@@ -21,8 +21,10 @@ public sealed partial class ApprovalInboxPageRenderTests
             [
                 FakeProposalFactory.Detail("deploy-1", ConsoleProposalKind.Deploy) with
                 {
-                    RequestedBy = "kai@example.org",
-                    RequestedByAgent = "Claude Desktop",
+                    RequestedBy = "subject:issuer:kai",
+                    RequestedByAgent = "api-key:7f1c",
+                    RequestedByName = "kai@example.org",
+                    RequestedByAgentName = "Claude Desktop",
                 },
                 FakeProposalFactory.Detail("import-1", ConsoleProposalKind.DataImport),
             ]);
@@ -55,6 +57,12 @@ public sealed partial class ApprovalInboxPageRenderTests
 
         Assert.Equal("Claude Desktop is asking you to approve a change", page.Find($"{LinkedIntro} h2").TextContent);
         Assert.Contains("checks approval permissions", page.Find(LinkedIntro).TextContent, StringComparison.Ordinal);
+        Assert.Equal("kai@example.org", page.Find("[data-proposal-requested-by]").TextContent);
+        Assert.Equal("Claude Desktop", page.Find("[data-proposal-agent]").TextContent);
+        var identifiers = page.Find("details[data-proposal-actor-ids]");
+        Assert.Contains("subject:issuer:kai", identifiers.TextContent, StringComparison.Ordinal);
+        Assert.Contains("api-key:7f1c", identifiers.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("api-key:7f1c", page.Find(".proposal-approval-facts").TextContent, StringComparison.Ordinal);
         var layout = page.Find(".approval-inbox-layout.is-linked-request");
         Assert.True(layout.Children[0].HasAttribute("data-approval-review"));
         Assert.Single(page.FindAll(LinkedNext));
@@ -94,12 +102,19 @@ public sealed partial class ApprovalInboxPageRenderTests
     {
         var proposals = new FakeConsoleProposalsClient(
             proposals: [],
-            details: [FakeProposalFactory.Detail("done-1", ConsoleProposalKind.Deploy, ConsoleProposalStatus.Completed)]);
+            details: [FakeProposalFactory.Detail("done-1", ConsoleProposalKind.ServicePublish, ConsoleProposalStatus.Completed) with
+            {
+                ResolvedBy = "subject:issuer:lee",
+                ResolvedByName = "Lee Park",
+            }]);
         using var ctx = NewLinkedRequestContext(proposals, "done-1");
         var page = ctx.Render<ApprovalInboxPage>();
 
         page.WaitForAssertion(() => Assert.Equal("This request is no longer waiting for approval", page.Find($"{LinkedIntro} h2").TextContent));
         Assert.DoesNotContain("stays waiting", page.Find(LinkedNext).TextContent, StringComparison.Ordinal);
+        Assert.Equal("Lee Park", page.Find("[data-proposal-resolved-by]").TextContent);
+        Assert.Contains("Publish / update data", page.Find(".proposal-approval-facts").TextContent, StringComparison.Ordinal);
+        Assert.Contains("subject:issuer:lee", page.Find("details[data-proposal-actor-ids]").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -414,6 +414,28 @@ public sealed partial class ApprovalInboxPageRenderTests
     }
 
     [Fact]
+    public void QueueRow_NamesTheRequesterAndKeepsTheIdOutOfTheRow()
+    {
+        var summary = FakeProposalFactory.Summary("publish-op", ConsoleProposalKind.ServicePublish) with
+        {
+            RequestedBy = "subject:issuer:kai",
+            RequestedByName = "kai@example.org",
+        };
+        using var ctx = NewContext(new FakeConsoleProposalsClient(proposals: [summary]));
+
+        var page = ctx.Render<ApprovalInboxPage>();
+
+        page.WaitForAssertion(
+            () =>
+            {
+                var rowSubline = page.Find("[data-proposal-id=\"publish-op\"] .approval-inbox-row-sub").TextContent;
+                Assert.Contains("kai@example.org", rowSubline, StringComparison.Ordinal);
+                Assert.DoesNotContain("subject:issuer:kai", rowSubline, StringComparison.Ordinal);
+            },
+            TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public void PopulatedQueue_RendersClassifiedRow_AndSelectingItOpensApprovalPanel()
     {
         var proposals = new FakeConsoleProposalsClient(

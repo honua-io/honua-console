@@ -16,6 +16,12 @@ public enum ConsoleProposalKind
 
     DataImport,
 
+    ServicePublish,
+
+    Geoprocess,
+
+    StudioDraftMutation,
+
     Map,
 
     Analysis,
@@ -85,6 +91,11 @@ public sealed record ConsoleProposalSummary(
 {
     public ConsoleProposalSource Source { get; init; } = ConsoleProposalSource.Server;
 
+    // Display names the server resolves for the requester ids; never identifiers.
+    public string? RequestedByName { get; init; }
+
+    public string? RequestedByAgentName { get; init; }
+
     public string? FindingId { get; init; }
 
     public string? AutonomyRule { get; init; }
@@ -142,6 +153,13 @@ public sealed record ConsoleProposalDetail(
 
     public string? ExecutionPayload { get; init; }
 
+    // Display names the server resolves for the requester and resolver ids; never identifiers.
+    public string? RequestedByName { get; init; }
+
+    public string? RequestedByAgentName { get; init; }
+
+    public string? ResolvedByName { get; init; }
+
     public string? FindingId { get; init; }
 
     public string? AutonomyRule { get; init; }
@@ -171,6 +189,8 @@ public sealed record ConsoleProposalDetail(
         UpdatedAt)
     {
         Source = Source,
+        RequestedByName = RequestedByName,
+        RequestedByAgentName = RequestedByAgentName,
         FindingId = FindingId,
         AutonomyRule = AutonomyRule,
         ActionDiscriminator = ActionDiscriminator,
@@ -205,6 +225,9 @@ public static class ConsoleProposalPresentation
         // The data-import GP job (honua-server #1630) may surface under any of these
         // server-emitted kind strings; the console parses the wire value (never prose).
         "dataimport" or "importdataset" or "import" => ConsoleProposalKind.DataImport,
+        "servicepublish" => ConsoleProposalKind.ServicePublish,
+        "geoprocess" => ConsoleProposalKind.Geoprocess,
+        "studiodraftmutation" => ConsoleProposalKind.StudioDraftMutation,
         // Deliverable-request kinds the agent-first console proposes (map / analysis /
         // dashboard / app). These arrive from the honua-devops deliverable lifecycle bridge
         // (and any server-emitted deliverable proposal); the console parses the wire value.
@@ -251,6 +274,9 @@ public static class ConsoleProposalPresentation
         ConsoleProposalKind.MetadataRelease => "Metadata release",
         ConsoleProposalKind.Seed => "Seed",
         ConsoleProposalKind.DataImport => "Data import",
+        ConsoleProposalKind.ServicePublish => "Publish / update data",
+        ConsoleProposalKind.Geoprocess => "Geoprocessing job",
+        ConsoleProposalKind.StudioDraftMutation => "Studio draft change",
         ConsoleProposalKind.Map => "Map",
         ConsoleProposalKind.Analysis => "Analysis",
         ConsoleProposalKind.Dashboard => "Dashboard",

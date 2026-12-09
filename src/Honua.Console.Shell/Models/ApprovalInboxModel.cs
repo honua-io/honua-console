@@ -48,6 +48,7 @@ public static class ApprovalTicketPresentation
     {
         ConsoleProposalKind.MetadataRelease => ApprovalTicketType.PublishData,
         ConsoleProposalKind.Seed => ApprovalTicketType.PublishData,
+        ConsoleProposalKind.ServicePublish => ApprovalTicketType.PublishData,
         ConsoleProposalKind.DataImport => ApprovalTicketType.DataImport,
         ConsoleProposalKind.Deploy => ApprovalTicketType.ServerUpgrade,
         ConsoleProposalKind.AdminConfigChange => ApprovalTicketType.AccessConfig,
@@ -94,6 +95,8 @@ public static class ApprovalInboxPresentation
 {
     private const string NotReported = "Not reported";
 
+    private const string NameNotReported = "Name not reported";
+
     public static string PartialMessage(string? message) => string.IsNullOrWhiteSpace(message)
         ? "Some proposal sources could not be read. This queue is incomplete." : message;
 
@@ -119,12 +122,18 @@ public static class ApprovalInboxPresentation
 
     public static ApprovalRequester Requester(ConsoleProposalSummary proposal)
     {
-        var person = Reported(proposal.RequestedBy);
-        var agent = Reported(proposal.RequestedByAgent);
+        var personId = Reported(proposal.RequestedBy);
+        var agentId = Reported(proposal.RequestedByAgent);
+        var person = DisplayName(proposal.RequestedByName, personId);
+        var agent = DisplayName(proposal.RequestedByAgentName, agentId);
         if (agent is null) return new(person ?? NotReported, person is null ? "Requester not reported" : "Person");
         if (person is null) return new(agent, "Agent · person not reported");
-        return new(agent, string.Equals(agent, person, StringComparison.Ordinal) ? "Agent" : $"Agent · on behalf of {person}");
+        return new(agent, string.Equals(agentId, personId, StringComparison.Ordinal) ? "Agent" : $"Agent · on behalf of {person}");
     }
+
+    // A reported actor reads by its display name; its raw id is shown only where identifiers are listed.
+    public static string? DisplayName(string? name, string? actorId) =>
+        Reported(actorId) is null ? null : Reported(name) ?? NameNotReported;
 
     private static string? Reported(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
