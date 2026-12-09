@@ -56,6 +56,43 @@ export function releaseAssetUrl({ tag, asset }) {
   return `https://github.com/${STUDIO_REPOSITORY}/releases/download/${tag}/${asset}`;
 }
 
+// The lock that pins a published release: its console asset digest, the source commit its release receipt
+// names and the SDK revision the asset carries. The asset is left in cacheDirectory for verification.
+export async function lockForStudioRelease(tag, { cacheDirectory, fetchImpl = fetch, limits = RELEASE_LIMITS }) {
+  const asset = `honua-studio-console-assets-${tag}.tar.gz`;
+  const archive = await downloadArchive(releaseAssetUrl({ tag, asset }), { fetchImpl, maxArchiveBytes: limits.maxArchiveBytes });
+  const receipt = JSON.parse((await downloadArchive(
+    releaseAssetUrl({ tag, asset: `honua-studio-${tag}.receipt.json` }), { fetchImpl, maxArchiveBytes: MIB })).toString("utf8"));
+  if (receipt.version !== tag) throw new Error(`the ${tag} release receipt names version ${receipt.version}`);
+  const staging = await mkdtemp(join(tmpdir(), "honua-studio-release-"));
+  let sdk;
+  try {
+    await extractTarGz(archive, staging, limits);
+    sdk = JSON.parse(await readFile(join(staging, SDK_PROVENANCE), "utf8"));
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+  await mkdir(cacheDirectory, { recursive: true });
+  await writeFile(join(cacheDirectory, asset), archive);
+  return parseStudioReleaseLock(JSON.stringify({
+    schemaVersion: LOCK_SCHEMA,
+    repository: STUDIO_REPOSITORY,
+    tag,
+    asset,
+    sha256: sha256(archive),
+    sourceCommit: receipt.sourceSha,
+    signerWorkflow: STUDIO_SIGNER_WORKFLOW,
+    sdkRevision: sdk.sourceCommit,
+  }));
+}
+
+export function isNewerStudioRelease(candidateTag, lockedTag) {
+  const version = (tag) => tag.replace(/^v/, "").split("-")[0].split(".").map(Number);
+  const [candidate, locked] = [version(candidateTag), version(lockedTag)];
+  const differing = candidate.findIndex((part, index) => part !== locked[index]);
+  return differing >= 0 && candidate[differing] > locked[differing];
+}
+
 export async function fetchStudioRelease(lock, destination, { cacheDirectory, fetchImpl = fetch, limits = RELEASE_LIMITS } = {}) {
   const archive = await obtainReleaseArchive(lock, { cacheDirectory, fetchImpl, limits });
   const staging = await mkdtemp(join(tmpdir(), "honua-studio-release-"));

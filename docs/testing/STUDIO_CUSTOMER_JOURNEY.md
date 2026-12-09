@@ -18,11 +18,12 @@ also accepts immutable `console_image` and `server_image` GHCR references. Both 
 required when replaying a published Console. The runtime receipt checks the actual
 container image IDs, observed repository digests and source labels, plus `/version.json`.
 Setting `HONUA_CONSOLE_E2E_CONSOLE_IMAGE` disables the Playwright source web server.
-Pull requests and the nightly run against the honua-server digest pinned for the release in
-honua-release `platform-manifest.yaml` (`scripts/resolve-live-server-image.mjs`). Only a manual
-`server_image` input (an immutable `ghcr.io/honua-io/honua-server@sha256:...`) replaces it; no
-repository variable does, so CI cannot drift away from the release server. Floating tags fail
-before the testbed starts. Local source-image diagnostics
+Pull requests and the nightly run against the newest certified honua-server image: the
+`nightly-aot` tag, which honua-server moves only to certified trunk shas, pinned to its current
+digest (`scripts/resolve-live-server-image.mjs`). The nightly publish journey also replays the
+digest pinned for the release in honua-release `platform-manifest.yaml` as a second leg. Only a
+manual `server_image` input (an immutable `ghcr.io/honua-io/honua-server@sha256:...`) replaces
+the resolved image; no repository variable does. Floating tags fail before the testbed starts. Local source-image diagnostics
 must set `HONUA_CONSOLE_E2E_SERVER_IMAGE` explicitly and are not release qualification.
 
 The testbed uses the unlicensed 2026.1 server posture (`Licensing:Mode=Disabled`),
