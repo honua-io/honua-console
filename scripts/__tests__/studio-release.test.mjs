@@ -10,6 +10,8 @@ import { gzipSync } from "node:zlib";
 import {
   RELEASE_LIMITS,
   fetchStudioRelease,
+  isNewerStudioRelease,
+  lockForStudioRelease,
   parseStudioReleaseLock,
   readStudioReleaseLock,
   releaseAssetUrl,
@@ -173,4 +175,30 @@ test("verification rejects changed, unlisted or mis-compressed assets and accept
   await writeFile(join(destination, "style.css"), "body { display: none; }");
   await assert.rejects(verifyStudioAssets(destination, lock), /style\.css does not match its recorded digest/);
   await assert.rejects(verifyStudioAssets(destination, lockFor(archive, { tag: "v9.9.10" })), /provenance release/);
+});
+
+test("a published release becomes the lock that pins its asset, receipt commit and SDK revision", async () => {
+  const archive = releaseArchive();
+  const receipt = Buffer.from(JSON.stringify({ version: "v9.9.9", sourceSha: "a".repeat(40) }));
+  const fetchImpl = async (url) => new Response(url.endsWith(".receipt.json") ? receipt : archive);
+  const cacheDirectory = join(scratch, "lock-bump-cache");
+  const lock = await lockForStudioRelease("v9.9.9", { cacheDirectory, fetchImpl });
+  assert.deepEqual(lock, lockFor(archive));
+  await fetchStudioRelease(lock, join(scratch, "lock-bump-vendored"), { cacheDirectory, fetchImpl: unreachable });
+});
+
+test("a release whose receipt names another version is refused", async () => {
+  const receipt = Buffer.from(JSON.stringify({ version: "v9.9.8", sourceSha: "a".repeat(40) }));
+  const fetchImpl = async (url) => new Response(url.endsWith(".receipt.json") ? receipt : releaseArchive());
+  await assert.rejects(
+    lockForStudioRelease("v9.9.9", { cacheDirectory: join(scratch, "lock-bump-mismatch"), fetchImpl }),
+    /receipt names version v9.9.8/);
+});
+
+test("only a newer release moves the lock", () => {
+  assert.equal(isNewerStudioRelease("v0.5.10", "v0.5.9"), true);
+  assert.equal(isNewerStudioRelease("v0.6.0", "v0.5.9"), true);
+  assert.equal(isNewerStudioRelease("v0.5.9", "v0.5.9"), false);
+  assert.equal(isNewerStudioRelease("v0.5.8", "v0.5.9"), false);
+  assert.equal(isNewerStudioRelease("v0.5.9-rc.1", "v0.5.9"), false);
 });

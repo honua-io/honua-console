@@ -6,24 +6,24 @@ on:
   workflow_dispatch:
     inputs:
       server_image:
-        description: Serving image with immutable sha256 digest
-        required: true
+        description: Serving image with immutable sha256 digest; leave every input empty to replay the newest verified nightly inputs
+        required: false
         type: string
       executor_image:
         description: Matching executor image with immutable sha256 digest
-        required: true
+        required: false
         type: string
       server_source_sha:
         description: Full server commit containing the packaged Console quickstart
-        required: true
+        required: false
         type: string
       console_run_id:
         description: Successful Console static bundle workflow run ID
-        required: true
+        required: false
         type: string
       console_bundle_sha256:
         description: Independently selected static release zip SHA-256
-        required: true
+        required: false
         type: string
 
 permissions:
@@ -43,8 +43,8 @@ jobs:
       CI: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Resolve latest verified nightly inputs for scheduled runs
-        if: github.event_name == 'schedule'
+      - name: Resolve latest verified nightly inputs when none are given
+        if: github.event_name == 'schedule' || (inputs.server_image == '' && inputs.executor_image == '' && inputs.server_source_sha == '' && inputs.console_run_id == '' && inputs.console_bundle_sha256 == '')
         id: resolve_nightly
         env:
           GH_TOKEN: ${{ github.token }}
