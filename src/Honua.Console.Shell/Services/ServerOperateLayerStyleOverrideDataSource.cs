@@ -1,8 +1,6 @@
 using System.Text.Json;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
-using Honua.Sdk.GeoServices.FeatureServer;
-using Honua.Sdk.GeoServices.FeatureServer.Exceptions;
 
 namespace Honua.Console.Shell.Services;
 
@@ -21,16 +19,16 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
 
     private readonly IOperateTransitionDataSource _operate;
     private readonly IHonuaAdminOperateClient _admin;
-    private readonly HonuaFeatureServerClient? _featureServer;
+    private readonly ServedLayerDrawingReader? _servedDrawing;
 
     public ServerOperateLayerStyleOverrideDataSource(
         IOperateTransitionDataSource operate,
         IHonuaAdminOperateClient admin,
-        HonuaFeatureServerClient? featureServer = null)
+        ServedLayerDrawingReader? servedDrawing = null)
     {
         _operate = operate ?? throw new ArgumentNullException(nameof(operate));
         _admin = admin ?? throw new ArgumentNullException(nameof(admin));
-        _featureServer = featureServer;
+        _servedDrawing = servedDrawing;
     }
 
     public async Task<OperateLayerStyleOverrideView> GetOverridesAsync(
@@ -67,28 +65,10 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
     }
 
     // Without a served document the builder falls back to its own defaults, so a failed read only loses the seed.
-    private async Task<JsonElement?> ReadServedDrawingAsync(OperateLayerExposure exposure, CancellationToken cancellationToken)
-    {
-        if (_featureServer is null
-            || exposure.Layer.ServiceLayerIndex is not { } index
-            || string.IsNullOrWhiteSpace(exposure.Service.Name))
-        {
-            return null;
-        }
-
-        try
-        {
-            using var metadata = await _featureServer.GetLayerMetadataAsync(exposure.Service.Name, index.Value, cancellationToken).ConfigureAwait(false);
-            return metadata.RootElement.TryGetProperty("drawingInfo", out var drawingInfo) && drawingInfo.ValueKind == JsonValueKind.Object
-                ? drawingInfo.Clone()
-                : null;
-        }
-        catch (Exception ex) when (ex is HonuaFeatureServerException or HttpRequestException or JsonException
-            || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
-        {
-            return null;
-        }
-    }
+    private Task<JsonElement?> ReadServedDrawingAsync(OperateLayerExposure exposure, CancellationToken cancellationToken) =>
+        _servedDrawing is not null && exposure.Layer.ServiceLayerIndex is { } index && !string.IsNullOrWhiteSpace(exposure.Service.Name)
+            ? _servedDrawing.ReadAsync(exposure.Service.Name, index, cancellationToken)
+            : Task.FromResult<JsonElement?>(null);
 
     private sealed record LayerPresentationDocuments(JsonElement? Popup, JsonElement? Drawing, JsonElement? ServedDrawing);
 

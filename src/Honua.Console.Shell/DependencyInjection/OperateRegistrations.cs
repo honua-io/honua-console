@@ -1,6 +1,5 @@
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Services;
-using Honua.Sdk.GeoServices.FeatureServer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -208,10 +207,10 @@ internal static class OperateRegistrations
             new ServerOperateLayerStyleOverrideDataSource(
                 serviceProvider.GetRequiredService<IOperateTransitionDataSource>(),
                 serviceProvider.GetRequiredService<IHonuaAdminOperateClient>(),
-                server.BaseUri is { } baseUri ? CreateFeatureServerClient(serviceProvider, baseUri, server.AdminApiKey) : null));
+                server.BaseUri is { } baseUri ? CreateServedLayerDrawingReader(serviceProvider, baseUri, server.AdminApiKey) : null));
     }
 
-    private static HonuaFeatureServerClient CreateFeatureServerClient(IServiceProvider serviceProvider, Uri baseUri, string? adminApiKey)
+    private static ServedLayerDrawingReader CreateServedLayerDrawingReader(IServiceProvider serviceProvider, Uri baseUri, string? adminApiKey)
     {
         var httpClient = HonuaServerClientFactory.Create(serviceProvider, baseUri);
         if (!string.IsNullOrWhiteSpace(adminApiKey))
@@ -219,6 +218,6 @@ internal static class OperateRegistrations
             httpClient.DefaultRequestHeaders.TryAddWithoutValidation("X-API-Key", adminApiKey);
         }
 
-        return new HonuaFeatureServerClient(httpClient, new HonuaFeatureServerClientOptions { RootAddress = baseUri });
+        return new ServedLayerDrawingReader(httpClient, baseUri);
     }
 }

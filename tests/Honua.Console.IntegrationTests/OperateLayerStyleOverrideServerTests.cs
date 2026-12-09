@@ -4,7 +4,6 @@ using System.Text.Json;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
-using Honua.Sdk.GeoServices.FeatureServer;
 
 namespace Honua.Console.IntegrationTests;
 
@@ -55,7 +54,7 @@ public sealed class OperateLayerStyleOverrideServerTests
         HttpResponseMessage Respond(HttpRequestMessage request)
         {
             paths.Add(request.RequestUri!.AbsolutePath);
-            return request.RequestUri.AbsolutePath == "/rest/services/e2e_src_fs/FeatureServer/3"
+            return request.RequestUri.AbsolutePath == "/base/rest/services/e2e_src_fs/FeatureServer/3"
                 ? new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent("""{"id":3,"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSMS","size":6}}}}""")
@@ -70,7 +69,7 @@ public sealed class OperateLayerStyleOverrideServerTests
 
         var layer = Assert.Single((await source.GetOverridesAsync(ResourceId)).Layers);
 
-        Assert.Contains("/rest/services/e2e_src_fs/FeatureServer/3", paths);
+        Assert.Contains("/base/rest/services/e2e_src_fs/FeatureServer/3", paths);
         Assert.Equal(string.Empty, layer.DrawingInfoJson);
         Assert.Contains("\"size\": 6", layer.ServedDrawingInfoJson!, StringComparison.Ordinal);
         Assert.Equal(layer.ServedDrawingInfoJson, layer.DrawingBaselineJson);
@@ -94,7 +93,7 @@ public sealed class OperateLayerStyleOverrideServerTests
 
         var layer = Assert.Single((await source.GetOverridesAsync(ResourceId)).Layers);
 
-        Assert.DoesNotContain(paths, path => path.StartsWith("/rest/services/", StringComparison.Ordinal));
+        Assert.DoesNotContain(paths, path => path.Contains("/rest/services/", StringComparison.Ordinal));
         Assert.Equal(layer.DrawingInfoJson, layer.DrawingBaselineJson);
     }
 
@@ -102,7 +101,7 @@ public sealed class OperateLayerStyleOverrideServerTests
     public async Task GetOverrides_AFailedServedReadOnlyLosesTheSeed()
     {
         HttpResponseMessage Respond(HttpRequestMessage request) =>
-            request.RequestUri!.AbsolutePath.StartsWith("/rest/services/", StringComparison.Ordinal)
+            request.RequestUri!.AbsolutePath.Contains("/rest/services/", StringComparison.Ordinal)
                 ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
                 : OkDocument(1, null);
 
@@ -355,8 +354,8 @@ public sealed class OperateLayerStyleOverrideServerTests
             }),
         };
 
-    private static HonuaFeatureServerClient CreateFeatureServer(Func<HttpRequestMessage, HttpResponseMessage> responder) =>
-        new(new HttpClient(new StubHandler(responder)) { BaseAddress = BaseAddress }, new HonuaFeatureServerClientOptions { RootAddress = BaseAddress });
+    private static ServedLayerDrawingReader CreateFeatureServer(Func<HttpRequestMessage, HttpResponseMessage> responder) =>
+        new(new HttpClient(new StubHandler(responder)), new Uri("https://honua.test/base"));
 
     private static IHonuaAdminOperateClient CreateClient(Func<HttpRequestMessage, HttpResponseMessage> responder)
     {
