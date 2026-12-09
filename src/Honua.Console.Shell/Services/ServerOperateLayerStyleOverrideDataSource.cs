@@ -64,7 +64,7 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
     // Without a served document the builder falls back to its own defaults, so a failed read only loses the seed.
     private async Task<JsonElement?> ReadServedDrawingAsync(OperateLayerExposure exposure, CancellationToken cancellationToken)
     {
-        if (exposure.Layer.ServiceLayerIndex is not { } index) return null;
+        if (exposure.Layer.ServiceLayerIndex is not { } index || string.IsNullOrWhiteSpace(exposure.Service.Name)) return null;
         var served = await _admin.GetServedLayerDrawingInfoAsync(exposure.Service.Name, index, cancellationToken).ConfigureAwait(false);
         return served.Data?.Document;
     }

@@ -359,6 +359,23 @@ public sealed class LayerStyleBuilderTests
         Assert.Equal(string.Empty, overrides.SavedEdit.DrawingInfoJson);
     }
 
+    [Fact]
+    public void Panel_ClearingTheServedDrawingAndSaving_ShowsTheServedDrawingAgain()
+    {
+        using var ctx = new BunitContext();
+        var overrides = ServedHydrants();
+        var unsavedCounts = new List<int>();
+        var cut = RenderServedHydrantsPanel(ctx, overrides, unsavedCounts);
+
+        cut.Find("[data-layer-style-drawing]").Change(string.Empty);
+        Assert.Equal(1, unsavedCounts[^1]);
+        cut.Find("[data-layer-style-save]").Click();
+
+        Assert.Equal(string.Empty, overrides.SavedEdit!.DrawingInfoJson);
+        Assert.Equal(0, unsavedCounts[^1]);
+        Assert.Equal("6", cut.Find("[data-style-size]").GetAttribute("value"));
+    }
+
     private static FakeOverrideDataSource ServedHydrants()
     {
         var overrides = OverridesFor("res-pts", 9, "Hydrants");

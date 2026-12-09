@@ -372,6 +372,24 @@ public partial class LayerStyleBuilderPanel : IDisposable
                 ? current with { PopupInfoJson = edit.PopupInfoJson, DrawingInfoJson = edit.DrawingInfoJson }
                 : current).ToArray()
         };
+        ReseedClearedDrawing(edit.LayerId);
+    }
+
+    // Clearing a drawing that was never stored leaves the layer on its served drawing, so a still-cleared draft shows it again.
+    private void ReseedClearedDrawing(string layerId)
+    {
+        if (_overrides.Layers.FirstOrDefault(layer => layer.LayerId == layerId) is not { } layer
+            || !string.IsNullOrWhiteSpace(layer.DrawingInfoJson)
+            || !_drafts.TryGetValue(layerId, out var draft)
+            || !string.IsNullOrWhiteSpace(draft.RawDrawingJson))
+        {
+            return;
+        }
+
+        var reseeded = CreateDraft(layer);
+        draft.RawDrawingJson = reseeded.RawDrawingJson;
+        draft.Drawing = reseeded.Drawing;
+        draft.DrawingJsonError = reseeded.DrawingJsonError;
     }
 
     private Action<bool> SavingBusySetter(long generation) => busy =>
