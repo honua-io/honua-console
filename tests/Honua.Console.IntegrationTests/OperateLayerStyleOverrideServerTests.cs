@@ -48,6 +48,50 @@ public sealed class OperateLayerStyleOverrideServerTests
     }
 
     [Fact]
+    public async Task GetOverrides_WithoutAStoredDrawing_ReadsTheServedLayerDrawing()
+    {
+        var paths = new List<string>();
+        var source = new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source", serviceLayerIndex: 3),
+            CreateClient(request =>
+            {
+                paths.Add(request.RequestUri!.PathAndQuery);
+                return request.RequestUri.AbsolutePath == "/rest/services/e2e_src_fs/FeatureServer/3"
+                    ? new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"id":3,"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSMS","size":6}}}}""")
+                    }
+                    : OkDocument(1, null);
+            }));
+
+        var layer = Assert.Single((await source.GetOverridesAsync(ResourceId)).Layers);
+
+        Assert.Contains("/rest/services/e2e_src_fs/FeatureServer/3?f=json", paths);
+        Assert.Equal(string.Empty, layer.DrawingInfoJson);
+        Assert.Contains("\"size\": 6", layer.ServedDrawingInfoJson!, StringComparison.Ordinal);
+        Assert.Equal(layer.ServedDrawingInfoJson, layer.DrawingBaselineJson);
+    }
+
+    [Fact]
+    public async Task GetOverrides_WithAStoredDrawing_DoesNotReadTheServedLayer()
+    {
+        var paths = new List<string>();
+        var stored = JsonDocument.Parse("""{"renderer":{"type":"simple"}}""").RootElement;
+        var source = new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source", serviceLayerIndex: 3),
+            CreateClient(request =>
+            {
+                paths.Add(request.RequestUri!.AbsolutePath);
+                return OkDocument(1, request.RequestUri.AbsolutePath.EndsWith("/drawing-info", StringComparison.Ordinal) ? stored : null);
+            }));
+
+        var layer = Assert.Single((await source.GetOverridesAsync(ResourceId)).Layers);
+
+        Assert.DoesNotContain(paths, path => path.StartsWith("/rest/services/", StringComparison.Ordinal));
+        Assert.Equal(layer.DrawingInfoJson, layer.DrawingBaselineJson);
+    }
+
+    [Fact]
     public async Task SaveOverride_IssuesPutsWithExactServerBodies()
     {
         var bodies = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -302,7 +346,7 @@ public sealed class OperateLayerStyleOverrideServerTests
     }
 
     // A presentation operation must resolve only the requested layer.
-    private sealed class FakeLayersSource(int layerId, string resourceId, string serviceName, string layerName)
+    private sealed class FakeLayersSource(int layerId, string resourceId, string serviceName, string layerName, int? serviceLayerIndex = null)
         : IOperateTransitionDataSource
     {
         public List<string> ScopedReads { get; } = [];
@@ -318,7 +362,10 @@ public sealed class OperateLayerStyleOverrideServerTests
                 Name: layerName,
                 Geometry: "Polygon",
                 CanonicalResourceId: resourceId,
-                CanonicalResourceName: layerName);
+                CanonicalResourceName: layerName)
+            {
+                ServiceLayerIndex = ServiceLayerIndex.From(serviceLayerIndex)
+            };
             var service = new OperateServiceDetail(
                 Name: serviceName,
                 DisplayName: serviceName,

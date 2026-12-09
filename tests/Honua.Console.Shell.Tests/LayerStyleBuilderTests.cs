@@ -306,6 +306,79 @@ public sealed class LayerStyleBuilderTests
         Assert.Contains("$feature.owner", drawing, StringComparison.Ordinal);
     }
 
+    private const string ServedPointDrawing = """
+        {"renderer":{"type":"simple","symbol":{"type":"esriSMS","style":"esriSMSCircle","color":[45,105,165,255],"size":6,
+        "outline":{"type":"esriSLS","style":"esriSLSSolid","color":[45,105,165,255],"width":1}},"label":"","description":""},
+        "transparency":0,"labelingInfo":null}
+        """;
+
+    [Fact]
+    public void Panel_WithoutAnOverride_StartsFromTheServedDrawing()
+    {
+        using var ctx = new BunitContext();
+        var unsavedCounts = new List<int>();
+        var cut = RenderServedHydrantsPanel(ctx, ServedHydrants(), unsavedCounts);
+
+        Assert.Equal("#2d69a5", cut.Find("[data-style-fill-color]").GetAttribute("value"));
+        Assert.Equal("6", cut.Find("[data-style-size]").GetAttribute("value"));
+        Assert.Equal("#2d69a5", cut.Find("[data-style-outline-color]").GetAttribute("value"));
+        Assert.Equal("1", cut.Find("[data-style-outline-width]").GetAttribute("value"));
+        Assert.Contains("\"size\":6", cut.Find("[data-layer-style-drawing]").GetAttribute("value"), StringComparison.Ordinal);
+        Assert.Equal(0, unsavedCounts[^1]);
+    }
+
+    [Fact]
+    public void Panel_SavingAFillChangeOnTheServedDrawing_KeepsItsSizeAndOutline()
+    {
+        using var ctx = new BunitContext();
+        var overrides = ServedHydrants();
+        var cut = RenderServedHydrantsPanel(ctx, overrides, []);
+
+        cut.Find("[data-style-fill-color]").Change("#dc2626");
+        cut.Find("[data-layer-style-save]").Click();
+
+        using var saved = JsonDocument.Parse(overrides.SavedEdit!.DrawingInfoJson!);
+        var symbol = saved.RootElement.GetProperty("renderer").GetProperty("symbol");
+        Assert.Equal(new[] { 220, 38, 38, 255 }, symbol.GetProperty("color").EnumerateArray().Select(c => c.GetInt32()));
+        Assert.Equal(6, symbol.GetProperty("size").GetDouble());
+        Assert.Equal(new[] { 45, 105, 165, 255 }, symbol.GetProperty("outline").GetProperty("color").EnumerateArray().Select(c => c.GetInt32()));
+        Assert.Equal(1, symbol.GetProperty("outline").GetProperty("width").GetDouble());
+    }
+
+    [Fact]
+    public void Panel_SavingOnlyThePopup_LeavesTheServedDrawingUnstored()
+    {
+        using var ctx = new BunitContext();
+        var overrides = ServedHydrants();
+        var cut = RenderServedHydrantsPanel(ctx, overrides, []);
+
+        cut.Find("[data-style-popup-title]").Change("Hydrant");
+        cut.Find("[data-layer-style-save]").Click();
+
+        Assert.Contains("Hydrant", overrides.SavedEdit!.PopupInfoJson, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, overrides.SavedEdit.DrawingInfoJson);
+    }
+
+    private static FakeOverrideDataSource ServedHydrants()
+    {
+        var overrides = OverridesFor("res-pts", 9, "Hydrants");
+        var layer = overrides.View.Layers[0] with { ServedDrawingInfoJson = ServedPointDrawing };
+        overrides.View = overrides.View with { Layers = [layer] };
+        return overrides;
+    }
+
+    private static IRenderedComponent<LayerStyleBuilderPanel> RenderServedHydrantsPanel(BunitContext ctx, FakeOverrideDataSource overrides, List<int> unsavedCounts)
+    {
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(overrides);
+        ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new TestMapStyles());
+        return ctx.Render<LayerStyleBuilderPanel>(parameters => parameters
+            .Add(p => p.ResourceId, "res-pts")
+            .Add(p => p.GeometryType, "Point")
+            .Add(p => p.Fields, SampleFields)
+            .Add(p => p.UnsavedCountChanged, count => unsavedCounts.Add(count)));
+    }
+
     private static LayerDrawingStyleModel ZonedParcelsWithLabels()
     {
         var model = LayerStyleJsonCodec.CreateDefaultDrawing(LayerGeometryKind.Polygon, SampleFields);

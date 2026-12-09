@@ -209,4 +209,15 @@ public interface IHonuaAdminPresentationClient
         int layerId,
         JsonElement? document,
         CancellationToken cancellationToken = default);
+
+    // The drawingInfo the FeatureServer layer serves: the stored document, a saved style or the server's default renderer.
+    // Default body so a hand-rolled fake still compiles; the HTTP client overrides it.
+    Task<HonuaAdminEndpointResult<HonuaAdminLayerAuthoringDocument>> GetServedLayerDrawingInfoAsync(
+        string serviceName,
+        ServiceLayerIndex serviceLayerIndex,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(HonuaAdminEndpointResult<HonuaAdminLayerAuthoringDocument>.FromIssue(new HonuaAdminEndpointIssue(
+            "Unsupported",
+            "GET /rest/services/{service}/FeatureServer/{layer}",
+            "This IHonuaAdminOperateClient implementation does not read served layer drawing info.")));
 }
