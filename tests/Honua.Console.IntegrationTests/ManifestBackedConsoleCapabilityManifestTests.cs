@@ -12,6 +12,8 @@ public sealed class ManifestBackedConsoleCapabilityManifestTests
         { ConsoleCapabilityKeys.RealtimeAlerting, "alerts.geofence" },
         { ConsoleCapabilityKeys.CrossEnvironmentPromotion, "gitops.release-manifest" },
         { ConsoleCapabilityKeys.SiemInvestigations, "ops.findings" },
+        { ConsoleCapabilityKeys.SceneCatalog, "scene.catalog" },
+        { ConsoleCapabilityKeys.ScenePointCloudIngest, "scene.pointcloud-ingest" },
     };
 
     [Theory]

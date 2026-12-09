@@ -28,10 +28,14 @@ test('unfinished catalog admin is hidden while discovery endpoints, API keys, an
     await expect(page.locator('[data-navigation-menu="Settings"] a[href="/console/operate/settings/api-keys"]')).toBeVisible();
   }
 
-  // Direct navigation to hidden preview routes returns Page not found with no leaked headings or links.
-  for (const hiddenRoute of ['/console/catalogs', '/console/catalogs/open-data', '/console/metadata/fields']) {
+  // Direct navigation to hidden preview routes explains the gap or returns Page not found, with no leaked links.
+  for (const [hiddenRoute, heading] of [
+    ['/console/catalogs', 'Catalogs are not available on this install'],
+    ['/console/catalogs/open-data', 'Catalogs are not available on this install'],
+    ['/console/metadata/fields', 'Page not found'],
+  ]) {
     await page.goto(`${origin}${hiddenRoute}`);
-    await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
     await expect(page.locator('a[href$="/catalogs"]:not([href*="/operate/catalogs"]), a[href*="/catalogs/"]:not([href*="/operate/catalogs"])')).toHaveCount(0);
   }
 

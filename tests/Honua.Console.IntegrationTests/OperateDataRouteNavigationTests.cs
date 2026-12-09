@@ -18,6 +18,7 @@ public sealed class OperateDataRouteNavigationTests
         using var context = Context(enabled);
         var client = new DelayedSceneClient();
         context.Services.AddSingleton<IConsoleSceneClient>(client);
+        context.Services.AddSingleton(SceneTestCapabilities.Served());
         var page = context.Render<OperateScenesPage>(p => p.Add(c => c.SceneId, "first"));
 
         page.Render(p => p.Add(c => c.SceneId, returnToFirst ? null : "second"));
@@ -40,6 +41,7 @@ public sealed class OperateDataRouteNavigationTests
         using var context = Context(enabled);
         var client = new DelayedSceneClient { DelaySecond = true };
         context.Services.AddSingleton<IConsoleSceneClient>(client);
+        context.Services.AddSingleton(SceneTestCapabilities.Served());
         var page = context.Render<OperateScenesPage>(p => p.Add(c => c.SceneId, "first"));
         page.Render(p => p.Add(c => c.SceneId, null));
         var renders = page.RenderCount;

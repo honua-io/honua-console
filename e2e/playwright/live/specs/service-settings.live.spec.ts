@@ -36,11 +36,14 @@ interface ProtocolCase {
 const listsLayer = (items: { id?: unknown }[] | undefined, layer: SeededLayer) =>
   (items ?? []).some((item) => String(item.id) === String(layer.layerId));
 
+const listsServiceLayer = (items: { id?: unknown }[] | undefined, layer: SeededLayer) =>
+  (items ?? []).some((item) => item.id === layer.serviceLayerIndex);
+
 const VECTOR_PROTOCOLS: ProtocolCase[] = [
-  { protocol: 'FeatureServer', path: (l) => `/rest/services/${l.serviceName}/FeatureServer?f=json`, exposes: (b, l) => listsLayer(JSON.parse(b).layers, l) },
-  { protocol: 'MapServer', path: (l) => `/rest/services/${l.serviceName}/MapServer?f=json`, exposes: (b, l) => listsLayer(JSON.parse(b).layers, l) },
-  { protocol: 'Wms', path: (l) => `/rest/services/${l.serviceName}/MapServer/WMS?service=WMS&request=GetCapabilities&version=1.3.0`, exposes: (b, l) => b.includes(`<Name>${l.layerId}</Name>`) || b.includes(`<Name>${l.layerName}</Name>`) },
-  { protocol: 'Wmts', path: (l) => `/rest/services/${l.serviceName}/MapServer/WMTS?service=WMTS&request=GetCapabilities&version=1.0.0`, exposes: (b, l) => b.includes(`<ows:Identifier>${l.layerId}</ows:Identifier>`) },
+  { protocol: 'FeatureServer', path: (l) => `/rest/services/${l.serviceName}/FeatureServer?f=json`, exposes: (b, l) => listsServiceLayer(JSON.parse(b).layers, l) },
+  { protocol: 'MapServer', path: (l) => `/rest/services/${l.serviceName}/MapServer?f=json`, exposes: (b, l) => listsServiceLayer(JSON.parse(b).layers, l) },
+  { protocol: 'Wms', path: (l) => `/rest/services/${l.serviceName}/MapServer/WMS?service=WMS&request=GetCapabilities&version=1.3.0`, exposes: (b, l) => b.includes(`<Name>${l.serviceLayerIndex}</Name>`) || b.includes(`<Name>${l.layerName}</Name>`) },
+  { protocol: 'Wmts', path: (l) => `/rest/services/${l.serviceName}/MapServer/WMTS?service=WMTS&request=GetCapabilities&version=1.0.0`, exposes: (b, l) => b.includes(`<ows:Identifier>${l.serviceLayerIndex}</ows:Identifier>`) },
   { protocol: 'Wfs20', path: () => '/wfs?service=WFS&request=GetCapabilities&version=2.0.0', exposes: (b, l) => b.includes(`<Title>${l.layerName}</Title>`) || b.includes(`<Name>honua:${l.serviceName}</Name>`) },
   { protocol: 'OgcFeatures', path: () => '/ogc/features/collections?f=json', exposes: (b, l) => listsLayer(JSON.parse(b).collections, l) },
   { protocol: 'OGC-API-Tiles', path: () => '/ogc/tiles/collections?f=json', exposes: (b, l) => listsLayer(JSON.parse(b).collections, l) },
@@ -147,7 +150,7 @@ test.describe('Operate · Service settings (live)', () => {
   test('access policy: the anonymous-read toggle gates the live FeatureServer query', async ({ page, admin }) => {
     test.slow();
     const base = admin.serverUrl;
-    const query = `/rest/services/${target.serviceName}/FeatureServer/${target.layerId}/query?where=1%3D1&outFields=*&f=json`;
+    const query = `/rest/services/${target.serviceName}/FeatureServer/${target.serviceLayerIndex}/query?where=1%3D1&outFields=*&f=json`;
     // An UNauthenticated caller (no X-API-Key) — its access is governed purely by the service access policy.
     const anon = () => anonymousGeoServicesQuery(page.request, `${base}${query}`);
 

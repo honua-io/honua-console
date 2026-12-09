@@ -9,7 +9,10 @@
 
 @if (!Options.Enabled)
 {
-    <NotFoundPage />
+    <section class="console-page catalog-admin">
+        <ConsoleStateView HeadingLevel="1" Kind="unsupported" Title="Catalogs are not available on this install"
+                          Message="Catalog administration is turned off for this Console." />
+    </section>
     return;
 }
 
@@ -35,12 +38,7 @@
     }
     @{
         RenderFragment AdministrationContent = @<text>
-    @if (!Options.Enabled)
-    {
-        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="disabled" Title="Catalogs are not enabled"
-                          Message="The catalog preview is disabled for this Console." />
-    }
-    else if (_loading)
+    @if (_loading)
     {
         <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="loading" Title="Loading catalogs" Message="Reading catalog administration." />
     }

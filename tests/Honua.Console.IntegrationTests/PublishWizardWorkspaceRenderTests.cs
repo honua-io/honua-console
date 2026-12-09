@@ -199,6 +199,8 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         Assert.Equal("current", command.Table);
         Assert.Contains("operate/exports/new?serviceId=current-service&layerId=3",
             cut.Find("[data-published-export-link]").GetAttribute("href"), StringComparison.Ordinal);
+        Assert.Equal("7", cut.Find("[data-published-layer-id]").TextContent);
+        Assert.Equal("3", cut.Find("[data-published-service-layer-index]").TextContent);
     }
 
     [Theory]
