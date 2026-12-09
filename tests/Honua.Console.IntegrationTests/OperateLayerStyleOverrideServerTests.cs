@@ -48,13 +48,13 @@ public sealed class OperateLayerStyleOverrideServerTests
     }
 
     [Fact]
-    public async Task GetOverrides_WithoutAStoredDrawing_ReadsTheServedLayerDrawing()
+    public async Task GetOverrides_WithoutAStoredDrawing_ReadsTheServedLayerDrawingAtItsPublicPath()
     {
         var paths = new List<string>();
         HttpResponseMessage Respond(HttpRequestMessage request)
         {
             paths.Add(request.RequestUri!.AbsolutePath);
-            return request.RequestUri.AbsolutePath == "/base/rest/services/e2e_src_fs/FeatureServer/3"
+            return request.RequestUri.AbsolutePath == "/base/rest/services/Water/streams/FeatureServer/3"
                 ? new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent("""{"id":3,"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSMS","size":6}}}}""")
@@ -63,13 +63,13 @@ public sealed class OperateLayerStyleOverrideServerTests
         }
 
         var source = new ServerOperateLayerStyleOverrideDataSource(
-            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3 },
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3, FolderName = "Water", PublicName = "streams" },
             CreateClient(Respond),
             CreateFeatureServer(Respond));
 
         var layer = Assert.Single((await source.GetOverridesAsync(ResourceId)).Layers);
 
-        Assert.Contains("/base/rest/services/e2e_src_fs/FeatureServer/3", paths);
+        Assert.Contains("/base/rest/services/Water/streams/FeatureServer/3", paths);
         Assert.Equal(string.Empty, layer.DrawingInfoJson);
         Assert.Contains("\"size\": 6", layer.ServedDrawingInfoJson!, StringComparison.Ordinal);
         Assert.Equal(layer.ServedDrawingInfoJson, layer.DrawingBaselineJson);
@@ -381,6 +381,10 @@ public sealed class OperateLayerStyleOverrideServerTests
 
         public int? ServiceLayerIndex { get; init; }
 
+        public string? FolderName { get; init; }
+
+        public string? PublicName { get; init; }
+
         public Task<OperateServicesView> GetLayersViewAsync(CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("A presentation operation must not read the entire layer catalog.");
 
@@ -404,7 +408,11 @@ public sealed class OperateLayerStyleOverrideServerTests
                 MetadataOwnership: "server",
                 Layers: [layer],
                 RuntimeSettings: [],
-                Endpoints: []);
+                Endpoints: [])
+            {
+                FolderName = FolderName,
+                PublicName = PublicName
+            };
             return Task.FromResult(new OperateServicesView([service], []));
         }
 

@@ -19,10 +19,11 @@ public sealed class ServedLayerDrawingReader
     }
 
     // Null when the layer serves no drawingInfo or the read fails: losing the seed must not block styling.
-    public async Task<JsonElement?> ReadAsync(string serviceName, ServiceLayerIndex layerIndex, CancellationToken cancellationToken = default)
+    public async Task<JsonElement?> ReadAsync(string publicServicePath, ServiceLayerIndex layerIndex, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
-        var layerUri = new Uri(_serverRoot, $"rest/services/{Uri.EscapeDataString(serviceName)}/FeatureServer/{layerIndex}?f=json");
+        ArgumentException.ThrowIfNullOrWhiteSpace(publicServicePath);
+        var servicePath = string.Join('/', publicServicePath.Split('/').Select(Uri.EscapeDataString));
+        var layerUri = new Uri(_serverRoot, $"rest/services/{servicePath}/FeatureServer/{layerIndex}?f=json");
         try
         {
             using var response = await _http.GetAsync(layerUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
