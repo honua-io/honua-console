@@ -96,30 +96,36 @@ identified as such and cannot be recorded as a live release pass.
 - **Legacy smoke passes but the candidate fails:** reproduce against the deployed
   WASM artifact; the legacy fixture has a different host and authentication path.
 
-### Installed gate navigation smoke
+### Installed journey
 
-The **Console E2E** workflow accepts a manual `stack_url` input (HTTP(S) stack
-origin or `/console/` root). Manual dispatch runs only the installed navigation
-smoke, at 1280x900 and 390x844. The ordinary push/PR jobs remain backend-free
-regressions; their compact-navigation coverage was repaired in #814.
+`e2e/playwright/installed/` is release-gate row `journey-installed`: one operator's first day on a
+real installed stack. Given a stack URL and the stack's test operator, it signs in with the
+authenticator code and then:
 
-Configure `HONUA_GATE_OPERATOR_STATE_JSON` with Playwright storage state from an
-existing authorized human session for that stack before dispatching. A missing
-session fails the run. The workflow writes it to a private temporary file and
-removes it on exit. It never uploads storage, traces, videos or screenshots.
+- imports a GeoJSON, a shapefile and a GeoPackage and reads each import report;
+- publishes the GeoJSON table, builds a Studio map from it, colours it by category in the map
+  style editor, saves a version, reloads and reopens it;
+- fetches a vector tile and a raster tile, and reads the layer through OGC API Features, WFS
+  and WMS, whose capabilities must name it by the name the operator chose;
+- mints an agent API key, lists MCP tools and calls a read tool with it, then approves the
+  agent's import proposal in the Console;
+- deletes the map, the service, every imported table and the key, and signs out.
 
-For a verification lane holding its session locally:
+Any browser console error or failed call to the stack fails the run. Everything it creates is
+named `gate_<run>` or `gate-<run>`, and a failed run still removes what it can. It writes `journey-installed.json` with `executed`, the
+check count and the Console version reported on the Support page.
+
+The **Console E2E** workflow runs it on manual dispatch with a `stack_url` input. Configure the
+`HONUA_GATE_OPERATOR_USERNAME`, `HONUA_GATE_OPERATOR_PASSWORD` and
+`HONUA_GATE_OPERATOR_TOTP_SECRET` secrets with the stack's test operator first. The run uploads
+only the receipt: no traces, videos or screenshots, because the journey types the password and
+holds an API key.
+
+Locally:
 
 ```bash
 cd e2e/playwright
 HONUA_GATE_STACK_URL=https://example.test \
-HONUA_WORKSPACE_E2E_OPERATOR_STATE=/private/operator-state.json \
+HONUA_GATE_OPERATOR_USERNAME=… HONUA_GATE_OPERATOR_PASSWORD=… HONUA_GATE_OPERATOR_TOTP_SECRET=… \
 npm run e2e:gate
 ```
-
-This consumes the installed shipping bundle without local servers, mocked APIs,
-admin keys or automated login. It checks responsive keyboard navigation and
-route headings for Services and Health, plus page errors and horizontal overflow.
-Record the stack's installed identities with the result. A navigation pass does
-not establish Studio approval handoff, native AI completion or a release gate
-pass; those journeys still require their own live evidence.
