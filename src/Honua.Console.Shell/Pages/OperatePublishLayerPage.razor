@@ -444,8 +444,17 @@
         if (RequiresGeometryChoice(_selectedTable) && string.IsNullOrWhiteSpace(_geometryTypeOverride))
             return "Select the geometry type used by this dataset.";
         if (string.IsNullOrWhiteSpace(_serviceName)) return "Enter or select a service name.";
+        if (IsNewServiceNameTaken())
+            return "A service with this name exists. Choose it from the list to add a layer to it, or pick another name.";
         if (string.IsNullOrWhiteSpace(_layerName)) return "Enter a layer name.";
         return null;
+    }
+
+    private bool IsNewServiceNameTaken()
+    {
+        if (!string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal)) return false;
+        var name = _serviceName.Trim();
+        return _existingServices.Any(service => string.Equals(service.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool RequiresGeometryChoice(ServiceLayerPublishTable table) =>
