@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       stack_url:
-        description: 'Installed honua-gate HTTP(S) origin or /console/ root'
+        description: 'Installed stack HTTP(S) origin or /console/ root for the installed journey'
         required: true
         type: string
 
@@ -141,10 +141,10 @@ jobs:
           if-no-files-found: ignore
 
   gate-smoke:
-    name: Installed gate navigation
+    name: Installed journey
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -152,24 +152,23 @@ jobs:
           node-version: 20.x
       - run: npm ci
         working-directory: e2e/playwright
-      - run: node --test gate/stack-url.test.mjs
+      - run: node --test installed/stack-url.test.mjs
         working-directory: e2e/playwright
       - run: npx --no-install playwright install --with-deps chromium
         working-directory: e2e/playwright
-      - name: Run against installed stack with existing human session
+      - name: Run the installed journey as the stack's test operator
         working-directory: e2e/playwright
         env:
           HONUA_GATE_STACK_URL: ${{ inputs.stack_url }}
-          OPERATOR_STATE_JSON: ${{ secrets.HONUA_GATE_OPERATOR_STATE_JSON }}
-          HONUA_WORKSPACE_E2E_OPERATOR_STATE: ${{ runner.temp }}/console-gate-operator.json
-        run: |
-          umask 077
-          trap 'rm -f "$HONUA_WORKSPACE_E2E_OPERATOR_STATE"' EXIT
-          node --input-type=module -e '
-            import { writeFileSync } from "node:fs";
-            if (!process.env.OPERATOR_STATE_JSON) throw new Error("Configure HONUA_GATE_OPERATOR_STATE_JSON with an existing human session for this stack.");
-            JSON.parse(process.env.OPERATOR_STATE_JSON);
-            writeFileSync(process.env.HONUA_WORKSPACE_E2E_OPERATOR_STATE, process.env.OPERATOR_STATE_JSON, { mode: 0o600 });
-          '
-          unset OPERATOR_STATE_JSON
-          npm run e2e:gate
+          HONUA_GATE_OPERATOR_USERNAME: ${{ secrets.HONUA_GATE_OPERATOR_USERNAME }}
+          HONUA_GATE_OPERATOR_PASSWORD: ${{ secrets.HONUA_GATE_OPERATOR_PASSWORD }}
+          HONUA_GATE_OPERATOR_TOTP_SECRET: ${{ secrets.HONUA_GATE_OPERATOR_TOTP_SECRET }}
+          HONUA_GATE_RECEIPT_PATH: ${{ runner.temp }}/journey-installed/journey-installed.json
+        run: npm run e2e:gate
+      - name: Upload the journey receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: journey-installed
+          path: ${{ runner.temp }}/journey-installed/journey-installed.json
+          if-no-files-found: error

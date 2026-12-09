@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"name":"North pump","category":"water","capacity":120},"geometry":{"type":"Point","coordinates":[-157.858,21.315]}},
+{"type":"Feature","properties":{"name":"East pump","category":"water","capacity":80},"geometry":{"type":"Point","coordinates":[-157.842,21.301]}},
+{"type":"Feature","properties":{"name":"Harbor depot","category":"fuel","capacity":200},"geometry":{"type":"Point","coordinates":[-157.866,21.307]}}]}
