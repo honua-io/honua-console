@@ -554,7 +554,8 @@
 }
 
 .support-advanced-diagnostics > summary,
-.operate-deploy-track-disclosure > summary {
+.operate-deploy-track-disclosure > summary,
+.proposal-approval-actor-ids > summary {
     min-height: 24px;
     cursor: pointer;
     font-size: var(--text-sm);
