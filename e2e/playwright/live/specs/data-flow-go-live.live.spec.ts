@@ -22,7 +22,7 @@ test('an existing layer goes live through Apply & publish and is queryable anony
     serviceName: `e2e_golive_${stamp}`,
   });
   const featureServer = `/rest/services/${seeded.serviceName}/FeatureServer`;
-  const query = `${featureServer}/${seeded.layerId}/query?where=1%3D1&outFields=*&f=json`;
+  const query = `${featureServer}/${seeded.serviceLayerIndex}/query?where=1%3D1&outFields=*&f=json`;
   const anonymousQuery = () => anonymousGeoServicesQuery(page.request, `${admin.serverUrl}${query}`);
   await admin.putJson(`/api/v1/admin/services/${seeded.serviceName}/access-policy`, { allowAnonymous: false });
   await expect.poll(anonymousQuery, { timeout: 20_000 }).toEqual({ errorCode: GEOSERVICES_TOKEN_REQUIRED });

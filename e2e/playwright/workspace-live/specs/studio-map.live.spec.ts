@@ -43,7 +43,7 @@ test('installed workspace: visual and prompted styling persist on the same rende
   const connectionId = process.env.HONUA_WORKSPACE_E2E_CONNECTION?.trim();
   if (!importFile) {
     expect(service, 'Select a service on the dedicated evaluation deployment.').toBeTruthy();
-    expect(layerText, 'Select its numeric layer id.').toMatch(/^\d+$/);
+    expect(layerText, 'Select its service layer index.').toMatch(/^\d+$/);
   } else expect(connectionId, 'Fresh import requires its observed managed connection.').toBeTruthy();
   let layerId = layerText ? Number(layerText) : -1;
   let importedTable: string | undefined;
@@ -90,7 +90,7 @@ test('installed workspace: visual and prompted styling persist on the same rende
     await page.getByRole('button', { name: 'Publish layer', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Layer published', exact: true })).toBeVisible({ timeout: 90_000 });
     await expect(page.locator('[data-published-service]')).toHaveText(service);
-    layerId = Number(await page.locator('[data-published-layer-id]').textContent());
+    layerId = Number(await page.locator('[data-published-service-layer-index]').textContent());
   }
   expect(Number.isSafeInteger(layerId) && layerId >= 0).toBe(true);
   const servicePath = service!.split('/').map(encodeURIComponent).join('/');

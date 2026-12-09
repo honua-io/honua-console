@@ -49,6 +49,10 @@ public static class ConsoleCapabilityKeys
 
     public const string PersistentCatalog = "persistent-catalog";
 
+    public const string SceneCatalog = "scene-catalog";
+
+    public const string ScenePointCloudIngest = "scene-pointcloud-ingest";
+
     public static string? ServerKey(string consoleKey) =>
         ManifestBackedConsoleCapabilityManifest.Mappings.TryGetValue(consoleKey, out var serverId)
             ? serverId
@@ -94,6 +98,8 @@ public sealed class ManifestBackedConsoleCapabilityManifest : IConsoleCapability
             [ConsoleCapabilityKeys.CrossEnvironmentPromotion] = "gitops.release-manifest",
             [ConsoleCapabilityKeys.SiemInvestigations] = "ops.findings",
             [ConsoleCapabilityKeys.PersistentCatalog] = "console.content.persistent",
+            [ConsoleCapabilityKeys.SceneCatalog] = "scene.catalog",
+            [ConsoleCapabilityKeys.ScenePointCloudIngest] = "scene.pointcloud-ingest",
         };
 
     private readonly ICapabilityRegistryClient _registry;

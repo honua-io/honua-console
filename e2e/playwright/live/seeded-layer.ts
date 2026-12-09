@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import type { AdminApi } from './admin-api';
 import { sourceConnectionBody } from './source-db';
 import { readAdminItems } from './admin-items.mjs';
+import { serviceLayerIndexOf } from './layer-identity';
 
 export interface LayerSeed {
   /** Kept (untracked) connection the layer is published from; fixed so a retry finds it again. */
@@ -14,6 +15,7 @@ export interface LayerSeed {
 
 export interface SeededLayer {
   readonly layerId: number;
+  readonly serviceLayerIndex: number;
   readonly layerName: string;
   readonly serviceName: string;
 }
@@ -27,12 +29,13 @@ export async function ensurePublishedLayer(admin: AdminApi, seed: LayerSeed): Pr
   if (existing) return existing;
 
   const [schema, table] = seed.table.split('.');
-  return admin.publishLayer(connection.connectionId, {
+  const published = await admin.publishLayer(connection.connectionId, {
     schema,
     table,
     layerName: seed.layerName,
     serviceName: seed.serviceName,
   });
+  return { ...published, serviceLayerIndex: serviceLayerIndexOf(published) };
 }
 
 async function waitForTable(admin: AdminApi, connectionId: string, qualifiedTable: string): Promise<void> {
@@ -50,7 +53,7 @@ async function findLayerForTable(admin: AdminApi, connectionId: string, qualifie
   for (const { serviceName } of services) {
     const layers = await admin.listLayers(connectionId, serviceName);
     const layer = layers.find((l) => `${l.schema}.${l.table}` === qualifiedTable);
-    if (layer) return { layerId: layer.layerId, layerName: layer.layerName, serviceName: layer.serviceName ?? serviceName };
+    if (layer) return { layerId: layer.layerId, serviceLayerIndex: serviceLayerIndexOf(layer), layerName: layer.layerName, serviceName: layer.serviceName ?? serviceName };
   }
   return undefined;
 }

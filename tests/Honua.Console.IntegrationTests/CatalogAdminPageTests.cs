@@ -20,8 +20,8 @@ public sealed class CatalogAdminPageTests
         context.Services.AddSingleton(new CatalogAdminOptions());
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var page = context.Render<CatalogAdminPage>();
-        Assert.Contains(enabled ? "Page not found" : "Page Not Found", page.Markup);
-        Assert.DoesNotContain("Catalogs are not enabled", page.Markup);
+        Assert.Contains("Catalogs are not available on this install", page.Markup);
+        Assert.DoesNotContain("Page not found", page.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Open data", page.Markup);
         Assert.Equal(0, source.Reads);
     }
