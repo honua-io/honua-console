@@ -42,7 +42,8 @@ jobs:
       - name: Select the release
         id: release
         env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          # The bot token is scoped to this repository; the public Studio release reads with the workflow token.
+          GH_TOKEN: ${{ github.token }}
           REQUESTED_TAG: ${{ inputs.tag }}
         run: |
           tag="${REQUESTED_TAG:-$(gh api repos/honua-io/honua-studio/releases/latest --jq .tag_name)}"
