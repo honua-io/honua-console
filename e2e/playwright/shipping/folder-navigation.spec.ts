@@ -77,9 +77,9 @@ async function checkLayerContext(page: Page) {
   await expect(page.locator('[data-layer-loaded]')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Folder navigation layer', exact: true, level: 1 })).toBeVisible();
   const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb', exact: true });
-  // The first crumb names the environment and leads home.
+  // The first crumb names the environment and leads home; the folder crumb shows the folder name.
   await expect(breadcrumb.getByRole('listitem').first().getByRole('link')).toHaveAttribute('href', '/console/');
-  await expect(breadcrumb.locator(`a[href="${folderPath}"]`)).toHaveText('Shipping Folder');
+  await expect(breadcrumb.locator(`a[href="${folderPath}"]`)).toHaveText('ShippingFolder');
   await expect(breadcrumb.locator(`a[href="${servicePath}"]`)).toHaveText('folder-navigation-check');
   await expect(breadcrumb.locator('li[aria-current="page"] summary')).toHaveText('Folder navigation layer');
 }
