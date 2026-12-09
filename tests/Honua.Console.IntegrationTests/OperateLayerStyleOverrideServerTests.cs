@@ -48,6 +48,75 @@ public sealed class OperateLayerStyleOverrideServerTests
     }
 
     [Fact]
+    public async Task GetOverrides_WithoutAStoredDrawing_ReadsTheServedLayerDrawingAtItsPublicPath()
+    {
+        var paths = new List<string>();
+        HttpResponseMessage Respond(HttpRequestMessage request)
+        {
+            paths.Add(request.RequestUri!.AbsolutePath);
+            return request.RequestUri.AbsolutePath == "/base/rest/services/Water/streams/FeatureServer/3"
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"id":3,"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSMS","size":6}}}}""")
+                }
+                : OkDocument(1, null);
+        }
+
+        var source = new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3, FolderName = "Water", PublicName = "streams" },
+            CreateClient(Respond),
+            CreateFeatureServer(Respond));
+
+        var layer = Assert.Single((await source.GetOverridesAsync(ResourceId)).Layers);
+
+        Assert.Contains("/base/rest/services/Water/streams/FeatureServer/3", paths);
+        Assert.Equal(string.Empty, layer.DrawingInfoJson);
+        Assert.Contains("\"size\": 6", layer.ServedDrawingInfoJson!, StringComparison.Ordinal);
+        Assert.Equal(layer.ServedDrawingInfoJson, layer.DrawingBaselineJson);
+    }
+
+    [Fact]
+    public async Task GetOverrides_WithAStoredDrawing_DoesNotReadTheServedLayer()
+    {
+        var paths = new List<string>();
+        var stored = JsonDocument.Parse("""{"renderer":{"type":"simple"}}""").RootElement;
+        HttpResponseMessage Respond(HttpRequestMessage request)
+        {
+            paths.Add(request.RequestUri!.AbsolutePath);
+            return OkDocument(1, request.RequestUri.AbsolutePath.EndsWith("/drawing-info", StringComparison.Ordinal) ? stored : null);
+        }
+
+        var source = new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3 },
+            CreateClient(Respond),
+            CreateFeatureServer(Respond));
+
+        var layer = Assert.Single((await source.GetOverridesAsync(ResourceId)).Layers);
+
+        Assert.DoesNotContain(paths, path => path.Contains("/rest/services/", StringComparison.Ordinal));
+        Assert.Equal(layer.DrawingInfoJson, layer.DrawingBaselineJson);
+    }
+
+    [Fact]
+    public async Task GetOverrides_AFailedServedReadOnlyLosesTheSeed()
+    {
+        HttpResponseMessage Respond(HttpRequestMessage request) =>
+            request.RequestUri!.AbsolutePath.Contains("/rest/services/", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                : OkDocument(1, null);
+
+        var source = new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3 },
+            CreateClient(Respond),
+            CreateFeatureServer(Respond));
+
+        var view = await source.GetOverridesAsync(ResourceId);
+
+        Assert.Null(view.BindingState);
+        Assert.Equal(string.Empty, Assert.Single(view.Layers).DrawingBaselineJson);
+    }
+
+    [Fact]
     public async Task SaveOverride_IssuesPutsWithExactServerBodies()
     {
         var bodies = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -285,6 +354,9 @@ public sealed class OperateLayerStyleOverrideServerTests
             }),
         };
 
+    private static ServedLayerDrawingReader CreateFeatureServer(Func<HttpRequestMessage, HttpResponseMessage> responder) =>
+        new(new HttpClient(new StubHandler(responder)), new Uri("https://honua.test/base"));
+
     private static IHonuaAdminOperateClient CreateClient(Func<HttpRequestMessage, HttpResponseMessage> responder)
     {
         var httpClient = new HttpClient(new StubHandler(responder)) { BaseAddress = BaseAddress };
@@ -307,6 +379,12 @@ public sealed class OperateLayerStyleOverrideServerTests
     {
         public List<string> ScopedReads { get; } = [];
 
+        public int? ServiceLayerIndex { get; init; }
+
+        public string? FolderName { get; init; }
+
+        public string? PublicName { get; init; }
+
         public Task<OperateServicesView> GetLayersViewAsync(CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("A presentation operation must not read the entire layer catalog.");
 
@@ -318,7 +396,10 @@ public sealed class OperateLayerStyleOverrideServerTests
                 Name: layerName,
                 Geometry: "Polygon",
                 CanonicalResourceId: resourceId,
-                CanonicalResourceName: layerName);
+                CanonicalResourceName: layerName)
+            {
+                ServiceLayerIndex = Honua.Console.Contracts.ServiceLayerIndex.From(ServiceLayerIndex)
+            };
             var service = new OperateServiceDetail(
                 Name: serviceName,
                 DisplayName: serviceName,
@@ -327,7 +408,11 @@ public sealed class OperateLayerStyleOverrideServerTests
                 MetadataOwnership: "server",
                 Layers: [layer],
                 RuntimeSettings: [],
-                Endpoints: []);
+                Endpoints: [])
+            {
+                FolderName = FolderName,
+                PublicName = PublicName
+            };
             return Task.FromResult(new OperateServicesView([service], []));
         }
 

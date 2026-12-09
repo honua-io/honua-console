@@ -19,13 +19,16 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
 
     private readonly IOperateTransitionDataSource _operate;
     private readonly IHonuaAdminOperateClient _admin;
+    private readonly ServedLayerDrawingReader? _servedDrawing;
 
     public ServerOperateLayerStyleOverrideDataSource(
         IOperateTransitionDataSource operate,
-        IHonuaAdminOperateClient admin)
+        IHonuaAdminOperateClient admin,
+        ServedLayerDrawingReader? servedDrawing = null)
     {
         _operate = operate ?? throw new ArgumentNullException(nameof(operate));
         _admin = admin ?? throw new ArgumentNullException(nameof(admin));
+        _servedDrawing = servedDrawing;
     }
 
     public async Task<OperateLayerStyleOverrideView> GetOverridesAsync(
@@ -53,12 +56,21 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
             return new OperateLayerStyleOverrideView(resourceId, [], ToBindingState(DrawingContract, drawingIssue));
         }
 
+        var stored = drawing.Data?.Document;
+        var served = IsEmpty(stored) ? await ReadServedDrawingAsync(first, cancellationToken).ConfigureAwait(false) : null;
+
         // Every exposure shares the same canonical resource (and thus the same stored presentation), so
         // one entry represents the layer; its service name is taken from the first exposure for display.
-        return BuildOverrideView(resourceId, first, new(popup.Data?.Document, drawing.Data?.Document));
+        return BuildOverrideView(resourceId, first, new(popup.Data?.Document, stored, served));
     }
 
-    private sealed record LayerPresentationDocuments(JsonElement? Popup, JsonElement? Drawing);
+    // Without a served document the builder falls back to its own defaults, so a failed read only loses the seed.
+    private Task<JsonElement?> ReadServedDrawingAsync(OperateLayerExposure exposure, CancellationToken cancellationToken) =>
+        _servedDrawing is not null && exposure.Layer.ServiceLayerIndex is { } index && exposure.Service.PublicPath is { Length: > 0 } servicePath
+            ? _servedDrawing.ReadAsync(servicePath, index, cancellationToken)
+            : Task.FromResult<JsonElement?>(null);
+
+    private sealed record LayerPresentationDocuments(JsonElement? Popup, JsonElement? Drawing, JsonElement? ServedDrawing);
 
     private static OperateLayerStyleOverrideView BuildOverrideView(
         string resourceId,
@@ -71,7 +83,10 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
             ServiceName: first.Service.Name,
             LayerName: first.Layer.Name,
             PopupInfoJson: Pretty(documents.Popup),
-            DrawingInfoJson: Pretty(documents.Drawing));
+            DrawingInfoJson: Pretty(documents.Drawing))
+        {
+            ServedDrawingInfoJson = Pretty(documents.ServedDrawing)
+        };
 
         return new OperateLayerStyleOverrideView(resourceId, [layer])
         {
@@ -213,10 +228,11 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
         }
     }
 
+    private static bool IsEmpty(JsonElement? document) =>
+        document is not { } element || element.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined;
+
     private static string Pretty(JsonElement? document) =>
-        document is { } element && element.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)
-            ? JsonSerializer.Serialize(element, WriteOptions)
-            : string.Empty;
+        IsEmpty(document) ? string.Empty : JsonSerializer.Serialize(document!.Value, WriteOptions);
 
     private static OperateLayerStyleBindingState ToBindingState(string contract, HonuaAdminEndpointIssue issue)
     {

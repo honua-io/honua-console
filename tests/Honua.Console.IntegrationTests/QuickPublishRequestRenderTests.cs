@@ -105,6 +105,48 @@ public sealed class QuickPublishRequestRenderTests
         Assert.Equal("conn-b", page.Find("[data-workspace-field='connectionId']").GetAttribute("value"));
     }
 
+    [Fact]
+    public async Task NewServiceNameMatchingAnExistingServiceIsBlocked()
+    {
+        using var ctx = new BunitContext();
+        var (authority, publish) = Register(ctx, enabled: false, new ExistingServicesConnections());
+        var page = ctx.Render<OperatePublishLayerPage>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-publish-service-select] option[value='hydro']")));
+        page.Find("[data-workspace-field='connectionId']").Change("conn-a");
+        page.Find("[data-workspace-field='table']").Change("hydro.streams");
+        page.Find("[data-workspace-field='serviceName']").Input(" HYDRO ");
+        page.Find("[data-workspace-field='layerName']").Input("streams");
+
+        await page.InvokeAsync(() => page.Find("[data-workspace-publish]").ClickAsync(new MouseEventArgs()));
+
+        Assert.Equal(
+            "A service with this name exists. Choose it from the list to add a layer to it, or pick another name.",
+            page.Find("[data-publish-validation='blocking'] li").TextContent);
+        Assert.Equal(0, authority.Captures);
+        Assert.Empty(publish.Commands);
+    }
+
+    [Fact]
+    public async Task ChoosingTheExistingServiceFromTheListPublishesIntoIt()
+    {
+        using var ctx = new BunitContext();
+        var (authority, publish) = Register(ctx, enabled: false, new ExistingServicesConnections());
+        var page = ctx.Render<OperatePublishLayerPage>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-publish-service-select] option[value='hydro']")));
+        page.Find("[data-workspace-field='connectionId']").Change("conn-a");
+        page.Find("[data-workspace-field='table']").Change("hydro.streams");
+        page.Find("[data-publish-service-select]").Change("hydro");
+        page.Find("[data-workspace-field='layerName']").Input("streams");
+
+        var pending = page.InvokeAsync(() => page.Find("[data-workspace-publish]").ClickAsync(new MouseEventArgs()));
+        page.WaitForAssertion(() => Assert.Equal(1, authority.Captures));
+        authority.Completion.SetResult("reviewed-environment");
+        await pending;
+
+        Assert.Empty(page.FindAll("[data-publish-validation='blocking']"));
+        Assert.Equal("hydro", Assert.Single(publish.Commands).ServiceName);
+    }
+
     private static (DeferredAuthority Authority, RecordingPublish Publish) Register(BunitContext ctx, bool enabled) =>
         Register(ctx, enabled, new Connections());
 
@@ -161,6 +203,17 @@ public sealed class QuickPublishRequestRenderTests
         private readonly Connections _connections = new();
         public TaskCompletionSource<OperateServicesView> Services { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<OperateServicesView> GetServicesViewAsync(CancellationToken cancellationToken = default) => Services.Task;
+        public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) => _connections.GetWorkspaceAsync(cancellationToken);
+        public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
+        public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult<OperateResourceEditPreview?>(null);
+        public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => Task.FromResult<OperateServiceDetail?>(null);
+    }
+
+    private sealed class ExistingServicesConnections : IOperateTransitionDataSource
+    {
+        private readonly Connections _connections = new();
+        public Task<OperateServicesView> GetServicesViewAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new OperateServicesView([new OperateServiceDetail("hydro", "Hydro", "FeatureServer", "Running", "server", [], [], [])], []));
         public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) => _connections.GetWorkspaceAsync(cancellationToken);
         public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
         public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult<OperateResourceEditPreview?>(null);

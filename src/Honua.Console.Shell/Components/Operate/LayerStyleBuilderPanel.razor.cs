@@ -64,7 +64,7 @@ public partial class LayerStyleBuilderPanel : IDisposable
 
     private int ChangedFieldCount => _overrides.Layers.Sum(layer =>
         (PopupValue(layer.LayerId) != (layer.PopupInfoJson ?? string.Empty) ? 1 : 0) +
-        (DrawingValue(layer.LayerId) != (layer.DrawingInfoJson ?? string.Empty) ? 1 : 0));
+        (DrawingValue(layer.LayerId) != layer.DrawingBaselineJson ? 1 : 0));
 
     private int PendingOperationCount => (_loading ? 1 : 0) + (_saving ? 1 : 0);
 
@@ -181,10 +181,10 @@ public partial class LayerStyleBuilderPanel : IDisposable
                 var classified = LayerStyleJsonCodec.ClassifyGeometry(effectiveGeometry);
                 if (draft.Drawing.GeometryKind != classified)
                 {
-                    var isDirty = draft.RawDrawingJson != (layer.DrawingInfoJson ?? string.Empty);
+                    var isDirty = draft.RawDrawingJson != layer.DrawingBaselineJson;
                     if (!isDirty)
                     {
-                        var reparsed = LayerStyleJsonCodec.ParseDrawingInfo(layer.DrawingInfoJson, effectiveGeometry, EffectiveFields);
+                        var reparsed = LayerStyleJsonCodec.ParseDrawingInfo(layer.DrawingBaselineJson, effectiveGeometry, EffectiveFields);
                         draft.Drawing = reparsed.Model;
                         draft.DrawingJsonError = reparsed.IsValidJson ? null : reparsed.ErrorMessage;
                     }
@@ -243,7 +243,7 @@ public partial class LayerStyleBuilderPanel : IDisposable
     private LayerStyleDraft CreateDraft(OperateLayerStyleOverride layer)
     {
         var rawPopup = layer.PopupInfoJson ?? string.Empty;
-        var rawDrawing = layer.DrawingInfoJson ?? string.Empty;
+        var rawDrawing = layer.DrawingBaselineJson;
         var drawingParsed = LayerStyleJsonCodec.ParseDrawingInfo(rawDrawing, EffectiveGeometryType, EffectiveFields);
         var popupParsed = LayerStyleJsonCodec.ParsePopupInfo(rawPopup, EffectiveFields);
 
@@ -274,6 +274,13 @@ public partial class LayerStyleBuilderPanel : IDisposable
 
     private string DrawingValue(string layerId) =>
         _drafts.TryGetValue(layerId, out var draft) ? draft.RawDrawingJson : string.Empty;
+
+    // An untouched served drawing stays served: saving it would pin today's server default as an override.
+    private string DrawingToSave(OperateLayerStyleOverride layer)
+    {
+        var drawing = DrawingValue(layer.LayerId);
+        return string.IsNullOrWhiteSpace(layer.DrawingInfoJson) && drawing == layer.DrawingBaselineJson ? string.Empty : drawing;
+    }
 
     private Task CommitDrawingVisualEditAsync(LayerStyleDraft draft)
     {
@@ -338,7 +345,7 @@ public partial class LayerStyleBuilderPanel : IDisposable
             ResourceId,
             layer.LayerId,
             PopupInfoJson: PopupValue(layer.LayerId),
-            DrawingInfoJson: DrawingValue(layer.LayerId));
+            DrawingInfoJson: DrawingToSave(layer));
         _saveResult = null;
 
         await Notifications.RunGuardedAsync(
@@ -365,6 +372,24 @@ public partial class LayerStyleBuilderPanel : IDisposable
                 ? current with { PopupInfoJson = edit.PopupInfoJson, DrawingInfoJson = edit.DrawingInfoJson }
                 : current).ToArray()
         };
+        ReseedClearedDrawing(edit.LayerId);
+    }
+
+    // Clearing a drawing that was never stored leaves the layer on its served drawing, so a still-cleared draft shows it again.
+    private void ReseedClearedDrawing(string layerId)
+    {
+        if (_overrides.Layers.FirstOrDefault(layer => layer.LayerId == layerId) is not { } layer
+            || !string.IsNullOrWhiteSpace(layer.DrawingInfoJson)
+            || !_drafts.TryGetValue(layerId, out var draft)
+            || !string.IsNullOrWhiteSpace(draft.RawDrawingJson))
+        {
+            return;
+        }
+
+        var reseeded = CreateDraft(layer);
+        draft.RawDrawingJson = reseeded.RawDrawingJson;
+        draft.Drawing = reseeded.Drawing;
+        draft.DrawingJsonError = reseeded.DrawingJsonError;
     }
 
     private Action<bool> SavingBusySetter(long generation) => busy =>

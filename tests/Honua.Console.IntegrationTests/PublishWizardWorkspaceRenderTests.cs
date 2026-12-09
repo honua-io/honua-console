@@ -560,7 +560,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
             var cut = ctx.Render<OperatePublishLayerPage>();
             cut.Find("[data-workspace-field='connectionId']").Change("conn-a");
             cut.Find("[data-workspace-field='table']").Change("hydro.streams");
-            cut.Find("[data-workspace-field='serviceName']").Input("hydrology-fs");
+            cut.Find("[data-publish-service-select]").Change("hydrology-fs");
             await cut.Find("[data-workspace-publish]").ClickAsync(new MouseEventArgs());
             await AssertReadbackAsync(cut, publish);
         }

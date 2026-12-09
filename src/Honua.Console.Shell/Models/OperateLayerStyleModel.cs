@@ -35,7 +35,14 @@ public sealed record OperateLayerStyleOverride(
     string? StyleIdOverride = null,
     string? PopupTemplateOverride = null,
     string? PopupInfoJson = null,
-    string? DrawingInfoJson = null);
+    string? DrawingInfoJson = null)
+{
+    // The drawingInfo the server serves while nothing is stored; the builder starts from it.
+    public string? ServedDrawingInfoJson { get; init; }
+
+    public string DrawingBaselineJson =>
+        string.IsNullOrWhiteSpace(DrawingInfoJson) ? ServedDrawingInfoJson ?? string.Empty : DrawingInfoJson;
+}
 
 // A blank PopupInfoJson or DrawingInfoJson clears the stored document. StyleIdOverride and PopupTemplateOverride are not sent to the server.
 public sealed record OperateLayerStyleOverrideEdit(
