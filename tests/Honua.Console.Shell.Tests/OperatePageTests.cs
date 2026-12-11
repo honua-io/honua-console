@@ -68,6 +68,36 @@ public sealed class OperatePageTests
         Assert.DoesNotContain("No operator action recorded.", html);
     }
 
+    [Fact]
+    public async Task HealthyPublishedLayersAreNotActionable_EmptyStateSaysNothingNeedsAttention()
+    {
+        var workspace = new OperateTransitionWorkspace(
+            Connections: [],
+            ResourceEdits:
+            [
+                new OperateResourceEditPreview(
+                    "layer-1", "parks", "main / public.parks", "Published layer stored in main / public.parks.", "Published",
+                    new OperateBlastRadius([], ["parks_svc"], ["parks"], [], [], []), [], ["Overview"]),
+                new OperateResourceEditPreview(
+                    "layer-2", "roads", "main / public.roads", "Published layer stored in main / public.roads.", "Published",
+                    new OperateBlastRadius([], ["roads_svc"], ["roads"], [], [], []),
+                    [new OperateValidationIssue("error", "geometry", "Geometry column is missing.", "Choose a geometry column.")],
+                    ["Overview"]),
+            ],
+            Services: [],
+            SettingsChanges: [],
+            CapabilityStates: []);
+
+        var html = await RenderAsync(workspace);
+        Assert.DoesNotContain("<strong>parks</strong>", html, StringComparison.Ordinal);
+        Assert.Contains("<strong>roads</strong>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-operate-attention-empty", html, StringComparison.Ordinal);
+
+        var healthy = await RenderAsync(workspace with { ResourceEdits = workspace.ResourceEdits.Take(1).ToArray() });
+        Assert.Contains("data-operate-attention-empty", healthy, StringComparison.Ordinal);
+        Assert.Contains("Nothing needs attention.", healthy, StringComparison.Ordinal);
+    }
+
     private static async Task<string> RenderAsync(OperateTransitionWorkspace workspace)
     {
         var services = new ServiceCollection();

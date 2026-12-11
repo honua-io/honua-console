@@ -72,7 +72,7 @@
 
         <dl class="console-definition-list proposal-approval-facts">
             <dt>Ticket type</dt>
-            <dd>@ApprovalTicketPresentation.Label(ApprovalTicketPresentation.Classify(detail.Kind))</dd>
+            <dd data-proposal-ticket-type>@ApprovalTicketPresentation.Label(ApprovalTicketPresentation.Classify(detail.Kind, detail.OperationId))</dd>
             <dt>Kind</dt>
             <dd>@ConsoleProposalPresentation.KindLabel(detail.Kind)</dd>
             <dt>Source</dt>
@@ -119,7 +119,8 @@
             || !string.IsNullOrWhiteSpace(detail.Initiation)
             || !string.IsNullOrWhiteSpace(detail.AutonomyRule)
             || !string.IsNullOrWhiteSpace(detail.GuardrailTier)
-            || !string.IsNullOrWhiteSpace(detail.ExecutionPayload))
+            || !string.IsNullOrWhiteSpace(detail.ExecutionPayload)
+            || detail.ImportPreview is not null)
         {
             <details class="console-connection-details proposal-approval-technical" data-proposal-technical-details>
                 <summary>Technical details</summary>
@@ -171,6 +172,11 @@
                         <pre class="console-code-block"><code class="console-mono">@detail.ExecutionPayload</code></pre>
                     </div>
                 }
+                @if (detail.ImportPreview is not null && detail.Diff.Count > 0)
+                {
+                    <h4>Plan lines</h4>
+                    @DiffLines(detail.Diff)
+                }
             </details>
         }
 
@@ -197,16 +203,18 @@
             </ul>
         }
 
-        @if (detail.Diff.Count > 0)
+        @if (detail.ImportPreview is { } importPreview)
         {
             <div class="proposal-approval-diff">
                 <h4>@ConsoleProposalPresentation.PlanDiffHeading(detail.Kind)</h4>
-                <ul class="console-mono operate-note-list" data-proposal-diff>
-                    @foreach (var line in detail.Diff)
-                    {
-                        <li>@line</li>
-                    }
-                </ul>
+                <AgentImportPreviewView Preview="importPreview" />
+            </div>
+        }
+        else if (detail.Diff.Count > 0)
+        {
+            <div class="proposal-approval-diff">
+                <h4>@ConsoleProposalPresentation.PlanDiffHeading(detail.Kind)</h4>
+                @DiffLines(detail.Diff)
             </div>
         }
 
@@ -375,6 +383,14 @@
 }
 
 @code {
+    private static RenderFragment DiffLines(IReadOnlyList<string> lines) =>
+        @<ul class="console-mono operate-note-list" data-proposal-diff>
+            @foreach (var line in lines)
+            {
+                <li>@line</li>
+            }
+        </ul>;
+
     [Parameter, EditorRequired]
     public required string ProposalId { get; set; }
 

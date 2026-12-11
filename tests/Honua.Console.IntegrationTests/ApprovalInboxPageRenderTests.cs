@@ -109,7 +109,11 @@ public sealed partial class ApprovalInboxPageRenderTests
             ],
             details: [FakeProposalFactory.Detail("deploy-1", ConsoleProposalKind.Deploy)]);
         using var ctx = NewContext(proposals, registerServices: context =>
-            context.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 }));
+        {
+            context.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
+            context.Services.AddSingleton<IConsoleCapabilityManifest>(
+                new ConsoleCapabilityManifest([ConsoleCapabilityKeys.RealtimeAlerting]));
+        });
 
         var page = ctx.Render<ApprovalInboxPage>();
 

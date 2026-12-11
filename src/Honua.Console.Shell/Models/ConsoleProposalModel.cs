@@ -153,6 +153,8 @@ public sealed record ConsoleProposalDetail(
 
     public string? ExecutionPayload { get; init; }
 
+    public AgentImportPreview? ImportPreview { get; init; }
+
     // Display names the server resolves for the requester and resolver ids; never identifiers.
     public string? RequestedByName { get; init; }
 
