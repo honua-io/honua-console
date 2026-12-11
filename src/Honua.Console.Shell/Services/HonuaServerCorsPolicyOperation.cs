@@ -2,21 +2,13 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Honua.Console.Shell.Models;
 
 namespace Honua.Console.Shell.Services;
 
 public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation, IDisposable
 {
-    private const string ApiKeyHeader = "X-API-Key";
     private const string CorsPath = "/api/v1/admin/security/cors";
-
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
 
     private readonly HttpClient _http;
     private readonly string? _adminApiKey;
@@ -25,7 +17,7 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
     public HonuaServerCorsPolicyOperation(HttpClient http, string? adminApiKey = null)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
-        _adminApiKey = string.IsNullOrWhiteSpace(adminApiKey) ? null : adminApiKey.Trim();
+        _adminApiKey = HonuaServerAdminSettingsHttp.NormalizeApiKey(adminApiKey);
     }
 
     internal static HonuaServerCorsPolicyOperation CreateOwned(HttpClient http, string? adminApiKey = null) =>
@@ -37,7 +29,7 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
         {
             using var request = CreateRequest(HttpMethod.Get, CorsPath);
             using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            if (IsUnsupported(response.StatusCode))
+            if (HonuaServerAdminSettingsHttp.IsUnsupported(response.StatusCode))
             {
                 return ConsoleCorsPolicy.Unbound(
                     "Runtime CORS origin management is not available on this server version.");
@@ -45,11 +37,11 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
 
             if (!response.IsSuccessStatusCode)
             {
-                var detail = await ReadErrorDetailAsync(response, cancellationToken).ConfigureAwait(false);
+                var detail = await HonuaServerAdminSettingsHttp.ReadErrorDetailAsync(response, cancellationToken).ConfigureAwait(false);
                 return ConsoleCorsPolicy.Unavailable(detail);
             }
 
-            var envelope = await response.Content.ReadFromJsonAsync<ApiEnvelope<CorsPolicyDto>>(JsonOptions, cancellationToken).ConfigureAwait(false);
+            var envelope = await response.Content.ReadFromJsonAsync<HonuaServerAdminSettingsHttp.ApiEnvelope<CorsPolicyDto>>(HonuaServerAdminSettingsHttp.JsonOptions, cancellationToken).ConfigureAwait(false);
             return envelope?.Data is { } data
                 ? MapCorsPolicy(data)
                 : ConsoleCorsPolicy.Unavailable("The server returned an empty CORS policy payload.");
@@ -90,7 +82,7 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
             AllowedOrigins = update.AllowedOrigins,
             AllowCredentials = update.AllowCredentials,
             PreflightMaxAgeMinutes = update.PreflightMaxAgeMinutes
-        }, options: JsonOptions);
+        }, options: HonuaServerAdminSettingsHttp.JsonOptions);
         return request;
     }
 
@@ -98,7 +90,7 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
         HttpResponseMessage response,
         CancellationToken cancellationToken)
     {
-        if (await TryReadSaveFailureAsync(
+        if (await HonuaServerAdminSettingsHttp.TryReadSaveFailureAsync(
             response,
             "This server version does not support runtime CORS management.",
             cancellationToken).ConfigureAwait(false) is { } failure)
@@ -112,7 +104,7 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
             };
         }
 
-        var envelope = await response.Content.ReadFromJsonAsync<ApiEnvelope<CorsPolicyDto>>(JsonOptions, cancellationToken).ConfigureAwait(false);
+        var envelope = await response.Content.ReadFromJsonAsync<HonuaServerAdminSettingsHttp.ApiEnvelope<CorsPolicyDto>>(HonuaServerAdminSettingsHttp.JsonOptions, cancellationToken).ConfigureAwait(false);
         return new()
         {
             Succeeded = true,
@@ -122,81 +114,8 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
         };
     }
 
-    private static async Task<SaveFailure?> TryReadSaveFailureAsync(
-        HttpResponseMessage response,
-        string unsupportedDetail,
-        CancellationToken cancellationToken)
-    {
-        if (IsUnsupported(response.StatusCode))
-        {
-            return new SaveFailure { Unsupported = true, State = "Unsupported", Detail = unsupportedDetail };
-        }
-
-        if (response.IsSuccessStatusCode)
-        {
-            return null;
-        }
-
-        var detail = await ReadErrorDetailAsync(response, cancellationToken).ConfigureAwait(false);
-        return new SaveFailure
-        {
-            State = response.StatusCode == HttpStatusCode.Forbidden ? "Forbidden" : "Rejected",
-            Detail = detail
-        };
-    }
-
-    private sealed record SaveFailure
-    {
-        public bool Unsupported { get; init; }
-        public string State { get; init; } = string.Empty;
-        public string Detail { get; init; } = string.Empty;
-    }
-
-    private HttpRequestMessage CreateRequest(HttpMethod method, string relativePath)
-    {
-        var request = new HttpRequestMessage(method, HttpAdminAccessClient.ResolveEndpointUri(_http.BaseAddress, relativePath));
-        if (_adminApiKey is not null)
-        {
-            request.Headers.TryAddWithoutValidation(ApiKeyHeader, _adminApiKey);
-        }
-
-        return request;
-    }
-
-    private static bool IsUnsupported(HttpStatusCode statusCode) =>
-        statusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented;
-
-    private static async Task<string> ReadErrorDetailAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(text))
-            {
-                using var doc = JsonDocument.Parse(text);
-                if (doc.RootElement.TryGetProperty("detail", out var detailProp) && detailProp.ValueKind == JsonValueKind.String)
-                {
-                    return detailProp.GetString()!;
-                }
-
-                if (doc.RootElement.TryGetProperty("message", out var msgProp) && msgProp.ValueKind == JsonValueKind.String)
-                {
-                    return msgProp.GetString()!;
-                }
-
-                if (doc.RootElement.TryGetProperty("title", out var titleProp) && titleProp.ValueKind == JsonValueKind.String)
-                {
-                    return titleProp.GetString()!;
-                }
-            }
-        }
-        catch (JsonException)
-        {
-            // Fall back to HTTP status.
-        }
-
-        return $"Request failed with HTTP {(int)response.StatusCode}.";
-    }
+    private HttpRequestMessage CreateRequest(HttpMethod method, string relativePath) =>
+        HonuaServerAdminSettingsHttp.CreateRequest(_http, _adminApiKey, method, relativePath);
 
     private static ConsoleCorsPolicy MapCorsPolicy(CorsPolicyDto dto) => new()
     {
@@ -219,12 +138,6 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
         {
             _http.Dispose();
         }
-    }
-
-    private sealed class ApiEnvelope<T>
-    {
-        public bool Success { get; set; }
-        public T? Data { get; set; }
     }
 
     private sealed class CorsPolicyDto

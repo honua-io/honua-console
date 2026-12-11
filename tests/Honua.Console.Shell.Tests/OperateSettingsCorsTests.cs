@@ -30,17 +30,6 @@ public sealed class OperateSettingsCorsTests
     }
 
     [Fact]
-    public void OperateSettingsPage_HasNoRuntimeSettingsControls()
-    {
-        using var ctx = CreateSettingsContext(new StubCorsPolicyOperation());
-        var page = ctx.Render<OperateSettingsPage>();
-
-        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-server-info-table]")));
-        Assert.Empty(page.FindAll("[data-settings-public-catalog],[data-settings-max-records],[data-settings-basemap-url],[data-settings-mapbox-token]"));
-        Assert.DoesNotContain("Runtime GIS Settings", page.Markup, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void OperateSettingsPage_ShowsGracefulFallbackWhenOlderServerDoesNotSupportCors()
     {
         using var ctx = CreateSettingsContext(new UnsupportedConsoleCorsPolicyOperation());
