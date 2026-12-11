@@ -22,8 +22,12 @@ public sealed class SecurityAndApiKeysTests
 
         builder.Find("[data-apikey-preset='ai-agent']").Click();
         Assert.Equal("agent", state.Kind);
-        Assert.Contains("ops:read", state.Permissions);
-        Assert.Contains("ops:propose", state.Permissions);
+        Assert.Equal(["read:*", "admin:write"], state.Permissions);
+        var presetHelp = builder.Find("[data-apikey-agent-preset-help]").TextContent;
+        Assert.Contains("read every Layer", presetHelp, StringComparison.Ordinal);
+        Assert.Contains("edit its own Studio drafts", presetHelp, StringComparison.Ordinal);
+        Assert.Contains("waits for one person's approval", presetHelp, StringComparison.Ordinal);
+        Assert.DoesNotContain("cannot change anything", presetHelp, StringComparison.Ordinal);
 
         builder.Render(p => BindPermissionBuilder(p, state));
         builder.Find("[data-apikey-grant='admin:approve']").Change(true);

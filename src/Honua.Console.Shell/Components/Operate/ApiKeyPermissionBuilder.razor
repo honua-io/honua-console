@@ -25,10 +25,14 @@
                 Ops Observer
             </button>
             <button type="button" class="console-button console-button-secondary" disabled="@Disabled"
-                    data-apikey-preset="ai-agent" @onclick='() => ApplyPresetAsync(["ops:read", "ops:propose"], "agent")'>
+                    data-apikey-preset="ai-agent" @onclick='() => ApplyPresetAsync(AgentPresetGrants, "agent")'>
                 AI Agent Key
             </button>
         </div>
+        <p class="console-muted" data-apikey-agent-preset-help>
+            AI Agent Key: the agent can read every Layer and edit its own Studio drafts.
+            Every catalog change it asks for (publishing, Map publications, folders, styles) waits for one person's approval in Approvals. It cannot manage keys.
+        </p>
     </div>
 
     <div class="apikey-builder-section">
