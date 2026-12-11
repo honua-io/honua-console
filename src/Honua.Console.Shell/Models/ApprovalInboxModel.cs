@@ -12,6 +12,8 @@ public enum ApprovalTicketType
 
     AccessConfig,
 
+    CatalogChange,
+
     Deliverable,
 }
 
@@ -22,7 +24,8 @@ public static class ApprovalTicketPresentation
         ApprovalTicketType.PublishData => "Publish / update data",
         ApprovalTicketType.DataImport => "Import data",
         ApprovalTicketType.ServerUpgrade => "Server upgrade",
-        ApprovalTicketType.AccessConfig => "Access / config",
+        ApprovalTicketType.AccessConfig => "Admin config change",
+        ApprovalTicketType.CatalogChange => "Folder / catalog change",
         ApprovalTicketType.Deliverable => "Deliverable request",
         _ => "Other",
     };
@@ -37,12 +40,24 @@ public static class ApprovalTicketPresentation
             "Upgrade (or roll back) the target Honua server version through a governed deploy operation.",
         ApprovalTicketType.AccessConfig =>
             "Change access, identity, or server/service configuration through a governed admin operation.",
+        ApprovalTicketType.CatalogChange =>
+            "Organise the catalog: create, rename, or delete folders, or move services between them.",
         ApprovalTicketType.Deliverable =>
             "Author and publish an agent-proposed deliverable — a map, analysis, dashboard, or app — reviewing the plan, preview, and risk before it runs.",
         _ => "Agent-proposed operations that do not map onto a known GIS-desk ticket type.",
     };
 
     public static ApprovalTicketType Classify(ConsoleProposalSummary proposal) => Classify(proposal.Kind);
+
+    // The list projection carries no operation id, so a folder change is recognised only once its detail is read.
+    public static ApprovalTicketType Classify(ConsoleProposalKind kind, string? operationId) =>
+        kind == ConsoleProposalKind.AdminConfigChange && IsCatalogOperation(operationId)
+            ? ApprovalTicketType.CatalogChange
+            : Classify(kind);
+
+    private static bool IsCatalogOperation(string? operationId) =>
+        operationId is not null
+        && (operationId.StartsWith("folder.", StringComparison.Ordinal) || operationId == "service.move");
 
     public static ApprovalTicketType Classify(ConsoleProposalKind kind) => kind switch
     {

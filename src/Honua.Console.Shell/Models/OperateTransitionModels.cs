@@ -10,7 +10,14 @@ public sealed record OperateTransitionWorkspace(
     IReadOnlyList<OperateResourceEditPreview> ResourceEdits,
     IReadOnlyList<OperateServiceDetail> Services,
     IReadOnlyList<OperateSettingsChange> SettingsChanges,
-    IReadOnlyList<OperateCapabilityState> CapabilityStates);
+    IReadOnlyList<OperateCapabilityState> CapabilityStates)
+{
+    public IReadOnlyList<OperateConnectionSummary> FailingConnections =>
+        Connections.Where(connection => connection.LastDiagnostic is not null).ToArray();
+
+    public IReadOnlyList<OperateResourceEditPreview> ResourcesWithValidationIssues =>
+        ResourceEdits.Where(resource => resource.ValidationIssues.Count > 0).ToArray();
+}
 
 public sealed record OperateConnectionsView(
     IReadOnlyList<OperateConnectionSummary> Connections,

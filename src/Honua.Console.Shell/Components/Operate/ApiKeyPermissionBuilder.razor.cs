@@ -18,6 +18,9 @@ public partial class ApiKeyPermissionBuilder
         new("ops:*", "Full operations read and proposal access."),
     ];
 
+    // The agent grant the server adds to every agent key turns each admin:write change into a proposal for human approval.
+    private static readonly IReadOnlyList<string> AgentPresetGrants = ["read:*", "admin:write"];
+
     [Parameter] public IReadOnlyList<string> Permissions { get; set; } = [];
     [Parameter] public EventCallback<IReadOnlyList<string>> PermissionsChanged { get; set; }
     [Parameter] public string KeyKind { get; set; } = "standard";

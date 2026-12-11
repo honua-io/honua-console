@@ -380,16 +380,16 @@ public sealed class OperationsAlertsPanelRenderTests
     }
 
     [Fact]
-    public void UnadvertisedAlertingSkipsTheAlertReadAndExplainsWhy()
+    public void UnadvertisedAlertingSkipsTheAlertReadAndHidesThePanel()
     {
         using var context = new BunitContext();
         var client = new AlertClient();
         context.Services.AddSingleton<IConsoleAlertInboxClient>(client);
         context.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest());
         var panel = context.Render<OperationsAlertsPanel>();
-        panel.WaitForAssertion(() => Assert.Contains("Alerts are not enabled", panel.Markup, StringComparison.Ordinal));
+        Assert.Empty(panel.FindAll("[data-operations-alerts]"));
+        Assert.DoesNotContain("alerts.geofence", panel.Markup, StringComparison.Ordinal);
         Assert.Empty(client.Cursors);
-        Assert.Empty(panel.FindAll("[data-no-alerts]"));
     }
 
     [Fact]
@@ -401,7 +401,7 @@ public sealed class OperationsAlertsPanelRenderTests
         context.Services.AddSingleton<IConsoleAlertInboxClient>(client);
         context.Services.AddSingleton<IConsoleCapabilityManifest>(capabilities);
         var panel = context.Render<OperationsAlertsPanel>();
-        panel.WaitForAssertion(() => Assert.Contains("Alerts are not enabled", panel.Markup, StringComparison.Ordinal));
+        Assert.Empty(panel.FindAll("[data-operations-alerts]"));
         await panel.InvokeAsync(capabilities.Advertise);
         panel.WaitForAssertion(() => Assert.Single(panel.FindAll("[data-alert-id]")));
         Assert.Single(client.Cursors);

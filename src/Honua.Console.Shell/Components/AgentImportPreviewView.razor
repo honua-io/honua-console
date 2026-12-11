@@ -1,0 +1,58 @@
+@using Honua.Console.Shell.Models
+
+<div class="proposal-import-preview" data-proposal-import-preview>
+    <dl class="console-definition-list proposal-approval-facts">
+        <dt>Dataset</dt>
+        <dd class="console-mono">@Preview.DatasetName</dd>
+        <dt>Source format</dt>
+        <dd>@Preview.Format</dd>
+        <dt>Rows</dt>
+        <dd data-import-preview-row-count>@Preview.RowCount</dd>
+        <dt>Coordinate system</dt>
+        <dd data-import-preview-crs>@Preview.Crs</dd>
+    </dl>
+
+    <h5>Fields (@(Preview.Fields.Count + Preview.OmittedFieldCount))</h5>
+    <ul class="operate-note-list">
+        @foreach (var field in Preview.Fields)
+        {
+            <li data-import-preview-field><span class="console-mono">@field.Name</span> <span class="console-muted">@field.Type</span></li>
+        }
+        @if (Preview.OmittedFieldCount > 0)
+        {
+            <li class="console-muted" data-import-preview-omitted-fields>and @Preview.OmittedFieldCount more fields</li>
+        }
+    </ul>
+
+    @if (Preview.FirstRows.Count > 0)
+    {
+        <h5>First @Preview.FirstRows.Count of @Preview.RowCount rows</h5>
+        <div class="console-table-wrap">
+            <table class="console-table" data-import-preview-rows>
+                <thead>
+                    <tr>
+                        @foreach (var column in Preview.RowColumns)
+                        {
+                            <th scope="col">@column</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Preview.FirstRows)
+                    {
+                        <tr>
+                            @foreach (var value in row)
+                            {
+                                <td>@value</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AgentImportPreview Preview { get; set; } = default!;
+}

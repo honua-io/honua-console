@@ -4,73 +4,76 @@
 @inject IServiceProvider Services
 @implements IDisposable
 
-<section class="console-panel" aria-labelledby="operations-alerts-heading" data-operations-alerts>
-    <h2 id="operations-alerts-heading">Alerts</h2>
-    <p>See recent alerts and let your team know you have seen them. Acknowledging an alert does not fix the problem.</p>
-    <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => RefreshAsync()" data-refresh-alerts>Refresh alerts</button>
-    @if (!_loaded)
-    {
-        <p role="status">Loading alerts…</p>
-    }
-    else if (!_result.IsAllowed)
-    {
-        <OperateSectionStatusPanel Heading="Alerts" Status="_result.Status" Message="@_result.Message"
-                                   TitleOverride="@AlertStatusTitleOverride" />
-    }
-    else if (_result.Value is { } snapshot)
-    {
-        <p class="console-muted">@ConsoleFreshness.LastRefreshed(_lastRefreshed)</p>
-        @if (snapshot.Page.Items.Count == 0)
+@if (!AlertsNotOfferedByServer)
+{
+    <section class="console-panel" aria-labelledby="operations-alerts-heading" data-operations-alerts>
+        <h2 id="operations-alerts-heading">Alerts</h2>
+        <p>See recent alerts and let your team know you have seen them. Acknowledging an alert does not fix the problem.</p>
+        <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => RefreshAsync()" data-refresh-alerts>Refresh alerts</button>
+        @if (!_loaded)
         {
-            <p data-no-alerts>No recent alerts were returned. This alone does not confirm that everything is working.</p>
+            <p role="status">Loading alerts…</p>
         }
-        @foreach (var alert in snapshot.Page.Items)
+        else if (!_result.IsAllowed)
         {
-            <article class="console-panel" data-alert-id="@alert.EventId" @key="alert.EventId">
-                <h3>@(string.IsNullOrWhiteSpace(alert.RuleName) ? "An alert needs review" : alert.RuleName)</h3>
-                <p>@(string.IsNullOrWhiteSpace(alert.ServiceId) ? "The affected service was not reported." : $"Affected service: {alert.ServiceId}")</p>
-                @if (alert.ResolvedAt is not null || string.Equals(alert.LifecycleStatus, "resolved", StringComparison.OrdinalIgnoreCase))
-                {
-                    <p>Marked resolved by Honua.</p>
-                }
-                else if (alert.AcknowledgedAt is { } acknowledgedAt)
-                {
-                    <p role="status" data-acknowledged>Acknowledged @ConsoleTimestampFormatter.FormatDateTime(acknowledgedAt)</p>
-                }
-                else
-                {
-                    <button type="button" class="console-button" disabled="@_busy" @onclick="() => AcknowledgeAsync(alert.EventId)" data-acknowledge-alert>
-                        Acknowledge
-                    </button>
-                }
-                @if (alert.ResolvedAt is null && !string.Equals(alert.LifecycleStatus, "resolved", StringComparison.OrdinalIgnoreCase))
-                {
-                    @if (alert.SuppressedUntil is { } suppressedUntil && suppressedUntil > Clock.GetUtcNow())
+            <OperateSectionStatusPanel Heading="Alerts" Status="_result.Status" Message="@_result.Message"
+                                       TitleOverride="@AlertStatusTitleOverride" />
+        }
+        else if (_result.Value is { } snapshot)
+        {
+            <p class="console-muted">@ConsoleFreshness.LastRefreshed(_lastRefreshed)</p>
+            @if (snapshot.Page.Items.Count == 0)
+            {
+                <p data-no-alerts>No recent alerts were returned. This alone does not confirm that everything is working.</p>
+            }
+            @foreach (var alert in snapshot.Page.Items)
+            {
+                <article class="console-panel" data-alert-id="@alert.EventId" @key="alert.EventId">
+                    <h3>@(string.IsNullOrWhiteSpace(alert.RuleName) ? "An alert needs review" : alert.RuleName)</h3>
+                    <p>@(string.IsNullOrWhiteSpace(alert.ServiceId) ? "The affected service was not reported." : $"Affected service: {alert.ServiceId}")</p>
+                    @if (alert.ResolvedAt is not null || string.Equals(alert.LifecycleStatus, "resolved", StringComparison.OrdinalIgnoreCase))
                     {
-                        <p role="status" data-snoozed>Snoozed until @ConsoleTimestampFormatter.FormatDateTime(suppressedUntil)</p>
+                        <p>Marked resolved by Honua.</p>
                     }
-                    else if (!string.IsNullOrWhiteSpace(alert.Severity) && !string.Equals(alert.Severity, "critical", StringComparison.OrdinalIgnoreCase))
+                    else if (alert.AcknowledgedAt is { } acknowledgedAt)
                     {
-                        <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => ChangeLifecycleAsync(alert.EventId, ConsoleAlertLifecycleAction.Snooze)" data-snooze-alert>Snooze for one hour</button>
+                        <p role="status" data-acknowledged>Acknowledged @ConsoleTimestampFormatter.FormatDateTime(acknowledgedAt)</p>
                     }
-                    <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => ChangeLifecycleAsync(alert.EventId, ConsoleAlertLifecycleAction.Resolve)" data-resolve-alert>Mark resolved</button>
-                }
-                <ConsoleDiagnostics Summary="Technical details"
-                                    Detail="@($"Alert {alert.EventId}; rule {alert.RuleId}; severity {alert.Severity}; state {alert.LifecycleStatus}; resource {alert.ResourceRef}")" />
-                <a href="@Honua.Console.Shell.Models.OperateObservabilityRoutes.AlertDetail(alert.EventId.ToString(System.Globalization.CultureInfo.InvariantCulture))">Review alert evidence</a>
-            </article>
+                    else
+                    {
+                        <button type="button" class="console-button" disabled="@_busy" @onclick="() => AcknowledgeAsync(alert.EventId)" data-acknowledge-alert>
+                            Acknowledge
+                        </button>
+                    }
+                    @if (alert.ResolvedAt is null && !string.Equals(alert.LifecycleStatus, "resolved", StringComparison.OrdinalIgnoreCase))
+                    {
+                        @if (alert.SuppressedUntil is { } suppressedUntil && suppressedUntil > Clock.GetUtcNow())
+                        {
+                            <p role="status" data-snoozed>Snoozed until @ConsoleTimestampFormatter.FormatDateTime(suppressedUntil)</p>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(alert.Severity) && !string.Equals(alert.Severity, "critical", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => ChangeLifecycleAsync(alert.EventId, ConsoleAlertLifecycleAction.Snooze)" data-snooze-alert>Snooze for one hour</button>
+                        }
+                        <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => ChangeLifecycleAsync(alert.EventId, ConsoleAlertLifecycleAction.Resolve)" data-resolve-alert>Mark resolved</button>
+                    }
+                    <ConsoleDiagnostics Summary="Technical details"
+                                        Detail="@($"Alert {alert.EventId}; rule {alert.RuleId}; severity {alert.Severity}; state {alert.LifecycleStatus}; resource {alert.ResourceRef}")" />
+                    <a href="@Honua.Console.Shell.Models.OperateObservabilityRoutes.AlertDetail(alert.EventId.ToString(System.Globalization.CultureInfo.InvariantCulture))">Review alert evidence</a>
+                </article>
+            }
+            @if (!string.IsNullOrWhiteSpace(snapshot.Page.NextCursor))
+            {
+                <p role="note">This page does not include all alerts.</p>
+                <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => RefreshAsync(snapshot.Page.NextCursor)" data-next-alerts>Older alerts</button>
+            }
         }
-        @if (!string.IsNullOrWhiteSpace(snapshot.Page.NextCursor))
+        @if (!string.IsNullOrWhiteSpace(_actionMessage))
         {
-            <p role="note">This page does not include all alerts.</p>
-            <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="() => RefreshAsync(snapshot.Page.NextCursor)" data-next-alerts>Older alerts</button>
+            <p role="status" data-alert-action-message>@_actionMessage</p>
         }
-    }
-    @if (!string.IsNullOrWhiteSpace(_actionMessage))
-    {
-        <p role="status" data-alert-action-message>@_actionMessage</p>
-    }
-</section>
+    </section>
+}
 
 @code {
     private readonly CancellationTokenSource _lifetime = new();
@@ -108,10 +111,14 @@
 
     private bool IsAlertingAdvertised => Capabilities?.IsAdvertised(ConsoleCapabilityKeys.RealtimeAlerting) == true;
 
+    private bool AlertsTurnedOffByOperator => Capabilities?.IsOptInDisabled(ConsoleCapabilityKeys.RealtimeAlerting) == true;
+
+    // An operator who switched alerts off still sees why; only a server without alerts hides the panel.
+    private bool AlertsNotOfferedByServer =>
+        !AlertsTurnedOffByOperator && (!IsAlertingAdvertised || (_loaded && _result.Status == OperateSectionStatus.Unsupported));
+
     private string? AlertStatusTitleOverride =>
-        _result.Status == OperateSectionStatus.Unsupported && Capabilities?.IsOptInDisabled(ConsoleCapabilityKeys.RealtimeAlerting) == true
-            ? "Alerts are turned off"
-            : null;
+        _result.Status == OperateSectionStatus.Unsupported && AlertsTurnedOffByOperator ? "Alerts are turned off" : null;
 
     private void OnAuthorityChanged()
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -412,7 +413,15 @@ public sealed class HttpConsoleProposalsClient : IConsoleProposalsClient
         ActionDiscriminator = wire.ActionDiscriminator,
     };
 
-    internal static ConsoleProposalDetail MapDetail(ProposalDetailWire wire) => new(
+    internal static ConsoleProposalDetail MapDetail(ProposalDetailWire wire)
+    {
+        using var payloadDocument = ParseStringPayload(wire.ExecutionPayload);
+        var payload = payloadDocument?.RootElement
+            ?? (wire.ExecutionPayload is { ValueKind: JsonValueKind.Object or JsonValueKind.Array } element ? element : null);
+        return MapDetail(wire, payload);
+    }
+
+    private static ConsoleProposalDetail MapDetail(ProposalDetailWire wire, JsonElement? payload) => new(
         ProposalId: wire.ProposalId ?? string.Empty,
         Kind: ConsoleProposalPresentation.MapKind(wire.Kind),
         Status: ConsoleProposalPresentation.MapStatus(wire.Status),
@@ -442,36 +451,24 @@ public sealed class HttpConsoleProposalsClient : IConsoleProposalsClient
         ApprovalChannel = wire.ApprovalChannel,
         RequiresReproposal = wire.RequiresReproposal,
         ApprovalRemediation = wire.ApprovalRemediation,
-        ExecutionPayload = FormatExecutionPayload(wire.ExecutionPayload),
+        ExecutionPayload = FormatExecutionPayload(wire.ExecutionPayload, payload),
+        ImportPreview = payload is { } root ? AgentImportPreview.FromExecutionPayload(root) : null,
         RequestedByName = wire.RequestedByName,
         RequestedByAgentName = wire.RequestedByAgentName,
         ResolvedByName = wire.ResolvedByName,
     };
 
-    internal static string? FormatExecutionPayload(JsonElement? payload)
+    // Long string values (inline import data) are cut so the approval page stays readable; everything else is shown as sent.
+    private const int PayloadStringLimit = 500;
+
+    private static JsonDocument? ParseStringPayload(JsonElement? payload)
     {
-        if (payload is not { } element || element.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        if (payload is not { ValueKind: JsonValueKind.String } element)
         {
             return null;
         }
 
-        if (element.ValueKind == JsonValueKind.String)
-        {
-            var raw = element.GetString();
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                return null;
-            }
-
-            return TryPrettyPrintJson(raw) ?? raw;
-        }
-
-        return PrettyPrintElement(element);
-    }
-
-    private static string? TryPrettyPrintJson(string raw)
-    {
-        var trimmed = raw.Trim();
+        var trimmed = element.GetString()?.Trim() ?? string.Empty;
         if (!(trimmed.StartsWith('{') || trimmed.StartsWith('[')))
         {
             return null;
@@ -479,8 +476,7 @@ public sealed class HttpConsoleProposalsClient : IConsoleProposalsClient
 
         try
         {
-            using var document = JsonDocument.Parse(trimmed);
-            return PrettyPrintElement(document.RootElement);
+            return JsonDocument.Parse(trimmed);
         }
         catch (JsonException)
         {
@@ -488,16 +484,70 @@ public sealed class HttpConsoleProposalsClient : IConsoleProposalsClient
         }
     }
 
+    private static string? FormatExecutionPayload(JsonElement? wirePayload, JsonElement? parsedPayload)
+    {
+        if (parsedPayload is { } parsed)
+        {
+            return PrettyPrintElement(parsed);
+        }
+
+        return wirePayload is { ValueKind: JsonValueKind.String } text && !string.IsNullOrWhiteSpace(text.GetString())
+            ? BoundedPayloadString(text.GetString()!)
+            : null;
+    }
+
     private static string PrettyPrintElement(JsonElement element)
     {
         using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+        var options = new JsonWriterOptions
         {
-            element.WriteTo(writer);
+            Indented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+        using (var writer = new Utf8JsonWriter(stream, options))
+        {
+            WriteBounded(writer, element);
         }
 
         return Encoding.UTF8.GetString(stream.ToArray());
     }
+
+    private static void WriteBounded(Utf8JsonWriter writer, JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject())
+                {
+                    writer.WritePropertyName(property.Name);
+                    WriteBounded(writer, property.Value);
+                }
+
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                {
+                    WriteBounded(writer, item);
+                }
+
+                writer.WriteEndArray();
+                break;
+            case JsonValueKind.String:
+                writer.WriteStringValue(BoundedPayloadString(element.GetString() ?? string.Empty));
+                break;
+            default:
+                element.WriteTo(writer);
+                break;
+        }
+    }
+
+    private static string BoundedPayloadString(string value) =>
+        value.Length <= PayloadStringLimit
+            ? value
+            : string.Create(CultureInfo.InvariantCulture, $"{value.AsSpan(0, PayloadStringLimit)}… ({value.Length - PayloadStringLimit} more characters)");
 
     private static string MapErrorMessage(HttpStatusCode code, HttpMethod method, string relativePath) => code switch
     {

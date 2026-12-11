@@ -109,11 +109,30 @@ public sealed partial class ApprovalInboxPageRenderTests
             ],
             details: [FakeProposalFactory.Detail("deploy-1", ConsoleProposalKind.Deploy)]);
         using var ctx = NewContext(proposals, registerServices: context =>
-            context.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 }));
+        {
+            context.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
+            context.Services.AddSingleton<IConsoleCapabilityManifest>(
+                new ConsoleCapabilityManifest([ConsoleCapabilityKeys.RealtimeAlerting]));
+        });
 
         var page = ctx.Render<ApprovalInboxPage>();
 
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("[data-proposal-id]").Count));
+        AssertInboxPresentation(page, presentation, heading);
+        page.Find("[data-filter='ServerUpgrade']").Click();
+        Assert.Equal("deploy-1", Assert.Single(page.FindAll("[data-proposal-id]")).GetAttribute("data-proposal-id"));
+        page.Find("[data-proposal-id='deploy-1']").Click();
+        page.WaitForAssertion(() => page.Find("[data-proposal-approve]"));
+        if (presentation == ConsolePresentationMode.V4)
+        {
+            CatalogAdminPreview.Capture("approvals-selected", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
+        }
+        page.Find("[data-proposal-approve]").Click();
+        page.WaitForAssertion(() => Assert.Equal("deploy-1", Assert.Single(proposals.Approved)));
+    }
+
+    private static void AssertInboxPresentation(IRenderedComponent<ApprovalInboxPage> page, ConsolePresentationMode presentation, string heading)
+    {
         Assert.Equal(heading, Assert.Single(page.FindAll("h1")).TextContent);
         Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll("[data-operations-alerts]").Count == 1);
         Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll(".console-page-heading-v4").Count == 1);
@@ -125,16 +144,6 @@ public sealed partial class ApprovalInboxPageRenderTests
             Assert.All(page.FindAll(".approval-inbox-table tbody tr"), row =>
                 Assert.Equal(2, row.QuerySelectorAll(".approval-inbox-pills > .console-status").Length));
         }
-        page.Find("[data-filter='ServerUpgrade']").Click();
-        Assert.Equal("deploy-1", Assert.Single(page.FindAll("[data-proposal-id]")).GetAttribute("data-proposal-id"));
-        page.Find("[data-proposal-id='deploy-1']").Click();
-        page.WaitForAssertion(() => page.Find("[data-proposal-approve]"));
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            CatalogAdminPreview.Capture("approvals-selected", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
-        }
-        page.Find("[data-proposal-approve]").Click();
-        page.WaitForAssertion(() => Assert.Equal("deploy-1", Assert.Single(proposals.Approved)));
     }
 
     [Theory]

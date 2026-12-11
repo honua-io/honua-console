@@ -122,7 +122,6 @@ export async function mintAgentKey({ page }: Journey) {
   await page.goto(consolePath('operate/settings/api-keys'));
   await page.locator('#api-key-name').fill(apiKeyName);
   await page.locator('[data-apikey-preset="ai-agent"]').click();
-  for (const grant of ['admin:read', 'admin:write']) await page.locator(`[data-apikey-grant="${grant}"]`).check();
   await page.locator('#api-key-expiry-preset').selectOption('30d');
   await page.getByRole('button', { name: 'Create key', exact: true }).click();
   const apiKey = await page.locator('#api-key-secret').inputValue();
