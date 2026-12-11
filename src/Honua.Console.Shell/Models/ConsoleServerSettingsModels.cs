@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Honua.Console.Shell.Models;
 
 public sealed record ConsoleServerSettings
@@ -13,6 +15,7 @@ public sealed record ConsoleServerSettings
     public string Source { get; init; } = "configuration";
     public DateTimeOffset? UpdatedAt { get; init; }
     public string? UpdatedBy { get; init; }
+    public bool Unreadable => string.Equals(Source, "unreadable", StringComparison.Ordinal);
 
     public static ConsoleServerSettings Unbound(string detail) => new()
     {
@@ -29,13 +32,23 @@ public sealed record ConsoleServerSettings
     };
 }
 
-// A null field keeps the stored value; an empty basemap URL or token removes it.
+// A null field keeps the stored value; an empty basemap URL or token removes it, and
+// ResetDefaultMaxRecordCount returns the record count to the server's configured maximum.
 public sealed record ConsoleServerSettingsUpdate
 {
     public bool? PublicCatalogEnabled { get; init; }
     public int? DefaultMaxRecordCount { get; init; }
+    public bool? ResetDefaultMaxRecordCount { get; init; }
     public string? DefaultBasemapUrl { get; init; }
     public string? BasemapToken { get; init; }
+
+    [JsonIgnore]
+    public bool HasChanges =>
+        PublicCatalogEnabled is not null
+        || DefaultMaxRecordCount is not null
+        || ResetDefaultMaxRecordCount is true
+        || DefaultBasemapUrl is not null
+        || BasemapToken is not null;
 }
 
 public sealed record ConsoleServerSettingsSaveResult

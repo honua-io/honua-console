@@ -10,14 +10,12 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
 {
     private const string CorsPath = "/api/v1/admin/security/cors";
 
-    private readonly HttpClient _http;
-    private readonly string? _adminApiKey;
+    private readonly AdminSettingsEndpoint _endpoint;
     private bool _ownsHttp;
 
     public HonuaServerCorsPolicyOperation(HttpClient http, string? adminApiKey = null)
     {
-        _http = http ?? throw new ArgumentNullException(nameof(http));
-        _adminApiKey = HonuaServerAdminSettingsHttp.NormalizeApiKey(adminApiKey);
+        _endpoint = AdminSettingsEndpoint.For(http, adminApiKey);
     }
 
     internal static HonuaServerCorsPolicyOperation CreateOwned(HttpClient http, string? adminApiKey = null) =>
@@ -27,8 +25,8 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
     {
         try
         {
-            using var request = CreateRequest(HttpMethod.Get, CorsPath);
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var request = _endpoint.CreateRequest(HttpMethod.Get, CorsPath);
+            using var response = await _endpoint.Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (HonuaServerAdminSettingsHttp.IsUnsupported(response.StatusCode))
             {
                 return ConsoleCorsPolicy.Unbound(
@@ -60,7 +58,7 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
         try
         {
             using var request = BuildCorsUpdateRequest(update);
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var response = await _endpoint.Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             return await ReadCorsSaveResponseAsync(response, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
@@ -76,7 +74,7 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
 
     private HttpRequestMessage BuildCorsUpdateRequest(ConsoleCorsPolicyUpdate update)
     {
-        var request = CreateRequest(HttpMethod.Put, CorsPath);
+        var request = _endpoint.CreateRequest(HttpMethod.Put, CorsPath);
         request.Content = JsonContent.Create(new CorsPolicyUpdateDto
         {
             AllowedOrigins = update.AllowedOrigins,
@@ -114,9 +112,6 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
         };
     }
 
-    private HttpRequestMessage CreateRequest(HttpMethod method, string relativePath) =>
-        HonuaServerAdminSettingsHttp.CreateRequest(_http, _adminApiKey, method, relativePath);
-
     private static ConsoleCorsPolicy MapCorsPolicy(CorsPolicyDto dto) => new()
     {
         Bound = true,
@@ -136,7 +131,7 @@ public sealed class HonuaServerCorsPolicyOperation : IConsoleCorsPolicyOperation
     {
         if (_ownsHttp)
         {
-            _http.Dispose();
+            _endpoint.Http.Dispose();
         }
     }
 

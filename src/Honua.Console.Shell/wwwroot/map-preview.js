@@ -229,6 +229,18 @@ function frameLayer(map, explicitBounds) {
     onFrame();
 }
 
+// The server's default basemap is served through its own tile route; otherwise the open basemap is used.
+export function basemapSource(serverTiles) {
+    return serverTiles
+        ? { type: 'raster', tiles: [serverTiles], tileSize: 256 }
+        : {
+            type: 'raster',
+            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            attribution: '© OpenStreetMap contributors',
+        };
+}
+
 export function mapRequestParameters(authorize, url) {
     const approved = authorize(url);
     return { url: approved.url, credentials: approved.credentials, headers: approved.headers };
@@ -338,12 +350,7 @@ function configureMapPreview(maplibregl, map, options) {
             const hasRaster = style && style.sources
                 && Object.values(style.sources).some(s => s && s.type === 'raster');
             if (!hasRaster && !map.getSource(BASEMAP_SOURCE_ID)) {
-                map.addSource(BASEMAP_SOURCE_ID, {
-                    type: 'raster',
-                    tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-                    tileSize: 256,
-                    attribution: '© OpenStreetMap contributors',
-                });
+                map.addSource(BASEMAP_SOURCE_ID, basemapSource(options.basemapTiles));
                 const layers = (map.getStyle().layers) || [];
                 const firstLayerId = layers.length > 0 ? layers[0].id : undefined;
                 map.addLayer({ id: BASEMAP_SOURCE_ID, type: 'raster', source: BASEMAP_SOURCE_ID }, firstLayerId);

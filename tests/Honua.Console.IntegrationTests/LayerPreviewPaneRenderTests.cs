@@ -223,6 +223,15 @@ public sealed class LayerPreviewPaneRenderTests
     }
 
     [Fact]
+    public void ConfiguredApiBasemapTiles_UseTheServerTileRoute()
+    {
+        Assert.Equal(
+            "https://api.example/base/api/v1/admin/server/basemap/tiles/{z}/{x}/{y}",
+            new ConfiguredApiPreviewAddress(new Uri("https://api.example/base/")).DefaultBasemapTiles());
+        Assert.Null(new ConfiguredApiPreviewAddress(new Uri("https://api.example/base")).DefaultBasemapTiles());
+    }
+
+    [Fact]
     public void SelectedPublication_UsesTheConfiguredApiStyleWhenTheHostPublishesOne()
     {
         using var ctx = new BunitContext();

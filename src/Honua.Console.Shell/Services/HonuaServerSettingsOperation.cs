@@ -9,14 +9,12 @@ public sealed class HonuaServerSettingsOperation : IConsoleServerSettingsOperati
 {
     private const string SettingsPath = "/api/v1/admin/server/settings";
 
-    private readonly HttpClient _http;
-    private readonly string? _adminApiKey;
+    private readonly AdminSettingsEndpoint _endpoint;
     private bool _ownsHttp;
 
     public HonuaServerSettingsOperation(HttpClient http, string? adminApiKey = null)
     {
-        _http = http ?? throw new ArgumentNullException(nameof(http));
-        _adminApiKey = HonuaServerAdminSettingsHttp.NormalizeApiKey(adminApiKey);
+        _endpoint = AdminSettingsEndpoint.For(http, adminApiKey);
     }
 
     internal static HonuaServerSettingsOperation CreateOwned(HttpClient http, string? adminApiKey = null) =>
@@ -26,8 +24,8 @@ public sealed class HonuaServerSettingsOperation : IConsoleServerSettingsOperati
     {
         try
         {
-            using var request = HonuaServerAdminSettingsHttp.CreateRequest(_http, _adminApiKey, HttpMethod.Get, SettingsPath);
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var request = _endpoint.CreateRequest(HttpMethod.Get, SettingsPath);
+            using var response = await _endpoint.Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (HonuaServerAdminSettingsHttp.IsUnsupported(response.StatusCode))
             {
                 return ConsoleServerSettings.Unbound("Runtime server defaults are not available on this server version.");
@@ -55,9 +53,9 @@ public sealed class HonuaServerSettingsOperation : IConsoleServerSettingsOperati
         ArgumentNullException.ThrowIfNull(update);
         try
         {
-            using var request = HonuaServerAdminSettingsHttp.CreateRequest(_http, _adminApiKey, HttpMethod.Put, SettingsPath);
+            using var request = _endpoint.CreateRequest(HttpMethod.Put, SettingsPath);
             request.Content = JsonContent.Create(update, options: HonuaServerAdminSettingsHttp.JsonOptions);
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            using var response = await _endpoint.Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (await HonuaServerAdminSettingsHttp.TryReadSaveFailureAsync(
                 response,
                 "This server version does not support runtime server defaults.",
@@ -71,7 +69,7 @@ public sealed class HonuaServerSettingsOperation : IConsoleServerSettingsOperati
                 Succeeded = true,
                 State = "Saved",
                 Detail = "Server defaults were updated and take effect immediately without restarting the server.",
-                Settings = await ReadSettingsAsync(response, cancellationToken).ConfigureAwait(false)
+                Settings = await ReadSavedSettingsAsync(response, cancellationToken).ConfigureAwait(false)
             };
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
@@ -83,6 +81,19 @@ public sealed class HonuaServerSettingsOperation : IConsoleServerSettingsOperati
                 Detail = "Could not save server defaults. Check server connectivity and retry."
             };
         }
+    }
+
+    // A save that answers without a body still succeeded; the panel then reads the settings again.
+    private static async Task<ConsoleServerSettings?> ReadSavedSettingsAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        var envelope = JsonSerializer.Deserialize<HonuaServerAdminSettingsHttp.ApiEnvelope<ServerSettingsDto>>(body, HonuaServerAdminSettingsHttp.JsonOptions);
+        return envelope?.Data is { } data ? Map(data) : null;
     }
 
     private static async Task<ConsoleServerSettings?> ReadSettingsAsync(HttpResponseMessage response, CancellationToken cancellationToken)
@@ -111,7 +122,7 @@ public sealed class HonuaServerSettingsOperation : IConsoleServerSettingsOperati
     {
         if (_ownsHttp)
         {
-            _http.Dispose();
+            _endpoint.Http.Dispose();
         }
     }
 
