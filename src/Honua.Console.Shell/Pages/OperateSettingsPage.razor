@@ -1,6 +1,7 @@
 @page "/operate/settings"
 @implements IDisposable
 @using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Components.Operate
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @using Microsoft.Extensions.DependencyInjection
@@ -11,7 +12,7 @@
 <section class="console-page console-settings-overhaul" data-settings-page>
     <ConsolePageHeading Title="Settings">
         <ChildContent>
-            <p>Review server information, configure browser CORS origins, and manage server security policies.</p>
+            <p>Review server information, configure browser CORS origins and server defaults, and manage server security policies.</p>
         </ChildContent>
         <Actions>
             <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/settings/api-keys")">API Keys</a>
@@ -211,7 +212,17 @@
         </ConsolePanel>
     </section>
 
-    @* Tab 3: Security & Access Shortcuts *@
+    <section id="settings-defaults-panel"
+             class="console-overhaul-stack"
+             role="tabpanel"
+             aria-labelledby="@DefaultsTabId"
+             hidden="@(_selectedTab != DefaultsTabId)"
+             tabindex="0"
+             data-settings-tab-panel="defaults">
+        <ServerDefaultsPanel />
+    </section>
+
+    @* Tab 4: Security & Access Shortcuts *@
     <section id="settings-security-panel"
              class="console-overhaul-stack"
              role="tabpanel"
@@ -289,6 +300,7 @@
 @code {
     private const string GeneralTabId = "settings-general-tab";
     private const string CorsTabId = "settings-cors-tab";
+    private const string DefaultsTabId = "settings-defaults-tab";
     private const string SecurityTabId = "settings-security-tab";
 
     [SupplyParameterFromQuery(Name = "tab")]
@@ -304,6 +316,7 @@
         {
             Count = _corsPolicy.Bound ? _editOrigins.Count : null
         },
+        new(DefaultsTabId, "Server defaults", "settings-defaults-panel"),
         new(SecurityTabId, "Security", "settings-security-panel")
     ];
 
@@ -342,6 +355,7 @@
             _selectedTab = Tab?.Trim().ToLowerInvariant() switch
             {
                 "cors" => CorsTabId,
+                "defaults" => DefaultsTabId,
                 "security" => SecurityTabId,
                 _ => GeneralTabId
             };
@@ -357,6 +371,7 @@
         var slug = tabId switch
         {
             CorsTabId => "cors",
+            DefaultsTabId => "defaults",
             SecurityTabId => "security",
             _ => null
         };

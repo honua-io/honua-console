@@ -1,0 +1,239 @@
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IServiceProvider Services
+
+<ConsolePanel Title="Server defaults" HeadingId="server-defaults-heading">
+    <ChildContent>
+        <p class="console-muted">Defaults for every Map and query on this server. Changes take effect immediately without restarting the server.</p>
+
+        @if (_loading)
+        {
+            <p class="console-muted" role="status" data-settings-defaults-loading>Loading server defaults…</p>
+        }
+        else if (!_settings.Bound)
+        {
+            <div class="console-state console-state-neutral" role="status" data-settings-defaults-fallback>
+                <p>@_settings.Detail</p>
+            </div>
+        }
+        else
+        {
+            <div class="console-form-constrained">
+                @if (_settings.Unreadable)
+                {
+                    <div class="console-state console-state-danger" role="alert" data-settings-defaults-unreadable>
+                        <p>The saved server defaults could not be read, so the public catalog is closed. Saving replaces them.</p>
+                    </div>
+                }
+                <label class="console-toggle-row">
+                    <input type="checkbox"
+                           @bind="_publicCatalogEnabled"
+                           disabled="@_saving"
+                           data-settings-public-catalog />
+                    <span>
+                        <strong>Public catalog</strong>
+                        <small class="console-muted">Anonymous visitors can browse open-data Datasets. Turn off to hide the public catalog.</small>
+                    </span>
+                </label>
+
+                <label class="console-field">
+                    <span>Maximum records per query</span>
+                    <input class="console-input"
+                           type="number"
+                           min="1"
+                           max="@_settings.MaxRecordCountLimit"
+                           disabled="@_saving"
+                           aria-invalid="@(MaxRecordCountError is null ? null : "true")"
+                           aria-describedby="settings-max-records-help"
+                           @bind="_maxRecordCountText"
+                           @bind:event="oninput"
+                           data-settings-max-records />
+                    <small id="settings-max-records-help" class="console-muted">Between 1 and @_settings.MaxRecordCountLimit, the limit set in the server configuration.</small>
+                    @if (MaxRecordCountError is { } recordCountError)
+                    {
+                        <p class="console-state console-state-danger" role="alert" data-settings-max-records-error>@recordCountError</p>
+                    }
+                </label>
+
+                <label class="console-field">
+                    <span>Default basemap URL</span>
+                    <input class="console-input"
+                           type="url"
+                           placeholder="https://tiles.example.com/{z}/{x}/{y}.png?key={token}"
+                           disabled="@_saving"
+                           @bind="_basemapUrl"
+                           data-settings-basemap-url />
+                    <small class="console-muted">An absolute HTTPS URL. Write {token} where the provider token belongs.</small>
+                </label>
+
+                <div class="console-field">
+                    <span>Basemap provider token</span>
+                    <p data-settings-basemap-token-status>
+                        @(_settings.BasemapTokenConfigured ? "Set. The token is never shown." : "Not set.")
+                    </p>
+                    <input class="console-input"
+                           type="password"
+                           autocomplete="off"
+                           placeholder="@(_settings.BasemapTokenConfigured ? "Enter a new token to replace it" : "Enter a token")"
+                           aria-label="New basemap provider token"
+                           disabled="@(_saving || _removeToken)"
+                           @bind="_newToken"
+                           data-settings-basemap-token />
+                    @if (_settings.BasemapTokenConfigured)
+                    {
+                        <label class="console-toggle-row">
+                            <input type="checkbox" checked="@_removeToken" @onchange="OnRemoveTokenChanged" disabled="@_saving" data-settings-basemap-token-remove />
+                            <span>Remove the stored token</span>
+                        </label>
+                    }
+                </div>
+
+                <div class="console-action-row">
+                    <button type="button"
+                            class="console-button"
+                            disabled="@(_saving || MaxRecordCountError is not null)"
+                            @onclick="SaveAsync"
+                            data-settings-defaults-save>
+                        @(_saving ? "Saving…" : "Save server defaults")
+                    </button>
+                    <button type="button"
+                            class="console-button console-button-secondary"
+                            disabled="@_saving"
+                            @onclick="ResetDraft"
+                            data-settings-defaults-reset>
+                        Reset
+                    </button>
+                </div>
+
+                @if (_saveResult is { } result)
+                {
+                    <div class="console-state @(result.Succeeded ? "console-state-success" : "console-state-danger")"
+                         role="@(result.Succeeded ? "status" : "alert")"
+                         data-settings-defaults-result>
+                        <p><strong>@result.State:</strong> @result.Detail</p>
+                    </div>
+                }
+            </div>
+        }
+    </ChildContent>
+</ConsolePanel>
+
+@code {
+    private IConsoleServerSettingsOperation Operation =>
+        Services.GetService<IConsoleServerSettingsOperation>() ?? new UnsupportedConsoleServerSettingsOperation();
+
+    private ConsoleServerSettings _settings = ConsoleServerSettings.Unbound("Loading…");
+    private bool _loading = true;
+    private bool _saving;
+    private ConsoleServerSettingsSaveResult? _saveResult;
+    private bool _publicCatalogEnabled;
+    private string _maxRecordCountText = string.Empty;
+    private string _basemapUrl = string.Empty;
+    private string _newToken = string.Empty;
+    private bool _removeToken;
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _disposed;
+
+    private int? ParsedMaxRecordCount =>
+        int.TryParse(_maxRecordCountText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+
+    private string? MaxRecordCountError =>
+        ParsedMaxRecordCount is { } value && value >= 1 && value <= _settings.MaxRecordCountLimit
+            ? null
+            : $"Enter a whole number between 1 and {_settings.MaxRecordCountLimit}.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadAsync();
+        }
+        catch (OperationCanceledException) when (_disposed) { }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _settings = await Operation.GetServerSettingsAsync(_lifetime.Token);
+        ResetDraft();
+    }
+
+    private void ResetDraft()
+    {
+        _publicCatalogEnabled = _settings.PublicCatalogEnabled;
+        _maxRecordCountText = _settings.DefaultMaxRecordCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _basemapUrl = _settings.DefaultBasemapUrl ?? string.Empty;
+        _newToken = string.Empty;
+        _removeToken = false;
+        _saveResult = null;
+    }
+
+    private void OnRemoveTokenChanged(ChangeEventArgs args)
+    {
+        _removeToken = args.Value is true;
+        if (_removeToken) _newToken = string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || _disposed || MaxRecordCountError is not null) return;
+        var update = BuildUpdate();
+        if (!update.HasChanges)
+        {
+            _saveResult = new() { Succeeded = true, State = "No changes", Detail = "The server defaults already match." };
+            return;
+        }
+
+        _saving = true;
+        _saveResult = null;
+        try
+        {
+            var result = await Operation.SaveServerSettingsAsync(update, _lifetime.Token);
+            if (_disposed) return;
+            if (result.Succeeded)
+            {
+                _settings = result.Settings ?? await Operation.GetServerSettingsAsync(_lifetime.Token);
+                if (_disposed) return;
+                ResetDraft();
+            }
+
+            _saveResult = result;
+        }
+        catch (OperationCanceledException) when (_disposed) { }
+        finally
+        {
+            if (!_disposed) _saving = false;
+        }
+    }
+
+    // Only fields the administrator changed are sent, so a concurrent change to another field stands.
+    private ConsoleServerSettingsUpdate BuildUpdate()
+    {
+        var basemapUrl = _basemapUrl.Trim();
+        return new()
+        {
+            PublicCatalogEnabled = _publicCatalogEnabled == _settings.PublicCatalogEnabled ? null : _publicCatalogEnabled,
+            DefaultMaxRecordCount = ParsedMaxRecordCount == _settings.DefaultMaxRecordCount ? null : ParsedMaxRecordCount,
+            DefaultBasemapUrl = basemapUrl == (_settings.DefaultBasemapUrl ?? string.Empty) ? null : basemapUrl,
+            BasemapToken = _removeToken ? string.Empty : NullIfBlank(_newToken)
+        };
+    }
+
+    private static string? NullIfBlank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

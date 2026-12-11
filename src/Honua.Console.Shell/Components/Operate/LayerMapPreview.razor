@@ -12,6 +12,7 @@
 {
     <MapPreview Mode="MapPreviewMode.Layer"
                 StyleUrl="@_styleUrl"
+                BasemapTileUrl="@_basemapTileUrl"
                 Center="WorldCenter"
                 Zoom="1"
                 Bounds="Layer.Extent"
@@ -39,6 +40,7 @@ else
 
     private IConsoleEnvironmentProfileStore? _profiles;
     private string? _styleUrl;
+    private string? _basemapTileUrl;
     private OperateSectionStatus? _readFailure;
     private int _revision;
 
@@ -79,9 +81,19 @@ else
         var publicationId = SelectPublication(result.Data?.AffectedPublications, layer);
         if (publicationId is null) return;
         var address = Services.GetService<IConsolePreviewAddress>();
+        var basemapTileUrl = address is null ? null : await ReadDefaultBasemapTilesAsync(address);
+        if (revision != _revision) return;
+        _basemapTileUrl = basemapTileUrl;
         _styleUrl = address is null
             ? ConsoleProxyRoutes.MapStyle(environment, publicationId)
             : address.LayerStyle(environment, publicationId);
+    }
+
+    private async Task<string?> ReadDefaultBasemapTilesAsync(IConsolePreviewAddress address)
+    {
+        if (Services.GetService<IConsoleServerSettingsOperation>() is not { } settings) return null;
+        var current = await settings.GetServerSettingsAsync();
+        return current.Bound && !string.IsNullOrWhiteSpace(current.DefaultBasemapUrl) ? address.DefaultBasemapTiles() : null;
     }
 
     private static string? SelectPublication(IReadOnlyList<DiscoveryPublicationImpact>? impacts, OperateServiceLayer layer)

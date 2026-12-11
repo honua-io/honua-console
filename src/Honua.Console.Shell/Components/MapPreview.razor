@@ -338,6 +338,10 @@
     [Parameter]
     public string? StyleUrl { get; set; }
 
+    /// <summary>Tile URL template for the server's default basemap; without it the preview uses the open basemap.</summary>
+    [Parameter]
+    public string? BasemapTileUrl { get; set; }
+
     // A live map paints over the placeholder; drawing sample parcels under it flashes a mosaic first.
     private bool DrawsPlaceholderParcels => string.IsNullOrWhiteSpace(StyleUrl);
 
@@ -451,6 +455,7 @@
             new
             {
                 styleUrl,
+                basemapTiles = BasemapTileUrl,
                 center = Center,
                 zoom = CameraZoom,
                 bounds = Bounds,
