@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 
 namespace Honua.Console.Shell.Models;
@@ -7,14 +6,7 @@ namespace Honua.Console.Shell.Models;
 public sealed record AgentImportField(string Name, string Type);
 
 // What an agent's dataset import will create, read from the sealed tool-call arguments so an approver sees rows and fields, not escaped JSON.
-public sealed record AgentImportPreview(
-    string DatasetName,
-    string Format,
-    int RowCount,
-    string Crs,
-    IReadOnlyList<AgentImportField> Fields,
-    IReadOnlyList<string> RowColumns,
-    IReadOnlyList<IReadOnlyList<string>> FirstRows)
+public sealed record AgentImportPreview
 {
     public const string IngestToolName = "honua_ingest_dataset";
 
@@ -29,6 +21,20 @@ public sealed record AgentImportPreview(
     private const string GeoJsonDefaultCrs = "EPSG:4326 (GeoJSON longitude/latitude)";
 
     private const string DetectedCrs = "Detected during import";
+
+    public required string DatasetName { get; init; }
+
+    public required string Format { get; init; }
+
+    public required int RowCount { get; init; }
+
+    public required string Crs { get; init; }
+
+    public required IReadOnlyList<AgentImportField> Fields { get; init; }
+
+    public required IReadOnlyList<string> RowColumns { get; init; }
+
+    public required IReadOnlyList<IReadOnlyList<string>> FirstRows { get; init; }
 
     public int OmittedFieldCount { get; init; }
 
@@ -118,69 +124,29 @@ public sealed record AgentImportPreview(
     {
         using var document = JsonDocument.Parse(data);
         var root = document.RootElement;
-        if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty("features", out var features)
-            || features.ValueKind != JsonValueKind.Array)
+        if (FeaturesOf(root) is not { } features)
         {
             return null;
         }
 
-        var columns = new ColumnTypes();
-        var geometryTypes = new SortedSet<string>(StringComparer.Ordinal);
-        var firstRows = new List<Dictionary<string, string>>();
-        var rowCount = 0;
+        var sample = new GeoJsonSample();
         foreach (var feature in features.EnumerateArray())
         {
-            if (feature.ValueKind != JsonValueKind.Object)
+            if (!sample.TryAdd(feature))
             {
                 return null;
             }
-
-            if (feature.TryGetProperty("geometry", out var geometry) && geometry.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null))
-            {
-                return null;
-            }
-
-            if (ReadString(geometry, "type") is { } geometryType)
-            {
-                geometryTypes.Add(geometryType);
-            }
-
-            var row = rowCount < FirstRowLimit ? new Dictionary<string, string>(StringComparer.Ordinal) : null;
-            if (feature.TryGetProperty("properties", out var properties) && properties.ValueKind != JsonValueKind.Null)
-            {
-                if (properties.ValueKind != JsonValueKind.Object)
-                {
-                    return null;
-                }
-
-                foreach (var property in properties.EnumerateObject())
-                {
-                    columns.Observe(property.Name, TypeOf(property.Value));
-                    row?.TryAdd(property.Name, Bounded(DisplayValue(property.Value)));
-                }
-            }
-
-            if (row is not null)
-            {
-                firstRows.Add(row);
-            }
-
-            rowCount++;
         }
 
-        var shown = columns.Names.Take(FieldLimit).ToArray();
-        var fields = shown.Select(name => new AgentImportField(name, columns.TypeOf(name))).ToList();
-        fields.Add(new AgentImportField("geometry", geometryTypes.Count == 0 ? "none" : string.Join(" / ", geometryTypes)));
-        var rows = firstRows
-            .Select(row => (IReadOnlyList<string>)shown.Select(name => row.GetValueOrDefault(name, string.Empty)).ToArray())
-            .ToArray();
-        var crs = declaredCrs ?? GeoJsonCrs(root);
-        return new AgentImportPreview(datasetName, "GeoJSON", rowCount, crs, fields, shown, rows)
-        {
-            OmittedFieldCount = columns.Names.Count - shown.Length,
-        };
+        return sample.ToPreview(datasetName, declaredCrs ?? GeoJsonCrs(root));
     }
+
+    private static JsonElement? FeaturesOf(JsonElement root) =>
+        root.ValueKind == JsonValueKind.Object
+        && root.TryGetProperty("features", out var features)
+        && features.ValueKind == JsonValueKind.Array
+            ? features
+            : null;
 
     // A legacy GeoJSON crs member names the source CRS; without one, GeoJSON is longitude/latitude.
     private static string GeoJsonCrs(JsonElement root)
@@ -199,111 +165,13 @@ public sealed record AgentImportPreview(
 
     private static AgentImportPreview FromCsv(string datasetName, string data, string crs)
     {
-        var columns = new ColumnTypes();
-        string[] header = [];
-        var firstRows = new List<IReadOnlyList<string>>();
-        var rowCount = 0;
-        foreach (var record in CsvRecords(data))
+        var sample = new CsvSample();
+        foreach (var record in CsvRecordReader.Records(data))
         {
-            if (header.Length == 0)
-            {
-                header = record;
-                foreach (var name in header)
-                {
-                    columns.Observe(name, "empty");
-                }
-
-                continue;
-            }
-
-            for (var column = 0; column < header.Length && column < record.Length; column++)
-            {
-                if (record[column].Length > 0)
-                {
-                    columns.Observe(header[column], double.TryParse(record[column], NumberStyles.Float, CultureInfo.InvariantCulture, out _) ? "number" : "text");
-                }
-            }
-
-            if (rowCount < FirstRowLimit)
-            {
-                firstRows.Add(record.Take(FieldLimit).Select(Bounded).ToArray());
-            }
-
-            rowCount++;
+            sample.Add(record);
         }
 
-        var shown = header.Take(FieldLimit).ToArray();
-        var fields = shown.Select(name => new AgentImportField(name, columns.TypeOf(name) is "empty" ? "text" : columns.TypeOf(name))).ToArray();
-        return new AgentImportPreview(datasetName, "CSV", rowCount, crs, fields, shown.Select(Bounded).ToArray(), firstRows)
-        {
-            OmittedFieldCount = header.Length - shown.Length,
-        };
-    }
-
-    // RFC 4180 records: quoted fields may hold commas, doubled quotes and line breaks.
-    private static IEnumerable<string[]> CsvRecords(string data)
-    {
-        var values = new List<string>();
-        var current = new StringBuilder();
-        var quoted = false;
-        var recordHasContent = false;
-        for (var i = 0; i < data.Length; i++)
-        {
-            var character = data[i];
-            if (quoted)
-            {
-                if (character == '"' && i + 1 < data.Length && data[i + 1] == '"')
-                {
-                    current.Append('"');
-                    i++;
-                }
-                else if (character == '"')
-                {
-                    quoted = false;
-                }
-                else
-                {
-                    current.Append(character);
-                }
-
-                continue;
-            }
-
-            switch (character)
-            {
-                case '"':
-                    quoted = true;
-                    recordHasContent = true;
-                    break;
-                case ',':
-                    values.Add(current.ToString().Trim());
-                    current.Clear();
-                    recordHasContent = true;
-                    break;
-                case '\r':
-                    break;
-                case '\n':
-                    if (recordHasContent || current.Length > 0)
-                    {
-                        values.Add(current.ToString().Trim());
-                        yield return [.. values];
-                    }
-
-                    values.Clear();
-                    current.Clear();
-                    recordHasContent = false;
-                    break;
-                default:
-                    current.Append(character);
-                    break;
-            }
-        }
-
-        if (recordHasContent || current.Length > 0)
-        {
-            values.Add(current.ToString().Trim());
-            yield return [.. values];
-        }
+        return sample.ToPreview(datasetName, crs);
     }
 
     private static string Bounded(string value) =>
@@ -331,6 +199,151 @@ public sealed record AgentImportPreview(
         && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    // The first features of a GeoJSON FeatureCollection; TryAdd rejects a feature that is not GeoJSON.
+    private sealed class GeoJsonSample
+    {
+        private readonly ColumnTypes _columns = new();
+        private readonly SortedSet<string> _geometryTypes = new(StringComparer.Ordinal);
+        private readonly List<Dictionary<string, string>> _firstRows = [];
+        private int _rowCount;
+
+        public bool TryAdd(JsonElement feature)
+        {
+            if (feature.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (feature.TryGetProperty("geometry", out var geometry) && geometry.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null))
+            {
+                return false;
+            }
+
+            if (ReadString(geometry, "type") is { } geometryType)
+            {
+                _geometryTypes.Add(geometryType);
+            }
+
+            var row = _rowCount < FirstRowLimit ? new Dictionary<string, string>(StringComparer.Ordinal) : null;
+            if (!TryObserveProperties(feature, row))
+            {
+                return false;
+            }
+
+            if (row is not null)
+            {
+                _firstRows.Add(row);
+            }
+
+            _rowCount++;
+            return true;
+        }
+
+        public AgentImportPreview ToPreview(string datasetName, string crs)
+        {
+            var shown = _columns.Names.Take(FieldLimit).ToArray();
+            var fields = shown.Select(name => new AgentImportField(name, _columns.TypeOf(name))).ToList();
+            fields.Add(new AgentImportField("geometry", _geometryTypes.Count == 0 ? "none" : string.Join(" / ", _geometryTypes)));
+            var rows = _firstRows
+                .Select(row => (IReadOnlyList<string>)shown.Select(name => row.GetValueOrDefault(name, string.Empty)).ToArray())
+                .ToArray();
+            return new AgentImportPreview
+            {
+                DatasetName = datasetName,
+                Format = "GeoJSON",
+                RowCount = _rowCount,
+                Crs = crs,
+                Fields = fields,
+                RowColumns = shown,
+                FirstRows = rows,
+                OmittedFieldCount = _columns.Names.Count - shown.Length,
+            };
+        }
+
+        private bool TryObserveProperties(JsonElement feature, Dictionary<string, string>? row)
+        {
+            if (!feature.TryGetProperty("properties", out var properties) || properties.ValueKind == JsonValueKind.Null)
+            {
+                return true;
+            }
+
+            if (properties.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            foreach (var property in properties.EnumerateObject())
+            {
+                _columns.Observe(property.Name, TypeOf(property.Value));
+                row?.TryAdd(property.Name, Bounded(DisplayValue(property.Value)));
+            }
+
+            return true;
+        }
+    }
+
+    // A CSV header and its first rows, typing each column from the values it holds.
+    private sealed class CsvSample
+    {
+        private readonly ColumnTypes _columns = new();
+        private readonly List<IReadOnlyList<string>> _firstRows = [];
+        private string[] _header = [];
+        private int _rowCount;
+
+        public void Add(string[] record)
+        {
+            if (_header.Length == 0)
+            {
+                ReadHeader(record);
+                return;
+            }
+
+            ObserveValues(record);
+            if (_rowCount < FirstRowLimit)
+            {
+                _firstRows.Add(record.Take(FieldLimit).Select(Bounded).ToArray());
+            }
+
+            _rowCount++;
+        }
+
+        public AgentImportPreview ToPreview(string datasetName, string crs)
+        {
+            var shown = _header.Take(FieldLimit).ToArray();
+            return new AgentImportPreview
+            {
+                DatasetName = datasetName,
+                Format = "CSV",
+                RowCount = _rowCount,
+                Crs = crs,
+                Fields = shown.Select(name => new AgentImportField(name, _columns.TypeOf(name) is "empty" ? "text" : _columns.TypeOf(name))).ToArray(),
+                RowColumns = shown.Select(Bounded).ToArray(),
+                FirstRows = _firstRows,
+                OmittedFieldCount = _header.Length - shown.Length,
+            };
+        }
+
+        private void ReadHeader(string[] record)
+        {
+            _header = record;
+            foreach (var name in _header)
+            {
+                _columns.Observe(name, "empty");
+            }
+        }
+
+        private void ObserveValues(string[] record)
+        {
+            for (var column = 0; column < _header.Length && column < record.Length; column++)
+            {
+                if (record[column].Length > 0)
+                {
+                    _columns.Observe(_header[column], double.TryParse(record[column], NumberStyles.Float, CultureInfo.InvariantCulture, out _) ? "number" : "text");
+                }
+            }
+        }
+    }
 
     // Column names in first-seen order with the type every observed value agrees on.
     private sealed class ColumnTypes

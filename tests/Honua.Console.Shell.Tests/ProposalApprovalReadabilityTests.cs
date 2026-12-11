@@ -3,6 +3,7 @@ using Bunit;
 using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestFixtures;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,7 +19,7 @@ public sealed class ProposalApprovalReadabilityTests
     {
         var detail = MapServerDetail(IngestProposalWire());
         using var context = new BunitContext();
-        context.Services.AddSingleton<IConsoleProposalsClient>(new SingleDetailClient(detail));
+        context.Services.AddSingleton<IConsoleProposalsClient>(new ReceiptProposalClient { Detail = detail });
         context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
 
         var panel = context.Render<ProposalApprovalPanel>(parameters => parameters.Add(c => c.ProposalId, detail.ProposalId));
@@ -49,7 +50,7 @@ public sealed class ProposalApprovalReadabilityTests
         var detail = MapServerDetail(
             """{"proposalId":"proposal-folder","kind":"AdminConfigChange","status":"AwaitingApproval","operationId":"folder.create","summary":"Create folder: name \"agent_folder\".","diff":["Target operation: POST /api/v1/admin/folders"],"dryRun":[],"riskLevel":"Medium","blockingReasons":[],"warnings":[],"createdAt":"2026-12-09T05:50:00Z","updatedAt":"2026-12-09T05:50:00Z"}""");
         using var context = new BunitContext();
-        context.Services.AddSingleton<IConsoleProposalsClient>(new SingleDetailClient(detail));
+        context.Services.AddSingleton<IConsoleProposalsClient>(new ReceiptProposalClient { Detail = detail });
         context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
 
         var panel = context.Render<ProposalApprovalPanel>(parameters => parameters.Add(c => c.ProposalId, detail.ProposalId));
@@ -215,23 +216,4 @@ public sealed class ProposalApprovalReadabilityTests
 
     private static ConsoleProposalDetail MapServerDetail(string json) =>
         HttpConsoleProposalsClient.MapDetail(JsonSerializer.Deserialize(json, ProposalJsonContext.Default.ProposalDetailWire)!);
-
-    private sealed class SingleDetailClient(ConsoleProposalDetail detail) : IConsoleProposalsClient
-    {
-        public IConsoleProposalsClient ForEnvironment(ConsoleEnvironmentProfile profile) => this;
-
-        public Task<OperateSectionResult<IReadOnlyList<ConsoleProposalSummary>>> ListAsync(
-            string? status = null, string? kind = null, string? requestedBy = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<IReadOnlyList<ConsoleProposalSummary>>.Allowed([detail.ToSummary()]));
-
-        public Task<OperateSectionResult<ConsoleProposalDetail>> GetAsync(string proposalId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(OperateSectionResult<ConsoleProposalDetail>.Allowed(detail));
-
-        public Task<OperateSectionResult<ConsoleProposalDetail>> ApproveAsync(string proposalId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<OperateSectionResult<ConsoleProposalDetail>> RejectAsync(
-            string proposalId, string reason, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
 }

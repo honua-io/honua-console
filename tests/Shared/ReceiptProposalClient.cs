@@ -10,6 +10,9 @@ internal sealed class ReceiptProposalClient(ConsoleProposalStatus initialStatus 
     public string? ResolutionReason { get; init; }
     public IReadOnlyList<string> BlockingReasons { get; init; } = [];
 
+    // A fixed detail served instead of the generated receipt proposal.
+    public ConsoleProposalDetail? Detail { get; init; }
+
     public Task<OperateSectionResult<IReadOnlyList<ConsoleProposalSummary>>> ListAsync(
         string? status = null,
         string? kind = null,
@@ -19,7 +22,8 @@ internal sealed class ReceiptProposalClient(ConsoleProposalStatus initialStatus 
 
     public Task<OperateSectionResult<ConsoleProposalDetail>> GetAsync(
         string proposalId,
-        CancellationToken cancellationToken = default) => Task.FromResult(Allowed(initialStatus));
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Detail is { } detail ? OperateSectionResult<ConsoleProposalDetail>.Allowed(detail) : Allowed(initialStatus));
 
     public Task<OperateSectionResult<ConsoleProposalDetail>> ApproveAsync(
         string proposalId,
