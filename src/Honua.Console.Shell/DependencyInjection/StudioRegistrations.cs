@@ -17,7 +17,7 @@ internal static class StudioRegistrations
 
         // Deterministic and server-independent: it only chooses the prompt lane and never actuates.
         services.TryAddSingleton<IOmniPromptIntentClassifier, OmniPromptIntentClassifier>();
-        AddIntentResolution(services, server, options);
+        AddCapabilityRegistry(services, server);
     }
 
     private static void AddFormPackages(IServiceCollection services, HonuaServerBinding server)
@@ -74,27 +74,18 @@ internal static class StudioRegistrations
         services.AddServerBound<IStudioWorkflowPackageClient, ServerStudioWorkflowPackageClient, UnsupportedStudioWorkflowPackageClient>(server);
     }
 
-    // Console gates always read the live capability registry when a server is bound; the flag only opts
-    // Studio AI into registry-driven intent resolution.
-    private static void AddIntentResolution(IServiceCollection services, HonuaServerBinding server, HonuaConsoleShellOptions options)
+    // Console gates always read the live capability registry when a server is bound.
+    private static void AddCapabilityRegistry(IServiceCollection services, HonuaServerBinding server)
     {
         if (server.BaseUri is not { } baseUri)
         {
             services.TryAddSingleton<ICapabilityRegistryClient, UnsupportedCapabilityRegistryClient>();
-            services.TryAddSingleton<IStudioIntentResolver>(serviceProvider =>
-                new NoopStudioIntentResolver(serviceProvider.GetRequiredService<IOmniPromptIntentClassifier>()));
             return;
         }
 
-        services.TryAddSingleton<Honua.Sdk.Studio.Capabilities.IHonuaCapabilityManifestClient>(serviceProvider =>
-            new Honua.Sdk.Studio.Capabilities.HonuaCapabilityManifestClient(HonuaServerClientFactory.CreatePublic(serviceProvider, baseUri)));
+        services.TryAddSingleton<IHonuaCapabilityManifestClient>(serviceProvider =>
+            new HonuaCapabilityManifestClient(HonuaServerClientFactory.CreatePublic(serviceProvider, baseUri)));
         services.TryAddSingleton<ICapabilityRegistryClient>(serviceProvider =>
-            new HonuaServerCapabilityRegistryClient(serviceProvider.GetRequiredService<Honua.Sdk.Studio.Capabilities.IHonuaCapabilityManifestClient>()));
-        services.TryAddSingleton<IStudioIntentResolver>(serviceProvider =>
-            options.RegistryIntentResolutionEnabled
-                ? new StudioIntentResolver(
-                    serviceProvider.GetRequiredService<IOmniPromptIntentClassifier>(),
-                    serviceProvider.GetRequiredService<ICapabilityRegistryClient>())
-                : new NoopStudioIntentResolver(serviceProvider.GetRequiredService<IOmniPromptIntentClassifier>()));
+            new HonuaServerCapabilityRegistryClient(serviceProvider.GetRequiredService<IHonuaCapabilityManifestClient>()));
     }
 }

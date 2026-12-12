@@ -84,8 +84,6 @@ public sealed class ConsoleNavigationRenderTests
         var enabled = mode == ConsolePresentationMode.V4;
         await using var context = CreateContext(shellOptions: new HonuaConsoleShellOptions { CatalogAdminEnabled = true });
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
-        context.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Studio:EmbedJsStudio"] = "true" }).Build());
         var navigation = context.Render<ConsoleLayout>();
         Assert.Equal(enabled ? 0 : 1, navigation.FindAll(".console-topbar-brand > span").Count);
         Assert.Equal("Honua Console", navigation.Find(".console-topbar-brand strong").TextContent);
@@ -94,7 +92,7 @@ public sealed class ConsoleNavigationRenderTests
         Assert.Equal("/support", navigation.Find("[data-help-menu] [data-help-support]").GetAttribute("href"));
         Assert.Equal("console-conversation-drawer", navigation.Find("[data-conversation-toggle]").GetAttribute("aria-controls"));
         Assert.Equal(enabled ? 2 : 0, navigation.FindAll(".console-help-link svg, .console-conversation-toggle svg").Count);
-        Assert.Equal(["Data", "Studio", "Catalogs", "Operate", "Access", "Settings"],
+        Assert.Equal(["Data", "Author", "Catalogs", "Operate", "Access", "Settings"],
             navigation.FindAll(".console-topnav [data-navigation-menu]").Select(element => element.GetAttribute("data-navigation-menu")));
         var heading = context.Render<ConsolePageHeading>(parameters => parameters.Add(component => component.Title, "Home"));
         var panel = context.Render<ConsolePanel>(parameters => parameters
@@ -221,7 +219,7 @@ public sealed class ConsoleNavigationRenderTests
         var groups = ConsoleNavigation.VisibleGroups(new ConfiguredConsoleProductMode(ConsoleProductMode.Full),
             new ConsoleCapabilityManifest([ConsoleCapabilityKeys.PersistentCatalog]),
             ConsoleNavigation.Definitions(new CatalogAdminOptions { Enabled = true }));
-        Assert.Equal(["Data", "Studio", "Catalogs", "Operate", "Access", "Settings"], groups.Select(group => group.Name));
+        Assert.Equal(["Data", "Author", "Catalogs", "Operate", "Access", "Settings"], groups.Select(group => group.Name));
         Assert.Equal("Content", groups.SelectMany(group => group.Destinations).First(entry => entry.Path == "/catalog").Label);
         Assert.Contains(groups.Single(group => group.Name == "Catalogs").Destinations, entry => entry.Path == "/operate/catalogs");
         var original = ConsoleNavigation.Groups.SelectMany(group => group.Destinations).Single(entry => entry.Path == "/operate/catalogs");
@@ -229,21 +227,18 @@ public sealed class ConsoleNavigationRenderTests
     }
 
     [Fact]
-    public void NavigationUsesExistingDestinationsAndKeepsProcessesDiscoverable()
+    public void NavigationUsesExistingDestinationsAndExposesAuthorToolsWithoutStudioEmbed()
     {
         using var context = CreateContext();
-        context.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Studio:EmbedJsStudio"] = "true" }).Build());
         var navigation = context.Render<ConsoleLayout>();
-        Assert.Equal(["Data", "Studio", "Operate", "Access", "Settings"],
+        Assert.Equal(["Data", "Author", "Operate", "Access", "Settings"],
             navigation.FindAll(".console-topnav [data-navigation-menu]").Select(element => element.GetAttribute("data-navigation-menu")));
-        Assert.Equal("/studio/processes", navigation.Find("a[href='/studio/processes']").GetAttribute("href"));
-        Assert.Equal(["/studio", "/studio/styles", "/studio/processes", "/studio/form", "/studio/report"],
-            navigation.FindAll("[data-navigation-menu='Studio'] a").Select(element => element.GetAttribute("href")));
-        Assert.Empty(navigation.FindAll("a[href='/studio'] small, a[href='/studio/processes'] small"));
-        Assert.Empty(navigation.FindAll("[data-navigation-menu='Protocols']"));
+        Assert.Equal(["/studio/styles", "/studio/form", "/studio/report"],
+            navigation.FindAll("[data-navigation-menu='Author'] a").Select(element => element.GetAttribute("href")));
+        Assert.Empty(navigation.FindAll("a[href='/studio'], a[href='/studio/processes']"));
+        Assert.Empty(navigation.FindAll("[data-navigation-menu='Protocols'], [data-navigation-menu='Studio']"));
         Assert.True(navigation.Find("[data-tree-filter]").HasAttribute("disabled"));
-        Assert.Empty(navigation.FindAll("[data-navigation-menu='Studio'] a[href='/maps/new']"));
+        Assert.Empty(navigation.FindAll("a[href='/maps/new']"));
         Assert.Equal("/operate/catalogs", navigation.Find("[data-navigation-menu='Data'] a[href='/operate/catalogs']").GetAttribute("href"));
         Assert.Equal(["/operate/settings", "/operate/settings/api-keys"],
             navigation.FindAll("[data-navigation-menu='Settings'] a").Select(element => element.GetAttribute("href")));
@@ -252,20 +247,17 @@ public sealed class ConsoleNavigationRenderTests
     }
 
     [Fact]
-    public void CatalogMapEntryNamesItsRequiredSourceAndFollowsCatalogAvailability()
+    public void CatalogEntryFollowsCatalogAvailability()
     {
         using var context = CreateContext();
-        context.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Studio:EmbedJsStudio"] = "true" }).Build());
         var manifest = new MutableCatalogManifest();
         context.Services.AddSingleton<IConsoleCapabilityManifest>(manifest);
         manifest.AdvertiseCatalog();
         var navigation = context.Render<ConsoleLayout>();
-        var entry = navigation.Find("[data-navigation-menu='Studio'] a[href='/catalog']");
-        Assert.Contains("Map from catalog", entry.TextContent);
+        Assert.NotEmpty(navigation.FindAll("[data-navigation-menu='Data'] a[href='/catalog']"));
         Assert.Empty(navigation.FindAll("a[href='/maps/new']"));
         manifest.RevokeCatalog();
-        navigation.WaitForAssertion(() => Assert.Empty(navigation.FindAll("[data-navigation-menu='Studio'] a[href='/catalog']")));
+        navigation.WaitForAssertion(() => Assert.Empty(navigation.FindAll("[data-navigation-menu='Data'] a[href='/catalog']")));
     }
 
     [Fact]
@@ -290,7 +282,7 @@ public sealed class ConsoleNavigationRenderTests
         Assert.Equal("/operate/services/public%20roads/settings",
             breadcrumbs.Find("a[href*='/services/']").GetAttribute("href"));
         Assert.Equal("/operate/data/new", breadcrumbs.Find("a[href='/operate/data/new']").GetAttribute("href"));
-        Assert.Single(breadcrumbs.FindAll("a[href='/studio']"));
+        Assert.Empty(breadcrumbs.FindAll("a[href='/studio']"));
         manager.NavigateTo("/operate/data");
         breadcrumbs.WaitForAssertion(() => Assert.Equal("Datasets", breadcrumbs.Find("summary").TextContent));
         Assert.Empty(breadcrumbs.FindAll("a[href*='/services/']"));
@@ -356,13 +348,9 @@ public sealed class ConsoleNavigationRenderTests
         var enabled = mode == ConsolePresentationMode.V4;
         using var context = CreateContext(ConsoleProductMode.Witness);
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
-        context.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Studio:EmbedJsStudio"] = "true" }).Build());
         var navigation = context.Render<ConsoleLayout>();
-        Assert.Empty(navigation.FindAll("[data-navigation-menu='Protocols'], [data-navigation-menu='Access'], [data-navigation-menu='Settings']"));
+        Assert.Empty(navigation.FindAll("[data-navigation-menu='Protocols'], [data-navigation-menu='Access'], [data-navigation-menu='Settings'], [data-navigation-menu='Studio'], [data-navigation-menu='Author']"));
         Assert.Empty(navigation.FindAll(".console-topnav a[href='/operate/copilot'], .console-topnav a[href='/maps/new'], .console-topnav a[href='/studio/styles']"));
-        Assert.Equal(["/studio", "/studio/processes"], navigation.FindAll("[data-navigation-menu='Studio'] a")
-            .Select(element => element.GetAttribute("href")));
         Assert.Single(navigation.FindAll("[data-workspace-header-target]"));
         Assert.NotEmpty(navigation.FindAll("a[href='/inbox'], a[href='/operate/releases']"));
     }
@@ -391,7 +379,7 @@ public sealed class ConsoleNavigationRenderTests
     [InlineData("/operate/health", "Health")]
     [InlineData("/operate/layers", "Layers")]
     [InlineData("/operate/layers/resource-42", "resource-42")]
-    [InlineData("/studio/processes", "Processes")]
+    [InlineData("/studio/styles", "Styles")]
     [InlineData("/operate", "Dashboard")]
     public void BreadcrumbUsesTheDestinationOrOpaqueObjectLabel(string route, string expected)
     {

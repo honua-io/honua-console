@@ -29,8 +29,6 @@ internal static class LegacyConsoleStartup
         builder.Services.AddSingleton<AgentMcpSessions>();
         builder.Services.AddHttpClient("honua-agent-workspace").ConfigurePrimaryHttpMessageHandler(() =>
             new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-        builder.Services.AddHttpClient("honua-studio-audience").ConfigurePrimaryHttpMessageHandler(() =>
-            new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddHttpClient(SupportPortalBff.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
             new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-Token");

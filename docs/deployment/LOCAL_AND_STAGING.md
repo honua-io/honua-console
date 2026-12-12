@@ -29,8 +29,8 @@ dotnet restore Honua.Console.slnx --configfile NuGet.config --locked-mode
 dotnet run --project src/Honua.Console.Web/Honua.Console.Web.csproj -- --urls http://127.0.0.1:5174 --pathbase=/console
 ```
 
-Open `http://127.0.0.1:5174/console/`. Studio, Catalog, Operate and Share are
-under `/console/studio`, `/console/catalog`, `/console/operate` and
+Open `http://127.0.0.1:5174/console/`. Catalog, Operate and Share are
+under `/console/catalog`, `/console/operate` and
 `/console/share`. The development server serves browser files; it does not proxy
 Honua API requests or read server-side Console environment variables.
 

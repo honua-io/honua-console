@@ -25,9 +25,6 @@ internal static class ConsoleShellConfiguration
         CatalogAdminEnabled = bool.TryParse(
             Read(configuration, "Honua:Console:Catalogs:Enabled", "HONUA_CONSOLE_CATALOGS_ENABLED"),
             out var catalogsEnabled) && catalogsEnabled,
-        RegistryIntentResolutionEnabled = bool.TryParse(
-            Read(configuration, "Studio:RegistryIntentResolution", "HONUA_STUDIO_REGISTRY_INTENT_RESOLUTION"),
-            out var enabled) && enabled,
         ConsoleMode = Read(configuration, "Honua:Console:Mode", "HONUA_CONSOLE_MODE"),
     };
 

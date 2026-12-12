@@ -1,5 +1,4 @@
 using Honua.Console.Shell.Models;
-using Honua.Sdk.Studio.Capabilities;
 
 namespace Honua.Console.Shell.Services;
 

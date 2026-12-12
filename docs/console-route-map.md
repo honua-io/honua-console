@@ -13,6 +13,7 @@ gated on a configured server base URL, else the missing-binding state).
 Decision sources:
 
 - [ADR-0001: Unified Honua Console Runtime](./adr/0001-unified-honua-console-runtime.md)
+- [ADR-0003: Retire Embedded Studio Workspace in Console](./adr/0003-retire-embedded-studio-workspace.md)
 
 This document fixes the Honua Console information architecture before any
 feature ports start. Migration tickets `honua-console#4`, `#5`, `#6`, `#7`,
@@ -39,15 +40,13 @@ routes. Path prefixes are frozen for downstream tickets:
 /auth/callback                 Legacy OIDC callback (anonymous; WASM uses server-owned /admin/auth/callback)
 /auth/signed-out               Post-signout landing (anonymous)
 
-/studio                        Studio workspace (embedded honua-studio); /studio/drafts opens the same editor
-/studio/processes              Processes workspace (workflow authoring and isolated local processes)
-/studio/proof, /studio/apps/:itemId/preview
-                               Compatibility routes: retirement notice pointing to /studio and /catalog
-/studio/report                 Generated report.package editor
-/studio/form                   Server-bound form package builder (honua-server#1184)
-/studio/map, /studio/app, /studio/dashboard, /studio/analysis, /studio/query, /studio/report/ai, /studio/form/ai, /studio/workflows/new
-                               Retired builder URLs: a notice pointing to /studio and /studio/processes
-/studio/workflows/:draftId     Reopen a workflow.package draft editor
+/studio, /studio/*             Retired embedded Studio workspace notice (ADR-0003) pointing operators to Console Content & Publications and Honua SDK Skills
+/studio/styles, /studio/styles/:styleId
+                               Shared OGC API - Styles catalog editor
+/studio/report                 Report publication editor (/api/v1/console/publications)
+/studio/form                   Server-bound form builder (/api/v1/admin/forms)
+/studio/automations*           Collect form automations editor
+/studio/workflows/:draftId     Reopen a workflow draft editor (/api/v1/console/workflow-packages)
 /studio/_dev/unsaved-changes-demo  Development-only manual test harness; unavailable outside Development
 
 /catalog                       Search / list (q, type, tag, owner, visibility, sort, cursor)
@@ -143,9 +142,10 @@ routes. Path prefixes are frozen for downstream tickets:
 *                              404 NotFound
 ```
 
-> The Console's non-realtime Studio builders are deleted. Their old URLs render a notice that
-> points to the Studio workspace (`/studio`) and Processes (`/studio/processes`). Still live:
-> `/studio/form`, `/studio/report`, `/studio/styles*`, `/studio/automations*` and
+> The embedded Studio workspace (`honua-studio`, `/studio`, `/studio/drafts`, `/studio/processes`,
+> and legacy builder URLs) is retired by ADR-0003 and renders a static retirement notice pointing
+> operators to Console Content & Publications and Honua SDK Skills. Native authoring surfaces remain
+> live: `/studio/styles*`, `/studio/form`, `/studio/report`, `/studio/automations*`, and
 > `/studio/workflows/:draftId`.
 
 

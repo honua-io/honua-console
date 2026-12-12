@@ -1,4 +1,3 @@
-using Honua.Sdk.Studio.Content;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Validation;
@@ -7,36 +6,6 @@ namespace Honua.Console.Shell.Tests;
 
 public sealed class ServerFieldErrorMapperTests
 {
-    [Fact]
-    public void MapsStudioDiagnostics()
-    {
-        var mapper = new ServerFieldErrorMapper();
-        var result = mapper.Map(new[]
-        {
-            new StudioValidationDiagnostic
-            {
-                Code = "studio.map.initial-view.bbox.order",
-                Severity = StudioContentDiagnosticSeverity.Blocker,
-                Path = "/map/initialView/bbox",
-                Message = "minX must be <= maxX",
-            },
-            new StudioValidationDiagnostic
-            {
-                Code = "studio.note",
-                Severity = StudioContentDiagnosticSeverity.Info,
-                Path = "/map/title",
-                Message = "Consider a clearer title",
-            },
-        });
-
-        Assert.Equal(2, result.Count);
-        var bbox = result[0];
-        Assert.Equal("/map/initialView/bbox", bbox.FieldKey);
-        Assert.Equal("/map/initialView/bbox", bbox.Path);
-        Assert.Equal(ConsoleValidationSeverity.Blocker, bbox.Severity);
-        Assert.Equal(ConsoleValidationSeverity.Info, result[1].Severity);
-    }
-
     [Fact]
     public void MapsFormIssues_PrefersFieldIdOverPath()
     {
@@ -137,10 +106,10 @@ public sealed class ServerFieldErrorMapperTests
 
         var result = mapper.Map(new[]
         {
-            new StudioValidationDiagnostic
+            new ConsoleFieldValidationError
             {
                 Code = "bbox.order",
-                Severity = StudioContentDiagnosticSeverity.Error,
+                Severity = "error",
                 Path = "/map/initialView/bbox",
                 Message = "bad",
             },
@@ -154,7 +123,6 @@ public sealed class ServerFieldErrorMapperTests
     public void NullCollections_ReturnEmpty()
     {
         var mapper = new ServerFieldErrorMapper();
-        Assert.Empty(mapper.Map((IEnumerable<StudioValidationDiagnostic>?)null));
         Assert.Empty(mapper.Map((IEnumerable<HonuaFormValidationIssue>?)null));
         Assert.Empty(mapper.Map((IEnumerable<WorkflowPackageValidationFailure>?)null));
         Assert.Empty(mapper.Map((IEnumerable<ConsoleFieldValidationError>?)null));

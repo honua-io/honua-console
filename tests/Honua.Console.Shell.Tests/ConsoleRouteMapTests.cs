@@ -8,19 +8,19 @@ namespace Honua.Console.Shell.Tests;
 public sealed class ConsoleRouteMapTests
 {
     [Fact]
-    public void SharedRouteMapKeepsRealtimeWorkspaceAndOperatorAreasDistinct()
+    public void SharedRouteMapKeepsBuilderAndOperatorAreasDistinct()
     {
         var areas = ConsoleRouteMap.Areas;
 
-        Assert.Contains(areas, area => area.Id == "studio" && area.Path == "/studio" && area.WorkflowBoundary == "Workspace");
+        Assert.DoesNotContain(areas, area => area.Id == "studio");
         Assert.Contains(areas, area => area.Id == "catalog" && area.WorkflowBoundary == "Builder");
         Assert.Contains(areas, area => area.Id == "operate" && area.WorkflowBoundary == "Operator");
         Assert.Contains(areas, area => area.Id == "share" && area.Path == "/share/public" && area.WorkflowBoundary == "Builder");
-        Assert.Equal(4, areas.Select(area => area.Path).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(3, areas.Select(area => area.Path).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]
-    public void StudioShellOwnsSmokeAndLifecycleRouteAliases()
+    public void StudioPageOwnsRootAndCatchAllRetirementRoutes()
     {
         var routes = typeof(StudioPage)
             .GetCustomAttributes(typeof(RouteAttribute), inherit: false)
@@ -29,9 +29,7 @@ public sealed class ConsoleRouteMapTests
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.Contains("/studio", routes);
-        Assert.Contains("/studio/proof", routes);
-        Assert.Contains("/studio/drafts", routes);
-        Assert.Contains("/studio/apps/{ItemId}/preview", routes);
+        Assert.Contains("/studio/{*Path}", routes);
     }
 
     [Fact]
@@ -67,7 +65,6 @@ public sealed class ConsoleRouteMapTests
     }
 
     [Theory]
-    [InlineData("studio", "Studio")]
     [InlineData("/catalog", "Catalog")]
     [InlineData("operate/resources/table/ns/name?tab=validation", "Operate")]
     [InlineData("share/public#embed", "Share")]

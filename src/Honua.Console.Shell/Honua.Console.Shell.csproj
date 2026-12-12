@@ -12,10 +12,6 @@
     <!-- AuthorizeRouteView / CascadingAuthenticationState for fail-closed route authorization
          (honua-console#233). -->
     <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="11.0.0" />
-    <!-- Server-owned Studio capability-manifest projection (GET /api/v1/capabilities/manifest).
-         The registry-driven Studio-AI intent resolver (honua-console#266) binds this SDK client so
-         deferred/unavailable capabilities are gated out of Studio AI. -->
-    <PackageReference Include="Honua.Sdk.Studio" Version="6.4.0" />
   </ItemGroup>
 
   <ItemGroup>

@@ -28,7 +28,6 @@ public static class ConsoleNavigation
     public static ConsoleNavigationDestination Data { get; } = new("/operate/data", "Datasets");
     public static ConsoleNavigationDestination AddData { get; } = new("/operate/data/new", "Add data");
     public static ConsoleNavigationDestination Health { get; } = new("/operate/health", "Health");
-    public static ConsoleNavigationDestination Studio { get; } = new("/studio", "Maps");
 
     public static IReadOnlyList<ConsoleNavigationGroup> Groups { get; } =
     [
@@ -38,8 +37,9 @@ public static class ConsoleNavigation
             new("/catalog", "Catalog") { RequiredArea = "catalog" },
             new("/share/public", "Share") { RequiredArea = "share" },
             new("/share/manage", "Open Data access") { FullModeOnly = true, RequiredArea = "share" }]),
-        new("Studio", [Studio, new("/studio/styles", "Styles") { FullModeOnly = true }, new("/catalog", "Map from catalog") { FullModeOnly = true, RequiredArea = "catalog" }, new("/studio/processes", "Processes"),
-            new("/studio/form", "Forms") { FullModeOnly = true }, new("/studio/report", "Reports") { FullModeOnly = true }]),
+        new("Author", [new("/studio/styles", "Styles") { FullModeOnly = true },
+            new("/studio/form", "Forms") { FullModeOnly = true },
+            new("/studio/report", "Reports") { FullModeOnly = true }]),
         new("Operate", [new("/operate", "Dashboard"), new("/inbox", "Approvals"), Health,
             new("/operate/copilot", "Findings") { FullModeOnly = true }, new("/operate/geoprocessing", "Geoprocessing"),
             new("/operate/observability", "Observability"), new("/operate/metrics", "Metrics"),
@@ -71,10 +71,8 @@ public static class ConsoleNavigation
     public static IEnumerable<ConsoleNavigationGroup> EnabledGroups(
         CatalogAdminOptions options, IConfiguration? configuration, IServiceProvider? services = null)
     {
-        var studioEnabled = bool.TryParse(configuration?["Studio:EmbedJsStudio"], out var enabled) && enabled;
         var supportPortalConfigured = IsSupportPortalConfigured(services, configuration);
         return Definitions(options)
-            .Where(group => group.Name != "Studio" || studioEnabled)
             .Select(group => group with
             {
                 Destinations = group.Destinations
@@ -107,7 +105,7 @@ public static class ConsoleNavigation
                     openDataAccess]));
             var destinations = group.Destinations.Where(entry => entry.Path != discovery.Path && entry.Path != openDataAccess.Path)
                 .Select(entry => entry.Path == "/catalog"
-                    ? entry with { Label = group.Name == "Studio" ? "Map from Content" : "Content" }
+                    ? entry with { Label = "Content" }
                     : entry).ToArray();
             if (destinations.Length > 0) groups.Add(group with { Destinations = destinations });
         }

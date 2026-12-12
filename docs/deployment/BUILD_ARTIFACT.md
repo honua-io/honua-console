@@ -17,17 +17,13 @@ caching and the remaining migration gates.
 cp src/Honua.Console.Web/global.json global.json
 dotnet restore Honua.Console.slnx --configfile NuGet.config --locked-mode
 node scripts/fetch-cesium.mjs --force
-node scripts/fetch-studio-release.mjs
 dotnet publish src/Honua.Console.Web/Honua.Console.Web.csproj -c Release --no-restore -o artifacts/static-publish
 node scripts/verify-published-cesium.mjs artifacts/static-publish
 node scripts/console-csp.mjs --check artifacts/static-publish/wwwroot/console/index.html
-node scripts/fetch-studio-release.mjs --verify artifacts/static-publish/wwwroot/console/_studio
 python3 scripts/package-console-static.py artifacts/static-publish/wwwroot/console --version 0.1.0
 ```
 
-The release workflow also verifies Studio's build provenance against its locked
-upstream tag and commit before publication. Pull requests produce a read-only
-validation artifact. Published releases attach the versioned ZIP and JSON receipt;
+Pull requests produce a read-only validation artifact. Published releases attach the versioned ZIP and JSON receipt;
 the workflow refuses to overwrite existing release assets.
 
 ## Artifact layout
@@ -38,7 +34,6 @@ honua-console-<version>.zip
   config.json
   _framework/
   _content/
-  _studio/
   css/
   js/
 honua-console-<version>.zip.json

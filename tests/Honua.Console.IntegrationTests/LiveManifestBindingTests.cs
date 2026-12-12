@@ -5,7 +5,6 @@ using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Layout;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
-using Honua.Sdk.Studio.Capabilities;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 

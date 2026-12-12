@@ -34,7 +34,7 @@ internal static partial class AgentWorkspaceBff
             return Results.Json(new
             {
                 authenticated = true,
-                conversationMode = Honua.Console.Shell.Services.ConsoleWorkspaceFeatures.IsEnabled(configuration) ? "workspace" : "studio",
+                conversationMode = Honua.Console.Shell.Services.ConsoleWorkspaceFeatures.IsEnabled(configuration) ? "workspace" : "unavailable",
                 gaSpecWorkflow = configuration.GetValue<bool>("Honua:Agent:GaSpecWorkflowEnabled"),
                 maxArtifactUploadBytes = ProcessArtifactFileMaximumBytes,
                 importTransportResumable = false,
@@ -59,30 +59,25 @@ internal static partial class AgentWorkspaceBff
                 IConsoleEnvironmentProfileStore profiles, IConsoleOperatorBearerProvider bearers,
                 IConsoleAccountSessionStore sessions, IHttpClientFactory clients, IAntiforgery antiforgery,
                 CancellationToken token) => configuration.GetValue<bool>("Honua:Agent:GaSpecWorkflowEnabled")
-                    ? ForwardAsync(context, path, false, profiles, bearers, sessions, clients, antiforgery, token, ga: true)
+                    ? ForwardAsync(context, path, profiles, bearers, sessions, clients, antiforgery, token, ga: true)
                     : Task.FromResult<IResult>(Results.NotFound()));
         app.MapPost("/api/agent-workspace", (HttpContext context,
             IConsoleEnvironmentProfileStore profiles, IConsoleOperatorBearerProvider bearers,
             IConsoleAccountSessionStore sessions, IHttpClientFactory clients, IAntiforgery antiforgery,
-            CancellationToken token) => ForwardAsync(context, "", false, profiles, bearers, sessions, clients, antiforgery, token));
+            CancellationToken token) => ForwardAsync(context, "", profiles, bearers, sessions, clients, antiforgery, token));
         app.MapMethods("/api/agent-workspace/{**path}", ["GET", "POST", "PUT", "PATCH", "DELETE"],
             (HttpContext context, string? path, IConsoleEnvironmentProfileStore profiles,
                 IConsoleOperatorBearerProvider bearers, IConsoleAccountSessionStore sessions,
                 IHttpClientFactory clients, IAntiforgery antiforgery, CancellationToken token) =>
-                ForwardAsync(context, path, false, profiles, bearers, sessions, clients, antiforgery, token));
+                ForwardAsync(context, path, profiles, bearers, sessions, clients, antiforgery, token));
         app.MapMethods("/api/processes/{**path}", ["GET", "POST"],
             (HttpContext context, string? path, IConsoleEnvironmentProfileStore profiles,
                 IConsoleOperatorBearerProvider bearers, IConsoleAccountSessionStore sessions,
                 IHttpClientFactory clients, IAntiforgery antiforgery, CancellationToken token) =>
-                ForwardAsync(context, path, false, profiles, bearers, sessions, clients, antiforgery, token, processes: true));
-        app.MapMethods("/api/studio/{**path}", ["GET", "POST", "PUT", "PATCH", "DELETE"],
-            (HttpContext context, string? path, IConsoleEnvironmentProfileStore profiles,
-                IConsoleOperatorBearerProvider bearers, IConsoleAccountSessionStore sessions,
-                IHttpClientFactory clients, IAntiforgery antiforgery, CancellationToken token) =>
-                ForwardAsync(context, path, true, profiles, bearers, sessions, clients, antiforgery, token));
+                ForwardAsync(context, path, profiles, bearers, sessions, clients, antiforgery, token, processes: true));
     }
 
-    private static async Task<IResult> ForwardAsync(HttpContext context, string? path, bool studio,
+    private static async Task<IResult> ForwardAsync(HttpContext context, string? path,
         IConsoleEnvironmentProfileStore profiles, IConsoleOperatorBearerProvider bearers,
         IConsoleAccountSessionStore sessions, IHttpClientFactory clients, IAntiforgery antiforgery,
         CancellationToken cancellationToken, bool processes = false, bool ga = false)
@@ -100,32 +95,24 @@ internal static partial class AgentWorkspaceBff
                 || item.Value.ToString().Length > 256)) return Results.BadRequest();
         }
         string? processPath = null;
-        var datasetRoute = !studio && !processes ? ReadDatasetImportRoute(path) : null;
-        var isPublicationReceipt = studio && path is not null && StudioPublicationReceiptPath().IsMatch(path);
-        var isTargetIdentity = studio && path == "v1/agent/target";
-        var isWorkspaceTurnRead = !studio && !processes && !ga && path is not null && WorkspaceTurnReadPath().IsMatch(path);
-        if (isTargetIdentity) context.Response.Headers.CacheControl = "no-store";
+        var datasetRoute = !processes ? ReadDatasetImportRoute(path) : null;
+        var isWorkspaceTurnRead = !processes && !ga && path is not null && WorkspaceTurnReadPath().IsMatch(path);
         string datasetQuery = "";
         string? datasetContentHash = null;
         if (datasetRoute is not null && !datasetRoute.Allows(context.Request.Method)) return Results.StatusCode(405);
-        if (datasetRoute is null && !studio && !processes && HttpMethods.IsDelete(context.Request.Method)) return Results.StatusCode(405);
+        if (datasetRoute is null && !processes && HttpMethods.IsDelete(context.Request.Method)) return Results.StatusCode(405);
         if (datasetRoute is not null && !TryDatasetImportQuery(datasetRoute, context.Request.Method, context.Request.Query,
                 out datasetQuery, out datasetContentHash)) return Results.BadRequest();
-        if (!ga && (path is null || (path.Length == 0 ? !HttpMethods.IsPost(context.Request.Method) : !(processes ? TryBuildProcessPath(path, out processPath) : (studio ? StudioPath() : WorkspacePath()).IsMatch(path) || datasetRoute is not null || isPublicationReceipt || isTargetIdentity))))
+        if (!ga && (path is null || (path.Length == 0 ? !HttpMethods.IsPost(context.Request.Method) : !(processes ? TryBuildProcessPath(path, out processPath) : WorkspacePath().IsMatch(path) || datasetRoute is not null))))
         {
             return Results.NotFound();
         }
         path ??= "";
-        // Relay the native authenticated principal projection without inventing
-        // a browser-side human claim or opening other agent administration paths.
-        if (isTargetIdentity && !HttpMethods.IsGet(context.Request.Method)) return Results.StatusCode(405);
-        if (isTargetIdentity && context.Request.Query.Count > 0) return Results.BadRequest();
         // Reconnect reads the original human turn with current membership. This is
         // not a runtime claim/renew/report route and needs no expired browser view.
         if (isWorkspaceTurnRead && !HttpMethods.IsGet(context.Request.Method)) return Results.StatusCode(405);
         if (isWorkspaceTurnRead && context.Request.Query.Count > 0) return Results.BadRequest();
         if (processes && !AllowsProcessMethod(path, context.Request.Method)) return Results.StatusCode(405);
-        if (isPublicationReceipt && !HttpMethods.IsGet(context.Request.Method)) return Results.StatusCode(405);
         if (!HttpMethods.IsGet(context.Request.Method))
         {
             if (processes && path == "admin/import/upload" && !HasProcessImportAntiforgeryHeader(context)) return Results.StatusCode(403);
@@ -148,35 +135,16 @@ internal static partial class AgentWorkspaceBff
         {
             return Results.StatusCode(401);
         }
-        // Style editing saves the complete draft. The retired style subroutes are not forwarded.
-        if (studio && Regex.IsMatch(path, @"\Av1/studio/package-drafts/[^/]+/style(?:/|$)")) return Results.NotFound();
-        var isDraftCreate = studio && HttpMethods.IsPost(context.Request.Method) && path == "v1/studio/package-drafts";
-        var isDraftPut = studio && HttpMethods.IsPut(context.Request.Method)
-            && Regex.IsMatch(path, @"\Av1/studio/package-drafts/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z");
         var bodyLimit = datasetRoute is not null
             ? (datasetRoute.IsChunk ? DatasetImportChunkMaximumBytes : DatasetImportJsonMaximumBytes)
-            : isDraftPut ? 1024 * 1024 : 256 * 1024;
+            : 256 * 1024;
         var isImportUpload = processes && path == "admin/import/upload";
         if (context.Request.ContentLength > (isImportUpload ? ProcessImportBodyMaximumBytes : bodyLimit)) { return Results.StatusCode(413); }
-        var upstreamPath = ga ? $"v1/spec/ga/{path}" : processes ? $"api/v1/{processPath}" : studio ? (path == "health" ? "health" : $"api/{path}") : $"api/v1/agent/workspaces/{path}";
+        var upstreamPath = ga ? $"v1/spec/ga/{path}" : processes ? $"api/v1/{processPath}" : $"api/v1/agent/workspaces/{path}";
         if (ga && context.Request.Query.TryGetValue("revision", out var gaRevision))
             upstreamPath += "?revision=" + Uri.EscapeDataString(gaRevision.ToString());
         if (datasetRoute is not null) upstreamPath += datasetQuery;
-        if (studio)
-        {
-            string[] allowedQueryKeys = ["family", "workspaceId", "owner", "state", "q", "cursor", "limit"];
-            var query = new List<string>();
-            foreach (var item in context.Request.Query)
-            {
-                if (!allowedQueryKeys.Contains(item.Key, StringComparer.Ordinal) || item.Value.Count != 1 || item.Value.ToString().Length > 1024)
-                {
-                    return Results.BadRequest();
-                }
-                query.Add(Uri.EscapeDataString(item.Key) + "=" + Uri.EscapeDataString(item.Value.ToString()));
-            }
-            if (query.Count > 0) { upstreamPath += "?" + string.Join("&", query); }
-        }
-        if (!studio && !processes && HttpMethods.IsGet(context.Request.Method)
+        if (!processes && HttpMethods.IsGet(context.Request.Method)
             && path.Contains("/commands/", StringComparison.Ordinal) && context.Request.Query.Count > 0)
         {
             var query = context.Request.Query;
@@ -189,23 +157,13 @@ internal static partial class AgentWorkspaceBff
             upstreamPath += "?draftId=" + Uri.EscapeDataString(draftId.ToString())
                 + "&draftRevision=" + Uri.EscapeDataString(draftRevision.ToString());
         }
-        else if (!studio && !processes && HttpMethods.IsGet(context.Request.Method) && context.Request.Query.TryGetValue("viewId", out var viewId))
+        else if (!processes && HttpMethods.IsGet(context.Request.Method) && context.Request.Query.TryGetValue("viewId", out var viewId))
         {
             if (!System.Text.RegularExpressions.Regex.IsMatch(viewId.ToString(), @"\A[A-Za-z0-9_-]{1,128}\z")) { return Results.BadRequest(); }
             upstreamPath += "?viewId=" + Uri.EscapeDataString(viewId.ToString());
         }
         using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method),
             new Uri(new Uri(profile.ServerBaseUri.AbsoluteUri.TrimEnd('/') + "/"), upstreamPath));
-        // Draft creation and publication/rollback retries must retain the caller's original operation identity.
-        // Older clients may omit it; never invent a new identity in the proxy.
-        var isStudioIdempotentWrite = studio && HttpMethods.IsPost(context.Request.Method)
-            && (path == "v1/studio/package-drafts" || StudioPointerWritePath().IsMatch(path));
-        if (isStudioIdempotentWrite && context.Request.Headers.ContainsKey("Idempotency-Key"))
-        {
-            var key = context.Request.Headers["Idempotency-Key"].ToString();
-            if (!Regex.IsMatch(key, @"\A[A-Za-z0-9_-]{1,128}\z")) { return Results.BadRequest(); }
-            request.Headers.TryAddWithoutValidation("Idempotency-Key", key);
-        }
         if (!humanGaApply)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.AccessToken);
         // Do not relay arbitrary query strings, identity headers, cookies, API keys or redirect destinations.
@@ -265,7 +223,6 @@ internal static partial class AgentWorkspaceBff
                 buffer.Write(bytes, 0, count);
             }
             var payload = buffer.ToArray();
-            if (isDraftCreate || isDraftPut) payload = StudioMapDraftPayloadCanonicalizer.Canonicalize(payload);
             if (datasetRoute is not null) datasetRequestBody = payload;
             request.Content = new ByteArrayContent(payload);
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
@@ -288,23 +245,11 @@ internal static partial class AgentWorkspaceBff
                     cancellationToken).ConfigureAwait(false))
                 return Results.StatusCode(403);
             var transport = cookiePartition?.Client ?? clients.CreateClient("honua-agent-workspace");
-            // ResponseHeadersRead does not extend HttpClient.Timeout to body reads.
-            // Keep the complete identity read bounded even if the upstream stalls.
-            using var targetDeadline = isTargetIdentity
-                ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
-            targetDeadline?.CancelAfter(TimeSpan.FromSeconds(10));
-            var responseCancellation = targetDeadline?.Token ?? cancellationToken;
             // Once SendAsync starts, even a failed/lost response can have a durable outcome.
             if (humanGaApply) context.Response.Headers.Remove("X-Honua-Dispatch-Status");
             using var response = await transport.SendAsync(request,
-                datasetRoute is not null || ga || isTargetIdentity ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, responseCancellation);
+                datasetRoute is not null || ga ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead, cancellationToken);
             if ((int)response.StatusCode is >= 300 and < 400) { return Results.StatusCode(502); }
-            if (isTargetIdentity)
-            {
-                if (response.Content.Headers.ContentLength > 256 * 1024) return Results.StatusCode(502);
-                var target = await AgentSessionBff.ReadBoundedJsonAsync(response.Content, responseCancellation);
-                return Results.Content(target, "application/json", statusCode: (int)response.StatusCode);
-            }
             if (datasetRoute is not null)
             {
                 if (!response.IsSuccessStatusCode)
@@ -331,8 +276,6 @@ internal static partial class AgentWorkspaceBff
             return Results.Content(System.Text.Encoding.UTF8.GetString(body), JsonMediaType(response), statusCode: (int)response.StatusCode);
         }
         catch (Exception exception) when (datasetRoute is not null && IsDatasetBodyTooLarge(exception)) { return Results.StatusCode(413); }
-        catch (InvalidDataException) when (isTargetIdentity) { return Results.StatusCode(502); }
-        catch (OperationCanceledException) when (isTargetIdentity && !cancellationToken.IsCancellationRequested) { return Results.StatusCode(504); }
         catch (HttpRequestException) { return Results.StatusCode(502); }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested) { return Results.StatusCode(504); }
     }
@@ -387,13 +330,4 @@ internal static partial class AgentWorkspaceBff
 
     [GeneratedRegex(@"\A(?:admin/import/upload|admin/import/jobs/[A-Za-z0-9_-]{1,128}(?:/cancel)?|admin/connections/[A-Za-z0-9_-]{1,128}/layers/?|console/workflow-node-registry|console/workflow-packages|console/workflow-publications(?:/[A-Za-z0-9_-]{1,128}/runs)?|operations/handles/[A-Za-z0-9_-]{1,128}|admin/operations/[A-Za-z0-9_-]{1,128}(?:/cancel)?|admin/proposals/[A-Za-z0-9_-]{1,128})\z", RegexOptions.CultureInvariant)]
     private static partial Regex ProcessPath();
-
-    [GeneratedRegex(@"\A(?:health|v1/studio/(?:catalog|packages|package-families|package-drafts|content-items)(?:/[A-Za-z0-9_-]{1,128}){0,4})\z", RegexOptions.CultureInvariant)]
-    private static partial Regex StudioPath();
-
-    [GeneratedRegex(@"\Av1/studio/content-items/[A-Za-z0-9_-]{1,128}/versions/[A-Za-z0-9_-]{1,128}/publish-requests/[A-Za-z0-9_-]{1,128}\z", RegexOptions.CultureInvariant)]
-    private static partial Regex StudioPublicationReceiptPath();
-
-    [GeneratedRegex(@"\Av1/studio/content-items/[A-Za-z0-9_-]{1,128}/(?:versions/[A-Za-z0-9_-]{1,128}/publish-requests|rollback-requests)\z", RegexOptions.CultureInvariant)]
-    private static partial Regex StudioPointerWritePath();
 }

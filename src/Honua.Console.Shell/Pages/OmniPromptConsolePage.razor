@@ -6,7 +6,7 @@
     @if (V4Enabled)
     {
         <ConsolePageHeading Title="Continue your conversation">
-            <ChildContent><p>Use the conversation alongside Console, Studio and Processes. Review the selected environment and resource before sending.</p></ChildContent>
+            <ChildContent><p>Use the conversation alongside Console. Review the selected environment and resource before sending.</p></ChildContent>
             <Actions><button type="button" class="console-button" data-workspace-open>Open conversation</button></Actions>
         </ConsolePageHeading>
     }
@@ -15,14 +15,14 @@
         <div class="console-page-heading">
             <p class="console-kicker">Honua</p>
             <h1>Continue your conversation</h1>
-            <p>Use the conversation alongside Console, Studio and Processes. Review the selected environment and resource before sending.</p>
+            <p>Use the conversation alongside Console. Review the selected environment and resource before sending.</p>
         </div>
         <button type="button" class="console-button" data-workspace-open>Open conversation</button>
     }
     <div class="console-action-row">
         <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/data/new")">Add data</a>
-        <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/studio")">Open Studio</a>
-        <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/studio/processes")">Open Processes</a>
+        <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/catalog")">Open Catalog</a>
+        <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/geoprocessing")">Open Geoprocessing</a>
         <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/inbox")">Review approvals</a>
     </div>
 </section>

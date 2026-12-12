@@ -1,170 +1,31 @@
 @page "/studio"
-@page "/studio/proof"
-@page "/studio/drafts"
-@page "/studio/apps/{ItemId}/preview"
-@using Microsoft.AspNetCore.Components.Routing
-@using Microsoft.JSInterop
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+@page "/studio/{*Path}"
 @inject NavigationManager Navigation
 @inject IServiceProvider WorkspaceServices
 
-@if (V4Enabled)
-{
-    <ConsoleAgentContext Context="@AgentContext" />
-}
-
-@if (IsRetiredRoute)
-{
-    <section class="console-page" data-legacy-studio-retired>
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="This view has moved to Studio"><p>Edit maps with visual controls and your Console conversation.</p></ConsolePageHeading>
-        }
-        else
-        {
-            <p class="console-kicker">Studio</p>
-            <h1>This view has moved to Studio</h1>
-            <p>Edit maps with visual controls and your Console conversation.</p>
-        }
-        <a class="console-button-link" href="@Navigation.ToConsoleHref("/studio")">Open Studio</a>
-        <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/catalog")">Browse saved content</a>
-    </section>
-}
-else if (EmbedEnabled && !_interactiveReady)
-{
+<section class="console-page" data-studio-retired>
     @if (V4Enabled)
     {
-        <section class="console-page">
-            <ConsolePageHeading Title="Studio" />
-            <p role="status">Connecting the realtime Studio editor…</p>
-        </section>
+        <ConsolePageHeading Title="Studio has been retired">
+            <p>The embedded Studio editor has been retired (ADR-0003). Use Console Content &amp; Publications to publish and manage layers, services, styles, forms, and hosted maps, and use Honua SDK Skills to build custom applications.</p>
+        </ConsolePageHeading>
     }
     else
     {
-        <section class="console-page" role="status">Connecting the realtime Studio editor…</section>
+        <p class="console-kicker">Studio retired</p>
+        <h1>Studio has been retired</h1>
+        <p>The embedded Studio editor has been retired (ADR-0003). Use Console Content &amp; Publications to publish and manage layers, services, styles, forms, and hosted maps, and use Honua SDK Skills to build custom applications.</p>
     }
-}
-else if (EmbedEnabled)
-{
-    <section class="console-page" data-studio-embed>
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="Studio"><p>Edit maps with visual controls and your Console conversation.</p></ConsolePageHeading>
-        }
-        else
-        {
-            <h1>Studio</h1>
-            <p>Edit maps with visual controls and your Console conversation.</p>
-        }
-        <p><a href="@Navigation.ToConsoleHref("/studio/processes")">Open Processes</a></p>
-        <p role="status" data-studio-status>Connecting the realtime Studio editor…</p>
-        <div data-studio-mount></div>
-    </section>
-}
-else
-{
-    <section class="console-page" data-studio-unavailable>
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="Studio is unavailable on this deployment"><p>Connect a deployment that supports the realtime Console and Studio editor, or ask your administrator to enable it.</p></ConsolePageHeading>
-        }
-        else
-        {
-            <p class="console-kicker">Studio</p>
-            <h1>Studio is unavailable on this deployment</h1>
-            <p>Connect a deployment that supports the realtime Console and Studio editor, or ask your administrator to enable it.</p>
-        }
-        <a class="console-button-link" href="@Navigation.ToConsoleHref("/environments")">Review connection</a>
-        <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/setup/local")">Set up Honua locally</a>
-    </section>
-}
+    <div class="console-action-row">
+        <a class="console-button-link" href="@Navigation.ToConsoleHref("/catalog")">Open Content &amp; Catalog</a>
+        <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/publishing")">Open Publishing</a>
+        <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/studio/styles")">Open Styles</a>
+        <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/studio/form")">Open Forms</a>
+        <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/geoprocessing")">Open Geoprocessing</a>
+    </div>
+</section>
 
 @code {
-    private ConsoleAgentPageContext AgentContext => new()
-    {
-        Route = new Uri(Navigation.Uri).AbsolutePath
-    };
-
-    private bool _interactiveReady;
-    protected override void OnAfterRender(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _interactiveReady = true;
-            StateHasChanged();
-        }
-    }
-
-    private IDisposable? _navigationGuard;
-    private IJSObjectReference? _styleNavigation;
-    private Task<IJSObjectReference?>? _styleNavigationImport;
-    private bool _disposed;
-    private readonly CancellationTokenSource _lifetime = new();
-    protected override void OnInitialized()
-    {
-        _navigationGuard = Navigation.RegisterLocationChangingHandler(CheckStyleNavigationAsync);
-        Navigation.LocationChanged += OnLocationChanged;
-    }
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(StateHasChanged);
-    private async ValueTask CheckStyleNavigationAsync(LocationChangingContext context)
-    {
-        if (_disposed || !EmbedEnabled || IsRetiredRoute || context.CancellationToken.IsCancellationRequested) return;
-        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, _lifetime.Token);
-        var import = _styleNavigationImport ??= ImportStyleNavigationAsync();
-        try
-        {
-            var module = await import.WaitAsync(attempt.Token);
-            context.CancellationToken.ThrowIfCancellationRequested();
-            if (module is null || _disposed) return;
-            var allowed = await module.InvokeAsync<bool>("mayLeaveCurrentStyleEditor", attempt.Token);
-            context.CancellationToken.ThrowIfCancellationRequested();
-            if (!allowed && !_disposed) context.PreventNavigation();
-        }
-        catch (Exception exception) when (ConsoleJsInterop.IsBenignFailure(exception))
-        {
-            if ((import.IsFaulted || import.IsCanceled) && ReferenceEquals(import, _styleNavigationImport)) _styleNavigationImport = null;
-            context.CancellationToken.ThrowIfCancellationRequested();
-            if (!_disposed) context.PreventNavigation();
-        }
-    }
-    private async Task<IJSObjectReference?> ImportStyleNavigationAsync()
-    {
-        var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/style-navigation.mjs");
-        if (_disposed)
-        {
-            await ReleaseStyleNavigationAsync(module);
-            return null;
-        }
-        _styleNavigation = module;
-        return module;
-    }
-    private static async ValueTask ReleaseStyleNavigationAsync(IJSObjectReference module)
-    {
-        try { await module.DisposeAsync(); }
-        catch (Exception exception) when (ConsoleJsInterop.IsBenignFailure(exception)) { }
-    }
-    public async ValueTask DisposeAsync()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        _lifetime.Cancel();
-        _lifetime.Dispose();
-        Navigation.LocationChanged -= OnLocationChanged;
-        _navigationGuard?.Dispose();
-        if (_styleNavigation is not null) await ReleaseStyleNavigationAsync(_styleNavigation);
-    }
-    [Parameter] public string? ItemId { get; set; }
+    [Parameter] public string? Path { get; set; }
     private bool V4Enabled => WorkspaceServices.GetService<ConsoleV4Options>()?.Enabled == true;
-    private bool EmbedEnabled => bool.TryParse(
-        WorkspaceServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?["Studio:EmbedJsStudio"], out var enabled) && enabled;
-    private bool IsRetiredRoute
-    {
-        get
-        {
-            var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
-            return path.Equals("studio/proof", StringComparison.OrdinalIgnoreCase)
-                || path.StartsWith("studio/apps/", StringComparison.OrdinalIgnoreCase);
-        }
-    }
 }

@@ -7,10 +7,9 @@ const maxStoredLength = 16384;
 
 const routeFamilies = [
     /^\/operate(?:\/[A-Za-z0-9_%.-]+)*$/,
-    /^\/studio(?:\/(?:proof|drafts|processes|form|report))?$/,
+    /^\/studio\/(?:form|report)$/,
     /^\/studio\/(?:styles|automations)(?:\/[A-Za-z0-9_%.-]+)?$/,
     /^\/studio\/workflows\/[A-Za-z0-9_%.-]+$/,
-    /^\/studio\/apps\/[A-Za-z0-9_%.-]+\/preview$/,
     /^\/(?:catalog|environments)(?:\/[A-Za-z0-9_%.-]+)?$/,
     /^\/share\/public(?:\/items\/[A-Za-z0-9_%.-]+)?$/,
     /^\/maps\/[A-Za-z0-9_%.-]+$/,

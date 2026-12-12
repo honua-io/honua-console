@@ -42,20 +42,13 @@ test("static release validates locked assets before packaging and limits release
   assert.match(workflow.slice(release), /contents: write/);
   assert.match(workflow, /--configfile NuGet.config --no-cache --locked-mode/);
   assert.match(workflow, /cp src\/Honua.Console.Web\/global.json global.json/);
-  assert.match(workflow, /--repo honua-io\/honua-studio/);
-  assert.match(workflow, /--signer-workflow honua-io\/honua-studio\/\.github\/workflows\/release.yml/);
-  assert.match(workflow, /--source-ref/);
-  assert.match(workflow, /--source-digest/);
-  assert.match(workflow, /--deny-self-hosted-runners/);
+  assert.doesNotMatch(workflow, /honua-studio/);
   const publish = workflow.indexOf("dotnet publish");
   const verifyCesium = workflow.indexOf("node scripts/verify-published-cesium.mjs");
-  const verifyStudio = workflow.indexOf("--verify artifacts/static-publish/wwwroot/console/_studio");
   const browser = workflow.indexOf("playwright test --config playwright.static.config.ts");
   const pack = workflow.indexOf("python3 scripts/package-console-static.py");
-  assert.ok(workflow.indexOf("gh attestation verify") < publish);
   assert.ok(publish < verifyCesium && verifyCesium < pack);
-  assert.ok(publish < verifyStudio && verifyStudio < pack);
-  assert.ok(verifyCesium < browser && verifyStudio < browser && browser < pack);
+  assert.ok(verifyCesium < browser && browser < pack);
   assert.match(workflow, /gh release upload "\$RELEASE_TAG" static-release\/\* <\/dev\/null/);
   assert.doesNotMatch(workflow, /--clobber/);
   for (const match of workflow.matchAll(/uses:\s+([^\s]+)/g)) {
@@ -145,7 +138,7 @@ test("attest job enriches the CycloneDX SBOM with Studio, Cesium and WASM runtim
   assert.ok(attest.indexOf("--validate-only") < attest.indexOf("actions/attest-sbom@"));
 });
 
-async function createSbomFixtureBundle(directory, { includeStudio = true, includeCesium = true, includeWasm = true } = {}) {
+async function createSbomFixtureBundle(directory, { includeCesium = true, includeWasm = true } = {}) {
   const source = join(directory, "publish", "wwwroot", "console");
   const releaseDir = join(directory, "release");
   const vendoredLock = JSON.parse(await readFile(join(root, "scripts/vendored-assets.lock.json"), "utf8"));
@@ -165,10 +158,6 @@ async function createSbomFixtureBundle(directory, { includeStudio = true, includ
     await mkdir(join(source, `_content/Honua.Console.Shell/vendor/${name}`), { recursive: true });
     await writeFile(join(source, `_content/Honua.Console.Shell/vendor/${name}/index.js`), `// ${name}`);
   }
-  if (includeStudio) {
-    await mkdir(join(source, "_studio"), { recursive: true });
-    await writeFile(join(source, "_studio/index.js"), "// studio");
-  }
   const packed = spawnSync(
     "python3",
     [join(root, "scripts/package-console-static.py"), source, "--output", releaseDir, "--version", "0.1.0-rc.3"],
@@ -185,7 +174,6 @@ function runEnrichSbom(sbomPath, bundlePath, outPath) {
       join(root, "scripts/enrich-bundle-sbom.py"),
       "--sbom", sbomPath,
       "--bundle", bundlePath,
-      "--studio-lock", join(root, "scripts/studio-release.lock.json"),
       "--cesium-lock", join(root, "scripts/cesium-extracted-tree.lock.json"),
       "--vendored-lock", join(root, "scripts/vendored-assets.lock.json"),
       "--licenses-sources", join(root, "release/licenses/sources.json"),
@@ -226,11 +214,6 @@ function assertEnrichedComponents(byPurl, locks) {
   ]) {
     assert.equal(byPurl.has(dropped), false, `expected ${dropped} stripped`);
   }
-
-  const studio = byPurl.get(`pkg:github/${locks.studio.repository}@${locks.studio.tag}`);
-  assert.equal(studio.version, locks.studio.tag.replace(/^v/, ""));
-  assert.deepEqual(studio.hashes, [{ alg: "SHA-256", content: locks.studio.sha256 }]);
-  assert.deepEqual(studio.licenses, [{ license: { id: "Apache-2.0" } }]);
 
   const cesium = byPurl.get(`pkg:npm/${locks.cesium.package}@${locks.cesium.version}`);
   assert.deepEqual(cesium.hashes, [{ alg: "SHA-256", content: locks.cesium.archiveSha256 }]);
@@ -275,13 +258,12 @@ async function assertBadNugetRejected(directory, bundlePath, outPath) {
   assert.match(buildOnlyRes.stderr, /no shipped NuGet components remaining/);
 }
 
-test("enrich-bundle-sbom adds Studio, Cesium, vendored JS and WASM runtime and strips build-only NuGet", async () => {
+test("enrich-bundle-sbom adds Cesium, vendored JS and WASM runtime and strips build-only NuGet", async () => {
   const directory = await mkdtemp(join(tmpdir(), "console-sbom-"));
   const nugetSbomPath = join(directory, "nuget.cdx.json");
   const outputSbomPath = join(directory, "bundle.cdx.json");
   const sources = JSON.parse(await readFile(join(root, "release/licenses/sources.json"), "utf8"));
   const locks = {
-    studio: JSON.parse(await readFile(join(root, "scripts/studio-release.lock.json"), "utf8")),
     cesium: JSON.parse(await readFile(join(root, "scripts/cesium-extracted-tree.lock.json"), "utf8")),
     vendored: JSON.parse(await readFile(join(root, "scripts/vendored-assets.lock.json"), "utf8")),
     wasmVersion: sources.files.find((f) => f.source.includes("Mono.browser-wasm/")).source.split("/")[1],
@@ -319,7 +301,6 @@ test("enrich-bundle-sbom is idempotent and fails closed on missing NuGet graph o
 
     const paths = { nuget: nugetSbomPath, out: out2 };
     for (const [opts, pattern] of [
-      [{ includeStudio: false }, /missing shipped Studio assets/],
       [{ includeCesium: false }, /missing shipped Cesium assets/],
       [{ includeWasm: false }, /no \.wasm runtime\/framework files/],
     ]) {

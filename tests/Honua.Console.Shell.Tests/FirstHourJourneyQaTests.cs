@@ -46,18 +46,16 @@ public sealed class FirstHourJourneyQaTests
     }
 
     [Fact]
-    public void NavigationIncludesStudioStylesAndHidesUnconfiguredSupportAndReleases()
+    public void NavigationIncludesAuthorStylesAndHidesUnconfiguredSupportAndReleases()
     {
-        var studioGroup = ConsoleNavigation.Groups.Single(g => g.Name == "Studio");
-        Assert.Contains(studioGroup.Destinations, d => d.Path == "/studio/styles" && d.Label == "Styles");
+        var authorGroup = ConsoleNavigation.Groups.Single(g => g.Name == "Author");
+        Assert.Contains(authorGroup.Destinations, d => d.Path == "/studio/styles" && d.Label == "Styles");
 
         var services = new ServiceCollection();
         services.AddSingleton<IConsoleSupportPortalClient, UnsupportedConsoleSupportPortalClient>();
         using var provider = services.BuildServiceProvider();
 
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Studio:EmbedJsStudio"] = "true" })
-            .Build();
+        var config = new ConfigurationBuilder().Build();
         var capabilities = ConsoleCapabilityManifest.FromConfigurationList(null);
         var mode = new ConfiguredConsoleProductMode(ConsoleProductMode.Full);
 
@@ -68,6 +66,7 @@ public sealed class FirstHourJourneyQaTests
 
         var allPaths = visible.SelectMany(g => g.Destinations).Select(d => d.Path).ToArray();
         Assert.Contains("/studio/styles", allPaths);
+        Assert.DoesNotContain("/studio", allPaths);
         Assert.DoesNotContain("/operate/releases", allPaths);
         Assert.DoesNotContain("/operate/support", allPaths);
     }
@@ -113,7 +112,7 @@ public sealed class FirstHourJourneyQaTests
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-catalog-maps-empty]")));
         Assert.DoesNotContain("Nothing has been published to the catalog yet", page.Markup, StringComparison.Ordinal);
-        Assert.Equal("/studio", page.Find("[data-catalog-maps-empty] a").GetAttribute("href"));
+        Assert.Equal("/operate/publishing", page.Find("[data-catalog-maps-empty] a").GetAttribute("href"));
     }
 
     [Fact]

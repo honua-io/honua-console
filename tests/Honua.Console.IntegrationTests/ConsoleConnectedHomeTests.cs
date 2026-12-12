@@ -196,8 +196,7 @@ public sealed class ConsoleConnectedHomeTests
     {
         var context = new BunitContext();
         context.Services.AddSingleton(new CatalogAdminOptions());
-        context.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["Studio:EmbedJsStudio"] = "true" }).Build());
+        context.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         context.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
         context.Services.AddSingleton<IConsoleEnvironmentProfileStore>(
             new InMemoryConsoleEnvironmentProfileStore([Profile("production", "Production")]));

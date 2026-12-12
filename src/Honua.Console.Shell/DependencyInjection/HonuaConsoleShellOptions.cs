@@ -29,8 +29,6 @@ public sealed record HonuaConsoleShellOptions
     // Narrows the live server capability manifest; it can never widen it.
     public string? AdvertisedCapabilities { get; init; }
 
-    public bool RegistryIntentResolutionEnabled { get; init; }
-
     public bool V4Enabled { get; init; }
 
     public bool CatalogAdminEnabled { get; init; }

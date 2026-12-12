@@ -1,10 +1,7 @@
-import { loadStudioBundle } from './studio-bundle.mjs';
 import {consoleHref} from './console-links.mjs';
 import {attachConsolePageContext, promptWithConsolePageContext} from './console-agent-context.mjs';
 import {hasOperatorShell} from './console-shell-context.mjs';
 import {mountWorkspacePreferences} from './operator-preferences.mjs';
-import {StudioConversation} from './studio-conversation.mjs';
-import {sameCookieAuthority} from './cookie-workspace-transport.mjs';
 import {GaSpecReview, reviewSummary, reviewDetails} from './ga-spec-review.mjs';
 import {browserImportSelection, browserSelectionScope} from './dataset-import-selection.mjs';
 import {PublicationRecovery} from './publication-recovery.mjs';
@@ -13,8 +10,7 @@ import { readSharedStyleFocus, prepareSharedStyleFocus, watchSharedStyleEdits } 
 import { WorkspaceExecutions, renderExecutions, executionSummary, submissionDigest, refusalSummary } from './workspace-executions.mjs';
 import { openStudioExecutionResult } from './workspace-result-navigation.mjs';
 import { WorkspaceQuestionReplies, renderQuestionReply } from './workspace-question-replies.mjs';
-import { promptWithStudioDesignFocus, studioDesignFocusLabel } from './studio-design-focus.mjs';
-// The workspace is shared by chat, forms and Studio. Each tab has its own explicit view binding.
+// The workspace is shared by chat and forms. Each tab has its own explicit view binding.
 const publishFields = new Set(['connectionId', 'schema', 'table', 'serviceName', 'layerName']);
 export class WorkspaceConflict extends Error {
     constructor(current) { super('The shared draft changed. Review the latest version before saving.'); this.current = current; }
@@ -76,20 +72,7 @@ export class AgentWorkspace {
         check();await this.authorityChangeGuard?.();check();
         const candidate = await this.api('session');check();
         if (candidate.conversationMode === 'studio') {
-            const conversation = new StudioConversation(this);
-            await conversation.start(candidate); check();
-            const studioBinding = this.studioBindingProvider?.();
-            if (studioBinding && !sameCookieAuthority(studioBinding,candidate)) throw new Error('Reopen Studio in the selected environment before starting the assistant.');
-            const prepared = await this.prepareContextProvider?.()?.(); check();
-            if (prepared && prepared.kind !== 'studio-composition') throw new Error('Open a map or dashboard in Studio to start the assistant.');
-            this.agentSession?.sdkSession?.close();
-            this.session = candidate; this.workspaceId = `studio-${this.viewId}`;
-            this.context = {revision:0,selectedResources:[],task:null};
-            this.studioConversation = conversation; this.agentSession = conversation;
-            const draft = this.studioDraft;
-            if (prepared) this.context.task = prepared;
-            else if (draft && studioBinding) this.context.task = {kind:'studio-composition',id:draft.draftId,revision:draft.generation};
-            this.notify(this); return this.context;
+            throw new Error('The embedded Studio assistant has been retired (ADR-0003).');
         }
         const context = await this.api('', 'POST', { viewId: this.viewId }, candidate);check();
         return this.connect(context.workspaceId);
@@ -445,7 +428,7 @@ export class AgentWorkspace {
             const reply=options.questionReply ? await this.questionReplies.prepare(options.questionReply) : null;
             requireSameAuthority();
             if (options.questionReply) this.questionReplies.requireContext(options.questionReply);
-            capturedPrompt = promptWithConsolePageContext(promptWithStudioDesignFocus(prompt, designFocus, this.context.task), pageContext);
+            capturedPrompt = promptWithConsolePageContext(prompt, pageContext);
             const payload={
                 turnId: this.uuid(), viewId: this.viewId, contextRevision: this.context.revision, prompt:capturedPrompt,
                 ...(binding.deployTargetId ? {deployTargetId:binding.deployTargetId} : {}),
@@ -591,8 +574,7 @@ export function mountWorkspace() {
         const taskIdentity = state.context?.task?.packageKey || state.context?.task?.id;
         const currentTask = taskIdentity ? `${taskLabel} ${taskIdentity}` : taskLabel;
         const resources = state.context?.selectedResources?.map(objectName).join(', ');
-        const designLabel = state.context?.task?.kind === 'studio-composition'
-            ? studioDesignFocusLabel(state.studioDesignFocusProvider) : undefined;
+        const designLabel = undefined;
         const selectedCount = state.context?.selectedResources?.length || 0;
         const mapName = state.context?.task?.name || state.context?.task?.title || state.context?.task?.packageKey;
         if (selectionLabel) selectionLabel.textContent = state.context
@@ -960,7 +942,7 @@ if (typeof document !== 'undefined') {
     new MutationObserver(mountWorkspace).observe(document.body, { childList: true, subtree: true });
 }
 
-export async function attachNativeAgent(workspace, loadAssets = () => loadStudioBundle()) {
+export async function attachNativeAgent(workspace, loadAssets = () => Promise.reject(new Error('The embedded Studio bundle has been retired.'))) {
     if (!workspace.session?.nativeAgentAvailable || workspace.agentSession) return;
     const generation=workspace.contextGeneration,workspaceId=workspace.workspaceId;
     const authority=JSON.stringify(['principalId','environmentId','releaseId','sourcePathBase'].map(key=>workspace.session[key]));
