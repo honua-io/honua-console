@@ -20,7 +20,7 @@ const REMOTE_BUILD_ARTIFACT = {
   ref: "refs/heads/feature/honua-console-9",
   builtAt: "2026-05-23T00:00:00.000Z",
   legacy: { portal: "honua-portal@fixture", admin: "honua-server-admin@fixture" },
-  areas: ["studio", "catalog", "share", "operate"],
+  areas: ["catalog", "share", "operate"],
 };
 
 describe("parity scenario", () => {
@@ -106,7 +106,7 @@ describe("parity scenario", () => {
     // Build artifact metadata captured (fixture in this test environment).
     assert.equal(report.buildArtifact.name, "honua-console");
     assert.equal(report.buildArtifact.source, "fixture");
-    assert.deepEqual(report.buildArtifact.areas, ["studio", "catalog", "operate", "share"]);
+    assert.deepEqual(report.buildArtifact.areas, ["catalog", "operate", "share"]);
 
     // The runner records the origin used so a CI reviewer can correlate the
     // evidence with the artifact it ran against.

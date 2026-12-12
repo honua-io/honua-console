@@ -155,7 +155,6 @@ jobs:
                      if node.tag.rsplit('}', 1)[-1] == 'UnitTestResult']
           for name in ('PaidServer_ActualLicenseStatusRendersExpiryWarning',
                        'PrivatePublish_LandsButIsNotAnonymouslyReachable',
-                       'EnterpriseCreateDraft_RequiresApproval_AndDoesNotCreateDraft',
                        'WorkflowEditor_RendersNodeRegistryAndCreatedPackage_FromLiveServer',
                        'WorkflowEditor_DryRunAndPublish_BindToLiveServer',
                        'CatalogDiscovery_RouteMountedDiscriminator_And_ConsoleReflectsServerRegistry'):

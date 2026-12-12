@@ -23,7 +23,7 @@ import { compareServedContractVersions, findContract } from "../contracts.mjs";
 
 const REQUIRED_BUILD_FIELDS = ["name", "version", "commit", "shortCommit", "ref", "builtAt", "legacy", "areas"];
 const REQUIRED_LEGACY_FIELDS = ["portal", "admin"];
-const REQUIRED_AREAS = ["studio", "catalog", "share", "operate"];
+const REQUIRED_AREAS = ["catalog", "share", "operate"];
 
 // Hosts treated as local/offline. Anything else is a deployed origin and
 // MUST be verified via HTTP fetch — we never silently fall back to the
@@ -184,7 +184,7 @@ export function validateBuildArtifact(metadata, path) {
   const missingAreas = REQUIRED_AREAS.filter((a) => !metadata.areas.includes(a));
   if (missingAreas.length > 0) {
     throw new BuildArtifactError(
-      `build-artifact at ${path} areas missing: ${missingAreas.join(", ")} — single deployable artifact must serve all four areas from one origin`,
+      `build-artifact at ${path} areas missing: ${missingAreas.join(", ")} — single deployable artifact must serve all Console areas from one origin`,
       { reason: "areas-incomplete" },
     );
   }

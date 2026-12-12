@@ -60,29 +60,26 @@ test('mid-session 401 on a Blazor serving route clears the session and prompts s
   await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
 });
 
-test('mid-session 401 on a JS-hosted Studio transport clears the browser session and prompts sign-in', async ({ page }) => {
-  let studioSessionExpired = false;
-  await page.route(`${origin}/api/v1/studio/session`, route => {
-    studioSessionExpired = true;
-    return route.fulfill(fulfillProblem(401, 'Unauthorized'));
-  });
-
+test('mid-session 401 on the Console browser transport clears the browser session and prompts sign-in', async ({ page }) => {
   await signInWithFixturePassword(page, origin, '/operate/connections');
   await page.waitForURL(url => url.pathname === '/console/operate/connections');
   await expect(page.getByText('Browser transport fixture')).toBeVisible();
 
-  const statusText = await page.evaluate(async () => {
-    const mod = await import(new URL('js/studio-session.mjs', document.baseURI).href);
-    try {
-      await mod.readStudioSession();
-      return 'unexpected-success';
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
+  let apiUnauthorized = false;
+  await page.route(`${origin}/api/v1/admin/settings`, route => {
+    apiUnauthorized = true;
+    return route.fulfill(fulfillProblem(401, 'Unauthorized'));
   });
 
-  expect(studioSessionExpired).toBe(true);
-  expect(statusText).toBe('Sign in to Honua to open Studio.');
+  const status = await page.evaluate(async () => {
+    const mod = await import(new URL('js/console-browser-transport.mjs', document.baseURI).href);
+    const session = await mod.captureConsoleSession();
+    const response = await session.fetch('api/v1/admin/settings');
+    return response.status;
+  });
+
+  expect(apiUnauthorized).toBe(true);
+  expect(status).toBe(401);
   await expect(page).toHaveURL(`${origin}/console/auth/signin?returnTo=%2Foperate%2Fconnections`);
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in', exact: true })).toBeVisible();
 });

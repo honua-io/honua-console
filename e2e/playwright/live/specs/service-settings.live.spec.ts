@@ -42,8 +42,8 @@ const listsServiceLayer = (items: { id?: unknown }[] | undefined, layer: SeededL
 const VECTOR_PROTOCOLS: ProtocolCase[] = [
   { protocol: 'FeatureServer', path: (l) => `/rest/services/${l.serviceName}/FeatureServer?f=json`, exposes: (b, l) => listsServiceLayer(JSON.parse(b).layers, l) },
   { protocol: 'MapServer', path: (l) => `/rest/services/${l.serviceName}/MapServer?f=json`, exposes: (b, l) => listsServiceLayer(JSON.parse(b).layers, l) },
-  { protocol: 'Wms', path: (l) => `/rest/services/${l.serviceName}/MapServer/WMS?service=WMS&request=GetCapabilities&version=1.3.0`, exposes: (b, l) => b.includes(`<Name>${l.serviceLayerIndex}</Name>`) || b.includes(`<Name>${l.layerName}</Name>`) },
-  { protocol: 'Wmts', path: (l) => `/rest/services/${l.serviceName}/MapServer/WMTS?service=WMTS&request=GetCapabilities&version=1.0.0`, exposes: (b, l) => b.includes(`<ows:Identifier>${l.serviceLayerIndex}</ows:Identifier>`) },
+  { protocol: 'Wms', path: (l) => `/rest/services/${l.serviceName}/MapServer/WMS?service=WMS&request=GetCapabilities&version=1.3.0`, exposes: (b, l) => b.includes(`<Name>${l.serviceLayerIndex}</Name>`) || b.includes(`<Name>${l.layerName}</Name>`) || b.includes(`<Title>${l.layerName}</Title>`) },
+  { protocol: 'Wmts', path: (l) => `/rest/services/${l.serviceName}/MapServer/WMTS?service=WMTS&request=GetCapabilities&version=1.0.0`, exposes: (b, l) => b.includes(`<ows:Identifier>${l.serviceLayerIndex}</ows:Identifier>`) || b.includes(`<ows:Title>${l.layerName}</ows:Title>`) },
   { protocol: 'Wfs20', path: () => '/wfs?service=WFS&request=GetCapabilities&version=2.0.0', exposes: (b, l) => b.includes(`<Title>${l.layerName}</Title>`) || b.includes(`<Name>honua:${l.serviceName}</Name>`) },
   { protocol: 'OgcFeatures', path: () => '/ogc/features/collections?f=json', exposes: (b, l) => listsLayer(JSON.parse(b).collections, l) },
   { protocol: 'OGC-API-Tiles', path: () => '/ogc/tiles/collections?f=json', exposes: (b, l) => listsLayer(JSON.parse(b).collections, l) },

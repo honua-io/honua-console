@@ -69,7 +69,7 @@
         const path = marker?.dataset.consoleLocation;
         reconcileAuthority(marker);
         if (path === lastPath) { syncPresentation(); return; }
-        if (narrow.matches) close();
+        if (!path || narrow.matches) close();
         lastPath = path;
         window.dispatchEvent(new CustomEvent('honua-console-navigation'));
         syncPresentation();
