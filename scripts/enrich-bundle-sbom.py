@@ -20,7 +20,6 @@ BUILD_ONLY_NUGET_EXACT = frozenset(
     }
 )
 
-STUDIO_PREFIX = "_studio/"
 CESIUM_PREFIX = "_content/Honua.Console.Shell/vendor/cesium/"
 FRAMEWORK_PREFIX = "_framework/"
 VENDOR_PREFIX = "_content/Honua.Console.Shell/vendor/"
@@ -36,7 +35,6 @@ WASM_SOURCE_RE = re.compile(r"^nuget:Microsoft\.NETCore\.App\.Runtime\.Mono\.bro
 
 @dataclass(frozen=True)
 class BundleLocks:
-    studio: dict
     cesium: dict
     vendored: dict
     licenses_sources: dict
@@ -68,35 +66,6 @@ def require_hex_sha256(value: object, label: str) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value.lower()):
         raise ValueError(f"{label} must be a 64-character hex SHA-256 digest")
     return value.lower()
-
-
-def build_studio_component(studio_lock: dict, zip_names: set[str]) -> dict:
-    if not any(name.startswith(STUDIO_PREFIX) for name in zip_names):
-        raise ValueError(f"bundle zip is missing shipped Studio assets under {STUDIO_PREFIX}")
-    repo = str(studio_lock.get("repository", "")).strip()
-    tag = str(studio_lock.get("tag", "")).strip()
-    asset = str(studio_lock.get("asset", "")).strip()
-    source_commit = str(studio_lock.get("sourceCommit", "")).strip()
-    sha256 = require_hex_sha256(studio_lock.get("sha256"), "studio-release.lock.json sha256")
-    if not repo or not tag or not asset or not source_commit:
-        raise ValueError("studio-release.lock.json is missing required identity fields")
-    version = tag.removeprefix("v")
-    purl = f"pkg:github/{repo}@{tag}"
-    return {
-        "bom-ref": purl,
-        "type": "library",
-        "name": repo.split("/")[-1],
-        "version": version,
-        "purl": purl,
-        "hashes": [{"alg": "SHA-256", "content": sha256}],
-        "licenses": [{"license": {"id": "Apache-2.0"}}],
-        "properties": [
-            {"name": "honua:bundle:path", "value": STUDIO_PREFIX},
-            {"name": "honua:studio:asset", "value": asset},
-            {"name": "honua:studio:tag", "value": tag},
-            {"name": "honua:studio:sourceCommit", "value": source_commit},
-        ],
-    }
 
 
 def build_cesium_component(cesium_lock: dict, zip_names: set[str]) -> dict:
@@ -265,7 +234,6 @@ def enrich_sbom(bom: dict, bundle_path: Path, locks: BundleLocks) -> dict:
     with ZipFile(bundle_path, "r") as bundle_zip:
         zip_names = set(bundle_zip.namelist())
         additions = [
-            build_studio_component(locks.studio, zip_names),
             build_cesium_component(locks.cesium, zip_names),
             *build_vendored_components(locks.vendored, zip_names),
             build_wasm_runtime_component(bundle_zip, locks.licenses_sources),
@@ -305,7 +273,6 @@ def validate_enriched_sbom(bom: dict) -> None:
         raise ValueError(f"SBOM still contains build-only NuGet packages: {build_only}")
 
     for label, prefix in (
-        ("Studio", "pkg:github/honua-io/honua-studio@"),
         ("Cesium", "pkg:npm/cesium@"),
     ):
         matches = [c for c in components if str(c.get("purl", "")).startswith(prefix)]
@@ -328,7 +295,6 @@ def main() -> None:
     parser.add_argument("--sbom", type=Path, required=True, help="Input CycloneDX JSON SBOM")
     parser.add_argument("--validate-only", action="store_true", help="Validate an already-enriched SBOM and exit")
     parser.add_argument("--bundle", type=Path, help="Packaged Console static bundle ZIP")
-    parser.add_argument("--studio-lock", type=Path, default=Path("scripts/studio-release.lock.json"))
     parser.add_argument("--cesium-lock", type=Path, default=Path("scripts/cesium-extracted-tree.lock.json"))
     parser.add_argument("--vendored-lock", type=Path, default=Path("scripts/vendored-assets.lock.json"))
     parser.add_argument("--licenses-sources", type=Path, default=Path("release/licenses/sources.json"))
@@ -343,7 +309,6 @@ def main() -> None:
         parser.error("--bundle and --output are required unless --validate-only is set")
 
     locks = BundleLocks(
-        studio=json.loads(args.studio_lock.read_text(encoding="utf-8")),
         cesium=json.loads(args.cesium_lock.read_text(encoding="utf-8")),
         vendored=json.loads(args.vendored_lock.read_text(encoding="utf-8")),
         licenses_sources=json.loads(args.licenses_sources.read_text(encoding="utf-8")),

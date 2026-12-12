@@ -186,7 +186,7 @@ public sealed class ConsoleUxWalkthroughTests
         servicePage.WaitForAssertion(() => Assert.NotNull(servicePage.Find("[data-service-gp-jobs]")));
 
         Assert.Equal("/console/operate/geoprocessing", servicePage.Find("[data-service-gp-jobs]").GetAttribute("href"));
-        Assert.Equal("/console/studio/processes", servicePage.Find("[data-service-gp-processes]").GetAttribute("href"));
+        Assert.Empty(servicePage.FindAll("[data-service-gp-processes]"));
     }
 
     private static async Task<ManifestBackedConsoleCapabilityManifest> CreateOptInDisabledManifestAsync()

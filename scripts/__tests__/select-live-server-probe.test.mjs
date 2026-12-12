@@ -54,19 +54,19 @@ test('only the published legacy digest receives a runner-private test key', t =>
 test('every live-journey compose command applies the selected fixture overlays', () => {
   const workflow = read('.github/workflows/console-live-journey.yml');
   const commands = workflow.split('\n').filter(line => line.includes('docker compose -f e2e/docker-compose.yml'));
-  assert.ok(commands.length >= 7);
+  assert.ok(commands.length >= 4);
   for (const command of commands) {
-    assert.match(command, /docker-compose\.(auth|studio-customer|server-tls)\.yml \$\{HONUA_CONSOLE_E2E_PROBE_OVERLAY:\+-f "\$HONUA_CONSOLE_E2E_PROBE_OVERLAY"\} \$\{HONUA_CONSOLE_E2E_HISTORICAL_OVERLAY:\+-f "\$HONUA_CONSOLE_E2E_HISTORICAL_OVERLAY"\} /,
+    assert.match(command, /docker-compose\.(auth|server-tls)\.yml \$\{HONUA_CONSOLE_E2E_PROBE_OVERLAY:\+-f "\$HONUA_CONSOLE_E2E_PROBE_OVERLAY"\} \$\{HONUA_CONSOLE_E2E_HISTORICAL_OVERLAY:\+-f "\$HONUA_CONSOLE_E2E_HISTORICAL_OVERLAY"\} /,
       command.trim());
   }
-  assert.equal(workflow.match(/node scripts\/select-live-server-probe\.mjs/g)?.length, 2);
+  assert.equal(workflow.match(/node scripts\/select-live-server-probe\.mjs/g)?.length, 1);
 });
 
 test('each live-journey job selects the probe before it first starts compose', () => {
   const workflow = read('.github/workflows/console-live-journey.yml');
   const jobs = workflow.split('\njobs:\n')[1].split(/\n  [\w-]+:\n/)
     .filter(job => job.includes('docker compose -f e2e/docker-compose.yml'));
-  assert.equal(jobs.length, 2);
+  assert.equal(jobs.length, 1);
   for (const job of jobs) {
     const select = job.indexOf('node scripts/select-live-server-probe.mjs');
     assert.ok(select >= 0 && select < job.indexOf('docker compose -f e2e/docker-compose.yml'));

@@ -14,8 +14,7 @@ public sealed class ConsoleHomePageRenderTests
     {
         var ctx = new BunitContext();
         ctx.Services.AddSingleton(new CatalogAdminOptions());
-        ctx.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["Studio:EmbedJsStudio"] = "true" }).Build());
+        ctx.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
         ctx.Services.AddSingleton<IConsoleEnvironmentProfileStore>(
             new InMemoryConsoleEnvironmentProfileStore([]));

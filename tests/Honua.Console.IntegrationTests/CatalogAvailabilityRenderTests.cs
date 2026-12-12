@@ -25,8 +25,8 @@ public sealed class CatalogAvailabilityRenderTests
     }
 
     [Theory]
-    [InlineData(false, new[] { "studio", "operate" })]
-    [InlineData(true, new[] { "studio", "catalog", "operate", "share" })]
+    [InlineData(false, new[] { "operate" })]
+    [InlineData(true, new[] { "catalog", "operate", "share" })]
     public void CatalogAndShareAreasAppearOnlyWithAPersistentCatalog(bool persistent, string[] expected)
     {
         var capabilities = new ConsoleCapabilityManifest(persistent ? [ConsoleCapabilityKeys.PersistentCatalog] : []);

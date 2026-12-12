@@ -191,16 +191,6 @@
           "Microsoft.Extensions.Http.Resilience": "10.5.0"
         }
       },
-      "Honua.Sdk.Studio": {
-        "type": "Transitive",
-        "resolved": "6.4.0",
-        "contentHash": "R4+RfRPmGkRn3/5PeDm0koLiMvh/cEHBIJf5CQC2uLhYa3O0QzjoxixGC0fdqZk33sGitG7dk25AunzruAah7w==",
-        "dependencies": {
-          "Honua.Sdk.Abstractions": "6.4.0",
-          "Microsoft.Extensions.Http": "10.0.7",
-          "Microsoft.Extensions.Http.Resilience": "10.5.0"
-        }
-      },
       "Microsoft.AspNetCore.Authorization": {
         "type": "Transitive",
         "resolved": "11.0.0",
@@ -678,7 +668,6 @@
         "type": "Project",
         "dependencies": {
           "Honua.Console.Contracts": "[1.0.0, )",
-          "Honua.Sdk.Studio": "[6.4.0, )",
           "Microsoft.AspNetCore.Components.Authorization": "[11.0.0, )",
           "Microsoft.AspNetCore.Components.Web": "[11.0.0, )"
         }

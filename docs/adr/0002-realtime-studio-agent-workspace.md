@@ -1,6 +1,6 @@
 # ADR 0002: Realtime Studio and shared agent workspace
 
-Status: Accepted for the flagged preview implementation.
+Status: Superseded by [ADR 0003](0003-retire-embedded-studio-workspace.md) (2026-12-12). Previously accepted for the flagged preview implementation.
 
 Console embeds the realtime `<honua-studio-app>` custom element behind `Studio:EmbedJsStudio`, using pinned same-origin production assets. Legacy standalone builders are retired. Their old URLs provide guidance to the realtime workspace, and capability flags cannot restore the old product. `honua-studio` remains the active editor bundle dependency; no repository archive or migration is implied. This amends ADR 0001's framework direction while retaining one browser origin and one deployable Console artifact.
 

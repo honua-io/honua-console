@@ -5754,7 +5754,7 @@ p {
 }
 
 /* ============================================================================
-   Shared Shell components: MapPreview, PublishWizard, StudioAiConversation.
+   Shared Shell components: MapPreview, PublishWizard, Conversation.
    Built against the existing --honua-* tokens (Charter §9: CSS-variable +
    per-component CSS reference pattern, re-expressed as Razor components).
    ============================================================================ */
@@ -6119,7 +6119,7 @@ p {
     flex: 1;
 }
 
-/* ---- StudioAiConversation ------------------------------------------------ */
+/* ---- Console conversation panel ------------------------------------------- */
 .studio-ai-pane {
     display: grid;
     grid-template-columns: 380px minmax(0, 1fr);
@@ -6334,7 +6334,7 @@ p {
     }
 }
 
-/* Studio · Workflow from prompt — readiness summary + DAG preview inside the StudioAiConversation preview slot. */
+/* Workflow readiness summary + DAG preview inside the conversation preview slot. */
 .workflow-ai-preview {
     display: flex;
     flex-direction: column;

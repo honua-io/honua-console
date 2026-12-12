@@ -19,23 +19,26 @@ async function commit(page:Page,path:string) {
 const drawer=(page:Page)=>page.locator('[data-agent-workspace]');
 const toggle=(page:Page)=>page.getByRole('button',{name:'Conversation',exact:true});
 
-for(const width of [1440,390]) test(`Studio visits own the default; manual dismissal lasts for the visit at ${width}px`,async({page})=>{
+for(const width of [1440,390]) test(`conversation drawer stays closed until toggled and respects dismissal at ${width}px`,async({page})=>{
   await page.setViewportSize({width,height:900});await openFixture(page);
   await expect(drawer(page)).not.toHaveAttribute('open','');
-  await commit(page,'/studio');await expect(drawer(page)).toHaveAttribute('open','');
+  await commit(page,'/studio');await expect(drawer(page)).not.toHaveAttribute('open','');
+  await toggle(page).click();await expect(drawer(page)).toHaveAttribute('open','');
   await page.getByRole('button',{name:'Close conversation',exact:true}).click();
-  await commit(page,'/studio/drafts');await expect(drawer(page)).not.toHaveAttribute('open','');
   await commit(page,'/operate/data');await expect(drawer(page)).not.toHaveAttribute('open','');
-  await commit(page,'/studio/apps/map-one/preview');await expect(drawer(page)).toHaveAttribute('open','');
-  await commit(page,'/maps/map-one');await expect(drawer(page)).not.toHaveAttribute('open','');
+  await toggle(page).click();await expect(drawer(page)).toHaveAttribute('open','');
+  await commit(page,'/maps/map-one');
+  if(width<=1000) await expect(drawer(page)).not.toHaveAttribute('open','');
+  else await expect(drawer(page)).toHaveAttribute('open','');
 });
 
-test('direct Studio entry opens once and hydration does not reopen a dismissed drawer',async({page})=>{
-  await openFixture(page,'/studio');await expect(drawer(page)).toHaveAttribute('open','');
+test('direct retired Studio entry stays closed and hydration does not open a dismissed drawer',async({page})=>{
+  await openFixture(page,'/studio');await expect(drawer(page)).not.toHaveAttribute('open','');
+  await toggle(page).click();await expect(drawer(page)).toHaveAttribute('open','');
   await page.getByRole('button',{name:'Close conversation',exact:true}).click();
   await page.locator('[data-console-location]').evaluate(marker=>marker.replaceWith(marker.cloneNode(true)));
   await expect(drawer(page)).not.toHaveAttribute('open','');
-  await commit(page,'/studio/proof');await expect(drawer(page)).not.toHaveAttribute('open','');
+  await commit(page,'/studio/styles');await expect(drawer(page)).not.toHaveAttribute('open','');
 });
 
 test('one host retains messages, prompt, pending reply and file selection across route replacement',async({page})=>{
@@ -49,7 +52,7 @@ test('one host retains messages, prompt, pending reply and file selection across
   await page.locator('[data-lifetime-file]').setInputFiles({name:'selected.csv',mimeType:'text/csv',buffer:Buffer.from('name\nA')});
   await page.locator('[data-workspace-prompt]').fill('Unsent original-context text');
   await commit(page,'/operate/layers/connection-one-layer-1');
-  await toggle(page).click();
+  await expect(drawer(page)).toHaveAttribute('open','');
   expect(await drawer(page).evaluate(host=>host===(window as any).originalDrawer)).toBe(true);
   await expect(page.locator('[data-workspace-prompt]')).toHaveValue('Unsent original-context text');
   await expect(page.locator('[data-workspace-messages]')).toHaveText('Pending original-context turn');
@@ -149,7 +152,8 @@ test('failed and invalid same-authority validation keep follow off',async({page}
 });
 
 test('same-URL authority refresh changes only the validated preference partition',async({page})=>{
-  await openFixture(page,'/studio');await page.getByRole('button',{name:'Close conversation',exact:true}).click();
+  await openFixture(page,'/studio');await toggle(page).click();
+  await page.getByRole('button',{name:'Close conversation',exact:true}).click();
   await installPreferences(page);
   await page.locator('[data-console-location]').evaluate(marker=>marker.setAttribute('data-console-authority-revision','1'));
   await expect(page.locator('[data-workspace-follow]')).toBeDisabled();await expectFollowOff(page);
@@ -190,6 +194,7 @@ test('a pending validation cannot replace a newly adopted workspace authority',a
 
 for(const width of [1440,390]) test(`same-path query, fragment and hydration changes preserve explicit drawer choice at ${width}px`,async({page})=>{
   await page.setViewportSize({width,height:900});await openFixture(page,'/studio');
+  await toggle(page).click();
   await page.evaluate(()=>history.replaceState(null,'','/studio?draft=1#first'));
   await page.locator('[data-console-location]').evaluate(marker=>marker.replaceWith(marker.cloneNode(true)));
   await expect(drawer(page)).toHaveAttribute('open','');
@@ -205,8 +210,9 @@ for(const width of [1440,390]) test(`same-path query, fragment and hydration cha
 for(const width of [1440,390]) test(`actual Blazor query navigation preserves drawer choice at ${width}px`,async({page})=>{
   await page.setViewportSize({width,height:900});await page.goto('/studio?draft=1');
   await page.waitForFunction(()=>Boolean((window as any).honuaAgentWorkspace));
-  await expect(drawer(page)).toHaveAttribute('open','');
+  await expect(drawer(page)).not.toHaveAttribute('open','');
   await expect(page.locator('[data-console-location]')).toHaveAttribute('data-console-location','/studio');
+  await toggle(page).click();await expect(drawer(page)).toHaveAttribute('open','');
   await page.getByRole('button',{name:'Close conversation',exact:true}).click();
   await page.evaluate(()=>(window as any).Blazor.navigateTo('/studio?draft=2'));
   await expect(page).toHaveURL(/\/studio\?draft=2$/);await expect(drawer(page)).not.toHaveAttribute('open','');

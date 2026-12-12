@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 // and render their area heading. These are the IA anchors from docs/console-route-map.md.
 // Catalog and Share stay hidden until the server advertises a persistent catalog.
 const areas = [
-  { path: '/studio', heading: 'Studio is unavailable on this deployment' },
+  { path: '/studio', heading: 'Studio has been retired' },
   { path: '/catalog', heading: 'Catalog and sharing are not available yet' },
   { path: '/operate', heading: 'Operate' },
   { path: '/share', heading: 'Catalog and sharing are not available yet' },

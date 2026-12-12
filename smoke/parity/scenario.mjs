@@ -52,7 +52,7 @@ export const SCENARIO_STEPS = [
     id: "devops/build-artifact",
     owningLayer: "devops",
     description:
-      "Verify the single deployable artifact metadata (version.json) declares name=honua-console, the four areas, and the legacy block.",
+      "Verify the single deployable artifact metadata (version.json) declares name=honua-console, the Console areas, and the legacy block.",
     async run(ctx) {
       const { metadata, source, path, contract, contractDrift } = await loadBuildArtifact({
         repoRoot: ctx.repoRoot,

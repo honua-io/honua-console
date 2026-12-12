@@ -1,16 +1,16 @@
 ---
 type: reference
 title: "Unified agent workspace host"
-description: "Console and embedded Studio workspace composition, credential boundaries, and deployment requirements."
+description: "Console agent workspace host, credential boundaries, and static browser transport."
 ---
 # Unified agent workspace host
 
 The shipping static Console currently has no supported conversation workspace
 binding in the native server contract. Its drawer displays an explicit unavailable
 state and does not initialize the legacy `/api/agent-workspace` client or expose
-Send, Start, or Connect actions. Native Studio session bootstrap is separate and
-remains available. The workspace behavior below describes the legacy host with
-a supported conversation binding.
+Send, Start, or Connect actions. The embedded Studio workspace is retired per
+[ADR-0003](adr/0003-retire-embedded-studio-workspace.md). The workspace behavior
+below describes the legacy test host with a supported conversation binding.
 
 The Conversation control opens one document-level drawer. It starts closed outside
 Studio and opens on entry to `/studio`, `/studio/proof`, `/studio/drafts`, or
@@ -31,13 +31,11 @@ revalidation keeps the current follow choice while pending or unavailable and
 disables persistence until validation succeeds; browser storage is optional. These preferences
 do not reconnect or change a pending turn's authority.
 
-The shipped Console offers no conversation; see [Studio assistant](studio-assistant.md) for what it would need and how agents reach Honua today. The server-owned workspace integration below needs the legacy test host (`tests/Honua.Console.LegacyHost`) with `Honua__Agent__WorkspaceApiEnabled=true`; the static Console cannot enable it. Server trunk maps `/api/v1/agent/workspaces` for creating and reading a workspace and for its local-process routes, but not the context, draft, conversation and turn routes this host needs.
+The shipped Console offers no conversation; external coding agents connect to the server's data and publishing MCP endpoint (`/mcp`) and use Honua SDK Skills for application authoring (ADR-0081 / ADR-0003). The server-owned workspace integration below needs the legacy test host (`tests/Honua.Console.LegacyHost`) with `Honua__Agent__WorkspaceApiEnabled=true`; the static Console cannot enable it. Server trunk maps `/api/v1/agent/workspaces` for creating and reading a workspace and for its local-process routes, but not the context, draft, conversation and turn routes this host needs.
 
 When an installed worker owns a native execution, Console shows its durable request progress separately from conversation text. **Reply to question** answers a verified `awaiting-input` question; **Open approval** uses the separate human approval workflow. Selecting a question keeps the typed message and displays its original target. Sending from another selection or with unsaved edits is refused without losing the answer. **Open original task** returns to the existing task editor, and **Review current target** explicitly accepts a newer revision of that same task for the reply. The new request retains its original question, turn and execution references. It does not carry prior approval forward. These controls depend on Server #6538 and still require qualification against the installed worker and current human session.
 
-The Console host shares one server-owned workspace and one native SDK agent session with the realtime Studio custom element. The static Console always renders the pinned Studio element at `/studio` and `/studio/drafts` (`Studio:EmbedJsStudio` is a test-host setting); the legacy standalone builders are retired and cannot be restored by a capability flag.
-
-Studio assets are served from `wwwroot/_studio/console.js` and `style.css`. The production entry must export `registerAllStudioElements`, `createEditorAgentSession`, `StudioAiTranscriptVerifier` and `InMemoryStudioAiReplayStore` (`wwwroot/js/studio-bundle.mjs` exposes `createEditorAgentSession` as `createWorkspaceAgentSession`); it must not contain the Blazor harness fixture session or automount logic. Runtime CDN loading is unsupported.
+The embedded Studio workspace (`honua-studio` assets and `Studio:EmbedJsStudio`) has been retired per [ADR-0003](adr/0003-retire-embedded-studio-workspace.md). `/studio` and retired `/studio/*` routes render a static retirement notice.
 
 The browser authenticates with the Console cookie. `/api/agent-workspace/session` returns an antiforgery token and the selected environment identity, never a server token. All mutation requests carry `X-CSRF-Token`; workspace and Studio transport requests also carry `X-Honua-Environment` and the captured opaque `X-Honua-Session-Partition`. The partition binds the human principal and the complete selected upstream authority, including its path. `sourcePathBase` exposes only that verified path for authenticated map-source transport; persisted canonical source URLs remain unchanged. The BFF resolves and refreshes the operator bearer server-side. It does not use an administrator key, relay redirects, or forward arbitrary browser headers. Unknown paths and query keys fail closed.
 
@@ -111,41 +109,6 @@ in the shared Studio editor.
 
 The current server prerequisite adapter fails closed with `workspace-context-unavailable`
 until the canonical workspace backend is integrated. This is an explicit GA blocker.
-
-### Studio release pin
-
-The Studio bundle is not committed. `scripts/studio-release.lock.json` selects the
-release: its tag, the console-assets archive and its SHA-256, the release's source
-commit and the SDK revision the bundle embeds. The trusted repository
-(`honua-io/honua-studio`) and attestation signer workflow (its `release.yml`) are fixed
-in `scripts/lib/studio-release.mjs` and the CI job; the lock repeats them for
-provenance and is refused when they differ, so a lock edit cannot redirect trust.
-`node scripts/fetch-studio-release.mjs` downloads that archive from the GitHub
-release over HTTPS, refuses a digest mismatch, extracts only regular files inside
-a fresh temporary directory and vendors them into the gitignored
-`src/Honua.Console.Web/wwwroot/_studio`. It validates every tar header (checksum,
-octal fields, ustar or GNU format, regular files and directories only, no duplicate or
-conflicting paths) before writing anything, and refuses an archive above 32 MiB, one
-that inflates beyond 128 MiB, one with more than 4,096 entries or any entry above
-32 MiB (`RELEASE_LIMITS` in `scripts/lib/studio-release.mjs`). It writes `STUDIO-PROVENANCE.json`, which
-carries the release identity and every file digest, and `honua-studio-artifact.json`.
-It does nothing when the tree already matches the lock. The Web project runs it
-before every build, run and publish, and every CI job that builds the host runs it
-first. `--verify DIR` checks a vendored or published tree without fetching.
-
-The CI job "Verify Studio release attestation" runs `gh attestation verify` on the
-locked archive with the fixed repository and signer workflow and the lock's tag ref
-and source commit. The managed provenance retains pending installed-workspace qualification;
-the release alone does not qualify the complete Console customer and agent journeys.
-
-To move Console to another Studio release:
-
-1. Take the tag, archive name and SHA-256 from the release's `.sha256` asset, the
-   source commit from its `honua-studio-<tag>.receipt.json`, and the SDK
-   revision from `SDK-PROVENANCE.json` inside the archive.
-2. Update those fields in `scripts/studio-release.lock.json`.
-3. Run `node scripts/fetch-studio-release.mjs`, then `npm test` and the Playwright
-   smoke, and confirm `gh attestation verify` passes with the flags the CI job uses.
 
 ### Static Console browser transport
 

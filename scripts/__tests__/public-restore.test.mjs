@@ -9,19 +9,6 @@ const repoRoot = resolve(here, "../..");
 
 const read = (path) => readFileSync(resolve(repoRoot, path), "utf8").replace(/\r\n/g, "\n");
 
-// Honua.Sdk.Studio 1.6.4 is the first version published to nuget.org; anything
-// older only ever existed on the private GitHub Packages feed.
-const FIRST_PUBLIC_STUDIO_SDK = [1, 6, 4];
-
-const parseVersion = (version) => version.split(".").map((part) => Number.parseInt(part, 10));
-const compareVersions = (left, right) => {
-  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
-    const delta = (left[index] ?? 0) - (right[index] ?? 0);
-    if (delta !== 0) return delta;
-  }
-  return 0;
-};
-
 test("Console restore has one anonymous public package source", () => {
   const config = read("NuGet.config");
   const sources = [...config.matchAll(/<add\s+key="([^"]+)"\s+value="([^"]+)"/g)];
@@ -34,7 +21,7 @@ test("Console restore has one anonymous public package source", () => {
   assert.doesNotMatch(config, /github-honua|nuget\.pkg\.github\.com/i);
 });
 
-test("Console consumes one publicly published Studio SDK version", () => {
+test("Console does not consume retired Honua.Sdk.Studio", () => {
   const sourceRoot = resolve(repoRoot, "src");
   const sdkReferences = readdirSync(sourceRoot, { recursive: true })
     .filter((name) => name.endsWith(".csproj"))
@@ -45,15 +32,7 @@ test("Console consumes one publicly published Studio SDK version", () => {
       )].map((match) => [name, match[1]]);
     });
 
-  assert.ok(sdkReferences.length > 0, "at least one Console project must consume Studio SDK");
-  const versions = new Set(sdkReferences.map(([, version]) => version));
-  assert.equal(versions.size, 1, `every project must pin the same Studio SDK: ${JSON.stringify(sdkReferences)}`);
-  for (const [name, version] of sdkReferences) {
-    assert.ok(
-      compareVersions(parseVersion(version), FIRST_PUBLIC_STUDIO_SDK) >= 0,
-      `${name} pins Honua.Sdk.Studio ${version}, which predates the first public nuget.org release`,
-    );
-  }
+  assert.deepEqual(sdkReferences, [], `retired Honua.Sdk.Studio must not be referenced: ${JSON.stringify(sdkReferences)}`);
 });
 
 test("blocking CI proves a clean credential-free locked restore", () => {

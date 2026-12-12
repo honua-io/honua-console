@@ -18,8 +18,8 @@ test('share without a persistent catalog points to Datasets, not a crash', async
 test('retired Studio builder route cannot restore the legacy product', async ({ page }) => {
   await page.goto('/studio/map', { waitUntil: 'domcontentloaded' });
 
-  await expect(page.locator('[data-legacy-studio-retired]')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open Studio' })).toHaveAttribute('href', '/studio');
+  await expect(page.locator('[data-studio-retired]')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Content & Catalog' })).toHaveAttribute('href', '/catalog');
   await expect(page.locator('[data-map-builder], [data-authoring-contract]')).toHaveCount(0);
 });
 

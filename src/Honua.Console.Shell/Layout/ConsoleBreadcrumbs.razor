@@ -42,10 +42,6 @@
                     {
                         <a href="@Navigation.ToConsoleHref(entry.Path)">@entry.Label</a>
                     }
-                    @if (StudioEnabled && Context.Kind is ConsoleNavigationContextKind.Service or ConsoleNavigationContextKind.Layer)
-                    {
-                        <a href="@Navigation.ToConsoleHref(ConsoleNavigation.Studio.Path)">Open in Studio</a>
-                    }
                 </div>
             </details>
         </li>
@@ -56,7 +52,6 @@
     [Parameter] public IReadOnlyList<ConsoleNavigationGroup> Groups { get; set; } = [];
     [Parameter] public IReadOnlyList<ConsolePublicationNode> PublicationPath { get; set; } = [];
     private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-    private bool StudioEnabled => Groups.Any(group => group.Name == "Studio");
     private string RelativePath => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
     private ConsoleNavigationContext Context => ConsoleNavigation.ContextForPath(RelativePath, Definitions);
     private IReadOnlyList<ConsoleNavigationGroup> Definitions => ConsoleNavigation.Definitions(CatalogOptions);

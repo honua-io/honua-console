@@ -19,9 +19,6 @@
         returnFocus: toggle,
         onDismiss: close
     }) ?? fallbackModal;
-    function isStudio(path) {
-        return /^\/studio(?:\/?|\/proof\/?|\/drafts\/?|\/apps\/[^/]+\/preview\/?)$/.test(path || '');
-    }
     function syncPresentation() {
         if (!host) return;
         toggle()?.setAttribute('aria-expanded', String(host.open));
@@ -72,10 +69,8 @@
         const path = marker?.dataset.consoleLocation;
         reconcileAuthority(marker);
         if (path === lastPath) { syncPresentation(); return; }
-        const entering = isStudio(path) && !isStudio(lastPath);
-        if (!isStudio(path) || narrow.matches) close();
+        if (!path || narrow.matches) close();
         lastPath = path;
-        if (entering) open();
         window.dispatchEvent(new CustomEvent('honua-console-navigation'));
         syncPresentation();
     }

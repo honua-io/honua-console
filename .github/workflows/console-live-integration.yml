@@ -81,9 +81,6 @@ jobs:
           node-version: 20.x
           cache: npm
 
-      - name: Fetch the locked Studio release
-        uses: ./.github/actions/fetch-studio-release
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
 
@@ -158,7 +155,6 @@ jobs:
                      if node.tag.rsplit('}', 1)[-1] == 'UnitTestResult']
           for name in ('PaidServer_ActualLicenseStatusRendersExpiryWarning',
                        'PrivatePublish_LandsButIsNotAnonymouslyReachable',
-                       'EnterpriseCreateDraft_RequiresApproval_AndDoesNotCreateDraft',
                        'WorkflowEditor_RendersNodeRegistryAndCreatedPackage_FromLiveServer',
                        'WorkflowEditor_DryRunAndPublish_BindToLiveServer',
                        'CatalogDiscovery_RouteMountedDiscriminator_And_ConsoleReflectsServerRegistry'):

@@ -65,8 +65,8 @@ test('blocked browser storage retains same-partition visits in memory', () => {
     history.bind(partition({key: 'history:operator-two:environment-one'})); assert.deepEqual(history.items, []);
 });
 
-for (const path of ['/share/public', '/studio/form', '/studio/report', '/approvals', '/studio/proof',
-    '/studio/drafts', '/studio/apps/map-one/preview', '/catalog/map-one', '/environments/production',
+for (const path of ['/share/public', '/studio/form', '/studio/report', '/approvals',
+    '/catalog/map-one', '/environments/production',
     '/studio/workflows/draft-one', '/studio/styles/style-one', '/maps/published-one',
     '/operate/services/caf%C3%A9/settings']) {
     test(`recent visits retain supported current destinations: ${path}`, () => {

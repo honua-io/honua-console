@@ -9,5 +9,5 @@
     "portal": "active",
     "admin": "active"
   },
-  "areas": ["studio", "catalog", "operate", "share"]
+  "areas": ["catalog", "operate", "share"]
 }

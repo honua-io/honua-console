@@ -182,7 +182,7 @@ export class DatasetImportController {
                 const end = Math.min(original.totalBytes, original.acceptedBytes + original.chunkBytes);
                 const chunk = this.file.slice(original.acceptedBytes, end);
                 this.emit('uploading', 'Uploading to the original destination…');
-                await this.perform('append', signal => this.uploads.appendChunk(this.reference, original, chunk, signal), chunk.size);
+                await this.perform('append', signal => this.uploads.appendChunk(this.reference, { original, chunk }, signal), chunk.size);
             }
             if (this.record.receipt?.state === 'receiving') {
                 const original = clone(this.record.receipt);

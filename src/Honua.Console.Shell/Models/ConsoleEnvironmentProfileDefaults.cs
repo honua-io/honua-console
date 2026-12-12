@@ -67,7 +67,7 @@ public static class ConsoleEnvironmentProfileDefaults
         new()
         {
             ProfileId = DevelopmentProfileId,
-            LastRoute = "/studio"
+            LastRoute = "/operate/data"
         },
         new()
         {

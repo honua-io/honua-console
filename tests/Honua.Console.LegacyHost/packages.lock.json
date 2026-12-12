@@ -58,15 +58,6 @@
           "Microsoft.Extensions.Http.Resilience": "10.5.0"
         }
       },
-      "Honua.Sdk.Studio": {
-        "type": "Transitive",
-        "resolved": "6.4.0",
-        "contentHash": "R4+RfRPmGkRn3/5PeDm0koLiMvh/cEHBIJf5CQC2uLhYa3O0QzjoxixGC0fdqZk33sGitG7dk25AunzruAah7w==",
-        "dependencies": {
-          "Honua.Sdk.Abstractions": "6.4.0",
-          "Microsoft.Extensions.Http.Resilience": "10.5.0"
-        }
-      },
       "Microsoft.Extensions.AmbientMetadata.Application": {
         "type": "Transitive",
         "resolved": "10.5.0",
@@ -184,8 +175,7 @@
       "honua.console.shell": {
         "type": "Project",
         "dependencies": {
-          "Honua.Console.Contracts": "[1.0.0, )",
-          "Honua.Sdk.Studio": "[6.4.0, )"
+          "Honua.Console.Contracts": "[1.0.0, )"
         }
       }
     }

@@ -4,15 +4,13 @@ import test from 'node:test';
 
 const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
-test('the complete ordinary journey keeps Studio and agent coverage in their dedicated topology', () => {
+test('the complete ordinary journey runs the full authenticated live suite without Studio customer jobs', () => {
   const workflow = read('.github/workflows/console-live-journey.yml');
   const ordinary = workflow.split('      - name: Exercise the complete authenticated Console live suite\n')[1]
     .split('      - name: Retain server diagnostics\n')[0];
   assert.match(ordinary, /--project=chromium(?:\s|$)/);
   assert.doesNotMatch(ordinary, /--grep|--grep-invert/);
-  assert.match(workflow, /inputs\.suite == 'studio-customer' \|\| inputs\.suite == 'full'/);
-  assert.match(workflow, /npm run e2e:live -- --project=studio-customer --reporter=list,json/);
-  assert.match(workflow, /run-quickstart\.py/);
+  assert.doesNotMatch(workflow, /studio-customer/);
   assert.doesNotMatch(workflow, /continue-on-error:/);
 });
 

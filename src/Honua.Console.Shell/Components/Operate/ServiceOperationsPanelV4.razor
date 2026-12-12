@@ -8,7 +8,6 @@
     {
         <div class="console-action-row">
             <a class="console-button" href="@Navigation.ToConsoleHref("/operate/geoprocessing")" data-service-gp-jobs>Open Geoprocessing jobs</a>
-            <a class="console-button console-button-secondary" href="@Navigation.ToConsoleHref("/studio/processes")" data-service-gp-processes>Open Processes</a>
         </div>
     }
 </article>
@@ -27,7 +26,7 @@
     private string Description => Service.ServiceCategory switch
     {
         ConsoleServiceCategory.Geoprocessing =>
-            "This geoprocessing service exposes executable tasks, processes, and durable jobs rather than map or feature layers. Inspect running jobs in Geoprocessing or author tasks in Processes.",
+            "This geoprocessing service exposes executable tasks, processes, and durable jobs rather than map or feature layers. Inspect running jobs in Geoprocessing.",
         ConsoleServiceCategory.Geocoding =>
             "This geocoding service exposes address locators and reverse-geocoding operations rather than map or feature layers.",
         ConsoleServiceCategory.Geometry =>

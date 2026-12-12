@@ -1,6 +1,6 @@
 # honua-console: agent instructions
 
-Unified Blazor web surface for Honua: Studio (`/studio`), Catalog, Operate and Share, all served
+Unified Blazor web surface for Honua: Catalog, Operate, and Share, all served
 by `src/Honua.Console.Web`. It is the migration target for `honua-portal` and
 `honua-server-admin` behaviour. License: Apache License 2.0 (`LICENSE`, `NOTICE`; the license
 test in `scripts/__tests__/license-compliance.test.mjs` asserts this line).
@@ -27,16 +27,14 @@ dotnet run --project src/Honua.Console.Web/Honua.Console.Web.csproj -- --urls ht
   `HONUA_SERVER_BASE_URL` and `HONUA_ADMIN_API_KEY` configure legacy test hosts only.
 
 ## Rules
-- **One Console/Studio workspace.** `/studio` is the realtime editor over the bundled
-  `honua-studio` dependency; do not archive that dependency without an explicit migration.
-  Retired builder routes stay retired: `/studio/workflows/new`, `/studio/query`, `/studio/analysis`,
-  `/studio/form/ai`, `/studio/map`, `/studio/report/ai`, `/studio/app`, `/studio/dashboard`.
-  Keep the routed manual `/studio/form` and `/studio/report` tools.
-  The bundle is never committed: bump `scripts/studio-release.lock.json` and run
-  `node scripts/fetch-studio-release.mjs` (`docs/agent-workspace.md` "Studio release pin").
-  Delete unrouted components and services; tests cover routed behaviour, not dead code. Keep real
-  operations, automation and Processes authoring; use one primary conversation, the canonical
-  drafts, and separate human approval for consequential operations.
+- **Embedded Studio is retired (ADR-0003).** `/studio` and retired `/studio/*` routes render
+  a static retirement notice pointing operators to Console Content & Publications and Honua SDK
+  Skills. Do not re-introduce `honua-studio`, `Studio:EmbedJsStudio`, or `Honua.Sdk.Studio`.
+  Native Console authoring views backed by server domain APIs remain active: Styles
+  (`/studio/styles`), Forms (`/studio/form`), Reports (`/studio/report`), Automations
+  (`/studio/automations`), and Workflows (`/studio/workflows/:draftId`).
+  Delete unrouted components and services; tests cover routed behaviour, not dead code. Keep
+  real operations and separate human approval for consequential operations.
 - **Missing-binding is a first-class state.** With no server base URL, live routes render the
   explicit missing-binding surface, never mock or seeded data. In-memory/demo registrations
   (`AddHonuaConsoleDemoStudioWorkflowPackages` and the other `AddHonuaConsoleDemo*` helpers) are

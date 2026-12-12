@@ -16,16 +16,16 @@ evaluator or self-hoster — this is the repo.
 
 | Surface | Route | What it covers |
 |---|---|---|
-| **Studio** | `/studio` | Realtime visual editing alongside the shared Console conversation; active editor assets come from `honua-studio`. |
-| **Catalog** | `/catalog` | Data, layers, services, saved maps/dashboards/reports/forms/workflows, generated apps, metadata, and provenance |
+| **Catalog** | `/catalog` | Data, layers, services, saved maps/reports/forms/workflows, metadata, and provenance |
 | **Operate** | `/operate` | Publishing, jobs, service configuration, identity, connectors, deployment health, observability, and runtime administration |
 | **Share** | `/share` | Public links, embeds, open-data pages, exports, and external publishing |
 
 The routes above are relative to the `/console/` mount (for example,
-`/console/studio`). `src/Honua.Console.Web` publishes the browser bundle; Honua
+`/console/operate`). `src/Honua.Console.Web` publishes the browser bundle; Honua
 Server owns API and authentication endpoints. Deployment source:
-[Static SPA deployment](docs/deployment/STATIC_SPA.md). Runtime decision:
-[ADR-0001: Unified Honua Console Runtime](docs/adr/0001-unified-honua-console-runtime.md).
+[Static SPA deployment](docs/deployment/STATIC_SPA.md). Runtime decisions:
+[ADR-0001: Unified Honua Console Runtime](docs/adr/0001-unified-honua-console-runtime.md),
+[ADR-0003: Retire Embedded Studio Workspace in Console](docs/adr/0003-retire-embedded-studio-workspace.md).
 
 ## Status
 
@@ -36,10 +36,11 @@ lands here. Honest signal on maturity:
 - **Server-bound by design.** Routes that need live data bind to honua-server
   and render an explicit *missing-binding* state when no server is configured —
   never mock data. In-memory demo shells are opt-in and test/demo-only.
-- **Studio lives in Console.** `/studio` embeds the realtime editor beside one persistent Console
-  conversation. `honua-studio` is its active editor dependency, not a separate product to launch.
-  Legacy standalone generated-package builder routes provide direct workspace guidance; capability flags
-  cannot restore them. Real operations, automation and Processes authoring remain available.
+- **Embedded Studio is retired (ADR-0003).** `/studio` and retired `/studio/*` routes render a
+  static retirement notice pointing operators to Console Content & Publications and Honua SDK
+  Skills for custom application authoring. Native Console authoring tools for Styles
+  (`/studio/styles`), Forms (`/studio/form`), Reports (`/studio/report`), Automations
+  (`/studio/automations`), and Workflows (`/studio/workflows/:draftId`) remain available.
 - **Realtime alerting is off by default.** Operate jobs and events are always
   on; geofence alerting (`alerts.geofence`) stays out of the navigation until the
   bound server turns it on, and its pages opened by URL say how to turn it on.
@@ -143,7 +144,6 @@ and [Local and staging startup](docs/deployment/LOCAL_AND_STAGING.md) for checks
 | Publish and package the static release | Follow [Build artifact contract](docs/deployment/BUILD_ARTIFACT.md) |
 | Verify vendored browser assets | `node scripts/vendor-assets.mjs` (offline; also runs inside `npm test`) |
 | Re-vendor after a version bump | `node scripts/vendor-assets.mjs --update` |
-| Fetch or verify the locked Studio release (builds run it) | `node scripts/fetch-studio-release.mjs` |
 
 ### Vendored browser assets
 
@@ -182,21 +182,6 @@ For committed bundles, the script re-fetches from npm, checks the tarball agains
 fails if a committed asset ever stops matching its digest, if a wwwroot interop
 script reaches an origin nobody declared, or if the Console CSP
 (`config/console-csp.json`) blocks one of those origins or admits an external script origin.
-
-The embedded Studio editor is not committed either. `scripts/studio-release.lock.json`
-pins an attested honua-studio release archive by tag and SHA-256, and
-`scripts/fetch-studio-release.mjs` vendors it into the gitignored
-`src/Honua.Console.Web/wwwroot/_studio` before every build, run and publish. To bump
-Studio, change the lock and run the fetch; the steps are in
-[Studio release pin](docs/agent-workspace.md#studio-release-pin).
-
-For build hosts with unreliable release-download access, run
-`scripts/remote-console-dotnet.sh build src/Honua.Console.Web/Honua.Console.Web.csproj`
-(or pass `test`, `publish`, or other dotnet arguments). This prepares the pinned Studio
-archive locally and passes its cache directory to `remote-run`, which transfers it to
-the build host. The build still checks the release digest and asset provenance.
-`HONUA_STUDIO_RELEASE_CACHE` overrides the default cache under
-`${XDG_CACHE_HOME:-$HOME/.cache}/honua-console/studio`.
 
 The v4 presentation is on by default. The shipped static Console reads `v4Enabled` from
 `config.json`; set it to `false` to roll back. The test host uses `Honua:Console:V4:Enabled`
@@ -339,7 +324,7 @@ fixtures, not public `config.json` settings or static deployment instructions.
 Live static-workspace qualification remains a release gate; see
 [Static SPA deployment](docs/deployment/STATIC_SPA.md#release-status).
 
-The host keeps operator and agent credentials separate. Realtime embedding uses `Studio:EmbedJsStudio`.
+The host keeps operator and agent credentials separate.
 Native transport requires the host-only `HONUA_AGENT_API_KEY`, a matching pinned
 `HONUA_AGENT_SERVER_BASE_URL`, and `HONUA_AGENT_RELEASE_ID`; missing signing/provider or membership
 bindings refuse native execution. An optional host-configured `HONUA_AGENT_GATEWAY_URL` and independent
@@ -357,7 +342,7 @@ returned target and use the copied revision exactly; stale context requires a ne
 than selecting another tab or silently refreshing the target.
 
 See [the interaction model](docs/design/unified-workspace-ux-implementation.md) and
-[ADR 0002](docs/adr/0002-realtime-studio-agent-workspace.md). Component/browser-layout checks do not
+[ADR 0003](docs/adr/0003-retire-embedded-studio-workspace.md). Component/browser-layout checks do not
 establish a complete installed native/model/publication journey or evaluator usability testing.
 
 The experimental Catalogs list/overview can be exposed with

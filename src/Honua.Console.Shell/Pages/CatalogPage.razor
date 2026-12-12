@@ -150,9 +150,9 @@
             <section class="console-state console-state-empty" aria-live="polite" data-catalog-maps-empty>
                 <p class="console-kicker">Maps</p>
                 <h2>No published maps in the catalog</h2>
-                <p>Saved Studio maps stay in Studio until a version is published to the catalog.</p>
+                <p>Publish a layer or hosted map from Publishing to make it available in the catalog.</p>
                 <div class="console-action-row">
-                    <a class="console-button-link" href="@Navigation.ToConsoleHref("/studio")">Open Studio maps</a>
+                    <a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/publishing")">Open Publishing</a>
                     @if (ActiveFilters.Count > 0)
                     {
                         <button type="button" class="console-button console-button-secondary" @onclick="ClearAllFiltersAsync">Clear filters</button>

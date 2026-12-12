@@ -96,28 +96,25 @@ public sealed class ConsoleEndToEndSmokeTests
             $"itemId={catalogItemId}"));
 
         // ---------------------------------------------------------------------------------------------
-        // Flow 2 — /studio hosts the current realtime editor rather than the retired builder.
+        // Flow 2 — /studio renders the ADR-0003 retirement notice pointing to Content & Publications.
         // ---------------------------------------------------------------------------------------------
         using (var studioContext = new Bunit.BunitContext())
         {
-            studioContext.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?> { ["Studio:EmbedJsStudio"] = "true" })
-                .Build());
             studioContext.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>()
                 .NavigateTo("/studio");
             var studioPage = studioContext.Render<StudioPage>();
-            Assert.Single(studioPage.FindAll("[data-studio-embed] [data-studio-mount]"));
-            Assert.Contains("Connecting", studioPage.Find("[data-studio-status]").TextContent, StringComparison.Ordinal);
-            Assert.Single(studioPage.FindAll("a[href='/studio/processes']"));
-            Assert.Empty(studioPage.FindAll("[data-authoring-contract], [data-legacy-studio-retired], [data-studio-unavailable]"));
-            Assert.Empty(studioPage.FindAll("[data-package-ref]"));
+            Assert.Single(studioPage.FindAll("[data-studio-retired]"));
+            Assert.Contains("Studio has been retired", studioPage.Markup, StringComparison.Ordinal);
+            Assert.Single(studioPage.FindAll("a[href='/catalog']"));
+            Assert.Single(studioPage.FindAll("a[href='/operate/publishing']"));
+            Assert.Empty(studioPage.FindAll("[data-studio-embed], [data-studio-mount]"));
         }
 
         steps.Add(new ConsoleEndToEndSmokeStep(
-            "studio-host-render",
+            "studio-retirement-render",
             "console",
-            "Verified /studio mounts the embedded realtime Studio host. JavaScript editor execution requires the installed browser journey.",
-            "host=embedded;browserExecuted=false"));
+            "Verified /studio renders the ADR-0003 retirement notice.",
+            "retired=true"));
 
         // ---------------------------------------------------------------------------------------------
         // Flow 3 — Operate surface against the live server. Seed a publication via the real publish POST,

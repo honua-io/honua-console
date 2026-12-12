@@ -1,4 +1,3 @@
-using Honua.Sdk.Studio.Content;
 using System.Text.Json.Serialization;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
@@ -28,20 +27,6 @@ public sealed class ServerFieldErrorMapper
 
     public ServerFieldErrorMapper(FieldKeyResolver? resolver = null) =>
         _resolve = resolver ?? ((locator, _) => locator);
-
-    public IReadOnlyList<ConsoleFieldError> Map(IEnumerable<StudioValidationDiagnostic>? diagnostics)
-    {
-        if (diagnostics is null)
-        {
-            return Array.Empty<ConsoleFieldError>();
-        }
-
-        return [.. diagnostics.Select(diagnostic => Create(
-            locator: diagnostic.Path,
-            code: diagnostic.Code,
-            severity: MapStudioSeverity(diagnostic.Severity),
-            message: diagnostic.Message))];
-    }
 
     public IReadOnlyList<ConsoleFieldError> Map(IEnumerable<HonuaFormValidationIssue>? issues)
     {
@@ -96,15 +81,6 @@ public sealed class ServerFieldErrorMapper
 
         return new ConsoleFieldError(fieldKey, code, severity, message, locator);
     }
-
-    private static ConsoleValidationSeverity MapStudioSeverity(StudioContentDiagnosticSeverity severity) => severity switch
-    {
-        StudioContentDiagnosticSeverity.Info => ConsoleValidationSeverity.Info,
-        StudioContentDiagnosticSeverity.Warning => ConsoleValidationSeverity.Warning,
-        StudioContentDiagnosticSeverity.Error => ConsoleValidationSeverity.Error,
-        StudioContentDiagnosticSeverity.Blocker => ConsoleValidationSeverity.Blocker,
-        _ => ConsoleValidationSeverity.Error,
-    };
 
     public static ConsoleValidationSeverity ParseSeverity(string? severity) =>
         severity?.Trim().ToLowerInvariant() switch
