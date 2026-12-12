@@ -22,7 +22,7 @@ function setup(overrides = {}) {
     const uploads = {capabilities:async()=>({maximumFileBytes:1024,chunkBytes:4,importAcceptanceSupported:false}),
         read:async()=>{calls.push('GET');return remote;},reconcile:async()=>{calls.push('GET');return remote;},
         create:async()=>{calls.push('create');return remote=structuredClone(receipt);},
-        appendChunk:async(ref,before,chunk)=>{calls.push('append');assert.equal(chunk.size,4);return remote={...before,version:2,acceptedBytes:4,chunkCount:1};},
+        appendChunk:async(ref,{original:before,chunk})=>{calls.push('append');assert.equal(chunk.size,4);return remote={...before,version:2,acceptedBytes:4,chunkCount:1};},
         seal:async(ref,before)=>{calls.push('seal');return remote={...before,version:3,state:'sealed',contentSha256:hash};},
         retainSource:async(ref,before)=>{calls.push('source');return remote={...before,version:4,sourceRetention:{bytes:4,sha256:hash,expiresAt:deadline}};},...overrides.uploads};
     const controller = new DatasetImportController({binding:{environmentId:'environment',principalId:'human',workspaceId:'workspace',targetId:'target',

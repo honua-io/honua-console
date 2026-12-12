@@ -89,7 +89,7 @@ test('DatasetImportUploadClient validates capabilities, chunks, and rejects HTTP
     const cap = await client.capabilities(REFERENCE);
     assert.equal(cap.importAcceptanceSupported, true);
     const created = await client.create(REFERENCE);
-    const appended = await client.appendChunk(REFERENCE, created, new Blob(['abc']));
+    const appended = await client.appendChunk(REFERENCE, { original: created, chunk: new Blob(['abc']) });
     assert.equal(appended.acceptedBytes, 3);
     assert.equal(await client.read(REFERENCE), null);
 });

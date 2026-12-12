@@ -22,7 +22,8 @@ function rotateRight(value, amount) {
     return (value >>> amount) | (value << (32 - amount));
 }
 
-function expandSchedule(words, block) {
+function expandSchedule(block) {
+    const words = new Uint32Array(64);
     const view = new DataView(block.buffer, block.byteOffset, block.byteLength);
     for (let i = 0; i < 16; i++) words[i] = view.getUint32(i * 4, false);
     for (let i = 16; i < 64; i++) {
@@ -32,10 +33,11 @@ function expandSchedule(words, block) {
         const s1 = rotateRight(w2, 17) ^ rotateRight(w2, 19) ^ (w2 >>> 10);
         words[i] = (words[i - 16] + s0 + words[i - 7] + s1) >>> 0;
     }
+    return words;
 }
 
-function compress(state, words, block) {
-    expandSchedule(words, block);
+function compress(state, block) {
+    const words = expandSchedule(block);
     let [a, b, c, d, e, f, g, h] = state;
     for (let i = 0; i < 64; i++) {
         const s1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
@@ -47,20 +49,21 @@ function compress(state, words, block) {
         h = g; g = f; f = e; e = (d + temp1) >>> 0;
         d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
     }
-    const delta = [a, b, c, d, e, f, g, h];
-    for (let i = 0; i < 8; i++) state[i] = (state[i] + delta[i]) >>> 0;
+    return new Uint32Array([
+        (state[0] + a) >>> 0, (state[1] + b) >>> 0, (state[2] + c) >>> 0, (state[3] + d) >>> 0,
+        (state[4] + e) >>> 0, (state[5] + f) >>> 0, (state[6] + g) >>> 0, (state[7] + h) >>> 0,
+    ]);
 }
 
 function createHasher() {
-    const state = new Uint32Array(SHA256_INIT);
-    const words = new Uint32Array(64);
+    let state = new Uint32Array(SHA256_INIT);
     const block = new Uint8Array(64);
     let buffered = 0;
     const consume = (bytes) => {
         let offset = 0;
         while (offset < bytes.length) {
             if (buffered === 0 && bytes.length - offset >= 64) {
-                compress(state, words, bytes.subarray(offset, offset + 64));
+                state = compress(state, bytes.subarray(offset, offset + 64));
                 offset += 64;
                 continue;
             }
@@ -69,7 +72,7 @@ function createHasher() {
             offset += count;
             buffered += count;
             if (buffered === 64) {
-                compress(state, words, block);
+                state = compress(state, block);
                 buffered = 0;
             }
         }

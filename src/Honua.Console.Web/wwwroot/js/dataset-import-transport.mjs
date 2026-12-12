@@ -220,7 +220,7 @@ export class DatasetImportUploadClient {
         return value;
     }
 
-    async appendChunk(reference, original, chunk, signal) {
+    async appendChunk(reference, { original, chunk }, signal) {
         const pinned = pinReference(reference);
         const session = captureUploadSession(original, pinned);
         const expected = Math.min(session.chunkBytes, session.totalBytes - session.acceptedBytes);
