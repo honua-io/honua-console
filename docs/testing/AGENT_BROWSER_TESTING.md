@@ -100,7 +100,8 @@ identified as such and cannot be recorded as a live release pass.
 
 `e2e/playwright/installed/` is release-gate row `journey-installed`: one operator's first day on a
 real installed stack. Given a stack URL and the stack's test operator, it signs in with the
-authenticator code and then:
+authenticator code (or, when `HONUA_GATE_OPERATOR_TOTP_SECRET` is unset, through an external
+identity provider that asks for no second factor) and then:
 
 - imports a GeoJSON, a shapefile and a GeoPackage and reads each import report;
 - publishes the GeoJSON table, builds a Studio map from it, colours it by category in the map
@@ -116,8 +117,10 @@ named `gate_<run>` or `gate-<run>`, and a failed run still removes what it can. 
 check count and the Console version reported on the Support page.
 
 The **Console E2E** workflow runs it on manual dispatch with a `stack_url` input. Configure the
-`HONUA_GATE_OPERATOR_USERNAME`, `HONUA_GATE_OPERATOR_PASSWORD` and
-`HONUA_GATE_OPERATOR_TOTP_SECRET` secrets with the stack's test operator first. The run uploads
+`HONUA_GATE_OPERATOR_USERNAME` and `HONUA_GATE_OPERATOR_PASSWORD` secrets with the stack's test
+operator first, and `HONUA_GATE_OPERATOR_TOTP_SECRET` when its sign-in asks for an authenticator code.
+With `HONUA_GATE_IDP_ORIGIN` set, the journey types the credentials only on a sign-in page served
+from that origin; without an authenticator secret it refuses to run unless that origin is set. The run uploads
 only the receipt: no traces, videos or screenshots, because the journey types the password and
 holds an API key.
 
