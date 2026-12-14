@@ -60,6 +60,13 @@ async function freshTotpCode(secret: string): Promise<string> {
   return totpCode(secret);
 }
 
+// Credentials are typed only while the current page is on the expected identity provider.
+function requireIdentityProvider(page: Page, operator: InstalledOperator): void {
+  if (operator.identityProvider && new URL(page.url()).origin !== operator.identityProvider) {
+    throw new Error('the sign-in page is not on the expected identity provider');
+  }
+}
+
 // Signs in through the stack's hosted sign-in page: username, password, then the authenticator code
 // when the operator has one.
 export async function signIn(page: Page, consoleUrl: string, operator: InstalledOperator): Promise<void> {
@@ -70,16 +77,22 @@ export async function signIn(page: Page, consoleUrl: string, operator: Installed
     await page.waitForURL(url => url.origin === identityProvider, { timeout: 60_000 });
   }
   const username = page.locator('input[name="username"]:visible, input[type="email"]:visible').first();
+  await username.waitFor();
+  requireIdentityProvider(page, operator);
   await username.fill(operator.username);
   const password = page.locator('input[name="password"]:visible, input[type="password"]:visible').first();
   if (!await password.isVisible()) {
     await page.getByRole('button', { name: /next|continue|sign in/i }).first().click();
   }
+  await password.waitFor();
+  requireIdentityProvider(page, operator);
   await password.fill(operator.password);
+  requireIdentityProvider(page, operator);
   await password.press('Enter');
   if (operator.totpSecret) {
     const code = page.locator('input[name*="code" i]:visible, input[autocomplete="one-time-code"]:visible').first();
     await code.waitFor();
+    requireIdentityProvider(page, operator);
     await code.fill(await freshTotpCode(operator.totpSecret));
     await code.press('Enter');
   }
