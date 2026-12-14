@@ -2,11 +2,12 @@ import { createHmac } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 
 // The stack-created test operator. Credentials come from the environment only and are never logged,
-// attached or written to the receipt.
+// attached or written to the receipt. A stack that signs in through an external identity provider
+// without a second factor has no authenticator secret.
 export interface InstalledOperator {
   readonly username: string;
   readonly password: string;
-  readonly totpSecret: string;
+  readonly totpSecret: string | null;
 }
 
 export function installedOperator(): InstalledOperator {
@@ -18,7 +19,7 @@ export function installedOperator(): InstalledOperator {
   return {
     username: read('HONUA_GATE_OPERATOR_USERNAME'),
     password: read('HONUA_GATE_OPERATOR_PASSWORD'),
-    totpSecret: read('HONUA_GATE_OPERATOR_TOTP_SECRET'),
+    totpSecret: process.env.HONUA_GATE_OPERATOR_TOTP_SECRET?.trim() || null,
   };
 }
 
@@ -52,7 +53,8 @@ async function freshTotpCode(secret: string): Promise<string> {
   return totpCode(secret);
 }
 
-// Signs in through the stack's hosted sign-in page: username, password, then the authenticator code.
+// Signs in through the stack's hosted sign-in page: username, password, then the authenticator code
+// when the operator has one.
 export async function signIn(page: Page, consoleUrl: string, operator: InstalledOperator): Promise<void> {
   await page.goto(consoleUrl);
   await page.getByRole('button', { name: /continue with|sign in/i }).first().click();
@@ -64,10 +66,12 @@ export async function signIn(page: Page, consoleUrl: string, operator: Installed
   }
   await password.fill(operator.password);
   await password.press('Enter');
-  const code = page.locator('input[name*="code" i]:visible, input[autocomplete="one-time-code"]:visible').first();
-  await code.waitFor();
-  await code.fill(await freshTotpCode(operator.totpSecret));
-  await code.press('Enter');
+  if (operator.totpSecret) {
+    const code = page.locator('input[name*="code" i]:visible, input[autocomplete="one-time-code"]:visible').first();
+    await code.waitFor();
+    await code.fill(await freshTotpCode(operator.totpSecret));
+    await code.press('Enter');
+  }
   await page.waitForURL(url => url.href.startsWith(consoleUrl), { timeout: 90_000 });
   await expect(page.locator('.console-shell')).toBeVisible();
 }

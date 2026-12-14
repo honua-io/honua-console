@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { sweepLeftovers } from './cleanup';
-import { signOut } from './operator';
+import { installedOperator, signOut } from './operator';
 import { watchStackHealth } from './stack-checks';
 import {
   approveProposal, buildStudioMap, deleteEverything, fetchTiles, importFixtures, mintAgentKey, publishSites,
@@ -11,7 +11,9 @@ import {
 
 // journey-installed: one operator's first day on a real installed stack, recorded in journey-installed.json.
 const receiptPath = path.resolve(process.env.HONUA_GATE_RECEIPT_PATH ?? 'journey-installed.json');
-const signInStep = 'sign in with an authenticator code';
+const signInStep = installedOperator().totpSecret
+  ? 'sign in with an authenticator code'
+  : 'sign in through the identity provider';
 const cleanUpStep = 'delete everything the journey made';
 const healthStep = 'zero console errors and failed network calls';
 

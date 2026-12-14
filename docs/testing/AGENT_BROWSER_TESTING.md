@@ -100,7 +100,8 @@ identified as such and cannot be recorded as a live release pass.
 
 `e2e/playwright/installed/` is release-gate row `journey-installed`: one operator's first day on a
 real installed stack. Given a stack URL and the stack's test operator, it signs in with the
-authenticator code and then:
+authenticator code (or, when `HONUA_GATE_OPERATOR_TOTP_SECRET` is unset, through an external
+identity provider that asks for no second factor) and then:
 
 - imports a GeoJSON, a shapefile and a GeoPackage and reads each import report;
 - publishes the GeoJSON table, builds a Studio map from it, colours it by category in the map
