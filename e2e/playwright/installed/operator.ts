@@ -18,11 +18,17 @@ export function installedOperator(): InstalledOperator {
     if (!value) throw new Error(`${name} is required: the installed journey signs in as the stack's test operator.`);
     return value;
   };
+  const totpSecret = authenticatorSecret();
+  const identityProvider = process.env.HONUA_GATE_IDP_ORIGIN?.trim() || null;
+  // Without a second factor the password alone signs in, so it goes only to a pinned https identity provider.
+  if (!totpSecret && !identityProvider?.startsWith('https://')) {
+    throw new Error('HONUA_GATE_IDP_ORIGIN (https) is required when the operator has no authenticator secret.');
+  }
   return {
     username: read('HONUA_GATE_OPERATOR_USERNAME'),
     password: read('HONUA_GATE_OPERATOR_PASSWORD'),
-    totpSecret: authenticatorSecret(),
-    identityProvider: process.env.HONUA_GATE_IDP_ORIGIN?.trim() || null,
+    totpSecret,
+    identityProvider,
   };
 }
 
