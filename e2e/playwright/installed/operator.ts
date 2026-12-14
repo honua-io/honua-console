@@ -19,8 +19,12 @@ export function installedOperator(): InstalledOperator {
   return {
     username: read('HONUA_GATE_OPERATOR_USERNAME'),
     password: read('HONUA_GATE_OPERATOR_PASSWORD'),
-    totpSecret: process.env.HONUA_GATE_OPERATOR_TOTP_SECRET?.trim() || null,
+    totpSecret: authenticatorSecret(),
   };
+}
+
+export function authenticatorSecret(): string | null {
+  return process.env.HONUA_GATE_OPERATOR_TOTP_SECRET?.trim() || null;
 }
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';

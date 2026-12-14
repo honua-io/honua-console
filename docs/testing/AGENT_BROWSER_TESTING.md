@@ -117,8 +117,8 @@ named `gate_<run>` or `gate-<run>`, and a failed run still removes what it can. 
 check count and the Console version reported on the Support page.
 
 The **Console E2E** workflow runs it on manual dispatch with a `stack_url` input. Configure the
-`HONUA_GATE_OPERATOR_USERNAME`, `HONUA_GATE_OPERATOR_PASSWORD` and
-`HONUA_GATE_OPERATOR_TOTP_SECRET` secrets with the stack's test operator first. The run uploads
+`HONUA_GATE_OPERATOR_USERNAME` and `HONUA_GATE_OPERATOR_PASSWORD` secrets with the stack's test
+operator first, and `HONUA_GATE_OPERATOR_TOTP_SECRET` when its sign-in asks for an authenticator code. The run uploads
 only the receipt: no traces, videos or screenshots, because the journey types the password and
 holds an API key.
 
