@@ -118,7 +118,9 @@ check count and the Console version reported on the Support page.
 
 The **Console E2E** workflow runs it on manual dispatch with a `stack_url` input. Configure the
 `HONUA_GATE_OPERATOR_USERNAME` and `HONUA_GATE_OPERATOR_PASSWORD` secrets with the stack's test
-operator first, and `HONUA_GATE_OPERATOR_TOTP_SECRET` when its sign-in asks for an authenticator code. The run uploads
+operator first, and `HONUA_GATE_OPERATOR_TOTP_SECRET` when its sign-in asks for an authenticator code.
+With `HONUA_GATE_IDP_ORIGIN` set, the journey types the credentials only on a sign-in page served
+from that origin. The run uploads
 only the receipt: no traces, videos or screenshots, because the journey types the password and
 holds an API key.
 

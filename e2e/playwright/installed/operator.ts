@@ -8,6 +8,8 @@ export interface InstalledOperator {
   readonly username: string;
   readonly password: string;
   readonly totpSecret: string | null;
+  // When set, the credentials are typed only on a sign-in page served from this origin.
+  readonly identityProvider: string | null;
 }
 
 export function installedOperator(): InstalledOperator {
@@ -20,6 +22,7 @@ export function installedOperator(): InstalledOperator {
     username: read('HONUA_GATE_OPERATOR_USERNAME'),
     password: read('HONUA_GATE_OPERATOR_PASSWORD'),
     totpSecret: authenticatorSecret(),
+    identityProvider: process.env.HONUA_GATE_IDP_ORIGIN?.trim() || null,
   };
 }
 
@@ -62,6 +65,10 @@ async function freshTotpCode(secret: string): Promise<string> {
 export async function signIn(page: Page, consoleUrl: string, operator: InstalledOperator): Promise<void> {
   await page.goto(consoleUrl);
   await page.getByRole('button', { name: /continue with|sign in/i }).first().click();
+  const identityProvider = operator.identityProvider;
+  if (identityProvider) {
+    await page.waitForURL(url => url.origin === identityProvider, { timeout: 60_000 });
+  }
   const username = page.locator('input[name="username"]:visible, input[type="email"]:visible').first();
   await username.fill(operator.username);
   const password = page.locator('input[name="password"]:visible, input[type="password"]:visible').first();
