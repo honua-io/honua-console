@@ -142,14 +142,6 @@ public sealed class ResourceFirstPublishFlowTests
     // ----------------------------------------------------------------- mapping authority
 
     [Fact]
-    public void ProtocolCatalog_DefaultEnabled_IsFeatureServerMapServerStac()
-    {
-        Assert.Equal(
-            new[] { "FeatureServer", "MapServer", "Stac" },
-            PublishProtocolCatalog.DefaultEnabled.ToArray());
-    }
-
-    [Fact]
     public void PlanPublications_MapsEachEnabledProtocolToAPublicationWithRoute()
     {
         var plans = PublishProtocolCatalog.PlanPublications(
@@ -166,12 +158,14 @@ public sealed class ResourceFirstPublishFlowTests
     }
 
     [Fact]
-    public void PlanPublications_SkipsUnknownProtocols_NeverFabricates()
+    public void PlanPublications_KeepsUncataloguedProtocols_WithOnlyTheirKnownRoutes()
     {
-        var plans = PublishProtocolCatalog.PlanPublications("svc", ["FeatureServer", "NotAProtocol"]);
+        var plans = PublishProtocolCatalog.PlanPublications("svc", ["NotAProtocol", "VectorTileServer", "FeatureServer"]);
 
-        Assert.Single(plans);
-        Assert.Equal("FeatureServer", plans[0].ProtocolId);
+        Assert.Equal(["FeatureServer", "NotAProtocol", "VectorTileServer"], plans.Select(plan => plan.ProtocolId));
+        Assert.Equal("NotAProtocol", plans[1].Label);
+        Assert.Null(plans[1].Route);
+        Assert.Equal("/rest/services/svc/VectorTileServer", plans[2].Route);
     }
 
     [Theory]
@@ -296,12 +290,12 @@ public sealed class ResourceFirstPublishFlowTests
     // ----------------------------------------------------------------- protocol picker
 
     [Fact]
-    public void Picker_RendersDefaultEnabledAndPublicationPreview()
+    public void Picker_RendersEnabledProtocolsAndPublicationPreview()
     {
         using var ctx = NewContext();
 
         var cut = ctx.Render<PublishProtocolPicker>(p => p
-            .Add(c => c.Enabled, PublishProtocolCatalog.DefaultEnabled)
+            .Add(c => c.Enabled, new[] { "FeatureServer", "MapServer", "Stac" })
             .Add(c => c.ServiceName, "city/parcels"));
 
         Assert.Contains("data-publication-preview", cut.Markup, StringComparison.Ordinal);
@@ -324,6 +318,39 @@ public sealed class ResourceFirstPublishFlowTests
 
         Assert.NotNull(raised);
         Assert.Equal(new[] { "FeatureServer", "Wms" }, raised!.ToArray());
+    }
+
+    [Fact]
+    public void Picker_TogglingAProtocol_KeepsTheProtocolsTheCatalogLacks()
+    {
+        using var ctx = NewContext();
+        IReadOnlyCollection<string>? raised = null;
+
+        var cut = ctx.Render<PublishProtocolPicker>(p => p
+            .Add(c => c.Enabled, new[] { "FeatureServer", "Grpc", "FutureProtocol" })
+            .Add(c => c.EnabledChanged, set => raised = set));
+
+        cut.Find("input[data-protocol='Wms']").Change(true);
+
+        Assert.Equal(["FeatureServer", "Wms", "FutureProtocol", "Grpc"], raised);
+    }
+
+    [Fact]
+    public void Picker_AnUncataloguedProtocolTurnedOff_CanBeTurnedBackOn()
+    {
+        using var ctx = NewContext();
+        IReadOnlyCollection<string>? raised = null;
+
+        var cut = ctx.Render<PublishProtocolPicker>(p => p
+            .Add(c => c.Enabled, new[] { "FeatureServer" })
+            .Add(c => c.Current, new[] { "FeatureServer", "Grpc" })
+            .Add(c => c.EnabledChanged, set => raised = set));
+
+        var grpc = cut.Find("[data-protocol-group='other'] input[data-protocol='Grpc']");
+        Assert.False(grpc.HasAttribute("checked"));
+        grpc.Change(true);
+
+        Assert.Equal(["FeatureServer", "Grpc"], raised);
     }
 
     // ----------------------------------------------------------------- flow host
@@ -466,6 +493,40 @@ public sealed class ResourceFirstPublishFlowTests
         Assert.Single(cut.FindAll("[data-step-body='AddData']"));
         Assert.Contains("Forbidden by honua-server.", cut.Find("[data-flow-missing-binding]").TextContent, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Flow_StyleLinkWithoutEdits_KeepsEveryEnabledProtocol()
+    {
+        using var ctx = NewContext();
+        var services = BindSettings(ctx, ParcelsSettings with { EnabledProtocols = ServerDefaultProtocols });
+
+        var cut = ApplyFromStyleLink(ctx);
+
+        Assert.Equal(ServerDefaultProtocols, services.Settings.EnabledProtocols);
+        Assert.Null(services.LastProtocols);
+        Assert.Equal(ServerDefaultProtocols.Length, cut.FindAll("[data-protocol-result][data-state='succeeded']").Count);
+        Assert.Single(cut.FindAll("[data-go-live-done]"));
+    }
+
+    [Fact]
+    public void Flow_ServiceWithOnlyAnUncataloguedProtocol_StartsWithThatProtocolAlone()
+    {
+        using var ctx = NewContext();
+        RegisterExistingResource(ctx);
+        BindSettings(ctx, ParcelsSettings with { EnabledProtocols = ["Grpc"] });
+
+        var cut = ctx.Render<DataToPublishFlow>(p => p
+            .Add(c => c.InitialResource, "rsc_parcels")
+            .Add(c => c.InitialStep, "publish"));
+
+        Assert.Equal("Grpc", Assert.Single(cut.FindAll("[data-protocol][checked]")).GetAttribute("data-protocol"));
+    }
+
+    private static readonly string[] ServerDefaultProtocols =
+    [
+        "FeatureServer", "MapServer", "VectorTileServer", "OgcFeatures", "OGC-API-Maps", "OGC-API-Tiles",
+        "Wms", "Wfs20", "Wmts", "OData", "Stac", "Grpc",
+    ];
 
     private static ServiceSettingsView ParcelsSettings { get; } =
         new() { Bound = true, ServiceName = "parcels", EnabledProtocols = ["FeatureServer", "MapServer"] };

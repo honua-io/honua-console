@@ -14,14 +14,20 @@
             <div class="publish-protocol-picker__options">
                 @foreach (var protocol in PublishProtocolCatalog.InGroup(key))
                 {
-                    <label class="publish-protocol-picker__option">
-                        <input type="checkbox"
-                               data-protocol="@protocol.Id"
-                               checked="@Enabled.Contains(protocol.Id)"
-                               @onchange="args => Toggle(protocol.Id, args)" />
-                        <span class="publish-protocol-picker__option-label">@protocol.Label</span>
-                        <small class="console-muted">@protocol.Hint</small>
-                    </label>
+                    @Option(protocol.Id, protocol.Label, protocol.Hint)
+                }
+            </div>
+        </fieldset>
+    }
+
+    @if (OtherProtocols is { Count: > 0 } others)
+    {
+        <fieldset class="publish-protocol-picker__group" data-protocol-group="other">
+            <legend>Other protocols</legend>
+            <div class="publish-protocol-picker__options">
+                @foreach (var protocolId in others)
+                {
+                    @Option(protocolId, protocolId, "enabled on this service")
                 }
             </div>
         </fieldset>
@@ -51,14 +57,30 @@
 </div>
 
 @code {
+    [Parameter, EditorRequired]
+    public IReadOnlyCollection<string> Enabled { get; set; } = [];
+
+    // What the service serves now, so a protocol the catalog does not describe can be turned back on.
     [Parameter]
-    public IReadOnlyCollection<string> Enabled { get; set; } = PublishProtocolCatalog.DefaultEnabled;
+    public IReadOnlyCollection<string> Current { get; set; } = [];
 
     [Parameter]
     public EventCallback<IReadOnlyCollection<string>> EnabledChanged { get; set; }
 
     [Parameter]
     public string ServiceName { get; set; } = "service";
+
+    private IReadOnlyList<string> OtherProtocols => PublishProtocolCatalog.NotInCatalog(Current.Concat(Enabled));
+
+    private RenderFragment Option(string protocolId, string label, string hint) =>
+        @<label class="publish-protocol-picker__option">
+            <input type="checkbox"
+                   data-protocol="@protocolId"
+                   checked="@Enabled.Contains(protocolId)"
+                   @onchange="args => Toggle(protocolId, args)" />
+            <span class="publish-protocol-picker__option-label">@label</span>
+            <small class="console-muted">@hint</small>
+        </label>;
 
     private async Task Toggle(string protocolId, ChangeEventArgs args)
     {
@@ -73,15 +95,9 @@
             next.Remove(protocolId);
         }
 
-        // Preserve catalog order so the publication preview is stable regardless of click order.
-        var ordered = PublishProtocolCatalog.All
-            .Where(descriptor => next.Contains(descriptor.Id))
-            .Select(descriptor => descriptor.Id)
-            .ToArray();
-
         if (EnabledChanged.HasDelegate)
         {
-            await EnabledChanged.InvokeAsync(ordered);
+            await EnabledChanged.InvokeAsync(PublishProtocolCatalog.InDisplayOrder(next));
         }
     }
 }

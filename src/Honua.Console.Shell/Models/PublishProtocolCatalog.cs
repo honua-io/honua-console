@@ -45,13 +45,6 @@ public static class PublishProtocolCatalog
     private static readonly IReadOnlyDictionary<string, ProtocolDescriptor> ById =
         All.ToDictionary(descriptor => descriptor.Id, StringComparer.Ordinal);
 
-    public static IReadOnlyList<string> DefaultEnabled { get; } =
-    [
-        Protocols.FeatureServer,
-        Protocols.MapServer,
-        Protocols.Stac,
-    ];
-
     public static ProtocolDescriptor? Find(string protocolId) =>
         protocolId is not null && ById.TryGetValue(protocolId, out var descriptor) ? descriptor : null;
 
@@ -121,19 +114,32 @@ public static class PublishProtocolCatalog
         string serviceSlot,
         IEnumerable<string> enabledProtocols)
     {
-        ArgumentNullException.ThrowIfNull(enabledProtocols);
-        var enabled = enabledProtocols.ToHashSet(StringComparer.Ordinal);
         var serviceName = ServiceNameFor(serviceSlot);
 
-        return All
-            .Where(descriptor => enabled.Contains(descriptor.Id))
-            .Select(descriptor => new PublishProtocolPlan(
-                descriptor.Id,
-                descriptor.ServiceType,
-                descriptor.Label,
-                HonuaServedRoutes.CatalogPathFor(serviceName, descriptor.Id)))
+        return InDisplayOrder(enabledProtocols)
+            .Select(id => (Id: id, Descriptor: Find(id)))
+            .Select(protocol => new PublishProtocolPlan(
+                protocol.Id,
+                protocol.Descriptor?.ServiceType,
+                protocol.Descriptor?.Label ?? protocol.Id,
+                HonuaServedRoutes.PathFor(serviceName, protocol.Id)))
             .ToArray();
     }
+
+    public static IReadOnlyList<string> InDisplayOrder(IEnumerable<string> protocolIds)
+    {
+        ArgumentNullException.ThrowIfNull(protocolIds);
+        var ids = protocolIds.ToHashSet(StringComparer.Ordinal);
+        return [.. All.Select(descriptor => descriptor.Id).Where(ids.Contains), .. NotInCatalog(ids)];
+    }
+
+    // honua-server can enable protocols this catalog does not describe; they are served all the same.
+    public static IReadOnlyList<string> NotInCatalog(IEnumerable<string> protocolIds) =>
+        protocolIds
+            .Where(id => Find(id) is null)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
 
     public static string ServiceNameFor(string serviceSlot) =>
         string.IsNullOrWhiteSpace(serviceSlot) ? "service" : serviceSlot.Trim().Trim('/');
@@ -141,6 +147,6 @@ public static class PublishProtocolCatalog
 
 public sealed record PublishProtocolPlan(
     string ProtocolId,
-    string ServiceType,
+    string? ServiceType,
     string Label,
-    string Route);
+    string? Route);

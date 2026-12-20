@@ -18,16 +18,29 @@ public sealed class GoLivePublisher(IServiceConfigurationOperation serviceConfig
             return new GoLiveAttempt(current, Outcome: null);
         }
 
-        var protocols = await EnableProtocolsAsync(intent.ServiceName, intent.Plans, cancellationToken)
-            .ConfigureAwait(false);
+        var protocols = await ApplyProtocolsAsync(intent, cancellationToken).ConfigureAwait(false);
         var visibility = await ApplyVisibilityAsync(intent, cancellationToken).ConfigureAwait(false);
-        var outcome = new GoLiveOutcome(protocols, visibility, intent.LayerEnabled ? LayerEnabled : LayerDisabled);
+        var outcome = new GoLiveOutcome(
+            ResultsFor(intent.Plans, protocols, enabled => enabled ? Live : NotEnabled),
+            ResultsFor(intent.TurningOff, protocols, enabled => enabled ? StillEnabled : TurnedOff),
+            visibility,
+            intent.LayerEnabled ? LayerEnabled : LayerDisabled);
         var updated = await serviceConfiguration.GetSettingsAsync(intent.ServiceName, cancellationToken)
             .ConfigureAwait(false);
         return new GoLiveAttempt(updated, outcome);
     }
 
     private static readonly GoLiveStepResult VisibilityUnchanged = new(true, "Unchanged", null);
+
+    private static readonly GoLiveStepResult Live = new(true, "Live", null);
+
+    private static readonly GoLiveStepResult NotEnabled = new(
+        false, "Not enabled", "honua-server did not list this protocol as enabled after the update.");
+
+    private static readonly GoLiveStepResult TurnedOff = new(true, "Turned off", "This service no longer serves it.");
+
+    private static readonly GoLiveStepResult StillEnabled = new(
+        false, "Still enabled", "honua-server still lists this protocol as enabled after the update.");
 
     private static readonly GoLiveStepResult LayerEnabled = new(true, "Enabled", null);
 
@@ -38,32 +51,36 @@ public sealed class GoLivePublisher(IServiceConfigurationOperation serviceConfig
         "Disabled",
         "This layer is disabled on honua-server, so it does not serve. Enable it in the service settings.");
 
-    private async Task<IReadOnlyList<GoLiveProtocolResult>> EnableProtocolsAsync(
-        string serviceName,
-        IReadOnlyList<PublishProtocolPlan> plans,
-        CancellationToken cancellationToken)
+    private async Task<ServiceConfigurationResult> ApplyProtocolsAsync(GoLiveIntent intent, CancellationToken cancellationToken)
     {
-        var updated = await serviceConfiguration.UpdateProtocolsAsync(
-            new ServiceProtocolsCommand
-            {
-                ServiceName = serviceName,
-                EnabledProtocols = plans.Select(plan => plan.ProtocolId).ToArray(),
-            },
-            cancellationToken).ConfigureAwait(false);
-        return plans.Select(plan => new GoLiveProtocolResult(plan, ProtocolResult(plan, updated))).ToArray();
-    }
-
-    private static GoLiveStepResult ProtocolResult(PublishProtocolPlan plan, ServiceConfigurationResult updated)
-    {
-        if (!updated.Succeeded)
+        if (!intent.ChangesProtocols)
         {
-            return ToStepResult(updated);
+            return new ServiceConfigurationResult
+            {
+                Succeeded = true,
+                State = "Unchanged",
+                EnabledProtocols = intent.ReviewedSettings.EnabledProtocols,
+            };
         }
 
-        return updated.EnabledProtocols.Contains(plan.ProtocolId, StringComparer.Ordinal)
-            ? new GoLiveStepResult(true, "Live", null)
-            : new GoLiveStepResult(false, "Not enabled", "honua-server did not list this protocol as enabled after the update.");
+        return await serviceConfiguration.UpdateProtocolsAsync(
+            new ServiceProtocolsCommand
+            {
+                ServiceName = intent.ServiceName,
+                EnabledProtocols = intent.Plans.Select(plan => plan.ProtocolId).ToArray(),
+            },
+            cancellationToken).ConfigureAwait(false);
     }
+
+    private static GoLiveProtocolResult[] ResultsFor(
+        IReadOnlyList<PublishProtocolPlan> plans,
+        ServiceConfigurationResult updated,
+        Func<bool, GoLiveStepResult> whenEnabled) =>
+        plans.Select(plan => new GoLiveProtocolResult(
+            plan,
+            updated.Succeeded
+                ? whenEnabled(updated.EnabledProtocols.Contains(plan.ProtocolId, StringComparer.Ordinal))
+                : ToStepResult(updated))).ToArray();
 
     private async Task<GoLiveStepResult> ApplyVisibilityAsync(GoLiveIntent intent, CancellationToken cancellationToken)
     {

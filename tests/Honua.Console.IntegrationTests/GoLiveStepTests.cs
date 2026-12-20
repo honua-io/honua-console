@@ -16,7 +16,7 @@ public sealed class GoLiveStepTests
         using var ctx = NewContext();
         var services = Bind(ctx, new RecordingServiceConfiguration(Settings));
 
-        var cut = ApplyGoLive(ctx, PublishVisibility.Public);
+        var cut = ApplyGoLive(ctx, FlowEnablingOgcFeatures(PublishVisibility.Public));
 
         Assert.Equal(ServiceName, services.LastProtocols?.ServiceName);
         Assert.Equal(["FeatureServer", "OgcFeatures"], services.LastProtocols?.EnabledProtocols);
@@ -38,14 +38,91 @@ public sealed class GoLiveStepTests
         using var ctx = NewContext();
         var services = Bind(ctx, new RecordingServiceConfiguration(RestrictedSettings));
 
-        var cut = ApplyGoLive(ctx, visibility, RestrictedSettings);
+        var cut = ApplyGoLive(ctx, Flow(visibility, RestrictedSettings));
 
         var sent = Assert.IsType<ServiceAccessPolicyCommand>(services.LastAccessPolicy);
         Assert.Equal(anonymous, sent.AllowAnonymous);
         Assert.Equal(roles, sent.AllowedRoles);
         Assert.Null(sent.AllowedWriteRoles);
         Assert.Null(sent.AllowAnonymousWrite);
+        Assert.Null(services.LastProtocols);
         Assert.True(cut.Find("input[value='Keep']").HasAttribute("checked"));
+    }
+
+    [Fact]
+    public void Apply_WithoutChanges_SendsNoUpdatesAndShowsTheCurrentRoutes()
+    {
+        using var ctx = NewContext();
+        var settings = RestrictedSettings with { EnabledProtocols = ["FeatureServer", "VectorTileServer", "Grpc"] };
+        var services = Bind(ctx, new RecordingServiceConfiguration(settings));
+        var cut = RenderGoLive(ctx, Flow(visibility: null, settings));
+        Assert.Single(cut.FindAll("[data-no-changes]"));
+
+        cut.Find("[data-go-live-apply]").Click();
+
+        Assert.Null(services.LastProtocols);
+        Assert.Null(services.LastAccessPolicy);
+        Assert.Equal(
+            ["/rest/services/parcels/FeatureServer", "/rest/services/parcels/VectorTileServer"],
+            cut.FindAll("[data-live-route]").Select(route => route.TextContent));
+        Assert.Contains("No single service URL", cut.Find("[data-protocol-result='Grpc']").TextContent, StringComparison.Ordinal);
+        Assert.Single(cut.FindAll("[data-go-live-done]"));
+    }
+
+    [Fact]
+    public void Apply_ProtocolChange_ListsTheChangeAndKeepsEveryOtherEnabledProtocol()
+    {
+        using var ctx = NewContext();
+        var settings = Settings with { EnabledProtocols = ["FeatureServer", "MapServer", "Grpc", "FutureProtocol"] };
+        var services = Bind(ctx, new RecordingServiceConfiguration(settings));
+        var flow = Flow(visibility: null, settings);
+        flow.EnabledProtocols = ["FeatureServer", "Wms", "Grpc", "FutureProtocol"];
+        var cut = RenderGoLive(ctx, flow);
+        Assert.Contains("WMS", cut.Find("[data-protocols-turning-on]").TextContent, StringComparison.Ordinal);
+        Assert.Contains("MapServer", cut.Find("[data-protocols-turning-off]").TextContent, StringComparison.Ordinal);
+
+        cut.Find("[data-go-live-apply]").Click();
+
+        Assert.Equal(["FeatureServer", "Wms", "FutureProtocol", "Grpc"], services.LastProtocols?.EnabledProtocols);
+        Assert.Null(services.LastAccessPolicy);
+        Assert.Contains("Turned off", cut.Find("[data-protocol-result='MapServer']").TextContent, StringComparison.Ordinal);
+        Assert.Single(cut.FindAll("[data-no-changes]"));
+    }
+
+    [Fact]
+    public void Apply_ProtocolTheServerKeptEnabled_IsNotReportedAsTurnedOff()
+    {
+        using var ctx = NewContext();
+        var settings = Settings with { EnabledProtocols = ["FeatureServer", "MapServer"] };
+        Bind(ctx, new RecordingServiceConfiguration(settings) { EnabledAfterUpdate = ["FeatureServer", "MapServer"] });
+        var flow = Flow(visibility: null, settings);
+        flow.EnabledProtocols = ["FeatureServer"];
+        var cut = RenderGoLive(ctx, flow);
+
+        cut.Find("[data-go-live-apply]").Click();
+
+        var mapServer = cut.Find("[data-protocol-result='MapServer']");
+        Assert.Equal("failed", mapServer.GetAttribute("data-state"));
+        Assert.Contains("Still enabled", mapServer.TextContent, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("[data-go-live-done]"));
+    }
+
+    [Fact]
+    public void Apply_AfterAnotherReview_KeepsProtocolsChangedElsewhere()
+    {
+        using var ctx = NewContext();
+        var reviewed = Settings with { EnabledProtocols = ["FeatureServer", "MapServer"] };
+        var services = Bind(ctx, new RecordingServiceConfiguration(reviewed));
+        var flow = Flow(visibility: null, reviewed);
+        flow.EnabledProtocols = ["FeatureServer", "Wms"];
+        var cut = RenderGoLive(ctx, flow);
+        services.Settings = reviewed with { EnabledProtocols = ["FeatureServer", "MapServer", "Grpc"] };
+
+        cut.Find("[data-go-live-apply]").Click();
+        Assert.Null(services.LastProtocols);
+        cut.Find("[data-go-live-apply]").Click();
+
+        Assert.Equal(["FeatureServer", "Wms", "Grpc"], services.LastProtocols?.EnabledProtocols);
     }
 
     public static TheoryData<ServiceSettingsView, string> CurrentAccess => new()
@@ -109,7 +186,7 @@ public sealed class GoLiveStepTests
     {
         using var ctx = NewContext();
         var services = Bind(ctx, new RecordingServiceConfiguration(Settings));
-        var cut = RenderGoLive(ctx, Flow(PublishVisibility.Public));
+        var cut = RenderGoLive(ctx, FlowEnablingOgcFeatures(PublishVisibility.Public));
         services.Settings = RestrictedSettings;
 
         cut.Find("[data-go-live-apply]").Click();
@@ -130,7 +207,7 @@ public sealed class GoLiveStepTests
     {
         using var ctx = NewContext();
         var services = Bind(ctx, new RecordingServiceConfiguration(Settings));
-        var cut = RenderGoLive(ctx, Flow(PublishVisibility.Public));
+        var cut = RenderGoLive(ctx, FlowEnablingOgcFeatures(PublishVisibility.Public));
         services.Settings = ServiceSettingsView.Unbound(ServiceName, "Forbidden by honua-server.");
 
         cut.Find("[data-go-live-apply]").Click();
@@ -147,7 +224,7 @@ public sealed class GoLiveStepTests
         using var ctx = NewContext();
         Bind(ctx, new RecordingServiceConfiguration(Settings) { EnabledAfterUpdate = ["FeatureServer"] });
 
-        var cut = ApplyGoLive(ctx, PublishVisibility.Org);
+        var cut = ApplyGoLive(ctx, FlowEnablingOgcFeatures(PublishVisibility.Org));
 
         Assert.Equal("succeeded", cut.Find("[data-protocol-result='FeatureServer']").GetAttribute("data-state"));
         var ogc = cut.Find("[data-protocol-result='OgcFeatures']");
@@ -163,7 +240,7 @@ public sealed class GoLiveStepTests
         using var ctx = NewContext();
         Bind(ctx, new RecordingServiceConfiguration(Settings) { ProtocolsResult = Rejected("Invalid protocol(s): OgcFeatures.") });
 
-        var cut = ApplyGoLive(ctx, PublishVisibility.Org);
+        var cut = ApplyGoLive(ctx, FlowEnablingOgcFeatures(PublishVisibility.Org));
 
         Assert.All(cut.FindAll("[data-protocol-result]"), row =>
         {
@@ -181,7 +258,7 @@ public sealed class GoLiveStepTests
         using var ctx = NewContext();
         Bind(ctx, new RecordingServiceConfiguration(Settings) { AccessPolicyResult = Rejected("Service 'parcels' not found.") });
 
-        var cut = ApplyGoLive(ctx, PublishVisibility.Public);
+        var cut = ApplyGoLive(ctx, FlowEnablingOgcFeatures(PublishVisibility.Public));
 
         Assert.Equal(2, cut.FindAll("[data-live-route]").Count);
         var visibility = cut.Find("[data-visibility-result]");
@@ -196,7 +273,7 @@ public sealed class GoLiveStepTests
         using var ctx = NewContext();
         var gate = new TaskCompletionSource();
         var services = Bind(ctx, new RecordingServiceConfiguration(Settings) { ProtocolsGate = gate.Task });
-        var flow = Flow(PublishVisibility.Private);
+        var flow = FlowEnablingOgcFeatures(PublishVisibility.Private);
 
         var cut = RenderGoLive(ctx, flow);
         cut.Find("[data-go-live-apply]").Click();
@@ -215,7 +292,7 @@ public sealed class GoLiveStepTests
     {
         using var ctx = NewContext();
         Bind(ctx, new RecordingServiceConfiguration(Settings));
-        var flow = Flow(PublishVisibility.Public);
+        var flow = FlowEnablingOgcFeatures(PublishVisibility.Public);
         flow.Resource.LayerEnabled = false;
 
         var cut = RenderGoLive(ctx, flow);
@@ -234,7 +311,7 @@ public sealed class GoLiveStepTests
         using var ctx = NewContext();
         Bind(ctx, new RecordingServiceConfiguration(Settings));
 
-        var cut = RenderGoLive(ctx, Flow(PublishVisibility.Org));
+        var cut = RenderGoLive(ctx, FlowEnablingOgcFeatures(PublishVisibility.Org));
 
         Assert.Contains("does not apply a style", cut.Find("[data-style-not-applied]").TextContent, StringComparison.Ordinal);
         Assert.Single(cut.FindAll("a[href='/operate/layers/conn-1-layer-7/style']"));
@@ -256,10 +333,9 @@ public sealed class GoLiveStepTests
     private static IRenderedComponent<GoLiveStep> RenderGoLive(BunitContext ctx, DataToPublishFlowState flow) =>
         ctx.Render<GoLiveStep>(parameters => parameters.Add(step => step.Flow, flow));
 
-    private static IRenderedComponent<GoLiveStep> ApplyGoLive(
-        BunitContext ctx, PublishVisibility visibility, ServiceSettingsView? settings = null)
+    private static IRenderedComponent<GoLiveStep> ApplyGoLive(BunitContext ctx, DataToPublishFlowState flow)
     {
-        var cut = RenderGoLive(ctx, Flow(visibility, settings));
+        var cut = RenderGoLive(ctx, flow);
         cut.Find("[data-go-live-apply]").Click();
         return cut;
     }
@@ -270,15 +346,25 @@ public sealed class GoLiveStepTests
     private static ServiceSettingsView RestrictedSettings { get; } =
         Settings with { HasAccessPolicy = true, AllowedRoles = ["police", "fire"] };
 
-    private static DataToPublishFlowState Flow(PublishVisibility? visibility, ServiceSettingsView? settings = null) => new()
+    private static DataToPublishFlowState FlowEnablingOgcFeatures(PublishVisibility visibility)
     {
-        ReviewedSettings = settings ?? Settings,
-        Resource = new ResourceStaging { ResourceId = "conn-1-layer-7", Name = "Parcels" },
-        ServiceName = ServiceName,
-        EnabledProtocols = ["FeatureServer", "OgcFeatures"],
-        Visibility = visibility,
-        Step = FlowStep.GoLive,
-    };
+        var flow = Flow(visibility, Settings);
+        flow.EnabledProtocols = ["FeatureServer", "OgcFeatures"];
+        return flow;
+    }
+
+    private static DataToPublishFlowState Flow(PublishVisibility? visibility, ServiceSettingsView settings)
+    {
+        var flow = new DataToPublishFlowState
+        {
+            Resource = new ResourceStaging { ResourceId = "conn-1-layer-7", Name = "Parcels" },
+            ServiceName = ServiceName,
+            Step = FlowStep.GoLive,
+        };
+        flow.StartFrom(settings);
+        flow.Visibility = visibility;
+        return flow;
+    }
 
     private static ServiceConfigurationResult Rejected(string detail) =>
         new() { Succeeded = false, State = "Rejected", Detail = detail };

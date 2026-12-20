@@ -92,6 +92,7 @@
             @StepShell(FlowStep.Publish, new($"③ Publish \"{_flow.Resource.Name}\"", "Choose how to expose this dataset", $"Publish {_flow.Resource.Name}"), @<text>
                 <PublishProtocolPicker Enabled="_flow.EnabledProtocols"
                                        EnabledChanged="OnProtocolsChanged"
+                                       Current="_flow.ReviewedSettings.EnabledProtocols"
                                        ServiceName="@_flow.ServiceName" />
                 <p class="console-muted" data-service-fixed>
                     honua-server serves a source table through one layer in one service, so this flow configures the
@@ -281,18 +282,8 @@
             LayerEnabled = current.Layer.Enabled,
         };
         _flow.ServiceName = current.Service.Name;
-        _flow.EnabledProtocols = ProtocolsServedBy(current.Service);
-        _flow.ReviewedSettings = settings;
-        _flow.Visibility = null;
+        _flow.StartFrom(settings);
         _flow.Step = FlowStep.Publish;
-    }
-
-    private static List<string> ProtocolsServedBy(OperateServiceDetail service)
-    {
-        var served = PublishProtocolCatalog.ResolveServiceTypeProtocols(service.ServiceType)
-            .Select(descriptor => descriptor.Id)
-            .ToList();
-        return served.Count > 0 ? served : [.. PublishProtocolCatalog.DefaultEnabled];
     }
 
     private void OnProtocolsChanged(IReadOnlyCollection<string> protocols)

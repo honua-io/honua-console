@@ -602,10 +602,10 @@ public sealed partial class OperateTransitionDataSourceTests
     {
         foreach (var descriptor in PublishProtocolCatalog.All)
         {
-            Assert.StartsWith("/", HonuaServedRoutes.CatalogPathFor("svc", descriptor.Id), StringComparison.Ordinal);
+            Assert.StartsWith("/", HonuaServedRoutes.PathFor("svc", descriptor.Id), StringComparison.Ordinal);
         }
 
-        Assert.Throws<InvalidOperationException>(() => HonuaServedRoutes.CatalogPathFor("svc", "Terrain"));
+        Assert.Null(HonuaServedRoutes.PathFor("svc", "Terrain"));
     }
 
     [Fact]
