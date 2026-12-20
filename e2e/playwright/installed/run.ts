@@ -17,7 +17,8 @@ export const serviceName = `gate-${run}`;
 export const layerTitle = `Gate sites ${run}`;
 export const agentDataset = `gate_${run}_agent`;
 export const apiKeyName = `gate-${run}-agent`;
-export const packageKey = `gate-${run}-map`;
+export const mapTitle = `Gate map ${run}`;
+export const mapRoute = `gate-${run}-map`;
 export const sitesLocation = { longitude: -157.858, latitude: 21.315 };
 
 export function importedTable(table: string) {
