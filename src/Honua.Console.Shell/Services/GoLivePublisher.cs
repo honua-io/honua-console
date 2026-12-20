@@ -7,17 +7,27 @@ public sealed class GoLivePublisher(IServiceConfigurationOperation serviceConfig
     // Matches honua-server's administrator role, so a private service stays readable by operators.
     private const string AdminRole = "admin";
 
-    public async Task<GoLiveOutcome> ApplyAsync(GoLiveIntent intent, CancellationToken cancellationToken = default)
+    public async Task<GoLiveAttempt> ApplyAsync(GoLiveIntent intent, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(intent);
 
+        var current = await serviceConfiguration.GetSettingsAsync(intent.ServiceName, cancellationToken)
+            .ConfigureAwait(false);
+        if (!current.Bound || !current.HasSameProtocolsAndAccess(intent.ReviewedSettings))
+        {
+            return new GoLiveAttempt(current, Outcome: null);
+        }
+
         var protocols = await EnableProtocolsAsync(intent.ServiceName, intent.Plans, cancellationToken)
             .ConfigureAwait(false);
-        var visibility = await serviceConfiguration
-            .UpdateAccessPolicyAsync(AccessPolicyFor(intent.ServiceName, intent.Visibility), cancellationToken)
+        var visibility = await ApplyVisibilityAsync(intent, cancellationToken).ConfigureAwait(false);
+        var outcome = new GoLiveOutcome(protocols, visibility, intent.LayerEnabled ? LayerEnabled : LayerDisabled);
+        var updated = await serviceConfiguration.GetSettingsAsync(intent.ServiceName, cancellationToken)
             .ConfigureAwait(false);
-        return new GoLiveOutcome(protocols, ToStepResult(visibility), intent.LayerEnabled ? LayerEnabled : LayerDisabled);
+        return new GoLiveAttempt(updated, outcome);
     }
+
+    private static readonly GoLiveStepResult VisibilityUnchanged = new(true, "Unchanged", null);
 
     private static readonly GoLiveStepResult LayerEnabled = new(true, "Enabled", null);
 
@@ -55,12 +65,31 @@ public sealed class GoLivePublisher(IServiceConfigurationOperation serviceConfig
             : new GoLiveStepResult(false, "Not enabled", "honua-server did not list this protocol as enabled after the update.");
     }
 
+    private async Task<GoLiveStepResult> ApplyVisibilityAsync(GoLiveIntent intent, CancellationToken cancellationToken)
+    {
+        if (intent.Visibility is not { } visibility)
+        {
+            return VisibilityUnchanged;
+        }
+
+        var updated = await serviceConfiguration
+            .UpdateAccessPolicyAsync(AccessPolicyFor(intent.ServiceName, visibility), cancellationToken)
+            .ConfigureAwait(false);
+        return ToStepResult(updated);
+    }
+
+    // Public keeps the role list: it no longer limits reads, but honua-server still applies it to writes.
     private static ServiceAccessPolicyCommand AccessPolicyFor(string serviceName, PublishVisibility visibility) =>
         new()
         {
             ServiceName = serviceName,
             AllowAnonymous = visibility == PublishVisibility.Public,
-            AllowedRoles = visibility == PublishVisibility.Private ? [AdminRole] : [],
+            AllowedRoles = visibility switch
+            {
+                PublishVisibility.Public => null,
+                PublishVisibility.Private => [AdminRole],
+                _ => [],
+            },
         };
 
     private static GoLiveStepResult ToStepResult(ServiceConfigurationResult result) =>

@@ -1,0 +1,28 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
+
+@if (Flow.Visibility is { } visibility)
+{
+    <div class="@AccessChangeClass(visibility)" data-access-change data-widens-access="@Widens(visibility)">
+        <p>
+            Read access changes: @ServiceReadAccess.Describe(Flow.ReviewedSettings) →
+            <strong>@ServiceReadAccess.Describe(visibility)</strong>
+        </p>
+        @if (Flow.ReviewedSettings.WriteEffectOf(visibility) is { } writeEffect)
+        {
+            <p data-write-effect>@writeEffect</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public DataToPublishFlowState Flow { get; set; } = default!;
+
+    private string Widens(PublishVisibility visibility) =>
+        Flow.ReviewedSettings.IsWidenedBy(visibility) ? "true" : "false";
+
+    private string AccessChangeClass(PublishVisibility visibility) =>
+        Flow.ReviewedSettings.IsWidenedBy(visibility)
+            ? "console-state console-state-warning"
+            : "console-state console-state-info";
+}

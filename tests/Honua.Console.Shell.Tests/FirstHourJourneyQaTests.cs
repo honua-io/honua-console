@@ -161,6 +161,7 @@ public sealed class FirstHourJourneyQaTests
         ctx.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new PointLayerDataSource());
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(new OperateTransitionDataSourceTests.BoundServiceConfiguration());
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new UnsupportedStudioMapStyleCatalogDataSource());
 
         var flow = ctx.Render<DataToPublishFlow>(p => p

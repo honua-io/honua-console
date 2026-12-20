@@ -106,6 +106,7 @@ public sealed class ResourceFirstPublishFlowTests
         ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new UnsupportedServiceLayerPublishOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new UnsupportedStudioMapStyleCatalogDataSource());
     }
 
@@ -346,6 +347,7 @@ public sealed class ResourceFirstPublishFlowTests
     {
         using var ctx = NewContext();
         RegisterExistingResource(ctx);
+        BindSettings(ctx, ParcelsSettings);
 
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
 
@@ -362,6 +364,7 @@ public sealed class ResourceFirstPublishFlowTests
     {
         using var ctx = NewContext();
         RegisterExistingResource(ctx);
+        BindSettings(ctx, ParcelsSettings);
 
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
         cut.Find("select[aria-label=\"Existing dataset\"]").Change("rsc_parcels");
@@ -421,7 +424,7 @@ public sealed class ResourceFirstPublishFlowTests
     {
         RegisterExistingResource(ctx);
         ctx.Services.AddSingleton(v4Options);
-        ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
+        BindSettings(ctx, ParcelsSettings);
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
         cut.Find("select[aria-label=\"Existing dataset\"]").Change("rsc_parcels");
         return cut;
@@ -435,6 +438,54 @@ public sealed class ResourceFirstPublishFlowTests
         Assert.Equal(2, cut.FindAll("[data-protocol-result]").Count);
         Assert.DoesNotContain("publishes table sources directly", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Unsupported here", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Flow_StyleLinkWithoutEdits_KeepsTheServiceAccess()
+    {
+        using var ctx = NewContext();
+        var services = BindSettings(ctx, ParcelsSettings with { HasAccessPolicy = true, AllowedRoles = ["police"] });
+
+        var cut = ApplyFromStyleLink(ctx);
+
+        Assert.Null(services.LastAccessPolicy);
+        Assert.Contains("only these roles: police", cut.Find("[data-current-access]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Flow_UnreadableServiceSettings_StopsWithTheServerDetail()
+    {
+        using var ctx = NewContext();
+        RegisterExistingResource(ctx);
+        BindSettings(ctx, ServiceSettingsView.Unbound("parcels", "Forbidden by honua-server."));
+
+        var cut = ctx.Render<DataToPublishFlow>(p => p
+            .Add(c => c.InitialResource, "rsc_parcels")
+            .Add(c => c.InitialStep, "style"));
+
+        Assert.Single(cut.FindAll("[data-step-body='AddData']"));
+        Assert.Contains("Forbidden by honua-server.", cut.Find("[data-flow-missing-binding]").TextContent, StringComparison.Ordinal);
+    }
+
+    private static ServiceSettingsView ParcelsSettings { get; } =
+        new() { Bound = true, ServiceName = "parcels", EnabledProtocols = ["FeatureServer", "MapServer"] };
+
+    private static RecordingServiceConfiguration BindSettings(BunitContext ctx, ServiceSettingsView settings)
+    {
+        var services = new RecordingServiceConfiguration(settings);
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(services);
+        return services;
+    }
+
+    private static IRenderedComponent<DataToPublishFlow> ApplyFromStyleLink(BunitContext ctx)
+    {
+        RegisterExistingResource(ctx);
+        var cut = ctx.Render<DataToPublishFlow>(p => p
+            .Add(c => c.InitialResource, "rsc_parcels")
+            .Add(c => c.InitialStep, "style"));
+        ContinueFrom(cut, "Style");
+        cut.Find("[data-go-live-apply]").Click();
+        return cut;
     }
 
     [Fact]
@@ -497,6 +548,7 @@ public sealed class ResourceFirstPublishFlowTests
         ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new UnsupportedServiceLayerPublishOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new UnsupportedStudioMapStyleCatalogDataSource());
         ctx.Services.AddSingleton<IConsoleServiceImportOperation>(new UnsupportedConsoleServiceImportOperation());
 
@@ -515,6 +567,7 @@ public sealed class ResourceFirstPublishFlowTests
         using var ctx = NewContext();
         ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new OneConnectionDataSource("conn1", "Primary"));
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new UnsupportedStudioMapStyleCatalogDataSource());
         var nav = ctx.Services.GetRequiredService<Bunit.TestDoubles.BunitNavigationManager>();
 

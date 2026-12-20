@@ -5,6 +5,7 @@
 @using Honua.Console.Shell.Services
 @inject IConsoleFileImportOperation FileImport
 @inject IOperateTransitionDataSource OperateData
+@inject IServiceConfigurationOperation ServiceConfiguration
 @inject IStudioMapStyleCatalogDataSource StyleData
 @inject NavigationManager Nav
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
@@ -79,7 +80,7 @@
                     <a href="@Nav.ToConsoleHref("/operate/data")">Cancel</a>
                     @if (_flow.Source.Mode is AddDataMode.Table or AddDataMode.ExistingResource)
                     {
-                        <button type="button" class="console-button" disabled="@(!CanContinueToPublish)" @onclick="ContinueToPublish">
+                        <button type="button" class="console-button" disabled="@(!CanContinueToPublish)" @onclick="ContinueToPublishAsync">
                             Continue →
                         </button>
                     }
@@ -205,7 +206,7 @@
                 || string.Equals(InitialStep, "style", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(InitialStep, "golive", StringComparison.OrdinalIgnoreCase))
             {
-                ContinueToPublish();
+                await ContinueToPublishAsync();
                 if (_flow.Step == FlowStep.Publish)
                 {
                     if (string.Equals(InitialStep, "style", StringComparison.OrdinalIgnoreCase))
@@ -256,12 +257,19 @@
     private bool CanContinueToPublish =>
         _flow.Source.Mode == AddDataMode.ExistingResource && !string.IsNullOrWhiteSpace(_flow.Source.Reference);
 
-    private void ContinueToPublish()
+    private async Task ContinueToPublishAsync()
     {
         var resourceId = _flow.Source.Reference!;
         if (_layers.FindExposures(resourceId).FirstOrDefault() is not { } current)
         {
             _missingBinding = "honua-server reports no published layer for this dataset, so it cannot go live from here.";
+            return;
+        }
+
+        var settings = await ServiceConfiguration.GetSettingsAsync(current.Service.Name);
+        if (!settings.Bound)
+        {
+            _missingBinding = settings.Detail;
             return;
         }
 
@@ -274,6 +282,8 @@
         };
         _flow.ServiceName = current.Service.Name;
         _flow.EnabledProtocols = ProtocolsServedBy(current.Service);
+        _flow.ReviewedSettings = settings;
+        _flow.Visibility = null;
         _flow.Step = FlowStep.Publish;
     }
 

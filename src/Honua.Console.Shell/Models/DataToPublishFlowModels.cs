@@ -14,7 +14,11 @@ public sealed class DataToPublishFlowState
 
     public string? StyleId { get; set; }
 
-    public PublishVisibility Visibility { get; set; } = PublishVisibility.Org;
+    public ServiceSettingsView ReviewedSettings { get; set; } =
+        ServiceSettingsView.Unbound("service", "The service settings have not been read yet.");
+
+    // Null keeps the service's current access.
+    public PublishVisibility? Visibility { get; set; }
 
     public FlowStep Step { get; set; } = FlowStep.AddData;
 

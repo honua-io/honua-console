@@ -166,6 +166,38 @@ public sealed class ServiceConfigurationOperationTests
     }
 
     [Fact]
+    public async Task UpdateAccessPolicy_OmittedRoles_AreSentAsUnchanged()
+    {
+        string? body = null;
+        var operation = new HonuaServerServiceConfigurationOperation(CreateClient(request =>
+        {
+            body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+            return Ok(new HonuaAdminServiceSettingsResponse { ServiceName = "svc" });
+        }));
+
+        await operation.UpdateAccessPolicyAsync(new ServiceAccessPolicyCommand { ServiceName = "svc", AllowAnonymous = true });
+
+        Assert.Contains("\"allowAnonymous\":true", body!, StringComparison.Ordinal);
+        Assert.DoesNotContain("[", body!, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetSettings_ReportsWhetherTheServiceHasAnAccessPolicy(bool hasPolicy)
+    {
+        var operation = new HonuaServerServiceConfigurationOperation(CreateClient(_ => Ok(new HonuaAdminServiceSettingsResponse
+        {
+            ServiceName = "svc",
+            AccessPolicy = hasPolicy ? new HonuaAdminAccessPolicyResponse() : null,
+        })));
+
+        var settings = await operation.GetSettingsAsync("svc");
+
+        Assert.Equal(hasPolicy, settings.HasAccessPolicy);
+    }
+
+    [Fact]
     public async Task Unsupported_NeverCallsNetwork_AndReturnsMissingBinding()
     {
         var operation = new UnsupportedServiceConfigurationOperation();

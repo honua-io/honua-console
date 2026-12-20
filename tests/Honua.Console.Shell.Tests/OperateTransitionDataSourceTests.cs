@@ -674,7 +674,7 @@ public sealed partial class OperateTransitionDataSourceTests
         Assert.DoesNotContain("/terrain", html, StringComparison.Ordinal);
     }
 
-    private sealed class BoundServiceConfiguration : IServiceConfigurationOperation
+    internal sealed class BoundServiceConfiguration : IServiceConfigurationOperation
     {
         public Task<ServiceSettingsView> GetSettingsAsync(string serviceName, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ServiceSettingsView { Bound = true, ServiceName = serviceName });
