@@ -189,14 +189,7 @@ public sealed class EsriContentImportParsersTests
         Assert.Contains("1 unsupported", result.IntakeSummary);
     }
 
-    [Fact]
-    public void NotebookParser_StringSourceNestedScheduleAndParameterFiltering()
-    {
-        Assert.False(_notebookParser.Parse("").Succeeded);
-        Assert.False(_notebookParser.Parse("[]").Succeeded);
-        Assert.False(_notebookParser.Parse("""{ "cells": [] }""").Succeeded);
-
-        const string json = """
+    private const string NotebookStringSourceSample = """
         {
           "cells": [
             {
@@ -215,7 +208,14 @@ public sealed class EsriContentImportParsersTests
         }
         """;
 
-        var outcome = _notebookParser.Parse(json, "check.ipynb");
+    [Fact]
+    public void NotebookParser_StringSourceNestedScheduleAndParameterFiltering()
+    {
+        Assert.False(_notebookParser.Parse("").Succeeded);
+        Assert.False(_notebookParser.Parse("[]").Succeeded);
+        Assert.False(_notebookParser.Parse("""{ "cells": [] }""").Succeeded);
+
+        var outcome = _notebookParser.Parse(NotebookStringSourceSample, "check.ipynb");
 
         Assert.True(outcome.Succeeded, outcome.Error);
         var result = outcome.Result!;

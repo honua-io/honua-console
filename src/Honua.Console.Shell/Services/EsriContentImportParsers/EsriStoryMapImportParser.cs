@@ -8,39 +8,35 @@ public sealed class EsriStoryMapImportParser
 {
     public EsriParseOutcome Parse(string json, string? sourceLabel = null)
     {
-        if (!EsriContentImportJson.TryParseDocument(
+        using var parsed = EsriContentImportJson.ParseDocument(
             json,
-            "Paste an export, or enter a StoryMap URL / item ID to see the section mapping.",
-            out var doc,
-            out var failure))
+            "Paste an export, or enter a StoryMap URL / item ID to see the section mapping.");
+        if (parsed.Failure is { } failure)
         {
             return failure;
         }
 
-        using (doc)
+        var root = parsed.Document!.RootElement;
+        var rows = new List<EsriMappingRow>();
+        MapStoryNodes(root, rows);
+
+        if (rows.Count == 0)
         {
-            var root = doc.RootElement;
-            var rows = new List<EsriMappingRow>();
-            MapStoryNodes(root, rows);
-
-            if (rows.Count == 0)
-            {
-                return EsriParseOutcome.Failure("No story nodes/sections found in the StoryMap export.");
-            }
-
-            var title = EsriContentImportJson.ReadTitle(root, fallbackObjectProperty: "config");
-            var result = new EsriConversionResult(
-                EsriContentKind.StoryMap,
-                "Source story map",
-                sourceLabel ?? "storymap-export.json",
-                "honua.report.v1",
-                EsriContentImportJson.Slugify(title ?? "imported-storymap"),
-                BuildSummary(rows),
-                rows,
-                []);
-
-            return EsriParseOutcome.Success(result);
+            return EsriParseOutcome.Failure("No story nodes/sections found in the StoryMap export.");
         }
+
+        var title = EsriContentImportJson.ReadTitle(root, fallbackObjectProperty: "config");
+        var result = new EsriConversionResult(
+            EsriContentKind.StoryMap,
+            "Source story map",
+            sourceLabel ?? "storymap-export.json",
+            "honua.report.v1",
+            EsriContentImportJson.Slugify(title ?? "imported-storymap"),
+            BuildSummary(rows),
+            rows,
+            []);
+
+        return EsriParseOutcome.Success(result);
     }
 
     // StoryMaps express nodes as a "nodes" map keyed by id; also accept a flat "sections" array.

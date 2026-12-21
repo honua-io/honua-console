@@ -9,61 +9,64 @@ public sealed class EsriNotebookImportParser
 {
     public EsriParseOutcome Parse(string json, string? fileName = null)
     {
-        if (!EsriContentImportJson.TryParseDocument(
+        using var parsed = EsriContentImportJson.ParseDocument(
             json,
-            "Paste or upload a source notebook (.ipynb) to see the cell mapping.",
-            out var doc,
-            out var failure))
+            "Paste or upload a source notebook (.ipynb) to see the cell mapping.");
+        if (parsed.Failure is { } failure)
         {
             return failure;
         }
 
-        using (doc)
+        var root = parsed.Document!.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
         {
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return EsriParseOutcome.Failure("A source notebook must be a JSON object with a cells array (the Jupyter .ipynb shape).");
-            }
-
-            if (!root.TryGetProperty("cells", out var cells) || cells.ValueKind != JsonValueKind.Array)
-            {
-                return EsriParseOutcome.Failure("No cells array found in the notebook. Export the source notebook as .ipynb and import that.");
-            }
-
-            var metadata = root.TryGetProperty("metadata", out var meta) && meta.ValueKind == JsonValueKind.Object
-                ? meta
-                : default;
-
-            var rows = new List<EsriMappingRow>();
-            var cellCounts = MapCells(cells, rows);
-            if (rows.Count == 0)
-            {
-                return EsriParseOutcome.Failure("The notebook has no cells to import.");
-            }
-
-            var stats = new NotebookStats(
-                Cells: cellCounts,
-                ParameterCount: MapParameters(metadata, cells, rows),
-                HasSchedule: MapSchedule(metadata, root, rows),
-                RuntimeName: EsriNotebookMetadataReader.ReadRuntime(metadata).DisplayName);
-
-            var title = EsriContentImportJson.ReadString(root, "title")
-                ?? EsriNotebookMetadataReader.ReadTitle(metadata)
-                ?? (fileName is not null ? EsriNotebookMetadataReader.StripExtension(fileName) : null);
-
-            var result = new EsriConversionResult(
-                EsriContentKind.Notebook,
-                $"Source notebook · {stats.RuntimeName}",
-                fileName ?? "notebook.ipynb",
-                "honua.notebook-package.v1",
-                EsriContentImportJson.Slugify(title ?? "imported-notebook"),
-                BuildSummary(stats),
-                rows,
-                BuildCarryOver(stats));
-
-            return EsriParseOutcome.Success(result);
+            return EsriParseOutcome.Failure("A source notebook must be a JSON object with a cells array (the Jupyter .ipynb shape).");
         }
+
+        if (!root.TryGetProperty("cells", out var cells) || cells.ValueKind != JsonValueKind.Array)
+        {
+            return EsriParseOutcome.Failure("No cells array found in the notebook. Export the source notebook as .ipynb and import that.");
+        }
+
+        return BuildOutcome(root, cells, fileName);
+    }
+
+    private static EsriParseOutcome BuildOutcome(JsonElement root, JsonElement cells, string? fileName)
+    {
+        var metadata = root.TryGetProperty("metadata", out var meta) && meta.ValueKind == JsonValueKind.Object
+            ? meta
+            : default;
+
+        var rows = new List<EsriMappingRow>();
+        var cellCounts = MapCells(cells, rows);
+        if (rows.Count == 0)
+        {
+            return EsriParseOutcome.Failure("The notebook has no cells to import.");
+        }
+
+        var stats = new NotebookStats
+        {
+            Cells = cellCounts,
+            ParameterCount = MapMetadataParameters(metadata, rows) + MapTaggedCellParameters(cells, rows),
+            HasSchedule = MapSchedule(metadata, root, rows),
+            RuntimeName = EsriNotebookMetadataReader.ReadRuntimeName(metadata),
+        };
+
+        var title = EsriContentImportJson.ReadString(root, "title")
+            ?? EsriNotebookMetadataReader.ReadTitle(metadata)
+            ?? (fileName is not null ? EsriNotebookMetadataReader.StripExtension(fileName) : null);
+
+        var result = new EsriConversionResult(
+            EsriContentKind.Notebook,
+            $"Source notebook · {stats.RuntimeName}",
+            fileName ?? "notebook.ipynb",
+            "honua.notebook-package.v1",
+            EsriContentImportJson.Slugify(title ?? "imported-notebook"),
+            BuildSummary(stats),
+            rows,
+            BuildCarryOver(stats));
+
+        return EsriParseOutcome.Success(result);
     }
 
     private sealed class NotebookCellCounts
@@ -73,11 +76,13 @@ public sealed class EsriNotebookImportParser
         public int Raw { get; set; }
     }
 
-    private readonly record struct NotebookStats(
-        NotebookCellCounts Cells,
-        int ParameterCount,
-        bool HasSchedule,
-        string RuntimeName);
+    private sealed class NotebookStats
+    {
+        public required NotebookCellCounts Cells { get; init; }
+        public int ParameterCount { get; init; }
+        public bool HasSchedule { get; init; }
+        public required string RuntimeName { get; init; }
+    }
 
     private static NotebookCellCounts MapCells(JsonElement cells, List<EsriMappingRow> rows)
     {
@@ -137,47 +142,56 @@ public sealed class EsriNotebookImportParser
     }
 
     // Parameters arrive either as a metadata "parameters" object or as a "parameters"-tagged code cell (papermill convention).
-    private static int MapParameters(JsonElement metadata, JsonElement cells, List<EsriMappingRow> rows)
+    private static int MapMetadataParameters(JsonElement metadata, List<EsriMappingRow> rows)
     {
-        var count = 0;
-
-        if (metadata.ValueKind == JsonValueKind.Object
-            && metadata.TryGetProperty("parameters", out var parameters)
-            && parameters.ValueKind == JsonValueKind.Object)
+        if (metadata.ValueKind != JsonValueKind.Object
+            || !metadata.TryGetProperty("parameters", out var parameters)
+            || parameters.ValueKind != JsonValueKind.Object)
         {
-            foreach (var parameter in parameters.EnumerateObject())
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var parameter in parameters.EnumerateObject())
+        {
+            count++;
+            rows.Add(new EsriMappingRow(
+                parameter.Name,
+                "parameter",
+                "notebook run input",
+                ImportFidelity.Clean,
+                $"default {EsriNotebookMetadataReader.DescribeJsonValue(parameter.Value)}",
+                BoundResource: parameter.Name));
+        }
+
+        return count;
+    }
+
+    private static int MapTaggedCellParameters(JsonElement cells, List<EsriMappingRow> rows)
+    {
+        if (cells.ValueKind != JsonValueKind.Array)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var cell in cells.EnumerateArray())
+        {
+            if (!EsriNotebookMetadataReader.IsParametersCell(cell))
+            {
+                continue;
+            }
+
+            foreach (var name in EsriNotebookMetadataReader.ReadParameterNames(EsriNotebookMetadataReader.ReadCellSource(cell)))
             {
                 count++;
                 rows.Add(new EsriMappingRow(
-                    parameter.Name,
-                    "parameter",
+                    name,
+                    "parameter (tagged cell)",
                     "notebook run input",
                     ImportFidelity.Clean,
-                    $"default {EsriNotebookMetadataReader.DescribeJsonValue(parameter.Value)}",
-                    BoundResource: parameter.Name));
-            }
-        }
-
-        if (cells.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var cell in cells.EnumerateArray())
-            {
-                if (!EsriNotebookMetadataReader.IsParametersCell(cell))
-                {
-                    continue;
-                }
-
-                foreach (var name in EsriNotebookMetadataReader.ReadParameterNames(EsriNotebookMetadataReader.ReadCellSource(cell)))
-                {
-                    count++;
-                    rows.Add(new EsriMappingRow(
-                        name,
-                        "parameter (tagged cell)",
-                        "notebook run input",
-                        ImportFidelity.Clean,
-                        "from parameters-tagged cell",
-                        BoundResource: name));
-                }
+                    "from parameters-tagged cell",
+                    BoundResource: name));
             }
         }
 

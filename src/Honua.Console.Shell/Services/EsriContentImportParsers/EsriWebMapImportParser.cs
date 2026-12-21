@@ -8,62 +8,66 @@ public sealed class EsriWebMapImportParser
 {
     public EsriParseOutcome Parse(string json, string? fileName = null)
     {
-        if (!EsriContentImportJson.TryParseDocument(
+        using var parsed = EsriContentImportJson.ParseDocument(
             json,
-            "Paste or upload Web Map JSON to see the layer mapping.",
-            out var doc,
-            out var failure))
+            "Paste or upload Web Map JSON to see the layer mapping.");
+        if (parsed.Failure is { } failure)
         {
             return failure;
         }
 
-        using (doc)
+        var root = parsed.Document!.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
         {
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return EsriParseOutcome.Failure("Web Map JSON must be a JSON object with an operationalLayers array.");
-            }
-
-            var rows = new List<EsriMappingRow>();
-            var operationalCount = MapOperationalLayers(root, rows);
-            if (rows.Count == 0)
-            {
-                return EsriParseOutcome.Failure("No operationalLayers found in the Web Map JSON.");
-            }
-
-            var popupCount = rows.Count(r => r.Note.Contains("popup", StringComparison.OrdinalIgnoreCase));
-            var widgetCount = MapWidgets(root, rows);
-            var stats = new WebMapStats(
-                OperationalCount: operationalCount,
-                BasemapCount: CountBasemapLayers(root),
-                BookmarkCount: EsriContentImportJson.CountArray(root, "bookmarks"),
-                WidgetCount: widgetCount,
-                HasPopups: popupCount > 0,
-                HasInitialExtent: root.TryGetProperty("initialState", out _) || root.TryGetProperty("mapRangeInfo", out _));
-
-            var title = EsriContentImportJson.ReadTitle(root);
-            var result = new EsriConversionResult(
-                EsriContentKind.WebMap,
-                "Source Web Map JSON",
-                fileName ?? "web-map.json",
-                "honua.map-package.v1",
-                EsriContentImportJson.Slugify(title ?? "imported-web-map"),
-                BuildSummary(stats),
-                rows,
-                BuildCarryOver(stats));
-
-            return EsriParseOutcome.Success(result);
+            return EsriParseOutcome.Failure("Web Map JSON must be a JSON object with an operationalLayers array.");
         }
+
+        return BuildOutcome(root, fileName);
     }
 
-    private readonly record struct WebMapStats(
-        int OperationalCount,
-        int BasemapCount,
-        int BookmarkCount,
-        int WidgetCount,
-        bool HasPopups,
-        bool HasInitialExtent);
+    private static EsriParseOutcome BuildOutcome(JsonElement root, string? fileName)
+    {
+        var rows = new List<EsriMappingRow>();
+        var operationalCount = MapOperationalLayers(root, rows);
+        if (rows.Count == 0)
+        {
+            return EsriParseOutcome.Failure("No operationalLayers found in the Web Map JSON.");
+        }
+
+        var popupCount = rows.Count(r => r.Note.Contains("popup", StringComparison.OrdinalIgnoreCase));
+        var stats = new WebMapStats
+        {
+            OperationalCount = operationalCount,
+            BasemapCount = CountBasemapLayers(root),
+            BookmarkCount = EsriContentImportJson.CountArray(root, "bookmarks"),
+            WidgetCount = MapWidgets(root, rows),
+            HasPopups = popupCount > 0,
+            HasInitialExtent = root.TryGetProperty("initialState", out _) || root.TryGetProperty("mapRangeInfo", out _),
+        };
+
+        var title = EsriContentImportJson.ReadTitle(root);
+        var result = new EsriConversionResult(
+            EsriContentKind.WebMap,
+            "Source Web Map JSON",
+            fileName ?? "web-map.json",
+            "honua.map-package.v1",
+            EsriContentImportJson.Slugify(title ?? "imported-web-map"),
+            BuildSummary(stats),
+            rows,
+            BuildCarryOver(stats));
+
+        return EsriParseOutcome.Success(result);
+    }
+
+    private sealed class WebMapStats
+    {
+        public int OperationalCount { get; init; }
+        public int BasemapCount { get; init; }
+        public int BookmarkCount { get; init; }
+        public int WidgetCount { get; init; }
+        public bool HasPopups { get; init; }
+        public bool HasInitialExtent { get; init; }
+    }
 
     private static int MapOperationalLayers(JsonElement root, List<EsriMappingRow> rows)
     {
@@ -162,12 +166,7 @@ public sealed class EsriWebMapImportParser
         var layerType = EsriContentImportJson.ReadString(layer, "layerType")
             ?? EsriContentImportJson.ReadString(layer, "type")
             ?? "Layer";
-        var hasSource = !string.IsNullOrWhiteSpace(EsriContentImportJson.ReadString(layer, "url"))
-            || !string.IsNullOrWhiteSpace(EsriContentImportJson.ReadString(layer, "itemId"))
-            || !string.IsNullOrWhiteSpace(EsriContentImportJson.ReadString(layer, "styleUrl"));
-
         var rendererType = ReadRendererType(layer);
-        var note = layer.TryGetProperty("popupInfo", out _) ? "popup → template" : "matched by URL";
 
         // Heatmap renderers are not representable in map-package.v1 -> drop.
         if (string.Equals(rendererType, "heatmap", StringComparison.OrdinalIgnoreCase)
@@ -183,24 +182,19 @@ public sealed class EsriWebMapImportParser
         }
 
         var targetLayer = ToHonuaLayer(name, layerType);
-
-        // Tile / imagery layers convert clean as referenced basemap layers.
-        if (layerType.Contains("Tile", StringComparison.OrdinalIgnoreCase)
-            || layerType.Contains("Imagery", StringComparison.OrdinalIgnoreCase)
-            || layerType.Contains("Vector", StringComparison.OrdinalIgnoreCase))
+        if (IsRemoteTileLayer(layerType))
         {
             return new EsriMappingRow(name, NormalizeLayerType(layerType), targetLayer, ImportFidelity.Clean, "referenced", BoundResource: "remote tiles");
         }
 
         // No resolvable source -> needs a manual data-resource binding (Charter section 11).
-        if (!hasSource)
+        if (!HasResolvableSource(layer))
         {
             return new EsriMappingRow(name, NormalizeLayerType(layerType), targetLayer, ImportFidelity.Manual, "pick a resource or import data first");
         }
 
         // Expression labels / unique-value renderers degrade to static styling.
-        if (string.Equals(rendererType, "uniqueValue", StringComparison.OrdinalIgnoreCase)
-            || HasArcadeLabel(layer))
+        if (string.Equals(rendererType, "uniqueValue", StringComparison.OrdinalIgnoreCase) || HasArcadeLabel(layer))
         {
             return new EsriMappingRow(
                 name,
@@ -211,8 +205,20 @@ public sealed class EsriWebMapImportParser
                 BoundResource: EsriContentImportJson.Slugify(name));
         }
 
+        var note = layer.TryGetProperty("popupInfo", out _) ? "popup → template" : "matched by URL";
         return new EsriMappingRow(name, NormalizeLayerType(layerType), targetLayer, ImportFidelity.Clean, note, BoundResource: EsriContentImportJson.Slugify(name));
     }
+
+    // Tile / imagery layers convert clean as referenced basemap layers.
+    private static bool IsRemoteTileLayer(string layerType) =>
+        layerType.Contains("Tile", StringComparison.OrdinalIgnoreCase)
+        || layerType.Contains("Imagery", StringComparison.OrdinalIgnoreCase)
+        || layerType.Contains("Vector", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasResolvableSource(JsonElement layer) =>
+        !string.IsNullOrWhiteSpace(EsriContentImportJson.ReadString(layer, "url"))
+        || !string.IsNullOrWhiteSpace(EsriContentImportJson.ReadString(layer, "itemId"))
+        || !string.IsNullOrWhiteSpace(EsriContentImportJson.ReadString(layer, "styleUrl"));
 
     private static string? ReadRendererType(JsonElement layer)
     {

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Honua.Console.Shell.Models;
 
@@ -13,30 +12,28 @@ internal static class EsriContentImportJson
         CommentHandling = JsonCommentHandling.Skip,
     };
 
-    internal static bool TryParseDocument(
-        string json,
-        string emptyMessage,
-        [NotNullWhen(true)] out JsonDocument? document,
-        [NotNullWhen(false)] out EsriParseOutcome? failure)
+    internal sealed class ParsedDocument : IDisposable
+    {
+        public JsonDocument? Document { get; init; }
+        public EsriParseOutcome? Failure { get; init; }
+
+        public void Dispose() => Document?.Dispose();
+    }
+
+    internal static ParsedDocument ParseDocument(string json, string emptyMessage)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
-            document = null;
-            failure = EsriParseOutcome.Failure(emptyMessage);
-            return false;
+            return new ParsedDocument { Failure = EsriParseOutcome.Failure(emptyMessage) };
         }
 
         try
         {
-            document = JsonDocument.Parse(json, DocOptions);
-            failure = null;
-            return true;
+            return new ParsedDocument { Document = JsonDocument.Parse(json, DocOptions) };
         }
         catch (JsonException ex)
         {
-            document = null;
-            failure = EsriParseOutcome.Failure($"Not valid JSON: {ex.Message}");
-            return false;
+            return new ParsedDocument { Failure = EsriParseOutcome.Failure($"Not valid JSON: {ex.Message}") };
         }
     }
 

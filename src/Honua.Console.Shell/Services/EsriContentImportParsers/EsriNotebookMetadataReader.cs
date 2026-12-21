@@ -5,8 +5,6 @@ namespace Honua.Console.Shell.Services;
 // Reads notebook metadata, cell source, parameter identifiers, and schedule definitions for EsriNotebookImportParser.
 internal static class EsriNotebookMetadataReader
 {
-    internal readonly record struct NotebookRuntime(string DisplayName, bool IsArcpy);
-
     internal static string? FindSchedule(JsonElement metadata, JsonElement root)
     {
         foreach (var container in new[] { metadata, root })
@@ -49,11 +47,11 @@ internal static class EsriNotebookMetadataReader
     }
 
     // The source format stamps the hosted runtime on notebook metadata; otherwise the kernelspec names it.
-    internal static NotebookRuntime ReadRuntime(JsonElement metadata)
+    internal static string ReadRuntimeName(JsonElement metadata)
     {
         if (metadata.ValueKind != JsonValueKind.Object)
         {
-            return new NotebookRuntime("Python runtime", false);
+            return "Python runtime";
         }
 
         var esriRuntime = EsriContentImportJson.ReadString(metadata, "esriNotebookRuntime");
@@ -68,7 +66,7 @@ internal static class EsriNotebookMetadataReader
             var isAdvanced = esriRuntime.Contains("Advanced", StringComparison.OrdinalIgnoreCase)
                 || esriRuntime.Contains("arcpy", StringComparison.OrdinalIgnoreCase)
                 || esriRuntime.Contains("Pro", StringComparison.OrdinalIgnoreCase);
-            return new NotebookRuntime(isAdvanced ? "hosted arcpy runtime" : "hosted Python runtime", isAdvanced);
+            return isAdvanced ? "hosted arcpy runtime" : "hosted Python runtime";
         }
 
         if (metadata.TryGetProperty("kernelspec", out var kernel) && kernel.ValueKind == JsonValueKind.Object)
@@ -78,11 +76,11 @@ internal static class EsriNotebookMetadataReader
             {
                 var isArcgis = kernelName.Contains("ArcGIS", StringComparison.OrdinalIgnoreCase)
                     || kernelName.Contains("arcpy", StringComparison.OrdinalIgnoreCase);
-                return new NotebookRuntime(isArcgis ? "hosted arcpy runtime" : "Python runtime", isArcgis);
+                return isArcgis ? "hosted arcpy runtime" : "Python runtime";
             }
         }
 
-        return new NotebookRuntime("Python runtime", false);
+        return "Python runtime";
     }
 
     internal static string? ReadTitle(JsonElement metadata)
