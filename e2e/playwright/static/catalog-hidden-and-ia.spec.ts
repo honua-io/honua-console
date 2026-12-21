@@ -30,8 +30,8 @@ test('unfinished catalog admin is hidden while discovery endpoints, API keys, an
 
   // Direct navigation to hidden preview routes explains the gap or returns Page not found, with no leaked links.
   for (const [hiddenRoute, heading] of [
-    ['/console/catalogs', 'Catalogs are not available on this install'],
-    ['/console/catalogs/open-data', 'Catalogs are not available on this install'],
+    ['/console/catalogs', 'Catalogs are not available on this server'],
+    ['/console/catalogs/open-data', 'Catalogs are not available on this server'],
     ['/console/metadata/fields', 'Page not found'],
   ]) {
     await page.goto(`${origin}${hiddenRoute}`);

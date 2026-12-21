@@ -30,7 +30,7 @@ const newerItem = {
 const publications = [item, newerItem];
 
 // Catalog administration is off in the static bundle, so every admin route says so in place of the page.
-const catalogAdministrationOff = 'Catalogs are not available on this install';
+const catalogAdministrationOff = 'Catalogs are not available on this server';
 
 const screens = [
   { id: '10-catalogs', path: catalog },
