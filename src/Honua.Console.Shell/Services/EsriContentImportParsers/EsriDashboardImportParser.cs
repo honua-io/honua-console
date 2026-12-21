@@ -92,45 +92,57 @@ public sealed class EsriDashboardImportParser
         return summary;
     }
 
+    private sealed class DashboardElementInfo
+    {
+        public required string NormalizedKind { get; init; }
+        public required string Kind { get; init; }
+        public required string Name { get; init; }
+        public string? Data { get; init; }
+    }
+
     private static EsriMappingRow MapDashboardElement(JsonElement element, DashboardScanState state)
     {
         var kind = EsriContentImportJson.ReadString(element, "type")
             ?? EsriContentImportJson.ReadString(element, "widgetType")
             ?? "element";
-        var name = EsriContentImportJson.ReadString(element, "name")
-            ?? EsriContentImportJson.ReadString(element, "caption")
-            ?? EsriContentImportJson.ReadString(element, "id")
-            ?? kind;
-        var data = EsriContentImportJson.ReadString(element, "datasetId")
-            ?? EsriContentImportJson.ReadString(element, "dataSource");
+        var info = new DashboardElementInfo
+        {
+            NormalizedKind = kind.ToLowerInvariant(),
+            Kind = kind,
+            Name = EsriContentImportJson.ReadString(element, "name")
+                ?? EsriContentImportJson.ReadString(element, "caption")
+                ?? EsriContentImportJson.ReadString(element, "id")
+                ?? kind,
+            Data = EsriContentImportJson.ReadString(element, "datasetId")
+                ?? EsriContentImportJson.ReadString(element, "dataSource"),
+        };
 
-        var normalized = kind.ToLowerInvariant();
-        if (normalized is "header" or "headerpanel")
+        if (info.NormalizedKind is "header" or "headerpanel")
         {
             state.Headers++;
-            return new EsriMappingRow(name, "header", "title bar", ImportFidelity.Clean, "title + logo");
+            return new EsriMappingRow(info.Name, "header", "title bar", ImportFidelity.Clean, "title + logo");
         }
 
-        if (normalized is "selector" or "categoryselector")
+        if (info.NormalizedKind is "selector" or "categoryselector")
         {
             state.Selectors++;
-            return new EsriMappingRow(name, "selector", "filter chip", ImportFidelity.Clean, "→ dashboard filter", BoundResource: data);
+            return new EsriMappingRow(info.Name, "selector", "filter chip", ImportFidelity.Clean, "→ dashboard filter", BoundResource: info.Data);
         }
 
-        return MapStandardWidget(normalized, kind, name, data);
+        return MapStandardWidget(info);
     }
 
-    private static EsriMappingRow MapStandardWidget(string normalized, string kind, string name, string? data) =>
-        normalized switch
+    private static EsriMappingRow MapStandardWidget(DashboardElementInfo info) =>
+        info.NormalizedKind switch
         {
-            "indicator" => new EsriMappingRow(name, "indicator", "KPI", ImportFidelity.Clean, "sum mapped", BoundResource: data),
-            "serialchart" => new EsriMappingRow(name, "serialChart", "Vega-Lite area", ImportFidelity.Clean, "time series", BoundResource: data),
-            "piechart" => new EsriMappingRow(name, "pieChart", "Vega-Lite arc", ImportFidelity.Clean, "categorical", BoundResource: data),
-            "gauge" => new EsriMappingRow(name, "gauge", "KPI · radial", ImportFidelity.Degrade, "gauge → radial KPI (no needle anim)", BoundResource: data),
-            "list" => new EsriMappingRow(name, "list", "table widget", ImportFidelity.Clean, "—", BoundResource: data),
-            "mapwidget" or "map" => new EsriMappingRow(name, "mapWidget", "embedded map", ImportFidelity.Clean, "links existing map", BoundResource: data),
-            "richtext" => new EsriMappingRow(name, "richText (iframe)", null, ImportFidelity.Drop, "arbitrary iframe blocked by policy", Included: false),
-            "embeddedcontent" => new EsriMappingRow(name, "embeddedContent", null, ImportFidelity.Drop, "external embed blocked by policy", Included: false),
-            _ => new EsriMappingRow(name, kind, null, ImportFidelity.Drop, $"{kind} not supported in dashboard-package.v1", Included: false),
+            "indicator" => new EsriMappingRow(info.Name, "indicator", "KPI", ImportFidelity.Clean, "sum mapped", BoundResource: info.Data),
+            "serialchart" => new EsriMappingRow(info.Name, "serialChart", "Vega-Lite area", ImportFidelity.Clean, "time series", BoundResource: info.Data),
+            "piechart" => new EsriMappingRow(info.Name, "pieChart", "Vega-Lite arc", ImportFidelity.Clean, "categorical", BoundResource: info.Data),
+            "gauge" => new EsriMappingRow(info.Name, "gauge", "KPI · radial", ImportFidelity.Degrade, "gauge → radial KPI (no needle anim)", BoundResource: info.Data),
+            "list" => new EsriMappingRow(info.Name, "list", "table widget", ImportFidelity.Clean, "—", BoundResource: info.Data),
+            "mapwidget" or "map" => new EsriMappingRow(info.Name, "mapWidget", "embedded map", ImportFidelity.Clean, "links existing map", BoundResource: info.Data),
+            "richtext" => new EsriMappingRow(info.Name, "richText (iframe)", null, ImportFidelity.Drop, "arbitrary iframe blocked by policy", Included: false),
+            "embeddedcontent" => new EsriMappingRow(info.Name, "embeddedContent", null, ImportFidelity.Drop, "external embed blocked by policy", Included: false),
+            _ => new EsriMappingRow(info.Name, info.Kind, null, ImportFidelity.Drop, $"{info.Kind} not supported in dashboard-package.v1", Included: false),
         };
 }

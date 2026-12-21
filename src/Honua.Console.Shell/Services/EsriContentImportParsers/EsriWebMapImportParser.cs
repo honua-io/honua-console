@@ -158,6 +158,15 @@ public sealed class EsriWebMapImportParser
         return summary;
     }
 
+    private sealed class WebMapLayerInfo
+    {
+        public required string Name { get; init; }
+        public required string LayerType { get; init; }
+        public string? RendererType { get; init; }
+        public required string NormalizedType { get; init; }
+        public required string TargetLayer { get; init; }
+    }
+
     private static EsriMappingRow MapWebMapLayer(JsonElement layer)
     {
         var name = EsriContentImportJson.ReadString(layer, "title")
@@ -166,47 +175,46 @@ public sealed class EsriWebMapImportParser
         var layerType = EsriContentImportJson.ReadString(layer, "layerType")
             ?? EsriContentImportJson.ReadString(layer, "type")
             ?? "Layer";
-        var rendererType = ReadRendererType(layer);
-
-        // Heatmap renderers are not representable in map-package.v1 -> drop.
-        if (string.Equals(rendererType, "heatmap", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("heatmap", StringComparison.OrdinalIgnoreCase))
+        var info = new WebMapLayerInfo
         {
-            return new EsriMappingRow(
-                name,
-                $"{NormalizeLayerType(layerType)} · Heatmap",
-                null,
-                ImportFidelity.Drop,
-                "heatmap renderer not in map-package.v1",
-                Included: false);
+            Name = name,
+            LayerType = layerType,
+            RendererType = ReadRendererType(layer),
+            NormalizedType = NormalizeLayerType(layerType),
+            TargetLayer = ToHonuaLayer(name, layerType),
+        };
+
+        return ClassifyWebMapLayer(layer, info);
+    }
+
+    private static EsriMappingRow ClassifyWebMapLayer(JsonElement layer, WebMapLayerInfo info)
+    {
+        // Heatmap renderers are not representable in map-package.v1 -> drop.
+        if (string.Equals(info.RendererType, "heatmap", StringComparison.OrdinalIgnoreCase)
+            || info.Name.Contains("heatmap", StringComparison.OrdinalIgnoreCase))
+        {
+            return new EsriMappingRow(info.Name, $"{info.NormalizedType} · Heatmap", null, ImportFidelity.Drop, "heatmap renderer not in map-package.v1", Included: false);
         }
 
-        var targetLayer = ToHonuaLayer(name, layerType);
-        if (IsRemoteTileLayer(layerType))
+        if (IsRemoteTileLayer(info.LayerType))
         {
-            return new EsriMappingRow(name, NormalizeLayerType(layerType), targetLayer, ImportFidelity.Clean, "referenced", BoundResource: "remote tiles");
+            return new EsriMappingRow(info.Name, info.NormalizedType, info.TargetLayer, ImportFidelity.Clean, "referenced", BoundResource: "remote tiles");
         }
 
         // No resolvable source -> needs a manual data-resource binding (Charter section 11).
         if (!HasResolvableSource(layer))
         {
-            return new EsriMappingRow(name, NormalizeLayerType(layerType), targetLayer, ImportFidelity.Manual, "pick a resource or import data first");
+            return new EsriMappingRow(info.Name, info.NormalizedType, info.TargetLayer, ImportFidelity.Manual, "pick a resource or import data first");
         }
 
         // Expression labels / unique-value renderers degrade to static styling.
-        if (string.Equals(rendererType, "uniqueValue", StringComparison.OrdinalIgnoreCase) || HasArcadeLabel(layer))
+        if (string.Equals(info.RendererType, "uniqueValue", StringComparison.OrdinalIgnoreCase) || HasArcadeLabel(layer))
         {
-            return new EsriMappingRow(
-                name,
-                $"{NormalizeLayerType(layerType)} · UniqueValue",
-                targetLayer,
-                ImportFidelity.Degrade,
-                "Arcade label expr → static label",
-                BoundResource: EsriContentImportJson.Slugify(name));
+            return new EsriMappingRow(info.Name, $"{info.NormalizedType} · UniqueValue", info.TargetLayer, ImportFidelity.Degrade, "Arcade label expr → static label", BoundResource: EsriContentImportJson.Slugify(info.Name));
         }
 
         var note = layer.TryGetProperty("popupInfo", out _) ? "popup → template" : "matched by URL";
-        return new EsriMappingRow(name, NormalizeLayerType(layerType), targetLayer, ImportFidelity.Clean, note, BoundResource: EsriContentImportJson.Slugify(name));
+        return new EsriMappingRow(info.Name, info.NormalizedType, info.TargetLayer, ImportFidelity.Clean, note, BoundResource: EsriContentImportJson.Slugify(info.Name));
     }
 
     // Tile / imagery layers convert clean as referenced basemap layers.
