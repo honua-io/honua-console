@@ -8,54 +8,9 @@ public sealed class ContentPublicationIntegrationCollection : ICollectionFixture
     public const string Name = "ContentPublicationIntegration";
 }
 
-public sealed class ContentPublicationFixture : IAsyncLifetime
+public sealed class ContentPublicationFixture : HonuaServerFixtureBase
 {
-    private HonuaServerTestcontainer? _container;
-
-    public LiveServerIntegrationOptions Options { get; } = LiveServerIntegrationOptions.Load();
-
-    public string? SkipReason { get; private set; } = LiveServerIntegrationOptions.GetStudioSkipReason();
-
-    public Uri BaseAddress { get; private set; } = new("https://localhost");
-
-    public async Task InitializeAsync()
-    {
-        if (SkipReason is not null)
-        {
-            return;
-        }
-
-        if (Options.ExternalBaseUri is not null)
-        {
-            BaseAddress = Options.ExternalBaseUri;
-            return;
-        }
-
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        _container = await HonuaServerTestcontainer.StartAsync(Options, timeout.Token).ConfigureAwait(false);
-        BaseAddress = _container.BaseAddress;
-    }
-
-    public async Task DisposeAsync()
-    {
-        if (_container is not null)
-        {
-            await _container.DisposeAsync().ConfigureAwait(false);
-            _container = null;
-        }
-    }
-
-    public HttpClient CreateRawClient()
-    {
-        var handler = new HttpClientHandler();
-        if (string.Equals(BaseAddress.Scheme, "https", StringComparison.OrdinalIgnoreCase))
-        {
-            handler.ServerCertificateCustomValidationCallback =
-                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
-        }
-
-        return new HttpClient(handler) { BaseAddress = BaseAddress };
-    }
+    public HttpClient CreateRawClient() => CreateLoopbackClient();
 
     public IHonuaContentPublicationClient CreateContentPublicationClient() =>
         new HonuaContentPublicationHttpClient(

@@ -8,49 +8,11 @@ public sealed class ServiceLayerPublishIntegrationCollection : ICollectionFixtur
     public const string Name = "ServiceLayerPublishIntegration";
 }
 
-public sealed class ServiceLayerPublishFixture : IAsyncLifetime
+public sealed class ServiceLayerPublishFixture : HonuaServerFixtureBase
 {
-    private HonuaServerTestcontainer? _container;
-
-    public LiveServerIntegrationOptions Options { get; } = LiveServerIntegrationOptions.Load();
-
-    public string? SkipReason { get; private set; } = LiveServerIntegrationOptions.GetStudioSkipReason();
-
-    public Uri BaseAddress { get; private set; } = new("https://localhost");
-
-    public string? PostgresConnectionString { get; private set; }
-
-    public async Task InitializeAsync()
-    {
-        if (SkipReason is not null)
-        {
-            return;
-        }
-
-        if (Options.ExternalBaseUri is not null)
-        {
-            // An external server target has no host-reachable PostGIS to seed; the round-trip needs the
-            // Testcontainers PostGIS, so flag a clean skip rather than a false-green.
-            BaseAddress = Options.ExternalBaseUri;
-            SkipReason = "The service-layer-publish round-trip seeds a PostGIS table directly and requires the "
-                + "Testcontainers PostGIS; set HONUA_CONSOLE_SERVER_IMAGE instead of HONUA_CONSOLE_EXTERNAL_BASE_URL.";
-            return;
-        }
-
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        _container = await HonuaServerTestcontainer.StartAsync(Options, timeout.Token).ConfigureAwait(false);
-        BaseAddress = _container.BaseAddress;
-        PostgresConnectionString = _container.PostgresConnectionString;
-    }
-
-    public async Task DisposeAsync()
-    {
-        if (_container is not null)
-        {
-            await _container.DisposeAsync().ConfigureAwait(false);
-            _container = null;
-        }
-    }
+    protected override string? ExternalBaseUriSkipReason =>
+        "The service-layer-publish round-trip seeds a PostGIS table directly and requires the "
+        + "Testcontainers PostGIS; set HONUA_CONSOLE_SERVER_IMAGE instead of HONUA_CONSOLE_EXTERNAL_BASE_URL.";
 
     public IHonuaAdminOperateClient CreateOperateClient() =>
         new HonuaAdminOperateHttpClient(
@@ -60,15 +22,5 @@ public sealed class ServiceLayerPublishFixture : IAsyncLifetime
     public ServerStateVerifier CreateVerifier() =>
         new(BaseAddress, Options.StudioAdminApiKey);
 
-    public HttpClient CreateHttpClient()
-    {
-        var handler = new HttpClientHandler();
-        if (string.Equals(BaseAddress.Scheme, "https", StringComparison.OrdinalIgnoreCase))
-        {
-            handler.ServerCertificateCustomValidationCallback =
-                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
-        }
-
-        return new HttpClient(handler) { BaseAddress = BaseAddress };
-    }
+    public HttpClient CreateHttpClient() => CreateLoopbackClient();
 }

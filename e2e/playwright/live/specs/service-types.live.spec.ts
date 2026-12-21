@@ -56,8 +56,7 @@ test.describe('Service types · external service import (live)', () => {
   // table import did not reach "Completed" within 180s across retries (~9 min). This is a real gap (auto-publish
   // from an external import is slow/unreliable here); when it is fixed, the body below verifies catalog + live
   // query and should be re-enabled. Until then it is a documented skip rather than a flaky 10-minute test.
-  // Publication (auto-publish from an external import did not complete within 180s across retries).
-  // Tracked in honua-console#1331; re-enable once server auto-publish reliability is verified.
+  // Auto-publish from an external import did not complete within 180s across retries; re-enable once reliable.
   test.fixme('import an ArcGIS FeatureServer with auto-publish, then verify the layer in the catalog and live (honua-console#1331)', async ({ page, admin }) => {
     test.setTimeout(240_000);
     const base = admin.serverUrl;
