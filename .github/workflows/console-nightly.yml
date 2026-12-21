@@ -56,13 +56,11 @@ jobs:
       HONUA_CONSOLE_SERVER_SCHEME: http
       HONUA_CONSOLE_SERVER_PORT: "8080"
       HONUA_CONSOLE_SERVER_HEALTH_PATH: /healthz/live
-      # The image runs in dev-auth bypass so the admin-protected Studio surfaces
-      # are reachable. A repo secret supplies the admin API key; when empty, all 12
-      # admin-gated Testcontainers fixtures skip and the TRX gate below fails loudly.
+      # Run with dev-auth bypass disabled (matching console-live-integration.yml) so anonymous-denial
+      # proofs exercise real server auth. The setup step supplies a per-run admin key when the repo
+      # secret is absent, along with the connection-encryption key needed by the published image.
       HONUA_CONSOLE_ADMIN_API_KEY: ${{ secrets.HONUA_CONSOLE_ADMIN_API_KEY }}
-      # Extra server env handed to the connect-only image so dev-auth + the Operate
-      # observability fixture endpoint are enabled (semicolon-separated KEY=VALUE).
-      HONUA_CONSOLE_SERVER_ENV: "ASPNETCORE_ENVIRONMENT=Test;HONUA_DEV_AUTH=true;HONUA_DEV_AUTH_ALLOW_BYPASS=true;HONUA_REGISTER_TEST_INFRASTRUCTURE=true"
+      HONUA_CONSOLE_SERVER_ENV: "ASPNETCORE_ENVIRONMENT=Test;HONUA_DEV_AUTH=false;HONUA_DEV_AUTH_ALLOW_BYPASS=false;HONUA_REGISTER_TEST_INFRASTRUCTURE=true"
       # Give the live boot generous headroom on a cold CI runner.
       HONUA_CONSOLE_LIVE_SERVER_STARTUP_TIMEOUT_SECONDS: "420"
       DOTNET_NOLOGO: "1"
@@ -71,6 +69,18 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Configure per-run administrative authentication
+        run: |
+          admin_key="${HONUA_CONSOLE_ADMIN_API_KEY:-}"
+          if [[ -z "$admin_key" ]]; then
+            admin_key=$(openssl rand -hex 32)
+            echo "::add-mask::$admin_key"
+            echo "HONUA_CONSOLE_ADMIN_API_KEY=$admin_key" >> "$GITHUB_ENV"
+          fi
+          conn_key=$(openssl rand -hex 32)
+          echo "::add-mask::$conn_key"
+          echo "HONUA_CONSOLE_SERVER_ENV=${HONUA_CONSOLE_SERVER_ENV};HONUA_ADMIN_PASSWORD=$admin_key;Security__ConnectionEncryption__MasterKey=$conn_key" >> "$GITHUB_ENV"
 
       # Optional: check out honua-server source so the two source-build live lanes
       # (GitOps release + Operate transition) run too. Gated on an explicit ref so
@@ -133,65 +143,7 @@ jobs:
 
       - name: Require live-integration evidence from all 12 fixtures and license proof
         if: ${{ !cancelled() }}
-        run: |
-          python3 - <<'PY'
-          import pathlib
-          import xml.etree.ElementTree as ET
-
-          # Covers all 12 Testcontainers fixtures plus LicenseExpiryBannerIntegrationTests.
-          # Replica tests (NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt,
-          # TemporalViewer_RendersReplicaConflictReview_FromLiveServer) are omitted because the
-          # server image may not expose GeoServices createReplica / offline-sync entitlement.
-          required_counts = {
-              'PaidServer_ActualLicenseStatusRendersExpiryWarning': 1,
-              'Catalog_SeedsContentAndRendersFromLiveServer': 1,
-              'ConsoleE2eChain_DrivesCatalogStudioAndOperate_AgainstLiveServer': 1,
-              'PublicPublish_LandsAtRouteWithVisibility_AndIsAnonymouslyReachable': 1,
-              'PrivatePublish_LandsButIsNotAnonymouslyReachable': 1,
-              'InvalidPublish_IsRejected_AndNothingLands': 1,
-              'LayerPublish_ReadBackEqualsConfig_AndReapplyIsStable': 1,
-              'UnauthorizedLayerPublish_IsBlocked_AndNothingLands': 1,
-              'UnauthorizedContentPublish_IsBlocked_AndNoRouteLands': 1,
-              'LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands': 1,
-              'PinnedServerContract_IsResolvable_RecordedInEvidence_AndMatchesConsoleProjection': 1,
-              'PublishingWorkspace_SeedsPublicationAndRendersFromLiveServer': 1,
-              'SetLayerEnabled_DisableThenEnable_ReflectsInRegistryAndQueryability': 1,
-              'UpdateProtocols_RestrictToFeatureServer_ReflectsInSettingsAndProtocolSurface': 1,
-              'UpdateProtocols_WithInvalidProtocol_IsRejectedAndNothingChanges': 1,
-              'UpdateProtocols_ReapplyIdenticalConfig_IsIdempotent': 1,
-              'UpdateAccessPolicy_ChangeAnonymousAccess_ReflectsInSettings': 1,
-              'CreateListAndRevokeRoundTripAgainstTheLiveServer': 1,
-              'ExplicitSourceAndOptionalTargetControlTheStoredGeometry': 2,
-              'CatalogAndRootRenderFromTheLiveServerAndAnonymousWritesAreRefused': 1,
-              'ServiceLayerPublish_LandsQueryableLayer_AndConsoleRendersIt': 1,
-              'ServiceLayerPublish_WithInvalidConfig_IsRejectedAndNothingLands': 1,
-              'ServiceLayerPublish_RoundTrip_ReadBackEqualsConfiguredState': 1,
-              'ShareAccess_SeedsItemAndDrivesShareLifecycleFromLiveServer': 1,
-              'MintedPublicLink_GrantsAnonymousAccess_WhileUnmintedAndRevokedTokensDoNot': 1,
-              'MintedEmbedToken_GrantsAnonymousEmbedRedemption': 1,
-              'PrivateItem_IsNotAnonymouslyResolvable': 1,
-              'FormBuilder_SeedsDraftAndRendersFromLiveServer': 1,
-              'ReportBuilder_PublishesRepublishesRollsBackAndRendersFromLiveServer': 1,
-              'WorkflowEditor_RendersNodeRegistryAndCreatedPackage_FromLiveServer': 1,
-              'WorkflowEditor_DryRunAndPublish_BindToLiveServer': 1,
-              'CatalogDiscovery_RouteMountedDiscriminator_And_ConsoleReflectsServerRegistry': 1,
-              'TemporalViewer_RendersTemporalHistory_FromLiveServer': 1,
-              'TemporalCapability_ForPublishedLayer_ConsoleReflectionMatchesServerCapability': 1,
-              'TemporalCapability_ForUnconfiguredSource_ConsoleReportsCapabilityState_NeverFabricates': 1,
-          }
-
-          paths = list(pathlib.Path('artifacts/test-results/integration').glob('*.trx'))
-          assert paths, 'No TRX files found under artifacts/test-results/integration'
-          results = [node for path in paths for node in ET.parse(path).getroot().iter()
-                     if node.tag.rsplit('}', 1)[-1] == 'UnitTestResult']
-          for name, expected_count in required_counts.items():
-              required = [node for node in results if name in node.get('testName', '')]
-              assert len(required) == expected_count, (
-                  f'Expected {expected_count} {name} proof(s), found {len(required)}'
-              )
-              for node in required:
-                  assert node.get('outcome') == 'Passed', ET.tostring(node, encoding='unicode')
-          PY
+        run: python3 scripts/check-live-integration-trx.py artifacts/test-results/integration
 
       - name: Write step summary
         if: always()

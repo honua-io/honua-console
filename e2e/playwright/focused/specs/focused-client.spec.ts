@@ -85,6 +85,8 @@ test('inspects every exact receipt identity and emits independent UI evidence', 
 
   const allInspectedPassed = inspected.length === identities.length
     && inspected.every(item => item.status === 'pass');
+  // This read-only sweep does not exercise or verify a proposal approval/rejection decision,
+  // so keep approval blocked rather than emitting passing qualification evidence.
   const evidence: FocusedClientEvidence = {
     schema: FOCUSED_RECEIPT_SCHEMA,
     evidenceKey: 'console.focused-client',
@@ -92,10 +94,8 @@ test('inspects every exact receipt identity and emits independent UI evidence', 
     terminalReceipt: { path: path.basename(receiptPath!), evidenceKey: receipt.evidenceKey, status: receipt.status },
     server: receipt.server ?? {},
     inspected,
-    approval: allInspectedPassed
-      ? { status: 'pass' }
-      : { status: 'blocked', blockedBy: 'inspection-incomplete' },
-    status: allInspectedPassed ? 'pass' : 'fail',
+    approval: { status: 'blocked', blockedBy: 'approval-journey-not-exercised' },
+    status: allInspectedPassed ? 'blocked' : 'fail',
   };
   writeFocusedEvidence(outputPath, evidence);
 });

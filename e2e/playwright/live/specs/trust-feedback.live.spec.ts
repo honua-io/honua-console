@@ -28,7 +28,7 @@ async function ensureTwoRevisionPublication(page: Page, admin: AdminApi) {
   });
   expect(createRes.ok(), `seed publication v1 failed: ${createRes.status()} ${await createRes.text()}`).toBeTruthy();
   const created = await createRes.json();
-  const publicationId: string = created.data.route.publicationId;
+  const publicationId: string = created.route.publicationId;
   expect(publicationId).toBeTruthy();
 
   const republishRes = await admin.request.post(`/api/v1/console/publications/${encodeURIComponent(publicationId)}/republish`, {
