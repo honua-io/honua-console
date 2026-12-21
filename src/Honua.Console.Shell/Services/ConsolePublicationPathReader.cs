@@ -4,7 +4,8 @@ using Honua.Console.Shell.Models;
 
 namespace Honua.Console.Shell.Services;
 
-public sealed class ConsolePublicationPathReader(IConsolePublicationNavigationSource source, string environmentLabel = "Services")
+public sealed class ConsolePublicationPathReader(
+    IConsolePublicationNavigationSource source, string environmentLabel = "Services", IReadOnlyList<Folder>? catalogFolders = null)
 {
     public async Task<OperateSectionResult<IReadOnlyList<ConsolePublicationNode>>> ReadAsync(
         ConsolePublicationLayerSelection selection, CancellationToken cancellationToken)
@@ -15,7 +16,7 @@ public sealed class ConsolePublicationPathReader(IConsolePublicationNavigationSo
         if (services.Value.Count != 1) return Empty();
 
         var tree = new ConsolePublicationTree();
-        tree.Load(new HonuaAdminServicePage { Items = services.Value.ToArray(), Total = 1 }, environmentLabel);
+        tree.Load(new HonuaAdminServicePage { Items = services.Value.ToArray(), Total = 1 }, environmentLabel, catalogFolders);
         var service = ConsolePublicationTree.Descendants(tree.Root).Single(node => node.Kind == ConsolePublicationNodeKind.Service);
         service.Children = ConsolePublicationTree.LayerNodes(service,
             [ConsolePublicationLayer.Project(selection.ResourceId, selection.LayerName, selection.GeometryType)]);

@@ -101,26 +101,6 @@ public sealed class MapsMetadataAiV4Tests
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ConversationEntryKeepsOneOpenButtonAndLinksUnderBothFlags(bool enabled)
-    {
-        using var context = new BunitContext();
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
-        var page = context.Render<OmniPromptConsolePage>();
-
-        Assert.Equal("Continue your conversation", page.Find("h1").TextContent);
-        Assert.Single(page.FindAll("[data-workspace-open]"));
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-actions [data-workspace-open]").Count);
-        Assert.Equal(enabled ? 0 : 1, page.FindAll(".console-kicker").Count);
-        Assert.Equal(4, page.FindAll(".console-action-row a").Count);
-        if (enabled)
-        {
-            CatalogAdminPreview.CaptureV4("conversation-entry-v4", page.Markup);
-        }
-    }
-
     private static BunitContext CatalogContext(bool enabled, bool anonymous)
     {
         var context = new BunitContext();

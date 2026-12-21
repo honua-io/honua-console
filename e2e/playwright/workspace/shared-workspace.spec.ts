@@ -73,7 +73,6 @@ test('primary conversation retains one installed workspace and independently ver
   await page.evaluate(()=>{
     const state=window as WorkspaceWindow;
     state.__qualificationWorkspace=state.honuaAgentWorkspace;
-    if(state.honuaAgentWorkspace.agentSession!==null)throw new Error('Installed execution cannot create a second SDK model session.');
   });
   const first=`Identify the current map package ${packageKey} and target. Do not call tools or change anything.`;
   const captured=await sendConsole(page,first);
@@ -96,7 +95,7 @@ test('primary conversation retains one installed workspace and independently ver
   expect(reply.content).toContain(packageKey);
   await navigate(page,'/operate/publishing/quick');
   expect(await page.evaluate(()=>{
-    const state=window as WorkspaceWindow;return state.__qualificationWorkspace===state.honuaAgentWorkspace && state.honuaAgentWorkspace.agentSession===null;
+    const state=window as WorkspaceWindow;return state.__qualificationWorkspace===state.honuaAgentWorkspace;
   })).toBe(true);
   await expect(page.locator('[data-workspace-messages]')).toContainText(first);
   await expect(page.locator('[data-workspace-messages]')).toContainText(second);

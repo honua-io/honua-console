@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Sdk.Admin.Models;
 using Xunit.Abstractions;
 
 namespace Honua.Console.Shell.Tests;
@@ -45,6 +46,19 @@ public sealed class ConsolePublicationPathReaderTests(ITestOutputHelper output)
         Assert.True(result.IsAllowed);
         Assert.Empty(result.Value!);
         Assert.Empty(handler.Paths);
+    }
+
+    [Fact]
+    public async Task ReadAsync_FolderCrumbKeepsTheCatalogTitle()
+    {
+        using var handler = new PathHandler("unique");
+        using var http = new HttpClient(handler);
+        using var client = new HonuaAdminOperateHttpClient(http, new(new Uri("https://fixture.invalid")));
+        Folder[] folders = [new() { Metadata = new() { Id = "public", Name = "Public", Title = "Public data" } }];
+        var result = await new ConsolePublicationPathReader(new ServerConsolePublicationNavigationSource(client), "production", folders)
+            .ReadAsync(new("connection-one-layer-101", "z-parcels", "Bridges"), CancellationToken.None);
+        var folder = Assert.Single(result.Value!, node => node.Kind == ConsolePublicationNodeKind.Folder);
+        Assert.Equal("Public data", folder.ShortestLabel);
     }
 
     [Theory]

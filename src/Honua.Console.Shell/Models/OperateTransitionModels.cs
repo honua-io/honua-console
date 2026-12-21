@@ -171,6 +171,7 @@ public sealed record OperateServiceDetail(
     IReadOnlyList<OperateRuntimeSetting> RuntimeSettings,
     IReadOnlyList<OperateServiceEndpoint> Endpoints)
 {
+    public string? ConnectionId { get; init; }
     public string? FolderId { get; init; }
     public string? FolderName { get; init; }
     public string? PublicName { get; init; }

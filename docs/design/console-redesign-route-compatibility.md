@@ -115,7 +115,6 @@ matrix. Shell route uniqueness and direct-load tests remain mandatory.
 | [MapDraftPage](../../src/Honua.Console.Shell/Pages/MapDraftPage.razor) | `/maps/new` |
 | [MapViewerPage](../../src/Honua.Console.Shell/Pages/MapViewerPage.razor) | `/maps/{MapId}` |
 | [NotFoundPage](../../src/Honua.Console.Shell/Pages/NotFoundPage.razor) | `/not-found` |
-| [OmniPromptConsolePage](../../src/Honua.Console.Shell/Pages/OmniPromptConsolePage.razor) | `/operate/ai` |
 | [OperateAccessMembersPage](../../src/Honua.Console.Shell/Pages/OperateAccessMembersPage.razor) | `/operate/access/members` |
 | [OperateAccessRolesPage](../../src/Honua.Console.Shell/Pages/OperateAccessRolesPage.razor) | `/operate/access` |
 | [OperateAlertRuleCreatePage](../../src/Honua.Console.Shell/Pages/OperateAlertRuleCreatePage.razor) | `/operate/alerts/rules/new` |

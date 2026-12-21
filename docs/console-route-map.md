@@ -63,7 +63,6 @@ routes. Path prefixes are frozen for downstream tickets:
 /operate/connections/new       Create
 /operate/connections/:id       Detail
 /operate/connections/:id/diagnostics
-/operate/ai                    Omni-prompt AI console — one free-text prompt routes Studio (GIS authoring) vs DevOps (ops → deploy approval queue #197); AI infers intent, human approves (honua-console#203). Alias: /studio/ai
 /operate/data                  Datasets — dataset and layer tree with preview; unpublished tables with Publish and Delete; Services and Layers also have dedicated lists
 /operate/data/new              Add data → publish flow host (?source=file|table|remoteservice|existingresource; console-ux-redesign §5.2/§5.4)
 /operate/data/imports/:id      Import report — rows read, stored, rejected and repaired, the rows with problems, rejected-rows download
@@ -1129,7 +1128,7 @@ The primary rail follows Home (`/`), Datasets (`/operate/data`), realtime Maps &
 
 `/setup/local` is the local-evaluation handoff guide. It explains external local-agent Docker inspection/install and copies an authored request; it cannot start Docker from the browser. `/environments/new` connects an existing deployment. `/operate/data/new` uses contextual source controls with the shared conversation, and its connected-table action opens the canonical shared-draft form at `/operate/publishing/quick`. See [the interaction model](design/unified-workspace-ux-implementation.md).
 
-Legacy Studio standalone builder URLs now show direct guidance to `/studio` or `/studio/processes`. `/operate/ai` opens the same primary conversation rather than a separate classifier/generator. Real operations and automation routes remain available. The active editor dependency stays in `honua-studio` until a separately approved migration.
+Legacy Studio standalone builder URLs now show direct guidance to `/studio` or `/studio/processes`. Real operations and automation routes remain available. The active editor dependency stays in `honua-studio` until a separately approved migration.
 
 `/operate/data/new?source=file` opens the direct Admin import form at `/operate/resources/import` by default. The form previews the file, shows the detected coordinate system, keeps that system by default, and accepts an explicit supported target or a required source override when detection is unavailable. Preview, lookup and import retain the reviewed operator and environment binding.
 

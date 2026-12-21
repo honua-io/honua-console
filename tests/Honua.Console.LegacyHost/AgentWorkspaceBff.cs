@@ -38,10 +38,6 @@ internal static partial class AgentWorkspaceBff
                 gaSpecWorkflow = configuration.GetValue<bool>("Honua:Agent:GaSpecWorkflowEnabled"),
                 maxArtifactUploadBytes = ProcessArtifactFileMaximumBytes,
                 importTransportResumable = false,
-                // The scoped transport key remains installed for an external MCP agent even when
-                // this Console must only save human turns and must not launch a second model.
-                nativeAgentAvailable = bool.TryParse(configuration["HONUA_NATIVE_MODEL_ENABLED"], out var nativeModelEnabled)
-                    && nativeModelEnabled && !string.IsNullOrWhiteSpace(configuration["HONUA_AGENT_API_KEY"]),
                 releaseId = configuration["Honua:Agent:ReleaseId"] ?? configuration["HONUA_AGENT_RELEASE_ID"],
                 // A bounded browser transport lease; upstream credentials are checked on every request.
                 expiresAt = credential.ExpiresAt ?? DateTimeOffset.UtcNow.AddMinutes(5),
@@ -50,7 +46,7 @@ internal static partial class AgentWorkspaceBff
                 environmentName = profile.DisplayName,
                 tenantId = profile.TenantId,
                 sourcePathBase = profile.ServerBaseUri.AbsolutePath.TrimEnd('/'),
-                principalId = AgentGatewayBinding.OperatorPartition(operators.RequireOperatorKey(), profile.Id, profile.ServerBaseUri)
+                principalId = OperatorSessionPartition.For(operators.RequireOperatorKey(), profile.Id, profile.ServerBaseUri)
             });
         });
 
@@ -127,7 +123,7 @@ internal static partial class AgentWorkspaceBff
         {
             return Results.Json(new { message = "Environment changed. Reconnect the workspace." }, statusCode: 409);
         }
-        if (!AgentGatewayBinding.MatchesBrowserPartition(context, profile))
+        if (!OperatorSessionPartition.MatchesBrowserPartition(context, profile))
             return Results.Json(new { message = "The editor connection changed. Reconnect before retrying." }, statusCode: 409);
         var credential = await bearers.ResolveAsync(profile, cancellationToken);
         var session = await sessions.GetSessionAsync(profile.Id, cancellationToken);

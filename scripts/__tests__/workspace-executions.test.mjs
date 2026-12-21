@@ -65,7 +65,6 @@ test('lost POST acknowledgement reads the original turn once and never launches 
         if (init.method==='POST') {committed=turn(JSON.parse(init.body).turnId);throw new Error('response lost after commit');}
         return response(committed);
     });
-    workspace.agentSession={submitTurn(){throw new Error('A second model must not launch');}};
     const result=await workspace.submit('Make a map of these parcels');
     assert.equal(result.externalExecution,true);
     assert.deepEqual(calls.map(call=>call.init.method),['POST','GET']);
@@ -236,7 +235,6 @@ test('native questions remain separate from human approval and cannot be replace
 
 test('a clarification reply fresh-reads the original question and links a distinct new turn without approval',async()=>{
     const {workspace,calls}=questionClient();
-    workspace.agentSession={submitTurn(){throw new Error('Do not launch another model');}};
     await workspace.questionReplies.begin('question-turn');
     const reply=await workspace.submit('Residential parcels');
     const posted=calls.filter(call=>call.init.method==='POST');
