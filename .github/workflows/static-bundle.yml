@@ -40,8 +40,25 @@ jobs:
         run: dotnet restore Honua.Console.slnx --configfile NuGet.config --no-cache --locked-mode
       - name: Fetch digest-verified Cesium assets
         run: node scripts/fetch-cesium.mjs --force
+      - name: Resolve bundle version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          if [ -n "$RELEASE_TAG" ]; then
+            version="${RELEASE_TAG#v}"
+          elif [ -z "$PR_NUMBER" ]; then
+            version="0.0.0-trunk.${SOURCE_SHA:0:12}"
+          else
+            version="0.0.0-pr.${PR_NUMBER}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Publish trimmed WASM
-        run: dotnet publish src/Honua.Console.Web/Honua.Console.Web.csproj -c Release --no-restore -o artifacts/static-publish
+        env:
+          BUNDLE_VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet publish src/Honua.Console.Web/Honua.Console.Web.csproj -c Release --no-restore -o artifacts/static-publish -p:Version="$BUNDLE_VERSION"
       - name: Verify published Cesium assets
         run: node scripts/verify-published-cesium.mjs artifacts/static-publish
       - name: Verify the published Content-Security-Policy
@@ -68,18 +85,8 @@ jobs:
           if-no-files-found: ignore
       - name: Package static files
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          SOURCE_SHA: ${{ github.sha }}
-        run: |
-          if [ -n "$RELEASE_TAG" ]; then
-            version="${RELEASE_TAG#v}"
-          elif [ -z "$PR_NUMBER" ]; then
-            version="0.0.0-trunk.${SOURCE_SHA:0:12}"
-          else
-            version="0.0.0-pr.${PR_NUMBER}"
-          fi
-          python3 scripts/package-console-static.py artifacts/static-publish/wwwroot/console --version "$version"
+          BUNDLE_VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/package-console-static.py artifacts/static-publish/wwwroot/console --version "$BUNDLE_VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: console-static-release

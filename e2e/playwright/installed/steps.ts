@@ -8,6 +8,7 @@ import {
   sitesLocation, stackPath, storedTable,
 } from './run';
 import { expectReadableLayerName, getOk, mcpClient, opaquePixels, tileAt, xmlBlocks, xmlText } from './stack-checks';
+import { readConsoleVersion } from './console-version.mjs';
 
 // What earlier steps learned; each step returns its additions and the runner carries them forward.
 export interface JourneyFindings {
@@ -24,12 +25,15 @@ export interface Journey extends JourneyFindings {
 
 export type JourneyStep = (journey: Journey) => Promise<Partial<JourneyFindings> | void>;
 
-export async function signInAndReadVersion({ page }: Journey) {
+export async function signInAndReadVersion({ page, api }: Journey) {
   await signIn(page, consoleUrl, installedOperator());
-  await page.goto(consolePath('support'));
-  const version = page.locator('.support-context-row').filter({ has: page.getByText('Console version', { exact: true }) }).locator('dd');
-  await expect(version, 'the support page reports the Console version').toHaveText(/\S/);
-  return { consoleVersion: (await version.innerText()).trim() };
+  const consoleVersion = await readConsoleVersion(api, consoleUrl, async () => {
+    await page.goto(consolePath('support'));
+    const version = page.locator('.support-context-row').filter({ has: page.getByText('Console version', { exact: true }) }).locator('dd');
+    await expect(version, 'the support page reports the Console version').toHaveText(/\S/);
+    return (await version.innerText()).trim();
+  });
+  return { consoleVersion };
 }
 
 export async function importFixtures({ page }: Journey) {
