@@ -187,21 +187,15 @@ public sealed class AgentWorkspaceProcessBffTests
         Assert.True(AgentWorkspaceBff.ProcessArtifactFileMaximumBytes < AgentWorkspaceBff.ProcessImportBodyMaximumBytes);
     }
 
-    [Theory]
-    [InlineData("true", "scoped-agent-key", true)]
-    [InlineData("false", "scoped-agent-key", false)]
-    [InlineData(null, "scoped-agent-key", false)]
-    [InlineData("unknown", "scoped-agent-key", false)]
-    [InlineData("true", null, false)]
-    public async Task SessionOffersNativeChatOnlyWithExplicitModelAndTransportKey(
-        string? modelEnabled, string? agentKey, bool expected)
+    [Fact]
+    public async Task SessionNeverOffersAnInConsoleModelEvenWithLegacyModelSettings()
     {
-        await using var host = await Host.Start(modelEnabled, agentKey);
+        await using var host = await Host.Start("true", "scoped-agent-key");
         using var response = await host.Client.GetAsync("/api/agent-workspace/session");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.True(document.RootElement.GetProperty("authenticated").GetBoolean());
-        Assert.Equal(expected, document.RootElement.GetProperty("nativeAgentAvailable").GetBoolean());
+        Assert.False(document.RootElement.TryGetProperty("nativeAgentAvailable", out _));
     }
 
     [Fact]
@@ -309,7 +303,7 @@ public sealed class AgentWorkspaceProcessBffTests
             var csrf = await client.GetStringAsync("/csrf");
             client.DefaultRequestHeaders.Add("X-CSRF-Token", csrf);
             client.DefaultRequestHeaders.Add("X-Honua-Environment", profile.Id);
-            client.DefaultRequestHeaders.Add("X-Honua-Session-Partition", AgentGatewayBinding.OperatorPartition("operator", profile.Id, profile.ServerBaseUri));
+            client.DefaultRequestHeaders.Add("X-Honua-Session-Partition", OperatorSessionPartition.For("operator", profile.Id, profile.ServerBaseUri));
             return new(app, client, wire, csrf);
         }
         public async ValueTask DisposeAsync()

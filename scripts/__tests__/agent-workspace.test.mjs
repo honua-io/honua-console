@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AgentWorkspace, WorkspaceConflict, selectedResource, attachNativeAgent } from '../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs';
+import { AgentWorkspace, WorkspaceConflict, selectedResource } from '../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs';
 const storage = () => { const data = new Map(); return { getItem: k => data.get(k), setItem: (k,v) => data.set(k,v) }; };
 const response = (value, status = 200) => ({ ok: status < 300, status, json: async () => value });
 function client(request) { return new AgentWorkspace({ request, storage: storage(), uuid: () => 'fixed-id' }); }
-const nativeSession={nativeAgentAvailable:true,releaseId:'release',tenantId:'tenant',environmentId:'environment',csrfToken:'csrf',principalId:'original-session'};
-function qualifiedNativeModule(value) {
- return {...value,workspaceAgentFeatures:{toolApproval:true},createWorkspaceAgentSession:options=>({reconnect(){},refreshTools:async()=>({}),...value.createWorkspaceAgentSession(options)})};
-}
+const authorizedSession={releaseId:'release',tenantId:'tenant',environmentId:'environment',csrfToken:'csrf',principalId:'original-session'};
 
 test('default browser transport preserves the global receiver', async t => {
     const request = t.mock.method(globalThis, 'fetch', function(path, options) {
@@ -48,7 +45,7 @@ test('human-selected deployment target is sealed into one turn and cannot change
         return response({turnId:'fixed-id',status:'accepted'});
     });
     workspace.workspaceId='workspace';workspace.context={revision:0,targetId:'server-target'};
-    workspace.session={...nativeSession};
+    workspace.session={...authorizedSession};
     workspace.deployTargetId='ecs-production';
     await workspace.submit('Deploy the reviewed task definition');
     assert.equal(calls.at(-1).body.deployTargetId,'ecs-production');
@@ -109,59 +106,11 @@ test('lost publication response reuses the persisted command identity', async ()
         if (++calls===1) throw new Error('connection lost after commit');
         return response({data:{operationId:'service.publish',operationInstanceId:'operation',status:'Completed'}});
     });
-    workspace.workspaceId='workspace'; workspace.context={targetId:'target'}; workspace.session={...nativeSession}; workspace.draft={id:'draft',revision:3,fields:{}};
+    workspace.workspaceId='workspace'; workspace.context={targetId:'target'}; workspace.session={...authorizedSession}; workspace.draft={id:'draft',revision:3,fields:{}};
     await assert.rejects(workspace.submitDraft(),/connection lost/);
     assert.equal((await workspace.submitDraft()).data.status,'Completed');
     assert.equal(identifiers.length,1);
     assert.equal(identifiers[0],'fixed-id');
-});
-
-test('one native SDK session serializes turns and sees only agent-authorized context', async () => {
-    const {attachNativeAgent}=await import('../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs');
-    let instances=0; let historyReads=0; const seen=[]; const requests=[]; const drafts=[]; let turnReads=0;
-    const workspace=client(async(path,init)=>{
-        requests.push({path,init});
-        if (path.endsWith('/session')) return response(nativeSession);
-        if (path.endsWith('/turn')) return response({context:{targetId:'target',tenantId:'tenant',selectedResources:[{kind:'layer',id:'allowed'}],task:++turnReads===1?{kind:'studio-composition',id:'draft',revision:2}:null},localProcessSnapshot:turnReads===2?{projectId:'agent-project',snapshotId:'authorized-snapshot'}:undefined});
-        if (path.endsWith('/capabilities')) return response({transcriptSigning:{keys:[{keyId:'trusted-key'}]}});
-        if (path.endsWith('/conversation')&&init.method==='GET') return response({messages:++historyReads===1?[]:[{role:'assistant',content:'External participant update'}]});
-        if (path.endsWith('/conversation')) return response({messages:[]});
-        return response({});
-    });
-    workspace.workspaceId='workspace'; workspace.session={...nativeSession};
-    await attachNativeAgent(workspace,async()=>qualifiedNativeModule({
-        createWorkspaceTranscriptVerifier:manifest=>({manifest}),
-        createWorkspaceAgentSession:options=>{
-            instances++;
-            return {attachDraft(value){drafts.push(value);},chat:async(prompt)=>{
-                seen.push({prompt,system:options.system(),turn:options.certification.actionId});
-                workspace.workspaceId='later-workspace';
-                workspace.session={environmentId:'later-environment',csrfToken:'later-csrf'};
-                await options.fetchImpl('/api/mcp',{method:'POST',body:'{}'});
-                return {status:'completed',text:'Done'};
-            }};
-        }
-    }));
-    await Promise.all([
-        workspace.agentSession.submitTurn({turnId:'turn-1',prompt:'first',context:{secret:'human-only'},localProcessSnapshot:{projectId:'human-private-project'}}),
-        workspace.agentSession.submitTurn({turnId:'turn-2',prompt:'second',context:{secret:'human-only'},localProcessSnapshot:{projectId:'human-private-project'}})
-    ]);
-    assert.equal(instances,1);
-    assert.deepEqual(drafts,[{draftId:'draft',generation:2},undefined]);
-    assert.equal(historyReads,2);
-    assert.ok(!seen[1].system.includes('External participant update'));
-    const envelopes=seen.map(row=>JSON.parse(row.prompt.slice(row.prompt.indexOf('{'))));
-    assert.deepEqual(envelopes.map(value=>value.currentUserRequest),['first','second']);
-    assert.deepEqual(envelopes[1].priorConversation,[{role:'assistant',content:'External participant update'}]);
-    assert.ok(seen[1].system.includes('authorized-snapshot'));
-    assert.ok(!seen[0].system.includes('authorized-snapshot'));
-    assert.deepEqual(seen.map(row=>row.turn),['turn-1','turn-2']);
-    assert.ok(seen.every(row=>row.system.includes('allowed')&&!row.system.includes('human-only')&&!row.system.includes('human-private-project')));
-    const mcp=requests.filter(row=>row.path.endsWith('/mcp'));
-    assert.deepEqual(mcp.map(row=>row.init.headers['X-Honua-Turn']),['turn-1','turn-2']);
-    assert.ok(mcp.every(row=>!row.init.headers.Authorization&&!row.init.headers['X-API-Key']));
-    assert.ok(mcp.every(row=>row.init.headers['X-Honua-Environment']==='environment' &&
-        row.init.headers['X-Honua-Workspace']==='workspace' && row.init.headers['X-Honua-Session-Partition']==='original-session' && row.init.headers['X-CSRF-Token']==='csrf'));
 });
 
 test('prompt flushes shared edits and captures advanced revision before queued navigation', async () => {
@@ -184,41 +133,6 @@ test('prompt flushes shared edits and captures advanced revision before queued n
     ]);
     assert.equal(calls[2].body.contextRevision,4);
     assert.equal(workspace.context.selectedResources[0].id,'next-layer');
-});
-
-test('assistant persistence retries its stable message without rerunning the model', async () => {
-    const {attachNativeAgent}=await import('../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs');
-    let modelCalls=0; let writeCalls=0; const messages=[];
-    const workspace=client(async(path,init)=>{
-        if (path.endsWith('/session')) return response(nativeSession);
-        if (path.endsWith('/turn')) return response({context:{targetId:'target',tenantId:'tenant'}});
-        if (path.endsWith('/capabilities')) return response({transcriptSigning:{keys:[{}]}});
-        if (path.endsWith('/conversation')&&init.method==='POST') {
-            messages.push(JSON.parse(init.body));
-            if (++writeCalls===1) throw new Error('response lost');
-            return response({id:messages.at(-1).messageId});
-        }
-        return response({messages:[]});
-    });
-    workspace.workspaceId='workspace'; workspace.session={...nativeSession};
-    await attachNativeAgent(workspace,async()=>qualifiedNativeModule({
-        createWorkspaceTranscriptVerifier:()=>({}),
-        createWorkspaceAgentSession:()=>({attachDraft(){},chat:async()=>{modelCalls++;return {status:'completed',text:'Assistant response'};}})
-    }));
-    await assert.rejects(workspace.agentSession.submitTurn({turnId:'turn',prompt:'hello'}),/response lost/);
-    await workspace.agentSession.reconcilePending();
-    assert.equal(modelCalls,1);
-    assert.deepEqual(messages.map(message=>message.messageId),['turn-assistant','turn-assistant']);
-});
-
-test('Studio selection projects exact service/layer references and excludes feature data and URLs', async () => {
-    const {studioResourceRefs}=await import('../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs');
-    const targets=[{kind:'layer',id:'display-layer'},{kind:'feature',sourceId:'source',featureId:'private-feature',geometry:{coordinates:[1,2]}},{kind:'component',id:'chart'}];
-    const references=studioResourceRefs(targets,[{id:'display-layer',sourceId:'source'}],[{
-        id:'source',title:'Human-only title',locator:{serviceId:'catalog-service',layerId:4,url:'https://private.example?secret=value'}
-    }]);
-    assert.deepEqual(references,[{kind:'layer',id:'4',serviceId:'catalog-service'}]);
-    assert.doesNotMatch(JSON.stringify(references),/secret|https|geometry|feature|title/i);
 });
 
 test('queued Studio task binding is retained when prompt selection follows immediately', async () => {
@@ -255,24 +169,6 @@ test('pending accepted Studio edit is flushed before capture without retargeting
     assert.equal(calls[0].body.selectedResources[0].id,'original');
     assert.equal(calls[1].body.contextRevision,2);
     assert.equal(workspace.context.selectedResources[0].id,'later');
-});
-
-test('private native family is enabled only by the matching gateway capability binding',async()=>{
-    const {attachNativeAgent}=await import('../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs');
-    for(const targetId of ['target','other-target']) {
-        let families,allowed;
-        const workspace=client(async path=>{
-            if(path.endsWith('/session'))return response(nativeSession);
-            if(path.endsWith('/turn'))return response({context:{targetId:'target',tenantId:'tenant'}});
-            if(path.endsWith('/capabilities'))return response({transcriptSigning:{keys:[{}]},workspaceGateway:{schemaVersion:'honua.agent-gateway.capabilities.v1',targetId,workspaceId:'workspace',turnId:'turn',toolFamilies:['honua.workspace.devops']}});
-            return response({messages:[]});
-        });
-        workspace.workspaceId='workspace';workspace.session={...nativeSession};
-        await attachNativeAgent(workspace,async()=>qualifiedNativeModule({createWorkspaceTranscriptVerifier:()=>({}),createWorkspaceAgentSession:options=>{families=options.toolFamilies;return {attachDraft(){},chat:async()=>{allowed=options.toolApproval({source:'metadata',classification:{family:'honua.workspace.devops'}});return {status:'completed'};}};}}));
-        await workspace.agentSession.submitTurn({turnId:'turn',prompt:'inspect infrastructure'});
-        assert.ok(families.includes('honua.workspace.local-process'));
-        assert.equal(allowed,targetId==='target');
-    }
 });
 
 test('local Processes mode clears the previous Studio task before capturing a prompt',async()=>{
@@ -383,26 +279,24 @@ test('a slow connection cannot overwrite a later connection',async()=>{
 });
 
 test('editing during a connection read preserves old authority and unsaved fields',async()=>{
- let release;let closes=0;const initial={environmentId:'old',principalId:'old',releaseId:'r'};
+ let release;const initial={environmentId:'old',principalId:'old',releaseId:'r'};
  const workspace=client(async(path)=>{
   if(path.endsWith('/session'))return response({environmentId:'new',principalId:'new',releaseId:'r',sourcePathBase:'/honua'});
   await new Promise(resolve=>release=resolve);return response({targetId:'new',revision:1});
  });
  workspace.session=initial;workspace.workspaceId='old';workspace.context={targetId:'old',revision:1};
- workspace.agentSession={sdkSession:{close(){closes++;}}};
  const pending=workspace.connect('new');await new Promise(resolve=>setImmediate(resolve));
  workspace.edit('layerName','unsaved');release();await assert.rejects(pending,/Save or pause your work/);
  assert.equal(workspace.session,initial);assert.equal(workspace.workspaceId,'old');assert.equal(workspace.context.targetId,'old');
- assert.equal(workspace.dirty.get('layerName'),'unsaved');assert.equal(closes,0);
+ assert.equal(workspace.dirty.get('layerName'),'unsaved');
 });
 
-test('failed nonroot profile connection cannot relabel prior context or discard chat',async()=>{
- const initial={environmentId:'old',principalId:'old',sourcePathBase:'/old'};let closes=0;
+test('failed nonroot profile connection cannot relabel prior context',async()=>{
+ const initial={environmentId:'old',principalId:'old',sourcePathBase:'/old'};
  const workspace=client(async(path)=>response(path.endsWith('/session')?{environmentId:'new',principalId:'new',sourcePathBase:'/honua'}:{message:'Forbidden'},path.endsWith('/session')?200:403));
  workspace.session=initial;workspace.workspaceId='old';workspace.context={targetId:'old',revision:1};
- const chat=workspace.agentSession={sdkSession:{close(){closes++;}}};
  await assert.rejects(workspace.connect('new'),/Forbidden/);
- assert.equal(workspace.session,initial);assert.equal(workspace.workspaceId,'old');assert.equal(workspace.context.targetId,'old');assert.equal(workspace.agentSession,chat);assert.equal(closes,0);
+ assert.equal(workspace.session,initial);assert.equal(workspace.workspaceId,'old');assert.equal(workspace.context.targetId,'old');
 });
 
 test('copy context is read-only and dirty draft requires an explicit save',async()=>{
@@ -415,55 +309,6 @@ test('copy context is read-only and dirty draft requires an explicit save',async
  workspace.dirty.clear();const reference=await workspace.contextReference();
  assert.deepEqual(reference,{workspaceId:'workspace',viewId:'fixed-id',contextRevision:7,targetId:'target'});
  assert.equal(JSON.stringify(reference).includes('secret'),false);assert.equal(requests,1);
-});
-
-test('each native turn clears old catalog and rechecks private capabilities without resetting chat',async()=>{
- const {attachNativeAgent}=await import('../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs');
- for(const invalid of ['absent','target','workspace','turn']) {
-  let capabilitiesReads=0,instances=0,created,turnNumber=0;let sessionMetadata={...nativeSession};const seen=[],methods=[];
-  const workspace=client(async(path,init)=>{
-   if(path.endsWith('/session'))return response(sessionMetadata);
-   if(path.endsWith('/turn'))return response({context:{targetId:'target',tenantId:'tenant'}});
-   if(path.endsWith('/capabilities')){
-    capabilitiesReads++;const second=capabilitiesReads===2;
-    const gateway={schemaVersion:'honua.agent-gateway.capabilities.v1',targetId:second&&invalid==='target'?'wrong':'target',workspaceId:second&&invalid==='workspace'?'wrong':'workspace',turnId:second&&invalid==='turn'?'wrong':second?'second':'first',toolFamilies:['honua.workspace.devops']};
-    return response({transcriptSigning:{keys:[{}]},...(second&&invalid==='absent'?{}:{workspaceGateway:gateway})});
-   }
-   if(path.endsWith('/mcp')){
-    methods.push(JSON.parse(init.body).method);
-    const descriptors=[{name:'canonical',family:'honua.workspace.canonical'},...(turnNumber===1?[{name:'local',family:'honua.workspace.local-process'}]:[]),{name:'private',family:'honua.workspace.devops'}];
-    return response({tools:descriptors});
-   }
-   return response({messages:[]});
-  });
-  workspace.workspaceId='workspace';workspace.session={...nativeSession};
-  await attachNativeAgent(workspace,async()=>qualifiedNativeModule({createWorkspaceTranscriptVerifier:()=>({}),createWorkspaceAgentSession:options=>{
-   instances++;const messages=[];
-   created={tools:[],messages,reconnect(){this.tools=[];},async refreshTools(){turnNumber++;const result=await (await options.fetchImpl('/api/mcp',{method:'POST',body:JSON.stringify({method:'tools/list'})})).json();this.tools=result.tools.filter(tool=>options.toolFamilies.includes(tool.family)&&options.toolApproval({source:'metadata',classification:{family:tool.family}}));return {};},attachDraft(){},async chat(prompt){messages.push(prompt);seen.push(this.tools.map(tool=>tool.name));return {status:'completed'};}};
-   return created;
-  }}));
-  await workspace.agentSession.submitTurn({turnId:'first',prompt:'first'});
-  await workspace.agentSession.submitTurn({turnId:'second',prompt:'second'});
-  assert.equal(instances,1);assert.deepEqual(seen,[['canonical','local','private'],['canonical']]);
-  assert.deepEqual(created.messages.map(text=>JSON.parse(text.slice(text.indexOf('{'))).currentUserRequest),['first','second']);assert.deepEqual(methods,['tools/list','tools/list']);assert.equal(capabilitiesReads,2);
-  sessionMetadata={...nativeSession,releaseId:'other-release'};
-  await assert.rejects(workspace.agentSession.submitTurn({turnId:'third',prompt:'stale'}),/session changed/);
-  assert.deepEqual(created.tools,[]);assert.deepEqual(created.messages.map(text=>JSON.parse(text.slice(text.indexOf('{'))).currentUserRequest),['first','second']);assert.equal(capabilitiesReads,2);
- }
-});
-
-test('native discovery failure never falls back to a previous catalog',async()=>{
- const {attachNativeAgent}=await import('../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs');let chats=0;
- const workspace=client(async path=>response(path.endsWith('/session')?nativeSession:path.endsWith('/turn')?{context:{targetId:'target',tenantId:'tenant'}}:path.endsWith('/capabilities')?{transcriptSigning:{keys:[{}]}}:{messages:[]}));
- workspace.workspaceId='workspace';workspace.session={...nativeSession};
- await attachNativeAgent(workspace,async()=>qualifiedNativeModule({createWorkspaceTranscriptVerifier:()=>({}),createWorkspaceAgentSession:()=>({attachDraft(){},refreshTools:async()=>({errorMessage:'unavailable'}),chat:async()=>{chats++;}})}));
- await assert.rejects(workspace.agentSession.submitTurn({turnId:'turn',prompt:'hello'}),/catalog could not be refreshed/);assert.equal(chats,0);
-});
-
-test('legacy factory without explicit tool approval support fails closed',async()=>{
- const {attachNativeAgent}=await import('../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs');
- const workspace=client(async()=>response({}));workspace.session={...nativeSession};
- await assert.rejects(attachNativeAgent(workspace,async()=>({createWorkspaceAgentSession(){throw new Error('must not run');}})),/qualified native editor contract/);
 });
 
 test('copy context rejects navigation during its authorized read',async()=>{
@@ -488,13 +333,6 @@ test('delayed creation cannot reconnect over an explicit later selection',async(
  const creating=workspace.create();await startupTick();await workspace.connect('explicit-b');release();
  await assert.rejects(creating,/context changed/);assert.equal(workspace.workspaceId,'explicit-b');
 });
-test('delayed asset import cannot install over another connection or wrapper',async()=>{
- const workspace=client(async()=>response({}));workspace.session={nativeAgentAvailable:true,principalId:'a'};workspace.workspaceId='a';
- let release;const loading=attachNativeAgent(workspace,()=>new Promise(resolve=>release=resolve));
- workspace.contextGeneration++;workspace.workspaceId='b';workspace.session={nativeAgentAvailable:true,principalId:'b'};
- const replacement={sentinel:true};workspace.agentSession=replacement;
- release({workspaceAgentFeatures:{toolApproval:true}});await loading;assert.equal(workspace.agentSession,replacement);
-});
 test('style becoming dirty during final authority guard prevents adoption',async()=>{
  const workspace=client(async path=>response(path.endsWith('/session')?{environmentId:'new',principalId:'new'}:{targetId:'new',revision:1}));
  workspace.session={environmentId:'old',principalId:'old'};workspace.workspaceId='old';workspace.context={targetId:'old'};
@@ -511,29 +349,6 @@ test('candidate connection sends its captured partition rather than the prior pr
 });
 
 
-test('native turns renew the same authority lease without borrowing a changed partition',async()=>{
- const {attachNativeAgent}=await import('../../src/Honua.Console.Web/wwwroot/js/agent-workspace.mjs');
- let lease={...nativeSession,csrfToken:'renewed-first'};const requests=[];
- const workspace=client(async(path,init)=>{
-  if(path.endsWith('/session'))return response(lease);
-  requests.push({path,headers:init.headers});
-  if(path.endsWith('/turn'))return response({context:{targetId:'target',tenantId:'tenant'}});
-  if(path.endsWith('/capabilities'))return response({transcriptSigning:{keys:[{}]}});
-  return response({messages:[]});
- });
- workspace.workspaceId='workspace';workspace.session={...nativeSession};
- await attachNativeAgent(workspace,async()=>qualifiedNativeModule({createWorkspaceTranscriptVerifier:()=>({}),createWorkspaceAgentSession:()=>({attachDraft(){},chat:async()=>({status:'completed'})})}));
- await workspace.agentSession.submitTurn({turnId:'first',prompt:'first'});
- const firstCount=requests.length;
- assert.ok(firstCount>0);assert.ok(requests.every(row=>row.headers['X-CSRF-Token']==='renewed-first'));
- lease={...lease,csrfToken:'renewed-second'};
- await workspace.agentSession.submitTurn({turnId:'second',prompt:'second'});
- assert.ok(requests.slice(firstCount).every(row=>row.headers['X-CSRF-Token']==='renewed-second'&&row.headers['X-Honua-Session-Partition']===nativeSession.principalId));
- const priorCount=requests.length;lease={...lease,principalId:'different-operator',csrfToken:'must-not-borrow'};
- await assert.rejects(workspace.agentSession.submitTurn({turnId:'third',prompt:'third'}),/session changed/);
- assert.equal(requests.length,priorCount);
-});
-
 test('visible publish form rebinds its latest canonical draft before prompt and preserves local edits',async()=>{
  const calls=[];
  const workspace=client(async(path,init)=>{
@@ -543,7 +358,7 @@ test('visible publish form rebinds its latest canonical draft before prompt and 
   if(path.endsWith('/turns')) return response({turnId:body.turnId,status:'accepted'});
   return response({revision:11,targetId:'target',task:body.task,selectedResources:body.selectedResources});
  });
- workspace.workspaceId='workspace';workspace.session={...nativeSession};
+ workspace.workspaceId='workspace';workspace.session={...authorizedSession};
  workspace.context={revision:10,targetId:'target',task:{kind:'studio-composition',id:'map',revision:1}};
  workspace.draft={id:'draft',kind:'publish-layer',revision:1,fields:{layerName:'Old'}};
  workspace.edit('layerName','Local');workspace.publishViewCurrent=()=>true;
@@ -568,7 +383,7 @@ for(const replacement of ['navigation','principal','remote-context']) test(`dela
   if(init.method==='GET') {started();await new Promise(resolve=>release=resolve);return response({id:'draft',kind:'publish-layer',revision:2,fields:{}});}
   return response({revision:12,targetId:'target',task:body.task,selectedResources:body.selectedResources});
  });
- workspace.workspaceId='workspace';workspace.session={...nativeSession};
+ workspace.workspaceId='workspace';workspace.session={...authorizedSession};
  workspace.context={revision:10,targetId:'target',task:{kind:'studio-composition',id:'map',revision:1}};
  workspace.draft={id:'draft',kind:'publish-layer',revision:1,fields:{}};let visible=true;
  const focus=workspace.focusPublishDraft(()=>visible);await waiting;
@@ -645,7 +460,7 @@ function publishClickFixture(phase,{existing=false}={}) {
   contextRevision++;
   return response({revision:contextRevision,targetId:'target',task:operation==='focus'&&!existing?null:{kind:'publish-layer',id:'draft',revision},selectedResources:[]});
  });
- workspace.workspaceId='workspace';workspace.session={...nativeSession};
+ workspace.workspaceId='workspace';workspace.session={...authorizedSession};
  workspace.context={revision:10,targetId:'target',task:existing?{kind:'publish-layer',id:'draft',revision}:null};
  if(existing) workspace.draft={id:'draft',kind:'publish-layer',revision,fields:{layerName:'Before'}};
  workspace.edit('layerName','Clicked');let visible=true;
@@ -704,7 +519,7 @@ test('actual chat submission captures verified human file metadata in its origin
             return response({turnId:body.turnId,context:{workspaceId:'workspace',targetId:'target',viewId:workspace.viewId,revision:7},
                 browserFileSelection:body.browserFileSelection});
         });
-        workspace.workspaceId='workspace';workspace.session={...nativeSession};workspace.context={revision:7,targetId:'target'};
+        workspace.workspaceId='workspace';workspace.session={...authorizedSession};workspace.context={revision:7,targetId:'target'};
         const file=new File(['data'],'places.geojson');
         const selected=await browserImportSelection.prepare(file,workspace,{hashFile:async()=> 'a'.repeat(64)});
         await workspace.submit('Import this file into public.places');
@@ -720,7 +535,7 @@ test('actual chat refuses selected-file capture after authority changes while qu
     browserImportSelection.clear();
     try {
         const calls=[];const workspace=client(async(...args)=>{calls.push(args);return response({});});
-        workspace.workspaceId='workspace';workspace.session={...nativeSession};workspace.context={revision:7,targetId:'target'};
+        workspace.workspaceId='workspace';workspace.session={...authorizedSession};workspace.context={revision:7,targetId:'target'};
         await browserImportSelection.prepare(new File(['data'],'places.geojson'),workspace,{hashFile:async()=> 'a'.repeat(64)});
         let release;workspace.queue=new Promise(resolve=>release=resolve);
         const submitting=workspace.submit('Import this file');workspace.session={...workspace.session,releaseId:'changed-release'};release();

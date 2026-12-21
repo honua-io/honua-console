@@ -64,7 +64,6 @@ app.UseAntiforgery();
 app.MapConsoleAuthEndpoints();
 app.MapConsoleServerSessionBff();
 app.MapAgentWorkspaceBff();
-app.MapAgentSessionBff();
 app.MapLocalProcessBff();
 app.MapSupportPortalBff();
 

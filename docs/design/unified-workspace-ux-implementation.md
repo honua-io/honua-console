@@ -16,7 +16,7 @@ Narrow screens begin with collapsed navigation. The conversation moves into docu
 
 Validation must distinguish component/rendered checks from the real external-stack journey and GIS evaluator usability testing. The completed expert disconnected review is not a user study, publication proof, or milestone sign-off.
 
-Legacy standalone Studio builders are retired. `/studio` is the Console-hosted realtime workspace; old builder URLs offer direct workspace guidance. The active `honua-studio` editor dependency is not archived. `/operate/ai` launches the primary conversation regardless of the embed configuration.
+Legacy standalone Studio builders are retired. `/studio` is the Console-hosted realtime workspace; old builder URLs offer direct workspace guidance. The active `honua-studio` editor dependency is not archived.
 
 External tab pairing is explicit and contains references only. Copying context refuses unsaved edits and does not create a turn or save a draft. The external agent verifies the actual target and uses the original revision; later navigation cannot silently change it.
 

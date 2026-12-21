@@ -79,6 +79,7 @@ public sealed partial class HonuaServerOperateTransitionDataSource
                 MapRuntimeSettings(service, settings, protocols),
                 [])
             {
+                ConnectionId = HonuaAdminServiceConnection.Of(service),
                 FolderId = service.FolderId,
                 FolderName = service.FolderName,
                 PublicName = service.PublicName,

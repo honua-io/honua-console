@@ -26,7 +26,6 @@ internal static class LegacyConsoleStartup
             options.KeepAliveInterval = TimeSpan.FromSeconds(15);
         });
         builder.AddConsoleObservability();
-        builder.Services.AddSingleton<AgentMcpSessions>();
         builder.Services.AddHttpClient("honua-agent-workspace").ConfigurePrimaryHttpMessageHandler(() =>
             new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         builder.Services.AddHttpClient(SupportPortalBff.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>

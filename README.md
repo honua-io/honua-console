@@ -324,15 +324,10 @@ fixtures, not public `config.json` settings or static deployment instructions.
 Live static-workspace qualification remains a release gate; see
 [Static SPA deployment](docs/deployment/STATIC_SPA.md#release-status).
 
-The host keeps operator and agent credentials separate.
-Native transport requires the host-only `HONUA_AGENT_API_KEY`, a matching pinned
-`HONUA_AGENT_SERVER_BASE_URL`, and `HONUA_AGENT_RELEASE_ID`; missing signing/provider or membership
-bindings refuse native execution. An optional host-configured `HONUA_AGENT_GATEWAY_URL` and independent
-`HONUA_AGENT_GATEWAY_KEY` connect the same canonical gateway used by external clients. Keys never enter
-browser JavaScript or copied context references.
+The host runs no model. Agents connect to the server's MCP endpoint with a Console API key.
 
 Development local human sign-in additionally requires the explicitly enabled local human bridge and its
-independent host secret; it does not reuse the agent key. Cloud/OIDC sessions use the actual operator
+independent host secret. Cloud/OIDC sessions use the actual operator
 identity. The ordinary release/default installer profile is not qualified merely by a manually configured
 preview. Use qualified compatible server, Console and gateway artifacts together.
 

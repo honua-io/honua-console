@@ -35,7 +35,7 @@ internal static partial class LocalProcessBff
             }
             var profile = await profiles.GetProfileAsync(environmentId, cancellationToken);
             if (profile is null) return Results.StatusCode(403);
-            if (!AgentGatewayBinding.MatchesBrowserPartition(context, profile)) return Results.StatusCode(409);
+            if (!OperatorSessionPartition.MatchesBrowserPartition(context, profile)) return Results.StatusCode(409);
             var credential = await bearers.ResolveAsync(profile, cancellationToken);
             if (!credential.IsAvailable) return Results.StatusCode(401);
             var isArtifact = HttpMethods.IsGet(context.Request.Method)
@@ -108,7 +108,7 @@ internal static partial class LocalProcessBff
                     {
                         var current = await profiles.GetActiveProfileAsync(token);
                         if (current?.Id != profile.Id || current.ServerBaseUri != profile.ServerBaseUri
-                            || !AgentGatewayBinding.MatchesBrowserPartition(context, current)) return false;
+                            || !OperatorSessionPartition.MatchesBrowserPartition(context, current)) return false;
                         var currentCredential = await bearers.ResolveAsync(current, token);
                         if (!currentCredential.IsAvailable) return false;
                         var currentAccount = await sessions.GetSessionAsync(current.Id, token);

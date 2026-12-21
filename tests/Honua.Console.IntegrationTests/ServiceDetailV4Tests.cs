@@ -108,6 +108,31 @@ public sealed class ServiceDetailV4Tests
     }
 
     [Fact]
+    public void EmptyServiceCanBeDeletedFromItsOwnConnection()
+    {
+        var empty = new OperateServiceDetail("roads", "Roads", "FeatureServer", "No layers", "honua-server", [], [], [])
+        { ConnectionId = "conn-7" };
+        using var ctx = CreateContext(new UnsupportedServiceConfigurationOperation(), empty);
+        var page = ctx.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, empty.Name));
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-service-summary]")));
+
+        Assert.Empty(page.FindAll("[data-catalog-delete-unavailable]"));
+        Assert.Single(page.FindAll("[data-catalog-delete-toggle]"));
+    }
+
+    [Fact]
+    public void ServiceWithoutAnyReportedConnectionExplainsWhyItCannotBeDeleted()
+    {
+        var empty = new OperateServiceDetail("roads", "Roads", "FeatureServer", "No layers", "honua-server", [], [], []);
+        using var ctx = CreateContext(new UnsupportedServiceConfigurationOperation(), empty);
+        var page = ctx.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, empty.Name));
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-service-summary]")));
+
+        Assert.Empty(page.FindAll("[data-catalog-delete-toggle]"));
+        Assert.StartsWith("Neither this service nor its layers report a connection", page.Find("[data-catalog-delete-unavailable]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Administration_ShowsFolderAccessLimitsAndConnection()
     {
         using var ctx = CreateContext();

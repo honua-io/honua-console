@@ -836,7 +836,7 @@ public sealed class ConsoleServerSessionIdentityBindingTests
             var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(address) };
             client.DefaultRequestHeaders.Add("X-CSRF-Token", await client.GetStringAsync("/csrf"));
             client.DefaultRequestHeaders.Add("X-Honua-Environment", "env");
-            client.DefaultRequestHeaders.Add("X-Honua-Session-Partition", AgentGatewayBinding.OperatorPartition("operator-a", "env", Server));
+            client.DefaultRequestHeaders.Add("X-Honua-Session-Partition", OperatorSessionPartition.For("operator-a", "env", Server));
             return new(app, client);
         }
 
