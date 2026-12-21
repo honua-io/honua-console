@@ -197,6 +197,17 @@ public sealed class ServiceConfigurationOperationTests
         Assert.False(settings.HasAccessPolicy);
     }
 
+    [Fact]
+    public async Task GetSettings_WhenServerForbidsTheRead_ReportsAReadFailure()
+    {
+        var settings = await new HonuaServerServiceConfigurationOperation(CreateClient(_ =>
+            new HttpResponseMessage(HttpStatusCode.Forbidden))).GetSettingsAsync("svc");
+
+        Assert.False(settings.Bound);
+        Assert.Equal("Missing permission", settings.ReadFailure?.State);
+        Assert.Equal("Services", settings.ReadFailure?.Surface);
+    }
+
     private static Task<ServiceSettingsView> SettingsWithAccessPolicy(HonuaAdminAccessPolicyResponse? accessPolicy) =>
         new HonuaServerServiceConfigurationOperation(CreateClient(_ => Ok(new HonuaAdminServiceSettingsResponse
         {

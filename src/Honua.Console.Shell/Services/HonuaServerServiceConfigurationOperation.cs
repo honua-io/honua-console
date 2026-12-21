@@ -49,9 +49,9 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
             };
         }
 
-        return ServiceSettingsView.Unbound(
-            serviceName,
-            result.Issue?.Detail ?? "The Honua server did not return settings for this service.");
+        return result.Issue is { } issue
+            ? ServiceSettingsView.Unreadable(serviceName, OperateCapabilityState.FromIssue("Services", issue))
+            : ServiceSettingsView.Unbound(serviceName, "The Honua server did not return settings for this service.");
     }
 
     public async Task<ServiceConfigurationResult> SetLayerEnabledAsync(

@@ -273,7 +273,11 @@
     </text>;
 
     private RenderFragment ConfigurationState => @<text>
-        @if (!_settings.Bound)
+        @if (_settings.ReadFailure is { } readFailure)
+        {
+            <OperateCapabilityStateList States="@(new[] { readFailure })" />
+        }
+        else if (!_settings.Bound)
         {
             <div class="console-panel console-state-neutral" role="status">
                 <p class="console-kicker">Missing binding</p>

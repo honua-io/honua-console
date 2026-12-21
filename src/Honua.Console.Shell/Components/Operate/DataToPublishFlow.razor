@@ -54,6 +54,8 @@
         </article>
     }
 
+    <OperateCapabilityStateList States="@_settingsReadStates" />
+
     @switch (_flow.Step)
     {
         case FlowStep.AddData:
@@ -172,6 +174,7 @@
     private bool _intakeLoaded;
 
     private string? _missingBinding;
+    private IReadOnlyList<OperateCapabilityState> _settingsReadStates = [];
     private string? _styleBinding;
     private OperateServicesView _layers = new([], []);
 
@@ -253,6 +256,7 @@
 
         _flow.Source.Mode = intake.Mode;
         _flow.Source.Reference = intake.Reference;
+        _settingsReadStates = [];
     }
 
     private bool _readingServiceSettings;
@@ -265,6 +269,7 @@
     private async Task ContinueToPublishAsync()
     {
         var resourceId = _flow.Source.Reference!;
+        _settingsReadStates = [];
         if (_layers.FindExposures(resourceId).FirstOrDefault() is not { } current)
         {
             _missingBinding = "honua-server reports no published layer for this dataset, so it cannot go live from here.";
@@ -284,6 +289,13 @@
 
         if (_flow.Step != FlowStep.AddData || _flow.Source.Reference != resourceId)
         {
+            return;
+        }
+
+        if (settings.ReadFailure is { } failure)
+        {
+            _missingBinding = null;
+            _settingsReadStates = [failure];
             return;
         }
 

@@ -106,11 +106,22 @@ public sealed record ServiceSettingsView
 
     public ServiceMapServerSettingsView? MapServer { get; init; }
 
+    // Set when honua-server refused or failed the read, as opposed to no binding at all.
+    public OperateCapabilityState? ReadFailure { get; init; }
+
     public static ServiceSettingsView Unbound(string serviceName, string detail) => new()
     {
         Bound = false,
         ServiceName = serviceName,
         Detail = detail
+    };
+
+    public static ServiceSettingsView Unreadable(string serviceName, OperateCapabilityState failure) => new()
+    {
+        Bound = false,
+        ServiceName = serviceName,
+        Detail = failure.Detail,
+        ReadFailure = failure
     };
 
     public bool HasSameProtocolsAndAccess(ServiceSettingsView other)

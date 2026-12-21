@@ -500,18 +500,37 @@ public sealed class ResourceFirstPublishFlowTests
     }
 
     [Fact]
-    public void Flow_UnreadableServiceSettings_StopsWithTheServerDetail()
+    public void Flow_ForbiddenServiceSettingsRead_ShowsThePermissionState()
     {
         using var ctx = NewContext();
         RegisterExistingResource(ctx);
-        BindSettings(ctx, ServiceSettingsView.Unbound("parcels", "Forbidden by honua-server."));
+        BindSettings(ctx, ServiceSettingsView.Unreadable(
+            "parcels",
+            new OperateCapabilityState("Services", "Missing permission", "service-settings", "Forbidden by honua-server.")));
 
         var cut = ctx.Render<DataToPublishFlow>(p => p
             .Add(c => c.InitialResource, "rsc_parcels")
             .Add(c => c.InitialStep, "style"));
 
         Assert.Single(cut.FindAll("[data-step-body='AddData']"));
-        Assert.Contains("Forbidden by honua-server.", cut.Find("[data-flow-missing-binding]").TextContent, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("[data-flow-missing-binding]"));
+        Assert.Contains("Missing permission", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("Forbidden by honua-server.", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Flow_UnboundServiceSettings_ShowsTheMissingBinding()
+    {
+        using var ctx = NewContext();
+        RegisterExistingResource(ctx);
+        BindSettings(ctx, ServiceSettingsView.Unbound("parcels", "No Honua server is configured."));
+
+        var cut = ctx.Render<DataToPublishFlow>(p => p
+            .Add(c => c.InitialResource, "rsc_parcels")
+            .Add(c => c.InitialStep, "style"));
+
+        Assert.Single(cut.FindAll("[data-step-body='AddData']"));
+        Assert.Contains("No Honua server is configured.", cut.Find("[data-flow-missing-binding]").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
