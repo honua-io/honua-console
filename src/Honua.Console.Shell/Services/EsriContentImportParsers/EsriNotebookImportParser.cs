@@ -1,0 +1,260 @@
+using System.Text.Json;
+using Honua.Console.Shell.Models;
+
+namespace Honua.Console.Shell.Services;
+
+// Parses source notebook (.ipynb) definitions into Honua notebook-package mapping previews
+// without claiming a hosted execution capability.
+public sealed class EsriNotebookImportParser
+{
+    public EsriParseOutcome Parse(string json, string? fileName = null)
+    {
+        using var parsed = EsriContentImportJson.ParseDocument(
+            json,
+            "Paste or upload a source notebook (.ipynb) to see the cell mapping.");
+        if (parsed.Failure is { } failure)
+        {
+            return failure;
+        }
+
+        var root = parsed.Document!.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return EsriParseOutcome.Failure("A source notebook must be a JSON object with a cells array (the Jupyter .ipynb shape).");
+        }
+
+        if (!root.TryGetProperty("cells", out var cells) || cells.ValueKind != JsonValueKind.Array)
+        {
+            return EsriParseOutcome.Failure("No cells array found in the notebook. Export the source notebook as .ipynb and import that.");
+        }
+
+        return BuildOutcome(root, cells, fileName);
+    }
+
+    private static EsriParseOutcome BuildOutcome(JsonElement root, JsonElement cells, string? fileName)
+    {
+        var metadata = root.TryGetProperty("metadata", out var meta) && meta.ValueKind == JsonValueKind.Object
+            ? meta
+            : default;
+
+        var rows = new List<EsriMappingRow>();
+        var cellCounts = MapCells(cells, rows);
+        if (rows.Count == 0)
+        {
+            return EsriParseOutcome.Failure("The notebook has no cells to import.");
+        }
+
+        var stats = new NotebookStats
+        {
+            Cells = cellCounts,
+            ParameterCount = MapMetadataParameters(metadata, rows) + MapTaggedCellParameters(cells, rows),
+            HasSchedule = MapSchedule(metadata, root, rows),
+            RuntimeName = EsriNotebookMetadataReader.ReadRuntimeName(metadata),
+        };
+
+        var title = EsriContentImportJson.ReadString(root, "title")
+            ?? EsriNotebookMetadataReader.ReadTitle(metadata)
+            ?? (fileName is not null ? EsriNotebookMetadataReader.StripExtension(fileName) : null);
+
+        var result = new EsriConversionResult(
+            EsriContentKind.Notebook,
+            $"Source notebook · {stats.RuntimeName}",
+            fileName ?? "notebook.ipynb",
+            "honua.notebook-package.v1",
+            EsriContentImportJson.Slugify(title ?? "imported-notebook"),
+            BuildSummary(stats),
+            rows,
+            BuildCarryOver(stats));
+
+        return EsriParseOutcome.Success(result);
+    }
+
+    private sealed class NotebookCellCounts
+    {
+        public int Code { get; set; }
+        public int Markdown { get; set; }
+        public int Raw { get; set; }
+    }
+
+    private sealed class NotebookStats
+    {
+        public required NotebookCellCounts Cells { get; init; }
+        public int ParameterCount { get; init; }
+        public bool HasSchedule { get; init; }
+        public required string RuntimeName { get; init; }
+    }
+
+    private static NotebookCellCounts MapCells(JsonElement cells, List<EsriMappingRow> rows)
+    {
+        var counts = new NotebookCellCounts();
+        var index = 0;
+
+        foreach (var cell in cells.EnumerateArray())
+        {
+            index++;
+            var row = MapCell(cell, index, counts);
+            if (row is not null)
+            {
+                rows.Add(row);
+            }
+        }
+
+        return counts;
+    }
+
+    private static EsriMappingRow? MapCell(JsonElement cell, int index, NotebookCellCounts counts)
+    {
+        if (cell.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var cellType = EsriContentImportJson.ReadString(cell, "cell_type") ?? "code";
+        var source = EsriNotebookMetadataReader.ReadCellSource(cell);
+        var label = EsriNotebookMetadataReader.Truncate(
+            EsriNotebookMetadataReader.FirstNonEmptyLine(source) ?? $"Cell {index}",
+            48);
+
+        switch (cellType.ToLowerInvariant())
+        {
+            case "markdown":
+                counts.Markdown++;
+                return new EsriMappingRow(label, "markdown cell", "notebook markdown cell", ImportFidelity.Clean, "rendered markdown");
+            case "raw":
+                counts.Raw++;
+                return new EsriMappingRow(label, "raw cell", null, ImportFidelity.Drop, "raw cell not representable · re-add in Studio", Included: false);
+            case "code":
+            default:
+                counts.Code++;
+                // Hosted-script imports are preserved in the cell definition, but execution is gated to the server runtime.
+                if (EsriNotebookMetadataReader.UsesArcpy(source))
+                {
+                    return new EsriMappingRow(
+                        label,
+                        "code cell · arcpy",
+                        "notebook code cell",
+                        ImportFidelity.Manual,
+                        "uses arcpy · runs on server hosted-arcpy runtime (gated)");
+                }
+
+                return new EsriMappingRow(label, "code cell", "notebook code cell", ImportFidelity.Clean, "Python code");
+        }
+    }
+
+    // Parameters arrive either as a metadata "parameters" object or as a "parameters"-tagged code cell (papermill convention).
+    private static int MapMetadataParameters(JsonElement metadata, List<EsriMappingRow> rows)
+    {
+        if (metadata.ValueKind != JsonValueKind.Object
+            || !metadata.TryGetProperty("parameters", out var parameters)
+            || parameters.ValueKind != JsonValueKind.Object)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var parameter in parameters.EnumerateObject())
+        {
+            count++;
+            rows.Add(new EsriMappingRow(
+                parameter.Name,
+                "parameter",
+                "notebook run input",
+                ImportFidelity.Clean,
+                $"default {EsriNotebookMetadataReader.DescribeJsonValue(parameter.Value)}",
+                BoundResource: parameter.Name));
+        }
+
+        return count;
+    }
+
+    private static int MapTaggedCellParameters(JsonElement cells, List<EsriMappingRow> rows)
+    {
+        if (cells.ValueKind != JsonValueKind.Array)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var cell in cells.EnumerateArray())
+        {
+            if (!EsriNotebookMetadataReader.IsParametersCell(cell))
+            {
+                continue;
+            }
+
+            foreach (var name in EsriNotebookMetadataReader.ReadParameterNames(EsriNotebookMetadataReader.ReadCellSource(cell)))
+            {
+                count++;
+                rows.Add(new EsriMappingRow(
+                    name,
+                    "parameter (tagged cell)",
+                    "notebook run input",
+                    ImportFidelity.Clean,
+                    "from parameters-tagged cell",
+                    BoundResource: name));
+            }
+        }
+
+        return count;
+    }
+
+    // A hosted-notebook task schedule imports as a draft task; running it requires the gated server runtime.
+    private static bool MapSchedule(JsonElement metadata, JsonElement root, List<EsriMappingRow> rows)
+    {
+        var schedule = EsriNotebookMetadataReader.FindSchedule(metadata, root);
+        if (schedule is null)
+        {
+            return false;
+        }
+
+        rows.Add(new EsriMappingRow(
+            "Schedule",
+            "schedule",
+            "scheduled task (draft)",
+            ImportFidelity.Manual,
+            $"{schedule} · task runs once a hosted-arcpy runtime is bound (gated)",
+            BoundResource: schedule));
+        return true;
+    }
+
+    private static List<string> BuildSummary(NotebookStats stats)
+    {
+        var summary = new List<string>
+        {
+            $"{stats.Cells.Code} code cell{(stats.Cells.Code == 1 ? string.Empty : "s")}",
+        };
+        if (stats.Cells.Markdown > 0)
+        {
+            summary.Add($"{stats.Cells.Markdown} markdown");
+        }
+        if (stats.ParameterCount > 0)
+        {
+            summary.Add($"{stats.ParameterCount} parameter{(stats.ParameterCount == 1 ? string.Empty : "s")}");
+        }
+        if (stats.HasSchedule)
+        {
+            summary.Add("scheduled");
+        }
+        summary.Add(stats.RuntimeName);
+
+        return summary;
+    }
+
+    private static List<EsriCarryOver> BuildCarryOver(NotebookStats stats)
+    {
+        var carryOver = new List<EsriCarryOver>
+        {
+            new($"{stats.Cells.Code} code cells → notebook cells", stats.Cells.Code > 0),
+            new($"{stats.Cells.Markdown} markdown cells", stats.Cells.Markdown > 0),
+            new($"{stats.ParameterCount} parameters → run inputs", stats.ParameterCount > 0),
+            new("schedule → draft task", stats.HasSchedule),
+            new("execution → server hosted-arcpy runtime (gated)", false),
+        };
+        if (stats.Cells.Raw > 0)
+        {
+            carryOver.Add(new EsriCarryOver($"{stats.Cells.Raw} raw cells dropped", false));
+        }
+
+        return carryOver;
+    }
+}
