@@ -106,6 +106,7 @@ public sealed class ResourceFirstPublishFlowTests
         ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new UnsupportedServiceLayerPublishOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new UnsupportedStudioMapStyleCatalogDataSource());
     }
 
@@ -141,14 +142,6 @@ public sealed class ResourceFirstPublishFlowTests
     // ----------------------------------------------------------------- mapping authority
 
     [Fact]
-    public void ProtocolCatalog_DefaultEnabled_IsFeatureServerMapServerStac()
-    {
-        Assert.Equal(
-            new[] { "FeatureServer", "MapServer", "Stac" },
-            PublishProtocolCatalog.DefaultEnabled.ToArray());
-    }
-
-    [Fact]
     public void PlanPublications_MapsEachEnabledProtocolToAPublicationWithRoute()
     {
         var plans = PublishProtocolCatalog.PlanPublications(
@@ -165,12 +158,14 @@ public sealed class ResourceFirstPublishFlowTests
     }
 
     [Fact]
-    public void PlanPublications_SkipsUnknownProtocols_NeverFabricates()
+    public void PlanPublications_KeepsUncataloguedProtocols_WithOnlyTheirKnownRoutes()
     {
-        var plans = PublishProtocolCatalog.PlanPublications("svc", ["FeatureServer", "NotAProtocol"]);
+        var plans = PublishProtocolCatalog.PlanPublications("svc", ["NotAProtocol", "VectorTileServer", "FeatureServer"]);
 
-        Assert.Single(plans);
-        Assert.Equal("FeatureServer", plans[0].ProtocolId);
+        Assert.Equal(["FeatureServer", "NotAProtocol", "VectorTileServer"], plans.Select(plan => plan.ProtocolId));
+        Assert.Equal("NotAProtocol", plans[1].Label);
+        Assert.Null(plans[1].Route);
+        Assert.Equal("/rest/services/svc/VectorTileServer", plans[2].Route);
     }
 
     [Theory]
@@ -295,12 +290,12 @@ public sealed class ResourceFirstPublishFlowTests
     // ----------------------------------------------------------------- protocol picker
 
     [Fact]
-    public void Picker_RendersDefaultEnabledAndPublicationPreview()
+    public void Picker_RendersEnabledProtocolsAndPublicationPreview()
     {
         using var ctx = NewContext();
 
         var cut = ctx.Render<PublishProtocolPicker>(p => p
-            .Add(c => c.Enabled, PublishProtocolCatalog.DefaultEnabled)
+            .Add(c => c.Enabled, new[] { "FeatureServer", "MapServer", "Stac" })
             .Add(c => c.ServiceName, "city/parcels"));
 
         Assert.Contains("data-publication-preview", cut.Markup, StringComparison.Ordinal);
@@ -325,6 +320,39 @@ public sealed class ResourceFirstPublishFlowTests
         Assert.Equal(new[] { "FeatureServer", "Wms" }, raised!.ToArray());
     }
 
+    [Fact]
+    public void Picker_TogglingAProtocol_KeepsTheProtocolsTheCatalogLacks()
+    {
+        using var ctx = NewContext();
+        IReadOnlyCollection<string>? raised = null;
+
+        var cut = ctx.Render<PublishProtocolPicker>(p => p
+            .Add(c => c.Enabled, new[] { "FeatureServer", "Grpc", "FutureProtocol" })
+            .Add(c => c.EnabledChanged, set => raised = set));
+
+        cut.Find("input[data-protocol='Wms']").Change(true);
+
+        Assert.Equal(["FeatureServer", "Wms", "FutureProtocol", "Grpc"], raised);
+    }
+
+    [Fact]
+    public void Picker_AnUncataloguedProtocolTurnedOff_CanBeTurnedBackOn()
+    {
+        using var ctx = NewContext();
+        IReadOnlyCollection<string>? raised = null;
+
+        var cut = ctx.Render<PublishProtocolPicker>(p => p
+            .Add(c => c.Enabled, new[] { "FeatureServer" })
+            .Add(c => c.Current, new[] { "FeatureServer", "Grpc" })
+            .Add(c => c.EnabledChanged, set => raised = set));
+
+        var grpc = cut.Find("[data-protocol-group='other'] input[data-protocol='Grpc']");
+        Assert.False(grpc.HasAttribute("checked"));
+        grpc.Change(true);
+
+        Assert.Equal(["FeatureServer", "Grpc"], raised);
+    }
+
     // ----------------------------------------------------------------- flow host
 
     [Fact]
@@ -346,6 +374,7 @@ public sealed class ResourceFirstPublishFlowTests
     {
         using var ctx = NewContext();
         RegisterExistingResource(ctx);
+        BindSettings(ctx, ParcelsSettings);
 
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
 
@@ -362,6 +391,7 @@ public sealed class ResourceFirstPublishFlowTests
     {
         using var ctx = NewContext();
         RegisterExistingResource(ctx);
+        BindSettings(ctx, ParcelsSettings);
 
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
         cut.Find("select[aria-label=\"Existing dataset\"]").Change("rsc_parcels");
@@ -421,7 +451,7 @@ public sealed class ResourceFirstPublishFlowTests
     {
         RegisterExistingResource(ctx);
         ctx.Services.AddSingleton(v4Options);
-        ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
+        BindSettings(ctx, ParcelsSettings);
         var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
         cut.Find("select[aria-label=\"Existing dataset\"]").Change("rsc_parcels");
         return cut;
@@ -435,6 +465,88 @@ public sealed class ResourceFirstPublishFlowTests
         Assert.Equal(2, cut.FindAll("[data-protocol-result]").Count);
         Assert.DoesNotContain("publishes table sources directly", cut.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Unsupported here", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Flow_StyleLinkWithoutEdits_KeepsTheServiceAccess()
+    {
+        using var ctx = NewContext();
+        var services = BindSettings(ctx, ParcelsSettings with { HasAccessPolicy = true, AllowedRoles = ["police"] });
+
+        var cut = ApplyFromStyleLink(ctx);
+
+        Assert.Null(services.LastAccessPolicy);
+        Assert.Contains("only these roles: police", cut.Find("[data-current-access]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Flow_UnreadableServiceSettings_StopsWithTheServerDetail()
+    {
+        using var ctx = NewContext();
+        RegisterExistingResource(ctx);
+        BindSettings(ctx, ServiceSettingsView.Unbound("parcels", "Forbidden by honua-server."));
+
+        var cut = ctx.Render<DataToPublishFlow>(p => p
+            .Add(c => c.InitialResource, "rsc_parcels")
+            .Add(c => c.InitialStep, "style"));
+
+        Assert.Single(cut.FindAll("[data-step-body='AddData']"));
+        Assert.Contains("Forbidden by honua-server.", cut.Find("[data-flow-missing-binding]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Flow_StyleLinkWithoutEdits_KeepsEveryEnabledProtocol()
+    {
+        using var ctx = NewContext();
+        var services = BindSettings(ctx, ParcelsSettings with { EnabledProtocols = ServerDefaultProtocols });
+
+        var cut = ApplyFromStyleLink(ctx);
+
+        Assert.Equal(ServerDefaultProtocols, services.Settings.EnabledProtocols);
+        Assert.Null(services.LastProtocols);
+        Assert.Equal(ServerDefaultProtocols.Length, cut.FindAll("[data-protocol-result][data-state='succeeded']").Count);
+        Assert.Single(cut.FindAll("[data-go-live-done]"));
+    }
+
+    [Fact]
+    public void Flow_ServiceWithOnlyAnUncataloguedProtocol_StartsWithThatProtocolAlone()
+    {
+        using var ctx = NewContext();
+        RegisterExistingResource(ctx);
+        BindSettings(ctx, ParcelsSettings with { EnabledProtocols = ["Grpc"] });
+
+        var cut = ctx.Render<DataToPublishFlow>(p => p
+            .Add(c => c.InitialResource, "rsc_parcels")
+            .Add(c => c.InitialStep, "publish"));
+
+        Assert.Equal("Grpc", Assert.Single(cut.FindAll("[data-protocol][checked]")).GetAttribute("data-protocol"));
+    }
+
+    private static readonly string[] ServerDefaultProtocols =
+    [
+        "FeatureServer", "MapServer", "VectorTileServer", "OgcFeatures", "OGC-API-Maps", "OGC-API-Tiles",
+        "Wms", "Wfs20", "Wmts", "OData", "Stac", "Grpc",
+    ];
+
+    private static ServiceSettingsView ParcelsSettings { get; } =
+        new() { Bound = true, ServiceName = "parcels", EnabledProtocols = ["FeatureServer", "MapServer"] };
+
+    private static RecordingServiceConfiguration BindSettings(BunitContext ctx, ServiceSettingsView settings)
+    {
+        var services = new RecordingServiceConfiguration(settings);
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(services);
+        return services;
+    }
+
+    private static IRenderedComponent<DataToPublishFlow> ApplyFromStyleLink(BunitContext ctx)
+    {
+        RegisterExistingResource(ctx);
+        var cut = ctx.Render<DataToPublishFlow>(p => p
+            .Add(c => c.InitialResource, "rsc_parcels")
+            .Add(c => c.InitialStep, "style"));
+        ContinueFrom(cut, "Style");
+        cut.Find("[data-go-live-apply]").Click();
+        return cut;
     }
 
     [Fact]
@@ -497,6 +609,7 @@ public sealed class ResourceFirstPublishFlowTests
         ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new UnsupportedServiceLayerPublishOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new UnsupportedStudioMapStyleCatalogDataSource());
         ctx.Services.AddSingleton<IConsoleServiceImportOperation>(new UnsupportedConsoleServiceImportOperation());
 
@@ -515,6 +628,7 @@ public sealed class ResourceFirstPublishFlowTests
         using var ctx = NewContext();
         ctx.Services.AddSingleton<IConsoleFileImportOperation>(new UnsupportedConsoleFileImportOperation());
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new OneConnectionDataSource("conn1", "Primary"));
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new UnsupportedStudioMapStyleCatalogDataSource());
         var nav = ctx.Services.GetRequiredService<Bunit.TestDoubles.BunitNavigationManager>();
 

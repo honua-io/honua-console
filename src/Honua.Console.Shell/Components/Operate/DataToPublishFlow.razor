@@ -5,6 +5,7 @@
 @using Honua.Console.Shell.Services
 @inject IConsoleFileImportOperation FileImport
 @inject IOperateTransitionDataSource OperateData
+@inject IServiceConfigurationOperation ServiceConfiguration
 @inject IStudioMapStyleCatalogDataSource StyleData
 @inject NavigationManager Nav
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
@@ -79,7 +80,7 @@
                     <a href="@Nav.ToConsoleHref("/operate/data")">Cancel</a>
                     @if (_flow.Source.Mode is AddDataMode.Table or AddDataMode.ExistingResource)
                     {
-                        <button type="button" class="console-button" disabled="@(!CanContinueToPublish)" @onclick="ContinueToPublish">
+                        <button type="button" class="console-button" disabled="@(!CanContinueToPublish)" @onclick="ContinueToPublishAsync">
                             Continue →
                         </button>
                     }
@@ -91,6 +92,7 @@
             @StepShell(FlowStep.Publish, new($"③ Publish \"{_flow.Resource.Name}\"", "Choose how to expose this dataset", $"Publish {_flow.Resource.Name}"), @<text>
                 <PublishProtocolPicker Enabled="_flow.EnabledProtocols"
                                        EnabledChanged="OnProtocolsChanged"
+                                       Current="_flow.ReviewedSettings.EnabledProtocols"
                                        ServiceName="@_flow.ServiceName" />
                 <p class="console-muted" data-service-fixed>
                     honua-server serves a source table through one layer in one service, so this flow configures the
@@ -205,7 +207,7 @@
                 || string.Equals(InitialStep, "style", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(InitialStep, "golive", StringComparison.OrdinalIgnoreCase))
             {
-                ContinueToPublish();
+                await ContinueToPublishAsync();
                 if (_flow.Step == FlowStep.Publish)
                 {
                     if (string.Equals(InitialStep, "style", StringComparison.OrdinalIgnoreCase))
@@ -256,12 +258,19 @@
     private bool CanContinueToPublish =>
         _flow.Source.Mode == AddDataMode.ExistingResource && !string.IsNullOrWhiteSpace(_flow.Source.Reference);
 
-    private void ContinueToPublish()
+    private async Task ContinueToPublishAsync()
     {
         var resourceId = _flow.Source.Reference!;
         if (_layers.FindExposures(resourceId).FirstOrDefault() is not { } current)
         {
             _missingBinding = "honua-server reports no published layer for this dataset, so it cannot go live from here.";
+            return;
+        }
+
+        var settings = await ServiceConfiguration.GetSettingsAsync(current.Service.Name);
+        if (!settings.Bound)
+        {
+            _missingBinding = settings.Detail;
             return;
         }
 
@@ -273,16 +282,8 @@
             LayerEnabled = current.Layer.Enabled,
         };
         _flow.ServiceName = current.Service.Name;
-        _flow.EnabledProtocols = ProtocolsServedBy(current.Service);
+        _flow.StartFrom(settings);
         _flow.Step = FlowStep.Publish;
-    }
-
-    private static List<string> ProtocolsServedBy(OperateServiceDetail service)
-    {
-        var served = PublishProtocolCatalog.ResolveServiceTypeProtocols(service.ServiceType)
-            .Select(descriptor => descriptor.Id)
-            .ToList();
-        return served.Count > 0 ? served : [.. PublishProtocolCatalog.DefaultEnabled];
     }
 
     private void OnProtocolsChanged(IReadOnlyCollection<string> protocols)

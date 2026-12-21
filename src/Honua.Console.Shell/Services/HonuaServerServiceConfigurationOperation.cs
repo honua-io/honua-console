@@ -28,6 +28,7 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
                 ServiceName = settings.ServiceName ?? serviceName,
                 EnabledProtocols = settings.EnabledProtocols ?? [],
                 AvailableProtocols = settings.AvailableProtocols ?? [],
+                HasAccessPolicy = settings.AccessPolicy is not null,
                 AllowAnonymous = settings.AccessPolicy?.AllowAnonymous ?? false,
                 AllowAnonymousWrite = settings.AccessPolicy?.AllowAnonymousWrite ?? false,
                 AllowedRoles = settings.AccessPolicy?.AllowedRoles ?? [],
