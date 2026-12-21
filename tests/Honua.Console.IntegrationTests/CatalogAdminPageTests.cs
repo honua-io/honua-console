@@ -20,10 +20,22 @@ public sealed class CatalogAdminPageTests
         context.Services.AddSingleton(new CatalogAdminOptions());
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var page = context.Render<CatalogAdminPage>();
-        Assert.Contains("Catalogs are not available on this install", page.Markup);
+        Assert.Contains("Catalogs are not available on this server", page.Markup);
+        Assert.Contains("This server has no catalog administration API.", page.Markup);
+        Assert.DoesNotContain("turned off", page.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Page not found", page.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Open data", page.Markup);
         Assert.Equal(0, source.Reads);
+    }
+
+    [Fact]
+    public void ShippedDefaultsOfferNoCatalogsEntry()
+    {
+        Assert.False(new HonuaConsoleShellOptions().CatalogAdminEnabled);
+        var groups = ConsoleNavigation.Definitions(new CatalogAdminOptions());
+        Assert.DoesNotContain(groups, group => group.Name == "Catalogs");
+        Assert.DoesNotContain(groups.SelectMany(group => group.Destinations),
+            entry => entry.Path == "/catalogs" || entry.Path.StartsWith("/catalogs/", StringComparison.Ordinal));
     }
 
     [Theory]
