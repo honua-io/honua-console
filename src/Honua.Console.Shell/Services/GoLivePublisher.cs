@@ -23,11 +23,13 @@ public sealed class GoLivePublisher(IServiceConfigurationOperation serviceConfig
         var updated = await serviceConfiguration.GetSettingsAsync(intent.ServiceName, cancellationToken)
             .ConfigureAwait(false);
         var protocols = ServedAfterwards(applied, updated);
-        var outcome = new GoLiveOutcome(
-            ResultsFor(intent.Plans, protocols, enabled => enabled ? Live : NotEnabled),
-            ResultsFor(intent.TurningOff, protocols, enabled => enabled ? StillEnabled : TurnedOff),
-            visibility,
-            intent.LayerEnabled ? LayerEnabled : LayerDisabled);
+        var outcome = new GoLiveOutcome
+        {
+            Protocols = ResultsFor(intent.Plans, protocols, enabled => enabled ? Live : NotEnabled),
+            TurnedOff = ResultsFor(intent.TurningOff, protocols, enabled => enabled ? StillEnabled : TurnedOff),
+            Visibility = visibility,
+            Layer = intent.LayerEnabled ? LayerEnabled : LayerDisabled,
+        };
         return new GoLiveAttempt(updated, outcome);
     }
 
@@ -100,7 +102,7 @@ public sealed class GoLivePublisher(IServiceConfigurationOperation serviceConfig
         return ToStepResult(updated);
     }
 
-    // Public keeps the role list: it no longer limits reads, but honua-server still applies it to writes.
+    // Public keeps the role list: anonymous reads ignore it, but honua-server still applies it to writes.
     private static ServiceAccessPolicyCommand AccessPolicyFor(string serviceName, PublishVisibility visibility) =>
         new()
         {

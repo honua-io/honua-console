@@ -4,12 +4,16 @@ public sealed record GoLiveStepResult(bool Succeeded, string State, string? Deta
 
 public sealed record GoLiveProtocolResult(PublishProtocolPlan Plan, GoLiveStepResult Result);
 
-public sealed record GoLiveOutcome(
-    IReadOnlyList<GoLiveProtocolResult> Protocols,
-    IReadOnlyList<GoLiveProtocolResult> TurnedOff,
-    GoLiveStepResult Visibility,
-    GoLiveStepResult Layer)
+public sealed record GoLiveOutcome
 {
+    public required IReadOnlyList<GoLiveProtocolResult> Protocols { get; init; }
+
+    public required IReadOnlyList<GoLiveProtocolResult> TurnedOff { get; init; }
+
+    public required GoLiveStepResult Visibility { get; init; }
+
+    public required GoLiveStepResult Layer { get; init; }
+
     public bool AllLive =>
         Layer.Succeeded && Visibility.Succeeded && Protocols.Concat(TurnedOff).All(protocol => protocol.Result.Succeeded);
 }

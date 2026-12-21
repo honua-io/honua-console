@@ -181,21 +181,28 @@ public sealed class ServiceConfigurationOperationTests
         Assert.DoesNotContain("[", body!, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task GetSettings_ReportsWhetherTheServiceHasAnAccessPolicy(bool hasPolicy)
+    [Fact]
+    public async Task GetSettings_ServiceWithAnAccessPolicy_ReportsIt()
     {
-        var operation = new HonuaServerServiceConfigurationOperation(CreateClient(_ => Ok(new HonuaAdminServiceSettingsResponse
+        var settings = await SettingsWithAccessPolicy(new HonuaAdminAccessPolicyResponse());
+
+        Assert.True(settings.HasAccessPolicy);
+    }
+
+    [Fact]
+    public async Task GetSettings_ServiceWithoutAnAccessPolicy_ReportsNone()
+    {
+        var settings = await SettingsWithAccessPolicy(accessPolicy: null);
+
+        Assert.False(settings.HasAccessPolicy);
+    }
+
+    private static Task<ServiceSettingsView> SettingsWithAccessPolicy(HonuaAdminAccessPolicyResponse? accessPolicy) =>
+        new HonuaServerServiceConfigurationOperation(CreateClient(_ => Ok(new HonuaAdminServiceSettingsResponse
         {
             ServiceName = "svc",
-            AccessPolicy = hasPolicy ? new HonuaAdminAccessPolicyResponse() : null,
-        })));
-
-        var settings = await operation.GetSettingsAsync("svc");
-
-        Assert.Equal(hasPolicy, settings.HasAccessPolicy);
-    }
+            AccessPolicy = accessPolicy,
+        }))).GetSettingsAsync("svc");
 
     [Fact]
     public async Task Unsupported_NeverCallsNetwork_AndReturnsMissingBinding()
