@@ -37,24 +37,10 @@ public sealed class ServiceLayerPublishFixture : IAsyncLifetime
             return;
         }
 
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            _container = await HonuaServerTestcontainer.StartAsync(Options, timeout.Token).ConfigureAwait(false);
-            BaseAddress = _container.BaseAddress;
-            PostgresConnectionString = _container.PostgresConnectionString;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            SkipReason = "The honua-server service-layer-publish integration container could not start "
-                + $"({ex.GetType().Name}: {ex.Message}). Ensure Docker is running and the configured server "
-                + "image is pullable.";
-            if (_container is not null)
-            {
-                await _container.DisposeAsync().ConfigureAwait(false);
-                _container = null;
-            }
-        }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        _container = await HonuaServerTestcontainer.StartAsync(Options, timeout.Token).ConfigureAwait(false);
+        BaseAddress = _container.BaseAddress;
+        PostgresConnectionString = _container.PostgresConnectionString;
     }
 
     public async Task DisposeAsync()

@@ -86,6 +86,22 @@ jobs:
           HONUA_GATE_STACK_URL: https://stack.invalid
         run: npx --no-install playwright test --config playwright.gate.config.ts --list
 
+      - name: Verify opt-in live Playwright suites collect cleanly
+        working-directory: e2e/playwright
+        env:
+          HONUA_CONSOLE_AWS_OPERATOR_USERNAME: list-only-placeholder
+          HONUA_CONSOLE_AWS_OPERATOR_PASSWORD: list-only-placeholder
+          HONUA_WORKSPACE_E2E_ORIGIN: https://console.invalid
+          HONUA_WORKSPACE_E2E_OPERATOR_STATE: /nonexistent/operator-state.json
+          HONUA_REFLECTION_CONSOLE_URL: https://console.invalid
+        run: |
+          npx --no-install playwright test --config playwright.aws.config.ts --list
+          npx --no-install playwright test --config playwright.live-auth.config.ts --list
+          npx --no-install playwright test --config playwright.workspace.config.ts --list
+          npx --no-install playwright test --config playwright.interactions.config.ts --list
+          npx --no-install playwright test --config playwright.focused.config.ts focused/specs/focused-client.spec.ts --list
+          npx --no-install playwright test --config playwright.live.config.ts --project=agent-reflection --list
+
       - name: Verify focused-client receipt adjudication
         working-directory: e2e/playwright
         env:

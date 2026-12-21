@@ -78,18 +78,13 @@ public sealed class IdempotencyFidelityCrossCuttingTests
         Assert.NotNull(rowsBefore);
         Assert.Equal(3, rowsBefore!.Count);
 
-        // --- Re-apply the IDENTICAL config: the result is deterministic and the original is unchanged. ---
+        // --- Re-apply the IDENTICAL source-backed config: must return a clean Conflict rejection (HTTP 409)
+        //     and leave the originally-configured layer untouched. ---
         var second = await operation.PublishAsync(command);
-        if (second.Succeeded)
-        {
-            // Idempotent: the same layer id comes back (no silent duplicate).
-            Assert.Equal(layerId, second.LayerId);
-        }
-        else
-        {
-            // Clean conflict rejection: no fabricated success, and the original layer survives untouched.
-            Assert.False(string.IsNullOrWhiteSpace(second.Detail));
-        }
+        Assert.False(second.Succeeded, "Re-applying an identical source-backed publish must return a conflict.");
+        Assert.Equal("Conflict", second.State);
+        Assert.Null(second.LayerId);
+        Assert.False(string.IsNullOrWhiteSpace(second.Detail));
 
         // Regardless of branch, the originally-configured layer still reads back identically — no spurious
         // change from the re-apply (the round-trip is stable).

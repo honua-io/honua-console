@@ -51,10 +51,11 @@ class QuickstartSecretsTests(unittest.TestCase):
             read_install_secrets(self.install)
         self.assertEqual(str(raised.exception), 'The quickstart did not generate POSTGRES_PASSWORD')
         self.write_files({'POSTGRES_PASSWORD': '  '})
-        with self.assertRaisesRegex(RuntimeError, 'did not generate POSTGRES_PASSWORD'):
+        with self.assertRaisesRegex(RuntimeError, 'did not generate POSTGRES_PASSWORD') as raised_blank:
             read_install_secrets(self.install)
         for value in VALUES.values():
             self.assertNotIn(value, str(raised.exception))
+            self.assertNotIn(value, str(raised_blank.exception))
 
     def test_an_install_with_neither_layout_is_refused(self):
         with self.assertRaisesRegex(RuntimeError, 'did not generate ' + REQUIRED_SECRETS[0]):

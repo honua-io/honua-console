@@ -29,9 +29,9 @@ public sealed class ShareTokenGrantsAccessRoundTripTests
 
         // --- Negative baseline (independent): a random, never-minted token grants NOTHING. ---
         var unminted = await verifier.ResolvePublicLinkAnonymouslyAsync(Guid.NewGuid().ToString("N"));
-        Skip.If(
-            unminted.StatusCode == 0,
-            "The anonymous Console Share surface could not be reached; the pinned server image is not ready for the share round-trip.");
+        Assert.True(
+            unminted.StatusCode != 0,
+            "The anonymous Console Share surface could not be reached.");
         Assert.False(unminted.Granted, $"An unminted token was unexpectedly granted (HTTP {unminted.StatusCode}).");
 
         // --- OPERATION under test: raise the access tier, then mint a public link through the console. ---
@@ -79,9 +79,9 @@ public sealed class ShareTokenGrantsAccessRoundTripTests
 
         // --- Negative baseline (independent): a never-minted embed token redeems to nothing. ---
         var unminted = await verifier.RedeemEmbedTokenAnonymouslyAsync(Guid.NewGuid().ToString("N"));
-        Skip.If(
-            unminted.StatusCode == 0,
-            "The anonymous Console Share embed surface could not be reached; the pinned server image is not ready for the embed round-trip.");
+        Assert.True(
+            unminted.StatusCode != 0,
+            "The anonymous Console Share embed surface could not be reached.");
         Assert.False(unminted.Granted, $"An unminted embed token was unexpectedly redeemed (HTTP {unminted.StatusCode}).");
 
         // --- OPERATION under test: enable embedding, then mint an embed token through the console. ---
@@ -114,9 +114,9 @@ public sealed class ShareTokenGrantsAccessRoundTripTests
         using var verifier = _fixture.CreateVerifier();
 
         var anon = await verifier.ResolvePublicContentAnonymouslyAsync(itemId);
-        Skip.If(
-            anon.StatusCode == 0,
-            "The anonymous Console Share content surface could not be reached; the pinned server image is not ready.");
+        Assert.True(
+            anon.StatusCode != 0,
+            "The anonymous Console Share content surface could not be reached.");
         Assert.False(anon.Granted, $"A private item was anonymously resolvable (HTTP {anon.StatusCode}).");
     }
 

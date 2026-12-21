@@ -229,21 +229,16 @@ public sealed class ServiceLayerPublishRoundTripTests
         Assert.Equal("esriGeometryPolygon", metadata!.GeometryType);
         Assert.Equal(3857, metadata.Extent!.Wkid);
 
-        // Re-applying the identical config is deterministic: either idempotent (same layer) or a clean
-        // conflict rejection — never a silent duplicate or a fabricated success.
+        // Re-applying the identical source-backed publish must return a clean Conflict rejection (HTTP 409)
+        // while leaving the original layer unchanged — never a silent duplicate or fabricated success.
         var second = await operation.PublishAsync(command);
-        if (second.Succeeded)
-        {
-            Assert.Equal(layerId, second.LayerId);
-        }
-        else
-        {
-            Assert.False(string.IsNullOrWhiteSpace(second.Detail));
-            // The original layer still resolves unchanged.
-            var afterConflict = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
-            Assert.NotNull(afterConflict);
-            Assert.Equal(command.LayerName, afterConflict!.LayerName);
-        }
+        Assert.False(second.Succeeded, "Re-applying an identical source-backed publish must return a conflict.");
+        Assert.Equal("Conflict", second.State);
+        Assert.Null(second.LayerId);
+        Assert.False(string.IsNullOrWhiteSpace(second.Detail));
+        var afterConflict = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
+        Assert.NotNull(afterConflict);
+        Assert.Equal(command.LayerName, afterConflict!.LayerName);
     }
 
     private static void AssertApprox(double expected, double? actual, double tolerance = 0.5)

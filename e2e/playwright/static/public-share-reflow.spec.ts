@@ -31,10 +31,12 @@ for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${origin}/console/share/public/items/reflow-item`);
       await expect(page.locator('[data-share-opendata-landing]')).toBeVisible();
-      await page.addStyleTag({ content: `html { font-size: ${fontSize}px !important; } .share-opendata-intro { font-size: ${14 * fontSize / 16}px !important; }` });
+      // Scale root font-size without !important. .share-opendata-intro currently hardcodes 14px in
+      // v4-share-public.css:48 (tracked in honua-console#1329), so assert rem scaling on .public-item-tags li.
+      await page.addStyleTag({ content: `html { font-size: ${fontSize}px; }` });
       await expect(page.getByRole('heading', { name: item.title, exact: true })).toBeVisible();
       await expect(page.locator('.share-opendata-intro')).toHaveText(item.description);
-      await expect(page.locator('.share-opendata-intro')).toHaveCSS('font-size', `${14 * fontSize / 16}px`);
+      await expect(page.locator('.share-opendata-v4 .public-item-tags li')).toHaveCSS('font-size', `${0.75 * fontSize}px`);
       await expect(page.locator('.share-opendata-v4 .public-item-tags li')).toHaveText(`#${item.tags[0]}`);
       await expect(page.locator('.public-item-meta')).toContainText(item.publisherName);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -39,37 +39,23 @@ public sealed class TemporalReplicaFixture : IAsyncLifetime
             return;
         }
 
-        try
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        // Explicit mapping for this ephemeral server; real publications must carry the namespace.
+        var scopedOptions = Options with
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            // Explicit mapping for this ephemeral server; real publications must carry the namespace.
-            var scopedOptions = Options with
-            {
-                ServerEnvironment = string.Join("\n", Options.ServerEnvironment,
-                    $"Console__CatalogDiscovery__Environments__0__Id={CatalogEnvironment}",
-                    "MultiTenancy__Enabled=true",
-                    $"MultiTenancy__DefaultTenantId={CatalogTenant}",
-                    $"Console__CatalogDiscovery__Environments__0__TenantId={CatalogTenant}",
-                    $"Console__CatalogDiscovery__Environments__0__Namespace={CatalogNamespace}",
-                    "Console__CatalogDiscovery__Environments__1__Id=other-tenant-workspace",
-                    "Console__CatalogDiscovery__Environments__1__TenantId=other-tenant",
-                    $"Console__CatalogDiscovery__Environments__1__Namespace={CatalogNamespace}")
-            };
-            _container = await HonuaServerTestcontainer.StartAsync(scopedOptions, timeout.Token).ConfigureAwait(false);
-            BaseAddress = _container.BaseAddress;
-            PostgresConnectionString = _container.PostgresConnectionString;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            SkipReason = "The honua-server temporal/replica integration container could not start "
-                + $"({ex.GetType().Name}: {ex.Message}). Ensure Docker is running and the configured server "
-                + "image is pullable.";
-            if (_container is not null)
-            {
-                await _container.DisposeAsync().ConfigureAwait(false);
-                _container = null;
-            }
-        }
+            ServerEnvironment = string.Join("\n", Options.ServerEnvironment,
+                $"Console__CatalogDiscovery__Environments__0__Id={CatalogEnvironment}",
+                "MultiTenancy__Enabled=true",
+                $"MultiTenancy__DefaultTenantId={CatalogTenant}",
+                $"Console__CatalogDiscovery__Environments__0__TenantId={CatalogTenant}",
+                $"Console__CatalogDiscovery__Environments__0__Namespace={CatalogNamespace}",
+                "Console__CatalogDiscovery__Environments__1__Id=other-tenant-workspace",
+                "Console__CatalogDiscovery__Environments__1__TenantId=other-tenant",
+                $"Console__CatalogDiscovery__Environments__1__Namespace={CatalogNamespace}")
+        };
+        _container = await HonuaServerTestcontainer.StartAsync(scopedOptions, timeout.Token).ConfigureAwait(false);
+        BaseAddress = _container.BaseAddress;
+        PostgresConnectionString = _container.PostgresConnectionString;
     }
 
     public async Task DisposeAsync()
