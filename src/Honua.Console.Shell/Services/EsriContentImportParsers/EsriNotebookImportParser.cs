@@ -46,11 +46,11 @@ public sealed class EsriNotebookImportParser
                 Cells: cellCounts,
                 ParameterCount: MapParameters(metadata, cells, rows),
                 HasSchedule: MapSchedule(metadata, root, rows),
-                RuntimeName: ReadRuntime(metadata).DisplayName);
+                RuntimeName: EsriNotebookMetadataReader.ReadRuntime(metadata).DisplayName);
 
             var title = EsriContentImportJson.ReadString(root, "title")
-                ?? ReadTitle(metadata)
-                ?? (fileName is not null ? StripExtension(fileName) : null);
+                ?? EsriNotebookMetadataReader.ReadTitle(metadata)
+                ?? (fileName is not null ? EsriNotebookMetadataReader.StripExtension(fileName) : null);
 
             var result = new EsriConversionResult(
                 EsriContentKind.Notebook,
@@ -79,8 +79,6 @@ public sealed class EsriNotebookImportParser
         bool HasSchedule,
         string RuntimeName);
 
-    private readonly record struct NotebookRuntime(string DisplayName, bool IsArcpy);
-
     private static NotebookCellCounts MapCells(JsonElement cells, List<EsriMappingRow> rows)
     {
         var counts = new NotebookCellCounts();
@@ -107,8 +105,10 @@ public sealed class EsriNotebookImportParser
         }
 
         var cellType = EsriContentImportJson.ReadString(cell, "cell_type") ?? "code";
-        var source = ReadCellSource(cell);
-        var label = Truncate(FirstNonEmptyLine(source) ?? $"Cell {index}", 48);
+        var source = EsriNotebookMetadataReader.ReadCellSource(cell);
+        var label = EsriNotebookMetadataReader.Truncate(
+            EsriNotebookMetadataReader.FirstNonEmptyLine(source) ?? $"Cell {index}",
+            48);
 
         switch (cellType.ToLowerInvariant())
         {
@@ -122,7 +122,7 @@ public sealed class EsriNotebookImportParser
             default:
                 counts.Code++;
                 // Hosted-script imports are preserved in the cell definition, but execution is gated to the server runtime.
-                if (UsesArcpy(source))
+                if (EsriNotebookMetadataReader.UsesArcpy(source))
                 {
                     return new EsriMappingRow(
                         label,
@@ -153,7 +153,7 @@ public sealed class EsriNotebookImportParser
                     "parameter",
                     "notebook run input",
                     ImportFidelity.Clean,
-                    $"default {DescribeJsonValue(parameter.Value)}",
+                    $"default {EsriNotebookMetadataReader.DescribeJsonValue(parameter.Value)}",
                     BoundResource: parameter.Name));
             }
         }
@@ -162,12 +162,12 @@ public sealed class EsriNotebookImportParser
         {
             foreach (var cell in cells.EnumerateArray())
             {
-                if (!IsParametersCell(cell))
+                if (!EsriNotebookMetadataReader.IsParametersCell(cell))
                 {
                     continue;
                 }
 
-                foreach (var name in ReadParameterNames(ReadCellSource(cell)))
+                foreach (var name in EsriNotebookMetadataReader.ReadParameterNames(EsriNotebookMetadataReader.ReadCellSource(cell)))
                 {
                     count++;
                     rows.Add(new EsriMappingRow(
@@ -187,7 +187,7 @@ public sealed class EsriNotebookImportParser
     // A hosted-notebook task schedule imports as a draft task; running it requires the gated server runtime.
     private static bool MapSchedule(JsonElement metadata, JsonElement root, List<EsriMappingRow> rows)
     {
-        var schedule = FindSchedule(metadata, root);
+        var schedule = EsriNotebookMetadataReader.FindSchedule(metadata, root);
         if (schedule is null)
         {
             return false;
@@ -242,205 +242,5 @@ public sealed class EsriNotebookImportParser
         }
 
         return carryOver;
-    }
-
-    private static string? FindSchedule(JsonElement metadata, JsonElement root)
-    {
-        foreach (var container in new[] { metadata, root })
-        {
-            if (container.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            if (container.TryGetProperty("schedule", out var schedule))
-            {
-                if (schedule.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(schedule.GetString()))
-                {
-                    return schedule.GetString();
-                }
-
-                if (schedule.ValueKind == JsonValueKind.Object)
-                {
-                    return EsriContentImportJson.ReadString(schedule, "cron")
-                        ?? EsriContentImportJson.ReadString(schedule, "recurrence")
-                        ?? EsriContentImportJson.ReadString(schedule, "expression")
-                        ?? "recurring";
-                }
-            }
-
-            foreach (var nestedKey in new[] { "esriNotebook", "esri" })
-            {
-                if (container.TryGetProperty(nestedKey, out var nested) && nested.ValueKind == JsonValueKind.Object)
-                {
-                    var nestedSchedule = FindSchedule(nested, default);
-                    if (nestedSchedule is not null)
-                    {
-                        return nestedSchedule;
-                    }
-                }
-            }
-        }
-
-        return null;
-    }
-
-    // The source format stamps the hosted runtime on notebook metadata; otherwise the kernelspec names it.
-    private static NotebookRuntime ReadRuntime(JsonElement metadata)
-    {
-        if (metadata.ValueKind != JsonValueKind.Object)
-        {
-            return new NotebookRuntime("Python runtime", false);
-        }
-
-        var esriRuntime = EsriContentImportJson.ReadString(metadata, "esriNotebookRuntime");
-        if (esriRuntime is null
-            && metadata.TryGetProperty("esriNotebook", out var esri) && esri.ValueKind == JsonValueKind.Object)
-        {
-            esriRuntime = EsriContentImportJson.ReadString(esri, "runtime") ?? EsriContentImportJson.ReadString(esri, "runtimeName");
-        }
-
-        if (esriRuntime is not null)
-        {
-            var isAdvanced = esriRuntime.Contains("Advanced", StringComparison.OrdinalIgnoreCase)
-                || esriRuntime.Contains("arcpy", StringComparison.OrdinalIgnoreCase)
-                || esriRuntime.Contains("Pro", StringComparison.OrdinalIgnoreCase);
-            return new NotebookRuntime(isAdvanced ? "hosted arcpy runtime" : "hosted Python runtime", isAdvanced);
-        }
-
-        if (metadata.TryGetProperty("kernelspec", out var kernel) && kernel.ValueKind == JsonValueKind.Object)
-        {
-            var kernelName = EsriContentImportJson.ReadString(kernel, "display_name") ?? EsriContentImportJson.ReadString(kernel, "name");
-            if (kernelName is not null)
-            {
-                var isArcgis = kernelName.Contains("ArcGIS", StringComparison.OrdinalIgnoreCase)
-                    || kernelName.Contains("arcpy", StringComparison.OrdinalIgnoreCase);
-                return new NotebookRuntime(isArcgis ? "hosted arcpy runtime" : "Python runtime", isArcgis);
-            }
-        }
-
-        return new NotebookRuntime("Python runtime", false);
-    }
-
-    private static string? ReadTitle(JsonElement metadata)
-    {
-        if (metadata.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        if (metadata.TryGetProperty("esriNotebook", out var esri) && esri.ValueKind == JsonValueKind.Object)
-        {
-            return EsriContentImportJson.ReadString(esri, "title") ?? EsriContentImportJson.ReadString(esri, "name");
-        }
-
-        return EsriContentImportJson.ReadString(metadata, "title");
-    }
-
-    private static string ReadCellSource(JsonElement cell)
-    {
-        if (!cell.TryGetProperty("source", out var source))
-        {
-            return string.Empty;
-        }
-
-        return source.ValueKind switch
-        {
-            JsonValueKind.String => source.GetString() ?? string.Empty,
-            JsonValueKind.Array => string.Concat(source.EnumerateArray()
-                .Where(e => e.ValueKind == JsonValueKind.String)
-                .Select(e => e.GetString())),
-            _ => string.Empty,
-        };
-    }
-
-    private static bool UsesArcpy(string source) =>
-        source.Contains("import arcpy", StringComparison.OrdinalIgnoreCase)
-        || source.Contains("from arcpy", StringComparison.OrdinalIgnoreCase)
-        || source.Contains("arcpy.", StringComparison.OrdinalIgnoreCase)
-        || source.Contains("arcgis.gis", StringComparison.OrdinalIgnoreCase)
-        || source.Contains("from arcgis", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsParametersCell(JsonElement cell)
-    {
-        if (cell.ValueKind != JsonValueKind.Object
-            || !cell.TryGetProperty("metadata", out var meta)
-            || meta.ValueKind != JsonValueKind.Object
-            || !meta.TryGetProperty("tags", out var tags)
-            || tags.ValueKind != JsonValueKind.Array)
-        {
-            return false;
-        }
-
-        foreach (var tag in tags.EnumerateArray())
-        {
-            if (tag.ValueKind == JsonValueKind.String
-                && string.Equals(tag.GetString(), "parameters", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // A parameters-tagged cell declares `name = value` assignments, one per line; collect each bare identifier.
-    private static IEnumerable<string> ReadParameterNames(string source)
-    {
-        foreach (var rawLine in source.Split('\n'))
-        {
-            var line = rawLine.Trim();
-            if (line.Length == 0 || line.StartsWith('#'))
-            {
-                continue;
-            }
-
-            var eq = line.IndexOf('=', StringComparison.Ordinal);
-            if (eq <= 0)
-            {
-                continue;
-            }
-
-            var name = line[..eq].Trim();
-            if (name.Length > 0 && name.All(c => char.IsLetterOrDigit(c) || c == '_') && !char.IsDigit(name[0]))
-            {
-                yield return name;
-            }
-        }
-    }
-
-    private static string DescribeJsonValue(JsonElement value) => value.ValueKind switch
-    {
-        JsonValueKind.String => $"\"{value.GetString()}\"",
-        JsonValueKind.Number => value.GetRawText(),
-        JsonValueKind.True => "true",
-        JsonValueKind.False => "false",
-        JsonValueKind.Null => "null",
-        JsonValueKind.Array => "[…]",
-        JsonValueKind.Object => "{…}",
-        _ => "—",
-    };
-
-    private static string? FirstNonEmptyLine(string source)
-    {
-        foreach (var line in source.Split('\n'))
-        {
-            var trimmed = line.Trim().TrimStart('#', '*', ' ');
-            if (trimmed.Length > 0)
-            {
-                return trimmed;
-            }
-        }
-
-        return null;
-    }
-
-    private static string Truncate(string value, int max) =>
-        value.Length <= max ? value : value[..max].TrimEnd() + "…";
-
-    private static string StripExtension(string fileName)
-    {
-        var dot = fileName.LastIndexOf('.');
-        return dot > 0 ? fileName[..dot] : fileName;
     }
 }
