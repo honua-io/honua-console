@@ -114,7 +114,7 @@ identity provider that asks for no second factor) and then:
 
 Any browser console error or failed call to the stack fails the run. Everything it creates is
 named `gate_<run>` or `gate-<run>`, and a failed run still removes what it can. It writes `journey-installed.json` with `executed`, the
-check count and the Console version reported on the Support page.
+check count and the served Console bundle version (from `version.json` when served, otherwise the Support page).
 
 The **Console E2E** workflow runs it on manual dispatch with a `stack_url` input. Configure the
 `HONUA_GATE_OPERATOR_USERNAME` and `HONUA_GATE_OPERATOR_PASSWORD` secrets with the stack's test

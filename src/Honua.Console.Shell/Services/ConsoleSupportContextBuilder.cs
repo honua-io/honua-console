@@ -191,9 +191,16 @@ public sealed class ConsoleSupportContextBuilder
 
     // A static bundle has no process environment; the SDK stamps the source commit after the informational version's '+'.
     private static string? InformationalVersion =>
-        typeof(ConsoleSupportContextBuilder).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        (Assembly.GetEntryAssembly() ?? typeof(ConsoleSupportContextBuilder).Assembly)
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
 
-    private static string ResolveVersion() => InformationalVersion?.Split('+', 2)[0] ?? "unknown";
+    private static string ResolveVersion() => FormatVersion(InformationalVersion);
+
+    public static string FormatVersion(string? informationalVersion)
+    {
+        var version = informationalVersion?.Split('+', 2)[0].Trim();
+        return string.IsNullOrWhiteSpace(version) ? "unknown" : version;
+    }
 
     private static string ResolveCommit() =>
         FormatCommit(Environment.GetEnvironmentVariable("HONUA_CONSOLE_COMMIT_SHA"), InformationalVersion);

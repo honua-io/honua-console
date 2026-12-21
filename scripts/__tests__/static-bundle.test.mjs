@@ -22,6 +22,13 @@ test("every trunk commit publishes a SHA-bound bundle the release resolver can b
   assert.match(workflow, /\n  push:\n    branches: \[trunk\]\n/);
   assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /elif \[ -z "\$PR_NUMBER" \]; then\n\s+version="0\.0\.0-trunk\.\$\{SOURCE_SHA:0:12\}"/);
+  const resolveVersion = workflow.indexOf("  - name: Resolve bundle version\n");
+  const publishStep = workflow.indexOf("dotnet publish src/Honua.Console.Web/Honua.Console.Web.csproj");
+  assert.ok(resolveVersion > 0 && resolveVersion < publishStep, "bundle version must be resolved before dotnet publish");
+  assert.match(
+    workflow,
+    /BUNDLE_VERSION: \$\{\{ steps\.version\.outputs\.version \}\}\n\s+run: dotnet publish src\/Honua\.Console\.Web\/Honua\.Console\.Web\.csproj[^\n]*-p:Version="\$BUNDLE_VERSION"/,
+  );
   const attest = workflow.indexOf("  attest:\n");
   assert.ok(attest > 0);
   const job = workflow.slice(attest);

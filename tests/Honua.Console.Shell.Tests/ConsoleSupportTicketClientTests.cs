@@ -132,6 +132,16 @@ public sealed class ConsoleSupportTicketClientTests
     }
 
     [Theory]
+    [InlineData("0.0.0-trunk.ed2109cfe623+ed2109cfe623453020885ce71c914662c392ee92", "0.0.0-trunk.ed2109cfe623")]
+    [InlineData("1.2.3+abc123", "1.2.3")]
+    [InlineData("1.2.3", "1.2.3")]
+    [InlineData("", "unknown")]
+    [InlineData("   ", "unknown")]
+    [InlineData(null, "unknown")]
+    public void VersionComesFromInformationalVersionWithoutBuildMetadata(string? informationalVersion, string expected) =>
+        Assert.Equal(expected, ConsoleSupportContextBuilder.FormatVersion(informationalVersion));
+
+    [Theory]
     [InlineData(null, "1.2.3+abc123", "abc123")]
     [InlineData("", "1.2.3+0123456789abcdef0123", "0123456789ab")]
     [InlineData("fedcba987654321", "1.2.3+abc123", "fedcba987654")]
