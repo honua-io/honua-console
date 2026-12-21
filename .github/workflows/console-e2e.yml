@@ -80,6 +80,12 @@ jobs:
         working-directory: e2e/playwright
         run: npm ci
 
+      - name: Verify the installed journey loads
+        working-directory: e2e/playwright
+        env:
+          HONUA_GATE_STACK_URL: https://stack.invalid
+        run: npx --no-install playwright test --config playwright.gate.config.ts --list
+
       - name: Verify focused-client receipt adjudication
         working-directory: e2e/playwright
         env:

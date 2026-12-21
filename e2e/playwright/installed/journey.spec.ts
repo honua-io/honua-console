@@ -5,8 +5,8 @@ import { sweepLeftovers } from './cleanup';
 import { authenticatorSecret, signOut } from './operator';
 import { watchStackHealth } from './stack-checks';
 import {
-  approveProposal, buildStudioMap, deleteEverything, fetchTiles, importFixtures, mintAgentKey, publishSites,
-  queryOgcFeatures, readImportReports, readWfs, readWms, signInAndReadVersion, useMcp, type Journey, type JourneyStep,
+  approveProposal, deleteEverything, fetchTiles, importFixtures, mintAgentKey, publishMapRoute, publishSites,
+  queryOgcFeatures, readImportReports, readWfs, readWms, signInAndReadVersion, styleSites, useMcp, type Journey, type JourneyStep,
 } from './steps';
 
 // journey-installed: one operator's first day on a real installed stack, recorded in journey-installed.json.
@@ -14,7 +14,7 @@ const receiptPath = path.resolve(process.env.HONUA_GATE_RECEIPT_PATH ?? 'journey
 const signInStep = authenticatorSecret()
   ? 'sign in with an authenticator code'
   : 'sign in through the identity provider';
-const cleanUpStep = 'delete everything the journey made';
+const cleanUpStep = 'delete the service, tables and API key the journey made';
 const healthStep = 'zero console errors and failed network calls';
 
 const steps: Array<[string, JourneyStep]> = [
@@ -22,7 +22,7 @@ const steps: Array<[string, JourneyStep]> = [
   ['add GeoJSON, shapefile and GeoPackage data', importFixtures],
   ['read each import report', readImportReports],
   ['publish the GeoJSON table as a layer', publishSites],
-  ['build, style in Maputnik, save and reopen a Studio map', buildStudioMap],
+  ['colour the layer by category and reopen the saved style', styleSites],
   ['mint an agent API key', mintAgentKey],
   ['fetch a vector tile and a raster tile', fetchTiles],
   ['query the layer through OGC API Features', queryOgcFeatures],
@@ -30,6 +30,7 @@ const steps: Array<[string, JourneyStep]> = [
   ['read WMS capabilities and GetMap', readWms],
   ['list MCP tools and call a read tool with the API key', useMcp],
   ['approve the agent proposal in the Console', approveProposal],
+  ['publish a hosted map route through an approved agent proposal and reopen it', publishMapRoute],
   [cleanUpStep, deleteEverything],
   ['sign out', journey => signOut(journey.page)],
 ];
@@ -54,7 +55,7 @@ test.afterAll(() => {
 test('an operator runs a first day on the installed stack', async ({ page, playwright }) => {
   const failures = watchStackHealth(page);
   const api = await playwright.request.newContext({ userAgent: await page.evaluate(() => navigator.userAgent) });
-  let journey: Journey = { page, api, reportLinks: new Map(), apiKey: '', proposalId: '', consoleVersion: null };
+  let journey: Journey = { page, api, reportLinks: new Map(), layerId: '', apiKey: '', proposalId: '', consoleVersion: null };
   try {
     for (const [name, step] of steps) {
       const findings = await test.step(name, () => step(journey));
