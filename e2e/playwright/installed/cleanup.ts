@@ -1,24 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { apiKeyName, consolePath, createdTables, packageKey, serviceName } from './run';
-
-// The embedded Studio release has no Delete action for a saved map, so the journey uses the server's Studio route
-// with the operator's own browser session.
-export async function deleteStudioMap(page: Page) {
-  return page.evaluate(async mapKey => {
-    const read = async (route: string) => {
-      const response = await fetch(route, { credentials: 'same-origin' });
-      if (!response.ok) throw new Error(`GET ${route} returned ${response.status}`);
-      return response.json();
-    };
-    const { requestToken } = await read('/api/v1/admin/auth/csrf');
-    const { data } = await read('/api/v1/studio/content-items');
-    const map = data.items.find((item: { packageKey: string }) => item.packageKey === mapKey);
-    if (!map) throw new Error(`Studio does not list the map ${mapKey}`);
-    const response = await fetch(`/api/v1/studio/map/${map.itemId}`,
-      { method: 'DELETE', credentials: 'same-origin', headers: { 'X-Honua-CSRF': requestToken } });
-    return response.status;
-  }, packageKey);
-}
+import { apiKeyName, consolePath, createdTables, serviceName } from './run';
 
 async function confirmDelete(scope: Locator) {
   await scope.locator('[data-catalog-delete-toggle]').click();
@@ -61,7 +42,6 @@ export async function revokeApiKey(page: Page) {
 export async function sweepLeftovers(page: Page) {
   const ignore = () => undefined;
   await revokeApiKey(page).catch(ignore);
-  await deleteStudioMap(page).catch(ignore);
   await deleteService(page).catch(ignore);
   await page.goto(consolePath('operate/data')).catch(ignore);
   for (const table of createdTables) await deleteUnpublishedTable(page, table).catch(ignore);

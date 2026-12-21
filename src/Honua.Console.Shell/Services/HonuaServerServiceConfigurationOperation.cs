@@ -28,6 +28,7 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
                 ServiceName = settings.ServiceName ?? serviceName,
                 EnabledProtocols = settings.EnabledProtocols ?? [],
                 AvailableProtocols = settings.AvailableProtocols ?? [],
+                HasAccessPolicy = settings.AccessPolicy is not null,
                 AllowAnonymous = settings.AccessPolicy?.AllowAnonymous ?? false,
                 AllowAnonymousWrite = settings.AccessPolicy?.AllowAnonymousWrite ?? false,
                 AllowedRoles = settings.AccessPolicy?.AllowedRoles ?? [],
@@ -48,9 +49,9 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
             };
         }
 
-        return ServiceSettingsView.Unbound(
-            serviceName,
-            result.Issue?.Detail ?? "The Honua server did not return settings for this service.");
+        return result.Issue is { } issue
+            ? ServiceSettingsView.Unreadable(serviceName, OperateCapabilityState.FromIssue("Services", issue))
+            : ServiceSettingsView.Unbound(serviceName, "The Honua server did not return settings for this service.");
     }
 
     public async Task<ServiceConfigurationResult> SetLayerEnabledAsync(

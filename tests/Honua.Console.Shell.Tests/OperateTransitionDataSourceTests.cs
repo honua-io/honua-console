@@ -602,10 +602,10 @@ public sealed partial class OperateTransitionDataSourceTests
     {
         foreach (var descriptor in PublishProtocolCatalog.All)
         {
-            Assert.StartsWith("/", HonuaServedRoutes.CatalogPathFor("svc", descriptor.Id), StringComparison.Ordinal);
+            Assert.StartsWith("/", HonuaServedRoutes.PathFor("svc", descriptor.Id), StringComparison.Ordinal);
         }
 
-        Assert.Throws<InvalidOperationException>(() => HonuaServedRoutes.CatalogPathFor("svc", "Terrain"));
+        Assert.Null(HonuaServedRoutes.PathFor("svc", "Terrain"));
     }
 
     [Fact]
@@ -674,7 +674,7 @@ public sealed partial class OperateTransitionDataSourceTests
         Assert.DoesNotContain("/terrain", html, StringComparison.Ordinal);
     }
 
-    private sealed class BoundServiceConfiguration : IServiceConfigurationOperation
+    internal sealed class BoundServiceConfiguration : IServiceConfigurationOperation
     {
         public Task<ServiceSettingsView> GetSettingsAsync(string serviceName, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ServiceSettingsView { Bound = true, ServiceName = serviceName });

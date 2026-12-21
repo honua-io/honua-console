@@ -93,6 +93,9 @@ public sealed record ServiceSettingsView
 
     public IReadOnlyList<string> AvailableProtocols { get; init; } = [];
 
+    // Without a policy on the service, each layer's own policy decides who can read it.
+    public bool HasAccessPolicy { get; init; }
+
     public bool AllowAnonymous { get; init; }
 
     public bool AllowAnonymousWrite { get; init; }
@@ -103,12 +106,35 @@ public sealed record ServiceSettingsView
 
     public ServiceMapServerSettingsView? MapServer { get; init; }
 
+    // Set when honua-server refused or failed the read, as opposed to no binding at all.
+    public OperateCapabilityState? ReadFailure { get; init; }
+
     public static ServiceSettingsView Unbound(string serviceName, string detail) => new()
     {
         Bound = false,
         ServiceName = serviceName,
         Detail = detail
     };
+
+    public static ServiceSettingsView Unreadable(string serviceName, OperateCapabilityState failure) => new()
+    {
+        Bound = false,
+        ServiceName = serviceName,
+        Detail = failure.Detail,
+        ReadFailure = failure
+    };
+
+    public bool HasSameProtocolsAndAccess(ServiceSettingsView other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Bound == other.Bound
+            && HasAccessPolicy == other.HasAccessPolicy
+            && AllowAnonymous == other.AllowAnonymous
+            && AllowAnonymousWrite == other.AllowAnonymousWrite
+            && EnabledProtocols.ToHashSet(StringComparer.Ordinal).SetEquals(other.EnabledProtocols)
+            && AllowedRoles.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.AllowedRoles)
+            && AllowedWriteRoles.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.AllowedWriteRoles);
+    }
 }
 
 // Null means the server did not report that cap.

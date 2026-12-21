@@ -1,10 +1,9 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import path from 'node:path';
-import { createRecipe, identity, paintedFeatures, sourceFor } from '../live/studio-customer';
-import { deleteCreatedTables, deleteService, deleteStudioMap, revokeApiKey } from './cleanup';
+import { deleteCreatedTables, deleteService, revokeApiKey } from './cleanup';
 import { installedOperator, signIn } from './operator';
 import {
-  agentDataset, apiKeyName, consolePath, consoleUrl, fixtures, importedTable, imports, layerTitle, packageKey, serviceName, sites,
+  agentDataset, apiKeyName, consolePath, consoleUrl, fixtures, importedTable, imports, layerTitle, mapRoute, mapTitle, serviceName, sites,
   sitesLocation, stackPath, storedTable,
 } from './run';
 import { expectReadableLayerName, getOk, mcpClient, opaquePixels, tileAt, xmlBlocks, xmlText } from './stack-checks';
@@ -13,6 +12,7 @@ import { readConsoleVersion } from './console-version.mjs';
 // What earlier steps learned; each step returns its additions and the runner carries them forward.
 export interface JourneyFindings {
   readonly reportLinks: ReadonlyMap<string, string>;
+  readonly layerId: string;
   readonly apiKey: string;
   readonly proposalId: string;
   readonly consoleVersion: string | null;
@@ -76,50 +76,43 @@ export async function publishSites({ page }: Journey) {
   await page.getByRole('button', { name: 'Publish layer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Layer published' })).toBeVisible({ timeout: 120_000 });
   await expect(page.locator('[data-published-service]')).toHaveText(serviceName);
-  await expect(page.locator('[data-published-layer-id]')).toHaveText(/\S/);
+  const layerId = page.locator('[data-published-layer-id]');
+  await expect(layerId).toHaveText(/\S/);
+  return { layerId: (await layerId.innerText()).trim() };
 }
 
-async function colourByCategory(page: Page) {
-  await page.getByRole('button', { name: 'Edit map style', exact: true }).click();
-  const editor = page.getByRole('region', { name: 'Map style editor', exact: true });
-  await expect(editor.locator('iframe')).toBeVisible();
-  await editor.getByText('Color by field', { exact: true }).click();
-  await editor.getByRole('combobox', { name: 'Actual source field', exact: true }).selectOption('category');
-  await editor.getByRole('combobox', { name: 'Thematic method', exact: true }).selectOption('categories');
-  await editor.getByRole('textbox', { name: 'Explicit thematic values, one per line', exact: true }).fill('water\nfuel');
-  await editor.getByRole('button', { name: 'Preview thematic colors', exact: true }).click();
-  await editor.getByRole('button', { name: 'Save map style', exact: true }).click();
-  await expect(editor.getByRole('status')).toHaveText('Map style saved to the authorized draft.');
-  await page.getByRole('button', { name: 'Return to map', exact: true }).click();
+const categoryColours = [{ value: 'water', colour: '#1f6feb' }, { value: 'fuel', colour: '#d9480f' }];
+
+async function openSitesStyle(page: Page, layerId: string) {
+  await page.goto(consolePath(`operate/layers/${layerId}/style`));
+  const renderer = page.locator('[data-style-renderer-builder]');
+  await expect(renderer, 'the layer style page loads the published layer').toHaveCount(1, { timeout: 60_000 });
+  return renderer;
 }
 
-function categoryStyledLayer(page: Page) {
-  return page.locator('honua-studio-canvas').evaluate(canvas => {
-    const style = (canvas as any).mapView?.map?.getStyle();
-    const layer = style?.layers.find((candidate: any) =>
-      JSON.stringify(candidate.paint ?? {}).includes('["match",["get","category"],"water"'));
-    return (layer?.id ?? null) as string | null;
-  });
-}
+export async function styleSites({ page, layerId }: Journey) {
+  const editor = await openSitesStyle(page, layerId);
+  await editor.locator('[data-style-renderer-type="uniqueValue"]').click();
+  await editor.locator('select[data-style-unique-field]').selectOption('category');
+  for (const [index, { value, colour }] of categoryColours.entries()) {
+    // Choosing unique values starts the table with one empty row.
+    if (index > 0) await editor.locator('[data-style-add-unique]').click();
+    const category = editor.getByLabel(`Category value ${index + 1}`, { exact: true });
+    await category.fill(value);
+    await category.blur();
+    await editor.getByLabel(`Color for value ${index + 1}`, { exact: true }).fill(colour);
+  }
+  await page.locator('[data-layer-style-save]').click();
+  await expect(page.locator('[data-layer-style-saved]')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-layer-style-warning]'), 'the server can draw the saved style').toHaveCount(0);
 
-export async function buildStudioMap({ page }: Journey) {
-  await page.goto(consolePath('studio'));
-  await expect(page.locator('[data-studio-status]')).toContainText('Connected to');
-  await createRecipe(page, (await sourceFor(page, serviceName, 0)).id, packageKey);
-  const draft = await identity(page);
-  await colourByCategory(page);
-  await page.getByRole('button', { name: 'Save version', exact: true }).click();
-  await expect(page.locator('[data-studio-status]')).toHaveText('Saved version 1.');
-
-  await page.reload();
-  await expect(page.locator('[data-studio-status]')).toContainText('Connected to');
-  await page.getByRole('button', { name: 'Open saved maps', exact: true }).click();
-  const savedMap = page.locator(`[data-testid="draft-row"][data-draft-id="${draft!.draftId}"]`);
-  await expect(savedMap).toContainText(packageKey);
-  await savedMap.getByTestId('draft-open').click();
-  await expect.poll(() => identity(page).then(value => value?.draftId), { timeout: 30_000 }).toBe(draft!.draftId);
-  await expect.poll(() => categoryStyledLayer(page), { message: 'the saved category colours survive a reload', timeout: 45_000 }).not.toBeNull();
-  await expect.poll(async () => paintedFeatures(page, (await categoryStyledLayer(page))!), { timeout: 45_000 }).toBeGreaterThan(0);
+  const reopened = await openSitesStyle(page, layerId);
+  await expect(reopened.locator('[data-style-unique-row]')).toHaveCount(categoryColours.length);
+  await expect(reopened.locator('select[data-style-unique-field]')).toHaveValue('category');
+  for (const [index, { value, colour }] of categoryColours.entries()) {
+    await expect(reopened.getByLabel(`Category value ${index + 1}`, { exact: true })).toHaveValue(value);
+    await expect(reopened.getByLabel(`Color for value ${index + 1}`, { exact: true })).toHaveValue(colour);
+  }
 }
 
 export async function mintAgentKey({ page }: Journey) {
@@ -185,6 +178,12 @@ export async function readWms({ page, api, apiKey }: Journey) {
   expect(await opaquePixels(page, await image.body()), 'GetMap draws the sites').toBeGreaterThan(0);
 }
 
+async function proposeThroughMcp(mcp: ReturnType<typeof mcpClient>, name: string, proposed: object) {
+  const proposal = await mcp.request('tools/call', { name, arguments: proposed });
+  expect(proposal.structuredContent?.status, `${name} waits for one person's approval`).toBe('AwaitingApproval');
+  return proposal.structuredContent.proposalId as string;
+}
+
 export async function useMcp(journey: Journey) {
   const mcp = mcpClient(journey.api, journey.apiKey);
   await mcp.initialize();
@@ -195,27 +194,45 @@ export async function useMcp(journey: Journey) {
   expect(JSON.stringify(layers.content)).toContain(layerTitle);
   const point = { type: 'Feature', properties: { name: 'agent point' },
     geometry: { type: 'Point', coordinates: [sitesLocation.longitude, sitesLocation.latitude] } };
-  const ingest = await mcp.request('tools/call', { name: 'honua_ingest_dataset', arguments: {
+  return { proposalId: await proposeThroughMcp(mcp, 'honua_ingest_dataset', {
     format: 'geojson', datasetName: agentDataset, data: JSON.stringify({ type: 'FeatureCollection', features: [point] }),
-  } });
-  expect(ingest.structuredContent?.status).toBe('AwaitingApproval');
-  return { proposalId: ingest.structuredContent.proposalId as string };
+  }) };
 }
 
-export async function approveProposal({ page, proposalId }: Journey) {
+async function approveInConsole(page: Page, proposalId: string) {
   await page.goto(consolePath('inbox'));
   await page.locator(`[data-proposal-id="${proposalId}"]`).click();
   await page.locator('[data-proposal-reason]').fill('Installed journey approval');
   await page.locator('[data-proposal-approve]').click();
   await expect(page.locator('[data-proposal-action-message]')).toBeVisible({ timeout: 60_000 });
+}
+
+export async function approveProposal({ page, proposalId }: Journey) {
+  await approveInConsole(page, proposalId);
   await page.goto(consolePath('operate/data'));
   await expect(page.locator(`[data-unpublished-table="${storedTable(agentDataset)}"]`), 'the approved import ran')
     .toHaveCount(1, { timeout: 120_000 });
 }
 
+export async function publishMapRoute({ page, api, apiKey }: Journey) {
+  const mcp = mcpClient(api, apiKey);
+  await mcp.initialize();
+  const sitesSource = { type: 'vector', url: stackPath(`/rest/services/${serviceName}/VectorTileServer`) };
+  await approveInConsole(page, await proposeThroughMcp(mcp, 'honua_publish_map', {
+    title: mapTitle, routeSlug: mapRoute, visibility: 'organization',
+    contentPayload: { version: 8, sources: { sites: sitesSource }, layers: [] },
+  }));
+
+  const route = `/api/v1/published/${mapRoute}`;
+  await expect(() => getOk(api, route, apiKey), 'the approved map route opens').toPass({ timeout: 120_000 });
+  const published = await (await getOk(api, route, apiKey)).json();
+  expect(published).toMatchObject({ kind: 'map', title: mapTitle, routeSlug: mapRoute });
+  await page.goto(consolePath(`operate/publishing?publicationId=${published.publicationId}`));
+  await expect(page.locator(`[data-publication-lookup] [data-publication-id="${published.publicationId}"]`)).toContainText(mapRoute);
+}
+
 export async function deleteEverything(journey: Journey) {
   const { page, api, apiKey } = journey;
-  expect(await deleteStudioMap(page), 'the saved Studio map is deleted').toBe(200);
   await deleteService(page);
   expect((await collectionTitles(journey)).map(collection => collection.title), 'the layer went with its service')
     .not.toContain(layerTitle);

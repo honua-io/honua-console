@@ -1,0 +1,48 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
+
+@if (Flow.ProtocolsTurningOn is { Count: > 0 } turningOn)
+{
+    <p data-protocols-turning-on>Protocols that will turn on: <strong>@Labels(turningOn)</strong></p>
+}
+@if (Flow.ProtocolsTurningOff is { Count: > 0 } turningOff)
+{
+    <div class="console-state console-state-warning" data-protocols-turning-off>
+        Protocols that will turn off: <strong>@Labels(turningOff)</strong>
+    </div>
+}
+@if (Flow.Visibility is { } visibility)
+{
+    <div class="@AccessChangeClass(visibility)" data-access-change data-widens-access="@Widens(visibility)">
+        <p>
+            Read access changes: @ServiceReadAccess.Describe(Flow.ReviewedSettings) →
+            <strong>@ServiceReadAccess.Describe(visibility)</strong>
+        </p>
+        @if (Flow.ReviewedSettings.WriteEffectOf(visibility) is { } writeEffect)
+        {
+            <p data-write-effect>@writeEffect</p>
+        }
+    </div>
+}
+@if (!HasChanges)
+{
+    <p class="console-muted" data-no-changes>No changes: the protocols and access stay as they are.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public DataToPublishFlowState Flow { get; set; } = default!;
+
+    private bool HasChanges =>
+        Flow.Visibility is not null || Flow.ProtocolsTurningOn.Count > 0 || Flow.ProtocolsTurningOff.Count > 0;
+
+    private static string Labels(IEnumerable<PublishProtocolPlan> plans) =>
+        string.Join(", ", plans.Select(plan => plan.Label));
+
+    private string Widens(PublishVisibility visibility) =>
+        Flow.ReviewedSettings.IsWidenedBy(visibility) ? "true" : "false";
+
+    private string AccessChangeClass(PublishVisibility visibility) =>
+        Flow.ReviewedSettings.IsWidenedBy(visibility)
+            ? "console-state console-state-warning"
+            : "console-state console-state-info";
+}

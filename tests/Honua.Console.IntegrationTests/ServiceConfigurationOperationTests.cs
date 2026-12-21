@@ -166,6 +166,56 @@ public sealed class ServiceConfigurationOperationTests
     }
 
     [Fact]
+    public async Task UpdateAccessPolicy_OmittedRoles_AreSentAsUnchanged()
+    {
+        string? body = null;
+        var operation = new HonuaServerServiceConfigurationOperation(CreateClient(request =>
+        {
+            body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+            return Ok(new HonuaAdminServiceSettingsResponse { ServiceName = "svc" });
+        }));
+
+        await operation.UpdateAccessPolicyAsync(new ServiceAccessPolicyCommand { ServiceName = "svc", AllowAnonymous = true });
+
+        Assert.Contains("\"allowAnonymous\":true", body!, StringComparison.Ordinal);
+        Assert.DoesNotContain("[", body!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetSettings_ServiceWithAnAccessPolicy_ReportsIt()
+    {
+        var settings = await SettingsWithAccessPolicy(new HonuaAdminAccessPolicyResponse());
+
+        Assert.True(settings.HasAccessPolicy);
+    }
+
+    [Fact]
+    public async Task GetSettings_ServiceWithoutAnAccessPolicy_ReportsNone()
+    {
+        var settings = await SettingsWithAccessPolicy(accessPolicy: null);
+
+        Assert.False(settings.HasAccessPolicy);
+    }
+
+    [Fact]
+    public async Task GetSettings_WhenServerForbidsTheRead_ReportsAReadFailure()
+    {
+        var settings = await new HonuaServerServiceConfigurationOperation(CreateClient(_ =>
+            new HttpResponseMessage(HttpStatusCode.Forbidden))).GetSettingsAsync("svc");
+
+        Assert.False(settings.Bound);
+        Assert.Equal("Missing permission", settings.ReadFailure?.State);
+        Assert.Equal("Services", settings.ReadFailure?.Surface);
+    }
+
+    private static Task<ServiceSettingsView> SettingsWithAccessPolicy(HonuaAdminAccessPolicyResponse? accessPolicy) =>
+        new HonuaServerServiceConfigurationOperation(CreateClient(_ => Ok(new HonuaAdminServiceSettingsResponse
+        {
+            ServiceName = "svc",
+            AccessPolicy = accessPolicy,
+        }))).GetSettingsAsync("svc");
+
+    [Fact]
     public async Task Unsupported_NeverCallsNetwork_AndReturnsMissingBinding()
     {
         var operation = new UnsupportedServiceConfigurationOperation();

@@ -104,17 +104,23 @@ authenticator code (or, when `HONUA_GATE_OPERATOR_TOTP_SECRET` is unset, through
 identity provider that asks for no second factor) and then:
 
 - imports a GeoJSON, a shapefile and a GeoPackage and reads each import report;
-- publishes the GeoJSON table, builds a Studio map from it, colours it by category in the map
-  style editor, saves a version, reloads and reopens it;
+- publishes the GeoJSON table as a layer, colours it by category on the layer style page, saves
+  and reopens the style;
 - fetches a vector tile and a raster tile, and reads the layer through OGC API Features, WFS
   and WMS, whose capabilities must name it by the name the operator chose;
 - mints an agent API key, lists MCP tools and calls a read tool with it, then approves the
   agent's import proposal in the Console;
-- deletes the map, the service, every imported table and the key, and signs out.
+- publishes a hosted map route through a second approved agent proposal, reads the route back and
+  finds the publication on the Publishing page;
+- deletes the service, every imported table and the key, and signs out.
 
 Any browser console error or failed call to the stack fails the run. Everything it creates is
-named `gate_<run>` or `gate-<run>`, and a failed run still removes what it can. It writes `journey-installed.json` with `executed`, the
-check count and the served Console bundle version (from `version.json` when served, otherwise the Support page).
+named `gate_<run>` or `gate-<run>`, and a failed run still removes what it can. The server has no
+delete for a map publication, so each run leaves its `gate-<run>-map` record on the stack. The
+route read checks that record (title, kind and slug); it does not draw a map.
+
+It writes `journey-installed.json` with `executed`, the check count and the served Console bundle
+version (from `version.json` when served, otherwise the Support page).
 
 The **Console E2E** workflow runs it on manual dispatch with a `stack_url` input. Configure the
 `HONUA_GATE_OPERATOR_USERNAME` and `HONUA_GATE_OPERATOR_PASSWORD` secrets with the stack's test

@@ -24,21 +24,31 @@ else
 @code {
     private RenderFragment Body => @<text>
     <p class="console-muted">
-        Apply &amp; publish sets the protocols of <code>@Flow.TargetService</code> to exactly the ones below and
-        applies the visibility. Protocols and visibility are per service: every layer in
-        <code>@Flow.TargetService</code> is served the same way.
+        Apply &amp; publish changes only what is listed as a change below. Protocols and access are per service: every layer in
+        <code>@Flow.TargetService</code> is served the same way, except that a layer with its own access policy
+        can stay more restricted.
     </p>
+    @if (_notice is not null)
+    {
+        <div class="console-state console-state-warning" role="alert" data-go-live-notice>@_notice</div>
+    }
+    <p data-current-access>Current read access: <strong>@ServiceReadAccess.Describe(Flow.ReviewedSettings)</strong></p>
     <fieldset class="data-publish-flow__visibility" data-visibility disabled="@_busy">
         <legend class="studio-form-label"><span>Visibility</span></legend>
+        <label class="publish-protocol-picker__option">
+            <input type="radio" name="visibility" value="Keep" checked="@(Flow.Visibility is null)" @onchange="() => ChooseVisibility(null)" />
+            <span>Keep current access</span>
+        </label>
         @foreach (var visibility in Enum.GetValues<PublishVisibility>())
         {
             <label class="publish-protocol-picker__option">
-                <input type="radio" name="visibility" value="@visibility" checked="@(Flow.Visibility == visibility)" @onchange="() => Flow.Visibility = visibility" />
+                <input type="radio" name="visibility" value="@visibility" checked="@(Flow.Visibility == visibility)" @onchange="() => ChooseVisibility(visibility)" />
                 <span>@visibility</span>
-                <small class="console-muted">@VisibilityHint(visibility)</small>
+                <small class="console-muted">@ServiceReadAccess.Describe(visibility)</small>
             </label>
         }
     </fieldset>
+    <GoLiveChanges Flow="Flow" />
     <p class="console-muted" data-style-not-applied>
         Style: Go live does not apply a style. honua-server has no operation that binds a catalog style to a
         layer, so the layer serves with its default renderer. Author its drawing info on the
@@ -79,7 +89,7 @@ else
         <tbody>
             @foreach (var plan in Flow.PlannedPublications)
             {
-                <tr><td>@plan.Label</td><td class="console-mono">@plan.Route</td></tr>
+                <tr><td>@plan.Label</td>@RouteCell(plan)</tr>
             }
         </tbody>
     </table>;
@@ -89,21 +99,29 @@ else
         <tbody>
             @foreach (var protocol in _outcome?.Protocols ?? [])
             {
-                <tr data-protocol-result="@protocol.Plan.ProtocolId" data-state="@ResultState(protocol.Result)">
-                    <td>@protocol.Plan.Label</td>
-                    <td>@protocol.Result.State</td>
-                    @if (protocol.Result.Succeeded)
-                    {
-                        <td class="console-mono" data-live-route>@protocol.Plan.Route</td>
-                    }
-                    else
-                    {
-                        <td>@protocol.Result.Detail</td>
-                    }
-                </tr>
+                @ResultRow(protocol, protocol.Result.Succeeded ? LiveRouteCell(protocol.Plan) : DetailCell(protocol.Result))
+            }
+            @foreach (var protocol in _outcome?.TurnedOff ?? [])
+            {
+                @ResultRow(protocol, DetailCell(protocol.Result))
             }
         </tbody>
     </table>;
+
+    private static RenderFragment ResultRow(GoLiveProtocolResult protocol, RenderFragment lastCell) =>
+        @<tr data-protocol-result="@protocol.Plan.ProtocolId" data-state="@ResultState(protocol.Result)">
+            <td>@protocol.Plan.Label</td>
+            <td>@protocol.Result.State</td>
+            @lastCell
+        </tr>;
+
+    private static RenderFragment LiveRouteCell(PublishProtocolPlan plan) =>
+        plan.Route is null ? RouteCell(plan) : @<td class="console-mono" data-live-route>@plan.Route</td>;
+
+    private static RenderFragment RouteCell(PublishProtocolPlan plan) =>
+        plan.Route is null ? @<td class="console-muted">No single service URL</td> : @<td class="console-mono">@plan.Route</td>;
+
+    private static RenderFragment DetailCell(GoLiveStepResult result) => @<td>@result.Detail</td>;
 
     private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
 
@@ -114,27 +132,58 @@ else
     [Parameter] public EventCallback OnBack { get; set; }
 
     private GoLiveOutcome? _outcome;
+    private string? _notice;
     private bool _busy;
 
     private string LayerStyleHref => $"/operate/layers/{Uri.EscapeDataString(Flow.Resource.ResourceId ?? string.Empty)}/style";
 
-    private Task ApplyAsync()
+    private void ChooseVisibility(PublishVisibility? visibility)
+    {
+        Flow.Visibility = visibility;
+        ClearAttempt();
+    }
+
+    private void ClearAttempt()
     {
         _outcome = null;
+        _notice = null;
+    }
+
+    private Task ApplyAsync()
+    {
+        ClearAttempt();
         var intent = GoLiveIntent.From(Flow);
         var publisher = new GoLivePublisher(ServiceConfiguration);
         return Notifications.RunGuardedAsync(
-            async () => { _outcome = await publisher.ApplyAsync(intent); },
+            async () => ShowAttempt(await publisher.ApplyAsync(intent)),
             setBusy: busy => { _busy = busy; StateHasChanged(); },
             failureMessage: "Couldn't publish");
     }
 
-    private static string ResultState(GoLiveStepResult result) => result.Succeeded ? "succeeded" : "failed";
-
-    private static string VisibilityHint(PublishVisibility visibility) => visibility switch
+    private void ShowAttempt(GoLiveAttempt attempt)
     {
-        PublishVisibility.Public => "anyone, no sign-in",
-        PublishVisibility.Org => "any signed-in user",
-        _ => "admin role only",
+        _outcome = attempt.Outcome;
+        _notice = NoticeFor(attempt);
+        if (attempt.Settings.Bound)
+        {
+            Flow.ReviewAgain(attempt.Settings);
+        }
+
+        if (attempt.Outcome?.Visibility.Succeeded == true)
+        {
+            Flow.Visibility = null;
+        }
+    }
+
+    private static string? NoticeFor(GoLiveAttempt attempt) => attempt switch
+    {
+        { Outcome: null, Settings.Bound: true } =>
+            "This service changed since you reviewed it, so nothing was applied. Review the current values below and apply again.",
+        { Outcome: null } => $"The service settings could not be read, so nothing was applied. {attempt.Settings.Detail}",
+        { Settings.Bound: false } =>
+            $"The changes were sent, but the service settings could not be read back, so the current values below may be out of date. {attempt.Settings.Detail}",
+        _ => null,
     };
+
+    private static string ResultState(GoLiveStepResult result) => result.Succeeded ? "succeeded" : "failed";
 }

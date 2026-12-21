@@ -42,10 +42,6 @@ public static class HonuaServedRoutes
         string.Create(CultureInfo.InvariantCulture,
             $"{tilesRootUrl.TrimEnd('/')}/collections/{storageLayerId}/tiles/WebMercatorQuad/{{z}}/{{y}}/{{x}}?f={format}");
 
-    public static string CatalogPathFor(string? serviceName, string protocol, string? folderName = null) =>
-        PathFor(serviceName, protocol, folderName)
-        ?? throw new InvalidOperationException($"Catalog protocol '{protocol}' has no served route.");
-
     public static string BrowserHrefFor(string? protocol, string url)
     {
         if (string.IsNullOrWhiteSpace(url) || !IsGeoServicesProtocol(protocol))

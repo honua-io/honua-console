@@ -135,6 +135,23 @@ public sealed class DetailReadFailureRenderTests
         Assert.Empty(page.FindAll("[data-item-read-failure]"));
     }
 
+    [Fact]
+    public void ServiceDetail_ForbiddenSettingsRead_ShowsThePermissionStateNotAMissingBinding()
+    {
+        var settings = new RecordingServiceConfiguration(ServiceSettingsView.Unreadable(
+            ServiceName,
+            new OperateCapabilityState("Services", OperateLayerLookup.MissingPermissionState, "GET /api/v1/admin/services/settings", "Forbidden. HTTP 403.")));
+        using var ctx = CreateContext(new FailingThenItemsDataSource(failure: null, failures: 0), ConsoleLayout.Legacy, settings);
+
+        var page = ctx.Render<OperateServiceDetailPage>(p => p.Add(x => x.ServiceName, ServiceName));
+
+        page.WaitForAssertion(() => page.Find("[data-service-config]"));
+        var configuration = page.Find("[data-service-config]").TextContent;
+        Assert.Contains("Forbidden. HTTP 403.", configuration, StringComparison.Ordinal);
+        Assert.Contains(OperateLayerLookup.MissingPermissionState, configuration, StringComparison.Ordinal);
+        Assert.DoesNotContain("Missing binding", configuration, StringComparison.Ordinal);
+    }
+
     private static void AssertRetryRecovers<TPage>(
         IRenderedComponent<TPage> page, FailingThenItemsDataSource data, RecoveryExpectation expected)
         where TPage : IComponent
@@ -150,7 +167,8 @@ public sealed class DetailReadFailureRenderTests
         Assert.Empty(page.FindAll("[data-item-read-failure]"));
     }
 
-    private static BunitContext CreateContext(IOperateTransitionDataSource data, ConsoleLayout layout)
+    private static BunitContext CreateContext(
+        IOperateTransitionDataSource data, ConsoleLayout layout, IServiceConfigurationOperation? configuration = null)
     {
         var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -159,7 +177,7 @@ public sealed class DetailReadFailureRenderTests
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = layout == ConsoleLayout.V4 });
         ctx.Services.AddSingleton<NavigationManager>(new MountedNavigationManager("/console/"));
         ctx.Services.AddSingleton(data);
-        ctx.Services.AddSingleton<IServiceConfigurationOperation, UnsupportedServiceConfigurationOperation>();
+        ctx.Services.AddSingleton(configuration ?? new UnsupportedServiceConfigurationOperation());
         ctx.Services.AddSingleton<IConsoleConnectionCreateOperation, UnsupportedConsoleConnectionCreateOperation>();
         return ctx;
     }
