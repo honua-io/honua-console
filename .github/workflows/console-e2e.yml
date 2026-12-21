@@ -146,7 +146,7 @@ jobs:
           node-version: 20.x
       - run: npm ci
         working-directory: e2e/playwright
-      - run: node --test installed/stack-url.test.mjs
+      - run: node --test installed/stack-url.test.mjs installed/console-version.test.mjs
         working-directory: e2e/playwright
       - run: npx --no-install playwright install --with-deps chromium
         working-directory: e2e/playwright
