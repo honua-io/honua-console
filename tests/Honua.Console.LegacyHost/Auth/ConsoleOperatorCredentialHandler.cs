@@ -46,7 +46,7 @@ public sealed class ConsoleOperatorCredentialHandler(
             return Reauthenticate(request);
         }
 
-        var binding = AgentGatewayBinding.OperatorPartition(operators.RequireOperatorKey(), profile.Id, profile.ServerBaseUri);
+        var binding = OperatorSessionPartition.For(operators.RequireOperatorKey(), profile.Id, profile.ServerBaseUri);
         if (pinned && !string.Equals(expected, binding, StringComparison.Ordinal)) return AuthorityChanged(request);
         if (capture || pinned) request.Options.Set(ConsoleAuthorityRequestOptions.Resolved, binding);
         var credential = await bearers.ResolveAsync(profile, cancellationToken);
@@ -62,7 +62,7 @@ public sealed class ConsoleOperatorCredentialHandler(
         {
             var current = await profiles.GetActiveProfileAsync(cancellationToken);
             if (!operators.HasOperator || current is null || !string.Equals(binding,
-                AgentGatewayBinding.OperatorPartition(operators.RequireOperatorKey(), current.Id, current.ServerBaseUri), StringComparison.Ordinal))
+                OperatorSessionPartition.For(operators.RequireOperatorKey(), current.Id, current.ServerBaseUri), StringComparison.Ordinal))
             {
                 response.Dispose();
                 request.Options.Set(ConsoleWriteOutcome.Unverified, true);
@@ -118,7 +118,7 @@ internal sealed class ConsoleAuthorityBindingValidator(IConsoleOperatorContext o
         var actor = operators.RequireOperatorKey();
         var profile = await profiles.GetActiveProfileAsync(cancellationToken);
         if (profile is null || !operators.HasOperator || !string.Equals(actor, operators.RequireOperatorKey(), StringComparison.Ordinal)) return null;
-        return AgentGatewayBinding.OperatorPartition(actor, profile.Id, profile.ServerBaseUri);
+        return OperatorSessionPartition.For(actor, profile.Id, profile.ServerBaseUri);
     }
 
     public async Task<bool> IsCurrentAsync(string binding, CancellationToken cancellationToken = default)
@@ -126,6 +126,6 @@ internal sealed class ConsoleAuthorityBindingValidator(IConsoleOperatorContext o
         if (!operators.HasOperator) return false;
         var profile = await profiles.GetActiveProfileAsync(cancellationToken);
         return profile is not null && operators.HasOperator && string.Equals(binding,
-            AgentGatewayBinding.OperatorPartition(operators.RequireOperatorKey(), profile.Id, profile.ServerBaseUri), StringComparison.Ordinal);
+            OperatorSessionPartition.For(operators.RequireOperatorKey(), profile.Id, profile.ServerBaseUri), StringComparison.Ordinal);
     }
 }

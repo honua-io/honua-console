@@ -601,7 +601,7 @@ public sealed class AgentWorkspaceDatasetImportBffTests
             var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new(address) };
             client.DefaultRequestHeaders.Add("X-CSRF-Token", await client.GetStringAsync("/csrf"));
             client.DefaultRequestHeaders.Add("X-Honua-Environment", profile.Id);
-            client.DefaultRequestHeaders.Add("X-Honua-Session-Partition", AgentGatewayBinding.OperatorPartition("operator", profile.Id, profile.ServerBaseUri));
+            client.DefaultRequestHeaders.Add("X-Honua-Session-Partition", OperatorSessionPartition.For("operator", profile.Id, profile.ServerBaseUri));
             return new(app, client, wire);
         }
         public async ValueTask DisposeAsync()

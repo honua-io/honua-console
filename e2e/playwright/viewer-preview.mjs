@@ -6,7 +6,6 @@ const headings = {
   "map-viewer-v4": "Storm Response Map",
   "map-draft-v4": "Coastal Flood Service draft map",
   "metadata-dataset-v4": "Dataset metadata",
-  "conversation-entry-v4": "Continue your conversation",
 };
 
 await runV4PagePresentation({
@@ -14,7 +13,7 @@ await runV4PagePresentation({
   pageNames: Object.keys(headings),
   widths: [1440, 390],
   themes: ["light", "dark"],
-  title: "Map viewer, metadata and conversation presentation fixture",
+  title: "Map viewer and metadata presentation fixture",
   stylesheet: "viewer-v4.css",
   heading: name => headings[name],
   scope: ".console-viewer-v4",
@@ -46,9 +45,6 @@ await runV4PagePresentation({
       assert.ok(label && value);
       assert.ok(page.viewportSize().width === 390 ? value.y >= label.y + label.height : value.x >= label.x + label.width,
         "Metadata fields stack on phones and keep label columns on desktop");
-    }
-    if (name === "conversation-entry-v4") {
-      assert.ok(await page.locator(".console-page-heading-actions [data-workspace-open]").isVisible());
     }
   },
 });

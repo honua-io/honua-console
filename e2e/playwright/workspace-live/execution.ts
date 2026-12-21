@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { readExecution } from '../../../src/Honua.Console.Web/wwwroot/js/workspace-executions.mjs';
 import { checkedBinding, projectWitness, submittedDigest, validateProjection } from './private-execution-witness.mjs';
 
-type Session = {authenticated:boolean;nativeAgentAvailable:boolean;environmentId:string;principalId:string};
+type Session = {authenticated:boolean;environmentId:string;principalId:string};
 type Capture = {workspaceId:string;turnId:string;executionId:string;requestDigest:string;turn:any;
   session:Session;binding:any;projected:{context:any}|null;proof:any};
 const captures = new WeakMap<Page, Map<string,Capture>>();
@@ -17,7 +17,6 @@ export async function installedSession(page:Page) {
   expect(response.status(),'a real authenticated operator session is required').toBe(200);
   const session:Session = await response.json();
   expect(session.authenticated).toBe(true);
-  expect(session.nativeAgentAvailable,'installed execution must not fall back to an in-browser SDK model').toBe(false);
   expect(session.environmentId).toBeTruthy();expect(session.principalId).toBeTruthy();
   return {session,binding};
 }
@@ -42,7 +41,6 @@ export async function sendInstalled(page:Page,prompt:string) {
   const {session,binding}=await installedSession(page);
   const workspaceId=await page.evaluate(()=>(window as any).honuaAgentWorkspace.workspaceId);
   expect(identifier(workspaceId)).toBe(true);
-  expect(await page.evaluate(()=>(window as any).honuaAgentWorkspace.agentSession)).toBeNull();
   const path='/api/agent-workspace/'+encodeURIComponent(workspaceId)+'/turns';
   const pending=page.waitForRequest(request=>new URL(request.url()).pathname===path && request.method()==='POST');
   const host=page.locator('[data-agent-workspace]');

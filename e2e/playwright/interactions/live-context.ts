@@ -10,7 +10,7 @@ export type Body = {
 };
 type Identity = {draftId:string;generation:number;packageKey:string};
 type Context = {targetId:string;revision:number;task?:{id:string;revision:number;packageKey?:string};selectedResources?:unknown[]};
-type Runtime = Window & {honuaAgentWorkspace:{workspaceId:string;context:Context;agentSession?:{busy:boolean}}};
+type Runtime = Window & {honuaAgentWorkspace:{workspaceId:string;context:Context}};
 type App = HTMLElement & {workspaceDraftIdentity?:Identity;sourceCatalog?:Array<{id:string;locator?:{layerId:number;serviceId?:string;url?:string}}>};
 export function required(name:string) {
   const value=process.env[name]?.trim();

@@ -18,7 +18,7 @@ public sealed class ConsoleEmbedRoutesTests
     [InlineData("https://localhost:18083/console/maps/new")]
     [InlineData("https://localhost:18083/console/maps/district")]
     [InlineData("https://localhost:18083/console/inbox?proposalId=maps/published/x")]
-    public void OperatorRoutesKeepTheConversationDrawer(string uri)
+    public void OperatorRoutesAreNotEmbeds(string uri)
     {
         Assert.False(ConsoleEmbedRoutes.IsEmbed(uri));
     }
