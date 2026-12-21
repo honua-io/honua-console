@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -65,6 +66,20 @@ public sealed record HonuaAdminServicePage
     public int Total { get; init; }
 
     public int LayerTotal { get; init; }
+}
+
+// SHIM: the published ServiceSummary drops the service's own connectionId.
+public static class HonuaAdminServiceConnection
+{
+    private static readonly ConditionalWeakTable<Honua.Sdk.Admin.Models.ServiceSummary, string> Connections = new();
+
+    public static string? Of(Honua.Sdk.Admin.Models.ServiceSummary service) =>
+        Connections.TryGetValue(service, out var connectionId) ? connectionId : null;
+
+    internal static void Attach(Honua.Sdk.Admin.Models.ServiceSummary service, string? connectionId)
+    {
+        if (!string.IsNullOrWhiteSpace(connectionId)) Connections.AddOrUpdate(service, connectionId);
+    }
 }
 
 [JsonConverter(typeof(HonuaAdminCatalogPageConverter))]
@@ -160,12 +175,28 @@ public sealed class HonuaAdminCatalogPageConverter : JsonConverterFactory
         throw new NotSupportedException(typeToConvert.FullName);
     }
 
-    private static HonuaAdminServicePage ReadServicePage(JsonElement body, JsonSerializerOptions options) =>
-        Read<HonuaAdminServicePage, Honua.Sdk.Admin.Models.ServiceSummary>(
+    private static HonuaAdminServicePage ReadServicePage(JsonElement body, JsonSerializerOptions options)
+    {
+        var page = Read<HonuaAdminServicePage, Honua.Sdk.Admin.Models.ServiceSummary>(
             body,
             options,
             CompleteServices,
             (items, element) => ServicePage(items, element, options));
+        var rows = body.ValueKind == JsonValueKind.Array ? body : Property(body, "Items", options);
+        if (rows is { ValueKind: JsonValueKind.Array } listed)
+        {
+            foreach (var (service, row) in page.Items.Zip(listed.EnumerateArray()))
+            {
+                if (row.ValueKind == JsonValueKind.Object
+                    && Property(row, "ConnectionId", options) is { ValueKind: JsonValueKind.String } connectionId)
+                {
+                    HonuaAdminServiceConnection.Attach(service, connectionId.GetString());
+                }
+            }
+        }
+
+        return page;
+    }
 
     private static HonuaAdminLayerPage ReadLayerPage(JsonElement body, JsonSerializerOptions options) =>
         Read<HonuaAdminLayerPage, HonuaAdminPublishedLayerSummary>(

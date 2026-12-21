@@ -60,6 +60,30 @@ public sealed partial class OperateTransitionDataSourceTests
     }
 
     [Fact]
+    public async Task ServiceDetail_EmptyServiceKeepsItsOwnConnection()
+    {
+        const string connection = "11111111-1111-1111-1111-111111111111";
+        var responses = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["/api/v1/admin/connections/"] = $$$"""
+                {"success":true,"data":[{"connectionId":"{{{connection}}}","name":"Selected","host":"db","databaseName":"honua","provider":"PostgreSQL/PostGIS"}]}
+                """,
+            ["/api/v1/admin/services/?page=1&pageSize=100"] = $$$"""
+                {"success":true,"data":{"items":[{"serviceName":"planning","connectionId":"{{{connection}}}","layerCount":0,"enabledProtocols":["FeatureServer"]}],"page":1,"pageSize":100,"total":1,"layerTotal":0}}
+                """,
+            [$"/api/v1/admin/connections/{connection}/layers/?page=1&pageSize=100&serviceName=planning"] = """
+                {"success":true,"data":{"items":[],"page":1,"pageSize":100,"total":0}}
+                """,
+        };
+
+        var view = await CreateServerDataSource(new RecordingJsonFixtureHandler(responses)).GetServiceViewAsync("planning");
+
+        var service = Assert.Single(view.Services);
+        Assert.Empty(service.Layers);
+        Assert.Equal(connection, service.ConnectionId);
+    }
+
+    [Fact]
     public async Task ServiceDetail_MissingServiceSkipsUnrelatedSettingsAndLayerFanout()
     {
         const string connection = "11111111-1111-1111-1111-111111111111";

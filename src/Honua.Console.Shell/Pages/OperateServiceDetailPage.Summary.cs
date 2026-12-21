@@ -39,11 +39,19 @@ public partial class OperateServiceDetailPage
         .Distinct()
         .ToArray();
 
+    // A service without layers is deleted from the connection the service itself reports.
+    private string? DeletionConnectionId => Connections switch
+    {
+        [var connection] => connection.Id,
+        [] => _service?.ConnectionId,
+        _ => null
+    };
+
     private CatalogDeletionSubject ServiceDeletion => new("service", _service!.DisplayName, "/operate/services")
     {
-        Target = Connections is [var connection] ? ConsoleCatalogDeletionTarget.Service(connection.Id, _service.Name) : null,
+        Target = DeletionConnectionId is { } connectionId ? ConsoleCatalogDeletionTarget.Service(connectionId, _service.Name) : null,
         UnavailableReason = Connections.Count == 0
-            ? "No layer of this service reports its connection, so Console cannot tell which connection to delete it from."
+            ? "Neither this service nor its layers report a connection, so Console cannot tell which connection to delete it from."
             : "This service has layers on more than one connection, so Console cannot tell which connection to delete it from."
     };
 
