@@ -53,7 +53,7 @@ public sealed class VersionContractDriftCrossCuttingTests
         string? consoleProjectedVersion = consoleVersion.Data?.Version ?? consoleCapabilities.Data?.ServerVersion;
 
         // When the version contract route is mounted on the server, the console read path must resolve a
-        // non-empty version that agrees with the independent oracle (rule #2). A broken console route
+        // non-empty version that agrees with the independent oracle (rule 2). A broken console route
         // (404/500/empty) must fail rather than passing silently while the oracle succeeds.
         if (contract.VersionRouteMounted)
         {
