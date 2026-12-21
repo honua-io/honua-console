@@ -32,3 +32,10 @@ test("the shipped Console has no conversation entry page", () => {
   const pages = trackedFiles(/\.razor$/u, "src").filter((path) => /@page\s+"\/operate\/ai"/u.test(read(path)));
   assert.deepEqual(pages, []);
 });
+
+test("only the release witness still reads a removed server Studio route", () => {
+  const callers = trackedFiles(/\.(?:m?js|cs|razor)$/u, "src", "tests/Honua.Console.LegacyHost")
+    .filter((path) => !path.includes("/wwwroot/vendor/"))
+    .filter((path) => read(path).includes("api/v1/studio/"));
+  assert.deepEqual(callers, ["src/Honua.Console.Shell/Services/HttpConsoleReleaseWitnessClient.cs"]);
+});
