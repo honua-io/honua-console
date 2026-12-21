@@ -255,8 +255,12 @@
         _flow.Source.Reference = intake.Reference;
     }
 
+    private bool _readingServiceSettings;
+
     private bool CanContinueToPublish =>
-        _flow.Source.Mode == AddDataMode.ExistingResource && !string.IsNullOrWhiteSpace(_flow.Source.Reference);
+        !_readingServiceSettings
+        && _flow.Source.Mode == AddDataMode.ExistingResource
+        && !string.IsNullOrWhiteSpace(_flow.Source.Reference);
 
     private async Task ContinueToPublishAsync()
     {
@@ -267,7 +271,22 @@
             return;
         }
 
-        var settings = await ServiceConfiguration.GetSettingsAsync(current.Service.Name);
+        ServiceSettingsView settings;
+        _readingServiceSettings = true;
+        try
+        {
+            settings = await ServiceConfiguration.GetSettingsAsync(current.Service.Name);
+        }
+        finally
+        {
+            _readingServiceSettings = false;
+        }
+
+        if (_flow.Step != FlowStep.AddData || _flow.Source.Reference != resourceId)
+        {
+            return;
+        }
+
         if (!settings.Bound)
         {
             _missingBinding = settings.Detail;

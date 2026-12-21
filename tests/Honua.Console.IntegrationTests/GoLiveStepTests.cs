@@ -235,6 +235,26 @@ public sealed class GoLiveStepTests
     }
 
     [Fact]
+    public void Apply_ProtocolMissingFromTheReadBack_IsReportedAsNotLiveEvenWhenTheUpdateListedIt()
+    {
+        using var ctx = NewContext();
+        var acceptedButNotServed = new ServiceConfigurationResult
+        {
+            Succeeded = true,
+            State = "Updated",
+            EnabledProtocols = ["FeatureServer", "OgcFeatures"],
+        };
+        Bind(ctx, new RecordingServiceConfiguration(Settings) { ProtocolsResult = acceptedButNotServed });
+
+        var cut = ApplyGoLive(ctx, FlowEnablingOgcFeatures(PublishVisibility.Org));
+
+        var ogc = cut.Find("[data-protocol-result='OgcFeatures']");
+        Assert.Equal("failed", ogc.GetAttribute("data-state"));
+        Assert.Contains("Not enabled", ogc.TextContent, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("[data-go-live-done]"));
+    }
+
+    [Fact]
     public void Apply_RejectedProtocolUpdate_ShowsTheServerStateAndDetail()
     {
         using var ctx = NewContext();

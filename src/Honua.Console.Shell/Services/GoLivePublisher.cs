@@ -18,17 +18,22 @@ public sealed class GoLivePublisher(IServiceConfigurationOperation serviceConfig
             return new GoLiveAttempt(current, Outcome: null);
         }
 
-        var protocols = await ApplyProtocolsAsync(intent, cancellationToken).ConfigureAwait(false);
+        var applied = await ApplyProtocolsAsync(intent, cancellationToken).ConfigureAwait(false);
         var visibility = await ApplyVisibilityAsync(intent, cancellationToken).ConfigureAwait(false);
+        var updated = await serviceConfiguration.GetSettingsAsync(intent.ServiceName, cancellationToken)
+            .ConfigureAwait(false);
+        var protocols = ServedAfterwards(applied, updated);
         var outcome = new GoLiveOutcome(
             ResultsFor(intent.Plans, protocols, enabled => enabled ? Live : NotEnabled),
             ResultsFor(intent.TurningOff, protocols, enabled => enabled ? StillEnabled : TurnedOff),
             visibility,
             intent.LayerEnabled ? LayerEnabled : LayerDisabled);
-        var updated = await serviceConfiguration.GetSettingsAsync(intent.ServiceName, cancellationToken)
-            .ConfigureAwait(false);
         return new GoLiveAttempt(updated, outcome);
     }
+
+    // The read-back is what honua-server serves now, so it decides each protocol's result when it is available.
+    private static ServiceConfigurationResult ServedAfterwards(ServiceConfigurationResult applied, ServiceSettingsView updated) =>
+        applied.Succeeded && updated.Bound ? applied with { EnabledProtocols = updated.EnabledProtocols } : applied;
 
     private static readonly GoLiveStepResult VisibilityUnchanged = new(true, "Unchanged", null);
 

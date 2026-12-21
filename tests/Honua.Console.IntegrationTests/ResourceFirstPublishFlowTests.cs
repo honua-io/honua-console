@@ -387,6 +387,26 @@ public sealed class ResourceFirstPublishFlowTests
     }
 
     [Fact]
+    public void Flow_ContinueWhileTheServiceSettingsAreLoading_CannotBeClickedAgain()
+    {
+        using var ctx = NewContext();
+        RegisterExistingResource(ctx);
+        var settingsRead = new TaskCompletionSource();
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(
+            new RecordingServiceConfiguration(ParcelsSettings) { SettingsGate = settingsRead.Task });
+
+        var cut = ctx.Render<DataToPublishFlow>(p => p.Add(c => c.InitialSource, "existingresource"));
+        cut.Find("select[aria-label=\"Existing dataset\"]").Change("rsc_parcels");
+        cut.Find("[data-step-body=\"AddData\"] button.console-button").Click();
+
+        Assert.True(cut.Find("[data-step-body=\"AddData\"] button.console-button").HasAttribute("disabled"));
+
+        settingsRead.SetResult();
+
+        cut.WaitForAssertion(() => Assert.Contains("data-step-body=\"Publish\"", cut.Markup, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Flow_ExistingResource_StartsFromItsCurrentServiceAndProtocols()
     {
         using var ctx = NewContext();

@@ -15,12 +15,21 @@ internal sealed class RecordingServiceConfiguration(ServiceSettingsView settings
 
     public Task? ProtocolsGate { get; init; }
 
+    public Task? SettingsGate { get; init; }
+
     public ServiceProtocolsCommand? LastProtocols { get; private set; }
 
     public ServiceAccessPolicyCommand? LastAccessPolicy { get; private set; }
 
-    public Task<ServiceSettingsView> GetSettingsAsync(string serviceName, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Settings);
+    public async Task<ServiceSettingsView> GetSettingsAsync(string serviceName, CancellationToken cancellationToken = default)
+    {
+        if (SettingsGate is not null)
+        {
+            await SettingsGate;
+        }
+
+        return Settings;
+    }
 
     public async Task<ServiceConfigurationResult> UpdateProtocolsAsync(ServiceProtocolsCommand command, CancellationToken cancellationToken = default)
     {
