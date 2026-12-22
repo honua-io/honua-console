@@ -196,8 +196,12 @@ public sealed record SensorThingsTimeSeries(
     long DatastreamId,
     string DatastreamName,
     string UnitSymbol,
-    IReadOnlyList<SensorThingsTimeSeriesPoint> Points)
+    IReadOnlyList<SensorThingsTimeSeriesPoint> Points,
+    int LoadedObservations,
+    long? TotalObservations)
 {
+    public bool OmitsOlderObservations => TotalObservations > LoadedObservations;
+
     public bool HasPoints => Points.Count > 0;
 
     public double Minimum => HasPoints ? Points.Min(p => p.Result) : 0;

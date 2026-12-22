@@ -69,7 +69,7 @@ public sealed class HttpConsoleSensorThingsClient : IConsoleSensorThingsClient
         CancellationToken cancellationToken = default) =>
         FetchAsync(
             $"{BasePath}/Datastreams({datastreamId.ToString(CultureInfo.InvariantCulture)})/Observations"
-            + $"?$orderby=phenomenonTime asc&$top={Clamp(top)}&$skip={Math.Max(0, skip)}&$count=true",
+            + $"?$orderby=phenomenonTime desc&$top={Clamp(top)}&$skip={Math.Max(0, skip)}&$count=true",
             SensorThingsJsonContext.Default.StaEntitySetStaObservation,
             cancellationToken);
 
@@ -110,7 +110,9 @@ public sealed class HttpConsoleSensorThingsClient : IConsoleSensorThingsClient
             DatastreamName: datastream?.Name
                 ?? $"Datastream {datastreamId.ToString(CultureInfo.InvariantCulture)}",
             UnitSymbol: datastream?.UnitOfMeasurement?.Symbol ?? string.Empty,
-            Points: points);
+            Points: points,
+            LoadedObservations: observationsFetch.Value.Value.Count,
+            TotalObservations: observationsFetch.Value.Count);
 
         return SensorThingsReadResult<SensorThingsTimeSeries>.Ok(series);
     }
