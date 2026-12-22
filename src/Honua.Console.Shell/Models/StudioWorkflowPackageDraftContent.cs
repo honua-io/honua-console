@@ -50,7 +50,8 @@ internal static class StudioWorkflowPackageDraftContent
                 edge.FromPort,
                 edge.ToPort,
                 edge.Kind,
-                edge.Label
+                edge.Label,
+                edge.InputTypedByHand
             }).ToArray(),
             Parameters = draft.Parameters.Select(parameter => new
             {
@@ -64,7 +65,8 @@ internal static class StudioWorkflowPackageDraftContent
             {
                 draft.Schedule.Mode,
                 draft.Schedule.Cron,
-                draft.Schedule.TimeZone
+                draft.Schedule.TimeZone,
+                draft.Schedule.Enabled
             },
             WorkerProfile = new
             {
@@ -83,10 +85,8 @@ internal static class StudioWorkflowPackageDraftContent
             PublicationIntent = new
             {
                 draft.PublicationIntent.Mode,
-                draft.PublicationIntent.Visibility,
                 draft.PublicationIntent.RouteSlug,
-                draft.PublicationIntent.ExposeInvocationEndpoint,
-                draft.PublicationIntent.RequiresApproval
+                draft.PublicationIntent.ExposeInvocationEndpoint
             },
             OutputSchemas = draft.OutputSchemas.Select(schema => new
             {

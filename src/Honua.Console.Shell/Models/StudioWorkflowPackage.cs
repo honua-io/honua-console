@@ -88,6 +88,7 @@ public sealed class StudioWorkflowNodeDefinition
     public string Category { get; set; } = string.Empty;
     public string Label { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
+    public IReadOnlyList<WorkflowNodeParameterSchema> Parameters { get; set; } = [];
     public List<string> InputPorts { get; set; } = [];
     public List<string> OutputPorts { get; set; } = [];
 }
@@ -112,11 +113,22 @@ public sealed class StudioWorkflowNode
 
 public sealed class StudioWorkflowEdge
 {
+    // The editor shows these names for an end that names no server port.
+    public const string UnnamedOutputPort = "out";
+    public const string UnnamedInputPort = "in";
+
+    // The stored edge this one was read from. The editor cannot change an edge, so a save sends it back as it was.
+    public WorkflowEdge? ServerEdge { get; init; }
+
+    // At run time the server puts the earlier step's result over any typed value, so an edge whose input was
+    // typed by hand is sent as ordering only.
+    public bool InputTypedByHand { get; set; }
+
     public string Id { get; set; } = string.Empty;
     public string FromNodeId { get; set; } = string.Empty;
     public string ToNodeId { get; set; } = string.Empty;
-    public string FromPort { get; set; } = "out";
-    public string ToPort { get; set; } = "in";
+    public string FromPort { get; set; } = UnnamedOutputPort;
+    public string ToPort { get; set; } = UnnamedInputPort;
     public string Kind { get; set; } = StudioWorkflowContractValues.EdgeKindSuccess;
     public string Label { get; set; } = string.Empty;
 }
@@ -132,9 +144,13 @@ public sealed class StudioWorkflowParameter
 
 public sealed class StudioWorkflowSchedule
 {
+    public const string ManualMode = "manual";
+    public const string CronMode = "cron";
+
     public string Mode { get; set; } = "manual";
     public string Cron { get; set; } = "0 6 * * *";
     public string TimeZone { get; set; } = "Pacific/Honolulu";
+    public bool Enabled { get; set; } = true;
 }
 
 public sealed class StudioWorkflowWorkerProfile
@@ -166,10 +182,8 @@ public sealed class StudioWorkflowRetryPolicy
 public sealed class StudioWorkflowPublicationIntent
 {
     public string Mode { get; set; } = StudioWorkflowContractValues.PublicationModeBatchWorkflow;
-    public string Visibility { get; set; } = "private";
     public string RouteSlug { get; set; } = "parcel-nightly-normalizer";
     public bool ExposeInvocationEndpoint { get; set; }
-    public bool RequiresApproval { get; set; } = true;
 }
 
 public sealed class StudioWorkflowOutputSchema

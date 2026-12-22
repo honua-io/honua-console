@@ -139,7 +139,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        var policyIssue = ValidateFailureMode(draft);
+        var policyIssue = FindUnsupportedSetting(draft);
         if (policyIssue is not null)
         {
             draft.ValidationIssues = [policyIssue];
@@ -247,14 +247,16 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         }
 
         var target = MapPublicationTarget(draft.PublicationIntent);
+        var schedule = target == WorkflowPublicationTarget.Schedule ? ToSchedule(draft.Schedule) : null;
+        var enabled = schedule?.Enabled ?? true;
         var request = new PublishWorkflowPackageRequest
         {
             Target = target,
             ProcessId = target == WorkflowPublicationTarget.ProcessEndpoint
                 ? NormalizeProcessId(draft.PublicationIntent.RouteSlug)
                 : null,
-            Enabled = true,
-            Schedule = target == WorkflowPublicationTarget.Schedule ? ToSchedule(draft.Schedule) : null
+            Enabled = enabled,
+            Schedule = schedule
         };
 
         var publication = await _api.PublishVersionAsync(handle.PackageId, handle.Version, request, cancellationToken)
@@ -285,6 +287,14 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         }
 
         var result = MapPublication(draft, publication.Data);
+        if (!enabled)
+        {
+            AddWarning(
+                result,
+                "schedule",
+                "The workflow's schedule is disabled, so it was published disabled and no run was started. Enable the publication to start the schedule.");
+            return result;
+        }
 
         // Start the first run so job-backed publications link to real Operate evidence instead of
         // editor-local fake runs.
@@ -301,16 +311,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         {
             // The publication exists on the server; only the immediate run could not start. Keep the
             // publication evidence and note the run gap rather than discarding a real publication.
-            result.ValidationIssues =
-            [
-                .. result.ValidationIssues,
-                new StudioWorkflowValidationIssue
-                {
-                    Severity = "warning",
-                    Scope = "run",
-                    Message = run.Issue?.Detail ?? "The publication was created but the first run could not start."
-                }
-            ];
+            AddWarning(result, "run", run.Issue?.Detail ?? "The publication was created but the first run could not start.");
         }
 
         return result;
@@ -426,7 +427,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         if (!string.IsNullOrWhiteSpace(draft.ContentItemId) &&
             TryParseVersion(draft.CurrentVersionId, out var existing))
         {
-            var issue = ValidateFailureMode(draft);
+            var issue = FindUnsupportedSetting(draft);
             if (issue is not null)
             {
                 draft.ValidationIssues = [issue];
@@ -484,6 +485,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
                 Category = DeriveCategory(node),
                 Label = node.Title,
                 Summary = node.Description,
+                Parameters = node.ParameterSchemas ?? [],
                 InputPorts = (node.InputSchemas ?? []).Select(port => port.Name).ToList(),
                 OutputPorts = (node.OutputSchemas ?? []).Select(port => port.Name).ToList()
             })
@@ -604,7 +606,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             TimeoutSeconds = node.TimeoutSeconds,
             Condition = node.Condition,
             ForEach = node.ForEach,
-            Configuration = new Dictionary<string, string>(parameters, StringComparer.Ordinal)
+            Configuration = WithoutPaletteMarkers(parameters)
         };
     }
 
@@ -616,11 +618,12 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
 
         return new StudioWorkflowEdge
         {
-            Id = $"edge-{edge.SourceNodeId}-{edge.TargetNodeId}-{edge.SourcePort ?? "out"}",
+            Id = $"edge-{edge.SourceNodeId}-{edge.TargetNodeId}-{edge.SourcePort ?? StudioWorkflowEdge.UnnamedOutputPort}",
+            ServerEdge = edge,
             FromNodeId = edge.SourceNodeId,
             ToNodeId = edge.TargetNodeId,
-            FromPort = edge.SourcePort ?? "out",
-            ToPort = edge.TargetPort ?? "in",
+            FromPort = edge.SourcePort ?? StudioWorkflowEdge.UnnamedOutputPort,
+            ToPort = edge.TargetPort ?? StudioWorkflowEdge.UnnamedInputPort,
             Kind = kind,
             Label = edge.SourcePort ?? kind
         };
@@ -629,7 +632,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
     private SaveWorkflowPackageRequest ToSaveRequest(StudioWorkflowPackageDraft draft)
     {
         var nodes = draft.Nodes.Select(ToExecutableNode).ToList();
-        var edges = draft.Edges.Select(ToExecutableEdge).ToList();
+        var edges = draft.Edges.Select(edge => ToExecutableEdge(edge, draft.Nodes)).ToList();
 
         var editorMetadata = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -712,6 +715,13 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         };
     }
 
+    private static void AddWarning(StudioWorkflowPublishResult result, string scope, string message) =>
+        result.ValidationIssues =
+        [
+            .. result.ValidationIssues,
+            new StudioWorkflowValidationIssue { Severity = "warning", Scope = scope, Message = message }
+        ];
+
     private static void ApplyRunToPublishResult(StudioWorkflowPublishResult result, WorkflowPublicationRunResult run)
     {
         if (!string.IsNullOrWhiteSpace(run.JobId))
@@ -726,16 +736,10 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         if (!string.IsNullOrWhiteSpace(run.WorkflowRunId))
         {
             result.Status = "queued";
-            result.ValidationIssues =
-            [
-                .. result.ValidationIssues,
-                new StudioWorkflowValidationIssue
-                {
-                    Severity = "warning",
-                    Scope = "run",
-                    Message = "The publication run was queued, but this workflow-run evidence does not expose an Operate job link yet."
-                }
-            ];
+            AddWarning(
+                result,
+                "run",
+                "The publication run was queued, but this workflow-run evidence does not expose an Operate job link yet.");
         }
     }
 
@@ -844,7 +848,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
 
     private static WorkflowSchedule? ToSchedule(StudioWorkflowSchedule schedule)
     {
-        if (string.Equals(schedule.Mode, "manual", StringComparison.OrdinalIgnoreCase) ||
+        if (!string.Equals(schedule.Mode?.Trim(), StudioWorkflowSchedule.CronMode, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(schedule.Cron))
         {
             return null;
@@ -854,7 +858,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         {
             CronExpression = schedule.Cron,
             TimeZone = string.IsNullOrWhiteSpace(schedule.TimeZone) ? null : schedule.TimeZone,
-            Enabled = true
+            Enabled = schedule.Enabled
         };
     }
 
@@ -871,7 +875,8 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
                 ? "cron"
                 : editorMode,
             Cron = schedule.CronExpression,
-            TimeZone = schedule.TimeZone ?? "UTC"
+            TimeZone = schedule.TimeZone ?? "UTC",
+            Enabled = schedule.Enabled
         };
     }
 
