@@ -8,6 +8,11 @@ public sealed class HonuaServerConsoleCatalogClient : IConsoleCatalogClient
     private const string OpenDataUnavailableMessage = "This public open-data item is not available.";
     private const int OpenDataPageSize = 50;
     private const int MaxOpenDataPages = 4;
+    private const int ContentPageSize = 200;
+    private const int MaxContentPages = 10;
+
+    private static readonly HonuaAdminEndpointIssue MissingContentBinding = new(
+        "Unavailable", "GET /api/v1/console/content", UnsupportedConsoleCatalogClient.MissingBindingMessage);
 
     private readonly IHonuaConsoleContentClient _client;
     private readonly IHonuaOpenDataClient? _openData;
@@ -35,28 +40,72 @@ public sealed class HonuaServerConsoleCatalogClient : IConsoleCatalogClient
                 $"The connected server does not support filtering catalog items by '{request.Type}'.");
         }
 
-        var result = await _client.ListAsync(query, cancellationToken).ConfigureAwait(false);
-        if (result.Data is null)
+        if (!string.IsNullOrWhiteSpace(request.Sharing) && query.Visibility is null)
         {
-            // Forward the server issue as a TYPED failure instead of collapsing to an empty result — an empty
-            // CatalogSearchResult here is indistinguishable from a genuine empty catalog and would hide a live
-            // server outage/timeout/permission failure behind the "publish the first item" empty state
-            // (issue #272). Mirrors GetCatalogItemAsync/ToItemFailure. The catalog page renders a distinct
-            // error/retry state for a failed read; never fabricated content.
-            return ToSearchFailure(result.Issue, request);
+            return CatalogSearchResult.Failed(
+                request,
+                CatalogReadStatus.UnsupportedContentBinding,
+                "The connected server does not support filtering catalog items by that visibility.");
         }
 
-        var summaries = (result.Data.Items ?? [])
+        var read = await ReadContentAsync(query, cancellationToken).ConfigureAwait(false);
+        if (read.Issue is { } issue)
+        {
+            // A failed read is never shown as an empty or complete catalog.
+            return ToSearchFailure(issue, request);
+        }
+
+        var summaries = read.Items
             .Where(item => ConsoleContentMapper.IsVisibleToContext(item, context))
             .Select(ConsoleContentMapper.ToSummary)
+            .WithTag(request.Tag)
+            .SortedFor(request)
             .ToArray();
-
-        var typeCounts = summaries
-            .GroupBy(item => item.Type, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
-
-        return new CatalogSearchResult(summaries, typeCounts, request);
+        return new CatalogSearchResult(summaries, summaries.CountByType(), request)
+        {
+            HasMoreItems = read.HasMore,
+            ItemsRead = read.Items.Count,
+            ServerTotal = read.Total
+        };
     }
+
+    // The server list has no tag filter and no sort, so both are applied to every item read here.
+    private async Task<ContentRead> ReadContentAsync(HonuaConsoleContentListQuery query, CancellationToken cancellationToken)
+    {
+        var items = new Dictionary<string, HonuaConsoleContentItem>(StringComparer.Ordinal);
+        var total = 0;
+        string? cursor = null;
+        for (var page = 0; page < MaxContentPages; page++)
+        {
+            var result = await _client
+                .ListAsync(query with { Cursor = cursor, Limit = ContentPageSize }, cancellationToken)
+                .ConfigureAwait(false);
+            if (result.Data is null)
+            {
+                return new ContentRead([], 0, false, result.Issue ?? MissingContentBinding);
+            }
+
+            foreach (var item in result.Data.Items ?? [])
+            {
+                items[item.Id] = item;
+            }
+
+            total = result.Data.Total;
+            cursor = result.Data.NextCursor;
+            if (string.IsNullOrEmpty(cursor))
+            {
+                break;
+            }
+        }
+
+        return new ContentRead([.. items.Values], total, !string.IsNullOrEmpty(cursor), null);
+    }
+
+    private sealed record ContentRead(
+        IReadOnlyList<HonuaConsoleContentItem> Items,
+        int Total,
+        bool HasMore,
+        HonuaAdminEndpointIssue? Issue);
 
     public async Task<CatalogItemReadResult> GetCatalogItemAsync(
         string idOrSlug,
@@ -131,10 +180,7 @@ public sealed class HonuaServerConsoleCatalogClient : IConsoleCatalogClient
             }
         }
 
-        var typeCounts = summaries
-            .GroupBy(static item => item.Type, StringComparer.Ordinal)
-            .ToDictionary(static group => group.Key, static group => group.Count(), StringComparer.Ordinal);
-        return new CatalogSearchResult(summaries, typeCounts, request)
+        return new CatalogSearchResult(summaries, summaries.CountByType(), request)
         {
             HasMoreItems = !string.IsNullOrEmpty(cursor)
         };

@@ -36,11 +36,6 @@ public sealed class InMemoryConsoleCatalogClient : IConsoleCatalogClient
             filtered = filtered.Where(item => string.Equals(item.Type, request.Type, StringComparison.Ordinal));
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Tag))
-        {
-            filtered = filtered.Where(item => item.Tags.Any(tag => string.Equals(tag, request.Tag, StringComparison.OrdinalIgnoreCase)));
-        }
-
         if (!string.IsNullOrWhiteSpace(request.Owner))
         {
             filtered = filtered.Where(item => string.Equals(item.Owner, request.Owner, StringComparison.OrdinalIgnoreCase));
@@ -51,20 +46,8 @@ public sealed class InMemoryConsoleCatalogClient : IConsoleCatalogClient
             filtered = filtered.Where(item => string.Equals(item.Access.Sharing, request.Sharing, StringComparison.Ordinal));
         }
 
-        filtered = request.Sort switch
-        {
-            CatalogSortOptions.ModifiedAsc => filtered.OrderBy(item => item.Modified),
-            CatalogSortOptions.TitleAsc => filtered.OrderBy(item => item.Title, StringComparer.OrdinalIgnoreCase),
-            CatalogSortOptions.TitleDesc => filtered.OrderByDescending(item => item.Title, StringComparer.OrdinalIgnoreCase),
-            _ => filtered.OrderByDescending(item => item.Modified)
-        };
-
-        var items = filtered.ToArray();
-        var typeCounts = visibleSummaries
-            .GroupBy(item => item.Type, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
-
-        return Task.FromResult(new CatalogSearchResult(items, typeCounts, request));
+        var items = filtered.WithTag(request.Tag).SortedFor(request).ToArray();
+        return Task.FromResult(new CatalogSearchResult(items, visibleSummaries.CountByType(), request));
     }
 
     public Task<CatalogItemReadResult> GetCatalogItemAsync(
