@@ -122,9 +122,7 @@ export default defineConfig({
       // HONUA_CONSOLE_E2E_ADMIN_KEY itself for the independent verifier. An empty value
       // overrides a leaked parent HONUA_ADMIN_API_KEY, and the Console treats it as no key.
       HONUA_ADMIN_API_KEY: '',
-      // Exercise the canonical embedded Studio workspace.
       HONUA_CONSOLE_CAPABILITIES: '',
-      Studio__EmbedJsStudio: 'true',
       // Normal runs exercise the focused full Console. A zero-to-map receipt run defaults to
       // witness mode unless the caller explicitly selects another mode.
       HONUA_CONSOLE_MODE:
