@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const SHA1_RE = /^[0-9a-f]{40}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MS_PER_DAY = 86_400_000;
 
 function resolveWithinRoot(root, relativePath) {
   if (typeof relativePath !== "string" || relativePath.length === 0 || relativePath.startsWith("/")) {
@@ -35,6 +35,129 @@ function parseUtcDate(value, label) {
   return timestamp;
 }
 
+function validateEntryFields(entry, label) {
+  const errors = [];
+  const hasSourceRepo = typeof entry.sourceRepository === "string" && entry.sourceRepository.length > 0;
+  const hasCanonicalUrl = typeof entry.canonicalUrl === "string" && entry.canonicalUrl.length > 0;
+  if (!hasSourceRepo && !hasCanonicalUrl) {
+    errors.push(`${label}: missing sourceRepository or canonicalUrl.`);
+  }
+  if (typeof entry.sourcePath !== "string" || entry.sourcePath.length === 0) {
+    errors.push(`${label}: missing sourcePath.`);
+  }
+  if (typeof entry.sourceCommit !== "string" || !SHA1_RE.test(entry.sourceCommit)) {
+    errors.push(`${label}: sourceCommit must be a 40-character lowercase SHA.`);
+  }
+  if (typeof entry.sha256 !== "string" || !SHA256_RE.test(entry.sha256)) {
+    errors.push(`${label}: sha256 must be a 64-character lowercase hex digest.`);
+  }
+  if (!Number.isInteger(entry.bytes) || entry.bytes < 0) {
+    errors.push(`${label}: bytes must be a non-negative integer.`);
+  }
+  return errors;
+}
+
+function verifyCompanionProvenance(root, entry, label) {
+  if (!entry.provenanceFile) return [];
+  const companionPath = resolveWithinRoot(root, entry.provenanceFile);
+  if (!companionPath) {
+    return [`${label}: unsafe or invalid provenanceFile '${String(entry.provenanceFile)}'.`];
+  }
+  let companion;
+  try {
+    companion = readJson(companionPath, `${label} provenance file`);
+  } catch (error) {
+    return [`${label}: ${error.message}`];
+  }
+  const checks = [
+    ["sha256", companion.sha256 !== entry.sha256],
+    ["sourceCommit", companion.sourceCommit !== entry.sourceCommit],
+    ["sourcePath", companion.sourcePath !== entry.sourcePath],
+    ["sourceRepository", Boolean(entry.sourceRepository) && companion.sourceRepository !== entry.sourceRepository],
+    ["canonicalUrl", Boolean(entry.canonicalUrl) && companion.canonicalUrl !== entry.canonicalUrl],
+  ];
+  return checks
+    .filter(([, mismatch]) => mismatch)
+    .map(([field]) => `${label}: companion ${entry.provenanceFile} ${field} does not match manifest.`);
+}
+
+function checkEntryStaleness(entry, label, context) {
+  if (!context.checkStaleness) return { staleItem: null, errors: [] };
+  let syncedMs;
+  try {
+    syncedMs = parseUtcDate(entry.syncedAt, `${label} syncedAt`);
+  } catch (error) {
+    return { staleItem: null, errors: [error.message] };
+  }
+  const maxAgeDays = context.maxAgeDaysOverride ?? entry.maxAgeDays;
+  if (!Number.isInteger(maxAgeDays) || maxAgeDays <= 0) {
+    return { staleItem: null, errors: [`${label}: maxAgeDays must be a positive integer.`] };
+  }
+  const ageDays = Math.floor((context.asOfMs - syncedMs) / MS_PER_DAY);
+  if (ageDays <= maxAgeDays) return { staleItem: null, errors: [] };
+  return {
+    staleItem: { id: entry.id, localPath: entry.localPath, ageDays, maxAgeDays, syncedAt: entry.syncedAt },
+    errors: [],
+  };
+}
+
+function verifyContractEntry(root, entry, context) {
+  const label = entry?.id ?? entry?.localPath ?? "<unnamed>";
+  const errors = validateEntryFields(entry, label);
+  const localPath = resolveWithinRoot(root, entry.localPath);
+  if (!localPath) {
+    return { staleItem: null, errors: [...errors, `${label}: unsafe or invalid localPath '${String(entry.localPath)}'.`] };
+  }
+  if (!existsSync(localPath)) {
+    return { staleItem: null, errors: [...errors, `${label}: missing vendored contract file '${String(entry.localPath)}'.`] };
+  }
+  const content = readFileSync(localPath);
+  const actualSha256 = createHash("sha256").update(content).digest("hex");
+  if (actualSha256 !== entry.sha256) {
+    errors.push(`${label}: SHA-256 drift in ${entry.localPath} (expected ${entry.sha256}, got ${actualSha256}).`);
+  }
+  if (content.length !== entry.bytes) {
+    errors.push(`${label}: byte length drift in ${entry.localPath} (expected ${entry.bytes}, got ${content.length}).`);
+  }
+  errors.push(...verifyCompanionProvenance(root, entry, label));
+  const staleness = checkEntryStaleness(entry, label, context);
+  errors.push(...staleness.errors);
+  return { staleItem: staleness.staleItem, errors };
+}
+
+function loadManifest(root, manifestRelativePath) {
+  const manifest = readJson(resolve(root, manifestRelativePath), "contract provenance manifest");
+  const errors = [];
+  if (manifest.schema !== "honua.contract-provenance-index.v1") {
+    errors.push(`Unsupported provenance manifest schema: ${String(manifest.schema)}`);
+  }
+  if (!Array.isArray(manifest.contracts) || manifest.contracts.length === 0) {
+    errors.push("Provenance manifest must declare a non-empty 'contracts' array.");
+  }
+  return { manifest, errors };
+}
+
+function verifyAllEntries(root, contracts, context) {
+  const seenIds = new Set();
+  const stale = [];
+  const errors = [];
+  for (const entry of contracts) {
+    const label = entry?.id ?? entry?.localPath ?? "<unnamed>";
+    if (!entry?.id || seenIds.has(entry.id)) {
+      errors.push(`Duplicate or missing contract id: ${label}`);
+      continue;
+    }
+    seenIds.add(entry.id);
+    const outcome = verifyContractEntry(root, entry, context);
+    errors.push(...outcome.errors);
+    if (outcome.staleItem) stale.push(outcome.staleItem);
+  }
+  for (const item of stale) {
+    errors.push(`${item.id}: vendored contract ${item.localPath} is stale (${item.ageDays}d > ${item.maxAgeDays}d threshold; syncedAt=${item.syncedAt}).`);
+  }
+  return { stale, errors };
+}
+
 export function checkContractDrift(repoRoot, {
   manifestRelativePath = "contracts/provenance.v1.json",
   checkStaleness = false,
@@ -42,143 +165,18 @@ export function checkContractDrift(repoRoot, {
   maxAgeDaysOverride,
 } = {}) {
   const root = resolve(repoRoot);
-  const errors = [];
-  const stale = [];
-  let asOfMs;
-
-  if (checkStaleness) {
-    try {
-      asOfMs = parseUtcDate(asOfDate, "asOf");
-    } catch (error) {
-      return { ok: false, checked: 0, stale: [], errors: [error.message] };
-    }
-  }
-
-  let manifest;
   try {
-    manifest = readJson(resolve(root, manifestRelativePath), "contract provenance manifest");
+    const asOfMs = checkStaleness ? parseUtcDate(asOfDate, "asOf") : 0;
+    const { manifest, errors: headerErrors } = loadManifest(root, manifestRelativePath);
+    if (!Array.isArray(manifest.contracts) || manifest.contracts.length === 0) {
+      return { ok: false, checked: 0, stale: [], errors: headerErrors };
+    }
+    const { stale, errors: entryErrors } = verifyAllEntries(root, manifest.contracts, { checkStaleness, asOfMs, maxAgeDaysOverride });
+    const errors = [...headerErrors, ...entryErrors];
+    return { ok: errors.length === 0, checked: manifest.contracts.length, stale, errors };
   } catch (error) {
     return { ok: false, checked: 0, stale: [], errors: [error.message] };
   }
-
-  if (manifest.schema !== "honua.contract-provenance-index.v1") {
-    errors.push(`Unsupported provenance manifest schema: ${String(manifest.schema)}`);
-  }
-  if (!Array.isArray(manifest.contracts) || manifest.contracts.length === 0) {
-    errors.push("Provenance manifest must declare a non-empty 'contracts' array.");
-    return { ok: false, checked: 0, stale: [], errors };
-  }
-
-  const seenIds = new Set();
-  for (const entry of manifest.contracts) {
-    const label = entry?.id ?? entry?.localPath ?? "<unnamed>";
-    if (!entry?.id || seenIds.has(entry.id)) {
-      errors.push(`Duplicate or missing contract id: ${label}`);
-      continue;
-    }
-    seenIds.add(entry.id);
-
-    const hasSourceRepo = typeof entry.sourceRepository === "string" && entry.sourceRepository.length > 0;
-    const hasCanonicalUrl = typeof entry.canonicalUrl === "string" && entry.canonicalUrl.length > 0;
-    if (!hasSourceRepo && !hasCanonicalUrl) {
-      errors.push(`${label}: missing sourceRepository or canonicalUrl.`);
-    }
-    if (typeof entry.sourcePath !== "string" || entry.sourcePath.length === 0) {
-      errors.push(`${label}: missing sourcePath.`);
-    }
-    if (typeof entry.sourceCommit !== "string" || !SHA1_RE.test(entry.sourceCommit)) {
-      errors.push(`${label}: sourceCommit must be a 40-character lowercase SHA.`);
-    }
-    if (typeof entry.sha256 !== "string" || !SHA256_RE.test(entry.sha256)) {
-      errors.push(`${label}: sha256 must be a 64-character lowercase hex digest.`);
-    }
-    if (!Number.isInteger(entry.bytes) || entry.bytes < 0) {
-      errors.push(`${label}: bytes must be a non-negative integer.`);
-    }
-
-    const localPath = resolveWithinRoot(root, entry.localPath);
-    if (!localPath) {
-      errors.push(`${label}: unsafe or invalid localPath '${String(entry.localPath)}'.`);
-      continue;
-    }
-    if (!existsSync(localPath)) {
-      errors.push(`${label}: missing vendored contract file '${String(entry.localPath)}'.`);
-      continue;
-    }
-
-    const content = readFileSync(localPath);
-    const actualSha256 = createHash("sha256").update(content).digest("hex");
-    if (actualSha256 !== entry.sha256) {
-      errors.push(
-        `${label}: SHA-256 drift in ${entry.localPath} (expected ${entry.sha256}, got ${actualSha256}).`,
-      );
-    }
-    if (content.length !== entry.bytes) {
-      errors.push(
-        `${label}: byte length drift in ${entry.localPath} (expected ${entry.bytes}, got ${content.length}).`,
-      );
-    }
-
-    if (entry.provenanceFile) {
-      try {
-        const companionPath = resolveWithinRoot(root, entry.provenanceFile);
-        if (!companionPath) {
-          errors.push(`${label}: unsafe or invalid provenanceFile '${String(entry.provenanceFile)}'.`);
-          continue;
-        }
-        const companion = readJson(companionPath, `${label} provenance file`);
-        if (companion.sha256 !== entry.sha256) {
-          errors.push(`${label}: companion ${entry.provenanceFile} sha256 does not match manifest.`);
-        }
-        if (companion.sourceCommit !== entry.sourceCommit) {
-          errors.push(`${label}: companion ${entry.provenanceFile} sourceCommit does not match manifest.`);
-        }
-        if (companion.sourcePath !== entry.sourcePath) {
-          errors.push(`${label}: companion ${entry.provenanceFile} sourcePath does not match manifest.`);
-        }
-        if (entry.sourceRepository && companion.sourceRepository !== entry.sourceRepository) {
-          errors.push(`${label}: companion ${entry.provenanceFile} sourceRepository does not match manifest.`);
-        }
-        if (entry.canonicalUrl && companion.canonicalUrl !== entry.canonicalUrl) {
-          errors.push(`${label}: companion ${entry.provenanceFile} canonicalUrl does not match manifest.`);
-        }
-      } catch (error) {
-        errors.push(`${label}: ${error.message}`);
-      }
-    }
-
-    if (checkStaleness) {
-      try {
-        const syncedMs = parseUtcDate(entry.syncedAt, `${label} syncedAt`);
-        const maxAgeDays = maxAgeDaysOverride ?? entry.maxAgeDays;
-        if (!Number.isInteger(maxAgeDays) || maxAgeDays <= 0) {
-          errors.push(`${label}: maxAgeDays must be a positive integer.`);
-        } else {
-          const ageDays = Math.floor((asOfMs - syncedMs) / MS_PER_DAY);
-          if (ageDays > maxAgeDays) {
-            stale.push({ id: entry.id, localPath: entry.localPath, ageDays, maxAgeDays, syncedAt: entry.syncedAt });
-          }
-        }
-      } catch (error) {
-        errors.push(error.message);
-      }
-    }
-  }
-
-  if (checkStaleness && stale.length > 0) {
-    for (const item of stale) {
-      errors.push(
-        `${item.id}: vendored contract ${item.localPath} is stale (${item.ageDays}d > ${item.maxAgeDays}d threshold; syncedAt=${item.syncedAt}).`,
-      );
-    }
-  }
-
-  return {
-    ok: errors.length === 0,
-    checked: manifest.contracts.length,
-    stale,
-    errors,
-  };
 }
 
 function parseArgs(argv) {

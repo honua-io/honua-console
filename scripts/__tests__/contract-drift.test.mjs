@@ -16,43 +16,50 @@ function sha256(text) {
   return createHash("sha256").update(text).digest("hex");
 }
 
+async function writeContractFixture(baseDir, entryOverrides = {}) {
+  const contractDir = join(baseDir, "contracts/sample");
+  await mkdir(contractDir, { recursive: true });
+  const content = '{"version":"1.0"}\n';
+  const digest = sha256(content);
+  const filePath = join(contractDir, "sample.json");
+  await writeFile(filePath, content);
+  await writeFile(join(contractDir, "sample.provenance.json"), JSON.stringify({
+    sourceRepository: "honua-io/honua-server",
+    sourceCommit: "a".repeat(40),
+    sourcePath: "schemas/sample.json",
+    sha256: digest,
+  }));
+  const entry = {
+    id: "sample",
+    group: "sample",
+    sourceRepository: "honua-io/honua-server",
+    sourceCommit: "a".repeat(40),
+    sourcePath: "schemas/sample.json",
+    localPath: "contracts/sample/sample.json",
+    provenanceFile: "contracts/sample/sample.provenance.json",
+    sha256: digest,
+    bytes: Buffer.byteLength(content),
+    syncedAt: "2026-12-01",
+    maxAgeDays: 30,
+    ...entryOverrides,
+  };
+  await writeFile(join(baseDir, "contracts/provenance.v1.json"), JSON.stringify({
+    schema: "honua.contract-provenance-index.v1",
+    contracts: [entry],
+  }));
+  return filePath;
+}
+
 test("repository vendored contracts match their provenance manifests", () => {
   const result = checkContractDrift(root);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.checked, 3);
 });
 
-test("drift checker exits non-zero when a vendored contract byte changes", async () => {
+test("drift checker flags staleness and single-byte checksum drift", async () => {
   const tmp = await mkdtemp(join(tmpdir(), "console-contract-drift-"));
   try {
-    const contractDir = join(tmp, "contracts/sample");
-    await mkdir(contractDir, { recursive: true });
-    const content = '{"version":"1.0"}\n';
-    const digest = sha256(content);
-    await writeFile(join(contractDir, "sample.json"), content);
-    await writeFile(join(contractDir, "sample.provenance.json"), JSON.stringify({
-      sourceRepository: "honua-io/honua-server",
-      sourceCommit: "a".repeat(40),
-      sourcePath: "schemas/sample.json",
-      sha256: digest,
-    }));
-    await writeFile(join(tmp, "contracts/provenance.v1.json"), JSON.stringify({
-      schema: "honua.contract-provenance-index.v1",
-      contracts: [{
-        id: "sample",
-        group: "sample",
-        sourceRepository: "honua-io/honua-server",
-        sourceCommit: "a".repeat(40),
-        sourcePath: "schemas/sample.json",
-        localPath: "contracts/sample/sample.json",
-        provenanceFile: "contracts/sample/sample.provenance.json",
-        sha256: digest,
-        bytes: Buffer.byteLength(content),
-        syncedAt: "2026-12-01",
-        maxAgeDays: 30,
-      }],
-    }));
-
+    const sampleFile = await writeContractFixture(tmp);
     const clean = checkContractDrift(tmp, { checkStaleness: true, asOfDate: "2026-12-20" });
     assert.equal(clean.ok, true, clean.errors.join("\n"));
 
@@ -62,7 +69,7 @@ test("drift checker exits non-zero when a vendored contract byte changes", async
     assert.notEqual(stale.status, 0);
     assert.match(stale.stdout, /stale/i);
 
-    await writeFile(join(contractDir, "sample.json"), '{"version":"1.1"}\n');
+    await writeFile(sampleFile, '{"version":"1.1"}\n');
     const drifted = spawnSync(process.execPath, [script, "--repo-root", tmp], { encoding: "utf8" });
     assert.notEqual(drifted.status, 0);
     assert.match(drifted.stdout, /SHA-256 drift/);
@@ -71,53 +78,32 @@ test("drift checker exits non-zero when a vendored contract byte changes", async
   }
 });
 
-test("drift checker fails closed when a vendored file or manifest is missing", async () => {
+test("drift checker fails closed when a vendored file, manifest, or safe path is invalid", async () => {
   const tmp = await mkdtemp(join(tmpdir(), "console-contract-missing-"));
   try {
-    const missingManifest = checkContractDrift(tmp);
-    assert.equal(missingManifest.ok, false);
-
+    assert.equal(checkContractDrift(tmp).ok, false);
     await mkdir(join(tmp, "contracts"), { recursive: true });
-    await writeFile(join(tmp, "contracts/provenance.v1.json"), JSON.stringify({
-      schema: "honua.contract-provenance-index.v1",
-      contracts: [{
-        id: "gone",
-        sourceRepository: "honua-io/honua-server",
-        sourceCommit: "b".repeat(40),
-        sourcePath: "schemas/gone.json",
-        localPath: "contracts/gone.json",
-        sha256: "c".repeat(64),
-        bytes: 10,
-      }],
-    }));
-    const missingFile = checkContractDrift(tmp);
-    assert.equal(missingFile.ok, false);
-    assert.match(missingFile.errors.join("\n"), /missing vendored contract file/i);
+    await writeContractFixture(tmp, { localPath: "contracts/gone.json", provenanceFile: undefined });
+    assert.match(checkContractDrift(tmp).errors.join("\n"), /missing vendored contract file/i);
+    await writeContractFixture(tmp, { localPath: "../../etc/passwd", provenanceFile: undefined });
+    assert.match(checkContractDrift(tmp).errors.join("\n"), /unsafe or invalid localPath/i);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
 
-    await writeFile(join(tmp, "contracts/provenance.v1.json"), JSON.stringify({
-      schema: "honua.contract-provenance-index.v1",
-      contracts: [{
-        id: "escape",
-        sourceRepository: "honua-io/honua-server",
-        sourceCommit: "b".repeat(40),
-        sourcePath: "schemas/escape.json",
-        localPath: "../../etc/passwd",
-        sha256: "c".repeat(64),
-        bytes: 10,
-      }],
-    }));
-    const traversal = checkContractDrift(tmp);
-    assert.equal(traversal.ok, false);
-    assert.match(traversal.errors.join("\n"), /unsafe or invalid localPath/i);
-
-    const schemaContent = '{"schema":"ok"}\n';
-    const schemaDigest = sha256(schemaContent);
-    await writeFile(join(tmp, "contracts/public.json"), schemaContent);
+test("drift checker verifies canonicalUrl against companion provenance", async () => {
+  const tmp = await mkdtemp(join(tmpdir(), "console-contract-canonical-"));
+  try {
+    await mkdir(join(tmp, "contracts"), { recursive: true });
+    const content = '{"schema":"ok"}\n';
+    const digest = sha256(content);
+    await writeFile(join(tmp, "contracts/public.json"), content);
     await writeFile(join(tmp, "contracts/public.provenance.json"), JSON.stringify({
       canonicalUrl: "https://honua.io/schemas/public.json",
       sourceCommit: "a".repeat(40),
       sourcePath: "schemas/public.json",
-      sha256: schemaDigest,
+      sha256: digest,
     }));
     await writeFile(join(tmp, "contracts/provenance.v1.json"), JSON.stringify({
       schema: "honua.contract-provenance-index.v1",
@@ -128,17 +114,16 @@ test("drift checker fails closed when a vendored file or manifest is missing", a
         sourcePath: "schemas/public.json",
         localPath: "contracts/public.json",
         provenanceFile: "contracts/public.provenance.json",
-        sha256: schemaDigest,
-        bytes: Buffer.byteLength(schemaContent),
+        sha256: digest,
+        bytes: Buffer.byteLength(content),
       }],
     }));
     assert.equal(checkContractDrift(tmp).ok, true);
-
     await writeFile(join(tmp, "contracts/public.provenance.json"), JSON.stringify({
       canonicalUrl: "https://honua.io/schemas/other.json",
       sourceCommit: "a".repeat(40),
       sourcePath: "schemas/public.json",
-      sha256: schemaDigest,
+      sha256: digest,
     }));
     assert.match(checkContractDrift(tmp).errors.join("\n"), /canonicalUrl does not match/);
   } finally {
