@@ -232,9 +232,12 @@ public sealed class StudioReportNavigationTests
             return completion.Task;
         }
 
+        public Task<StudioReportEditorLoad> OpenForEditingAsync(string publicationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ReportEditorLoads.WithoutPanels(Publication(publicationId)));
+
         public Task<StudioReportCommandResult> PublishAsync(StudioReportEditorState state, CancellationToken cancellationToken = default) => Command.Task;
 
-        public Task<StudioReportCommandResult> RollbackAsync(string publicationId, string targetVersionId, string? expectedEtag = null, CancellationToken cancellationToken = default) => Command.Task;
+        public Task<StudioReportCommandResult> RollbackAsync(string publicationId, string targetVersionId, string expectedEtag, CancellationToken cancellationToken = default) => Command.Task;
 
         public Task<StudioReportCommandResult> UpdatePolicyAsync(string publicationId, string visibility, bool embeddable, string? expectedEtag = null, CancellationToken cancellationToken = default)
         {

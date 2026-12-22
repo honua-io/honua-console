@@ -225,6 +225,7 @@ public sealed class StudioReportPublicationDataSourceTests
         var state = AuthoredReport();
         state.PublicationId = "pub-report-1";
         state.ETag = "etag-2";
+        state.ContentLoaded = true;
 
         var result = await source.PublishAsync(state);
 
@@ -233,6 +234,19 @@ public sealed class StudioReportPublicationDataSourceTests
         Assert.Equal(1, client.RepublishCalls);
         Assert.Equal("etag-2", client.LastRepublishRequest!.ExpectedEtag);
         Assert.Equal(3, result.Publication!.ActiveRevision);
+    }
+
+    [Fact]
+    public async Task ServerSource_RepublishOfAReportThatWasNotLoaded_DoesNotCallServer()
+    {
+        var client = new FakePublicationClient();
+        var state = AuthoredReport();
+        state.PublicationId = "pub-report-1";
+
+        var result = await new HonuaServerStudioReportPublicationDataSource(client).PublishAsync(state);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(0, client.RepublishCalls);
     }
 
     [Fact]
@@ -245,7 +259,7 @@ public sealed class StudioReportPublicationDataSourceTests
         };
         var source = new HonuaServerStudioReportPublicationDataSource(client);
 
-        var result = await source.RollbackAsync("pub-report-1", "ver-1");
+        var result = await source.RollbackAsync("pub-report-1", "ver-1", "etag-2");
 
         Assert.True(result.Succeeded, result.Message);
         Assert.Equal("ver-1", client.LastRollbackRequest!.TargetVersionId);
@@ -262,7 +276,7 @@ public sealed class StudioReportPublicationDataSourceTests
         };
         var source = new HonuaServerStudioReportPublicationDataSource(client);
 
-        var result = await source.RollbackAsync("pub-report-1", "ver-1");
+        var result = await source.RollbackAsync("pub-report-1", "ver-1", "etag-2");
 
         Assert.False(result.Succeeded);
         Assert.NotNull(result.Issue);
@@ -270,10 +284,11 @@ public sealed class StudioReportPublicationDataSourceTests
     }
 
     [Fact]
-    public async Task ServerSource_UpdatePolicy_PatchesThenReloadsDetail()
+    public async Task ServerSource_UpdatePolicy_ReturnsTheStoredPolicyAndItsToken()
     {
         var route = ReportDetail("pub-report-1", revision: 2).Route with
         {
+            Etag = "etag-after-policy",
             Policy = new HonuaContentPublicationPolicy
             {
                 Visibility = HonuaContentPublicationVisibilities.Public,
@@ -284,9 +299,7 @@ public sealed class StudioReportPublicationDataSourceTests
         {
             PolicyResult = HonuaAdminEndpointResult<HonuaContentPublicationPolicyUpdateResponse>.FromData(
                 new HonuaContentPublicationPolicyUpdateResponse { Route = route }),
-            // The data source re-reads the detail after the policy patch so the version panel stays in sync.
-            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
-                ReportDetail("pub-report-1", revision: 2, visibility: HonuaContentPublicationVisibilities.Public, embeddable: true))
+            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(ReportDetail("pub-report-1", revision: 2))
         };
         var source = new HonuaServerStudioReportPublicationDataSource(client);
 
@@ -295,8 +308,9 @@ public sealed class StudioReportPublicationDataSourceTests
         Assert.True(result.Succeeded, result.Message);
         Assert.Equal("public", client.LastPolicyRequest!.Visibility);
         Assert.True(client.LastPolicyRequest.Embed!.AllowEmbedding);
-        Assert.Equal(2, client.GetCalls);
-        Assert.Equal("public", result.Publication!.Visibility);
+        Assert.Equal("etag-after-policy", result.Publication!.Etag);
+        Assert.Single(result.Publication.Versions);
+        Assert.Equal("public", result.Publication.Visibility);
         Assert.True(result.Publication.Embeddable);
     }
 
@@ -477,6 +491,12 @@ public sealed class StudioReportPublicationDataSourceTests
         public Task<HonuaAdminEndpointResult<HonuaContentPublicationVersion>> GetVersionAsync(
             string publicationId,
             string versionSelector,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<HonuaAdminEndpointResult<HonuaPublishedContent>> GetPublishedContentAsync(
+            string routeSlug,
+            string versionId,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

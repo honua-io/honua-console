@@ -15,6 +15,11 @@ public sealed class UnsupportedStudioReportPublicationDataSource : IStudioReport
         CancellationToken cancellationToken = default) =>
         Task.FromResult(new StudioReportPublicationLoad(null, [MissingBinding]));
 
+    public Task<StudioReportEditorLoad> OpenForEditingAsync(
+        string publicationId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new StudioReportEditorLoad(null, null, [MissingBinding]));
+
     public Task<StudioReportCommandResult> PublishAsync(
         StudioReportEditorState state,
         CancellationToken cancellationToken = default) =>
@@ -23,7 +28,7 @@ public sealed class UnsupportedStudioReportPublicationDataSource : IStudioReport
     public Task<StudioReportCommandResult> RollbackAsync(
         string publicationId,
         string targetVersionId,
-        string? expectedEtag = null,
+        string expectedEtag,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(MissingBindingCommand());
 

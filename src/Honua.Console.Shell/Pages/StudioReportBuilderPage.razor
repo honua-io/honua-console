@@ -1,10 +1,10 @@
 @page "/studio/report"
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Validation
-@inject IStudioReportPublicationDataSource ReportData
-@inject NavigationManager Navigation
+@using Honua.Console.Shell.Components.Studio
 
-<UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have unsaved report changes. Leave this page and discard them?" />
+<UnsavedChangesGuard IsDirty="HasUnsavedChanges" Message="You have unsaved report changes. Leave this page and discard them?" />
+<DiscardChangesPrompt @ref="_discardPrompt" IsDirty="HasUnsavedChanges" Subject="report" />
 
 <section class="console-page studio-report-builder">
     <ConsoleAgentContext Context="@AgentContext" />
@@ -14,8 +14,8 @@
     </ConsolePageHeading>
 
     <div class="console-toolbar">
-        <button class="console-button" type="button" disabled="@_busy" @onclick="NewReport">New report</button>
-        <form class="console-toolbar-inline" @onsubmit="OpenPublication" @formname="open-report-publication">
+        <button class="console-button" type="button" disabled="@_busy" @onclick="() => ConfirmDiscardAsync(NewReport)">New report</button>
+        <form class="console-toolbar-inline" @onsubmit="OpenPublicationAsync" @formname="open-report-publication">
             <label class="studio-form-label">
                 <span>Publication id</span>
                 <input disabled="@_busy" class="console-input" @bind="_publicationIdInput" placeholder="pub-report-..." />
@@ -75,6 +75,7 @@
         {
             var readiness = StudioReportPublishEvaluator.Evaluate(editor);
             var selectedPanel = SelectedPanel(editor);
+            var canEditContent = !editor.IsPublished || editor.ContentLoaded;
 
             <div class="studio-report-editor" data-report-builder="report.package" data-report-status="@(editor.IsPublished ? "published" : "draft")">
                 @* Editor header bar — mirrors the mockup's name/badge/meta + responsive-preview + Publish row.
@@ -86,7 +87,7 @@
                     <span class="studio-report-bar-icon" aria-hidden="true">&#9249;</span>
                     <input class="console-input studio-report-name"
                            @bind="editor.Title"
-                           disabled="@_busy"
+                           disabled="@(_busy || !canEditContent)"
                            @bind:event="oninput"
                            @bind:after="OnEdit"
                            placeholder="q3-public-works-overview"
@@ -100,15 +101,29 @@
                             <option value="@breakpoint">@breakpoint preview</option>
                         }
                     </select>
-                    <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="CloseEditor">Close</button>
+                    <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => ConfirmDiscardAsync(CloseEditor)">Close</button>
                     @if (editor.IsPublished)
                     {
-                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="UpdatePolicy">Update policy</button>
+                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="UpdatePolicyAsync">Update policy</button>
                     }
-                    <button class="console-button" type="button" disabled="@(_busy || !readiness.CanPublish || _validation.HasBlockingClientErrors)" @onclick="Publish">@(editor.IsPublished ? "Republish…" : "Publish…")</button>
+                    <button class="console-button" type="button" disabled="@(_busy || !readiness.CanPublish || _validation.HasBlockingClientErrors)" @onclick="PublishAsync">@(editor.IsPublished ? "Republish…" : "Publish…")</button>
                 </div>
 
-                @if (_validation.HasBlockingClientErrors)
+                @if (!canEditContent)
+                {
+                    <article class="console-panel studio-report-gate" aria-labelledby="report-content-issue-heading" data-report-content-issue>
+                        <p class="console-kicker">Saved content</p>
+                        <h3 id="report-content-issue-heading">Report content is not loaded</h3>
+                        <p role="alert">@editor.ContentIssue</p>
+                        <p class="console-muted">Republishing is off so the live report keeps its content. You can still change who can see it.</p>
+                        <StudioReportAccessFields Editor="editor" Validation="_validation" Disabled="_busy" Changed="OnAccessEdit" />
+                        <div class="console-action-row">
+                            <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => EditPublishedAsync(editor.PublicationId!)">Try again</button>
+                        </div>
+                    </article>
+                }
+
+                @if (canEditContent && _validation.HasBlockingClientErrors)
                 {
                     <article class="console-panel studio-report-gate" aria-labelledby="report-validation-heading">
                         <p class="console-kicker">Validation</p>
@@ -122,7 +137,7 @@
                     </article>
                 }
 
-                @if (!readiness.CanPublish)
+                @if (canEditContent && !readiness.CanPublish)
                 {
                     <article class="console-panel studio-report-gate" aria-labelledby="report-publish-readiness-heading">
                         <p class="console-kicker">Pre-publish gate</p>
@@ -136,252 +151,242 @@
                     </article>
                 }
 
-                @* Three-pane editor: outline · long-form page · inspector — matches the StudioReportEditor mockup. *@
-                <div class="studio-report-panes" data-report-breakpoint="@editor.PreviewBreakpoint">
-                    @* ----- Outline (left) ----- *@
-                    <div class="studio-report-outline" data-report-outline>
-                        <div class="studio-report-outline-head">
-                            <h3>Outline</h3>
-                            <button class="console-button console-button-secondary console-button-small" type="button" disabled="@_busy" @onclick="AddPanel">+ Panel</button>
-                        </div>
-                        <button type="button"
-                                class="studio-report-outline-row studio-report-outline-row--section @(selectedPanel is null ? "is-selected" : string.Empty)"
-                                @onclick="() => SelectPanel(null)">
-                            <span class="studio-report-outline-label">@(string.IsNullOrWhiteSpace(editor.Title) ? "Untitled report" : editor.Title)</span>
-                            <span class="tag">report</span>
-                        </button>
-                        @if (editor.Panels.Count == 0)
-                        {
-                            <p class="studio-report-outline-empty console-muted">No panels yet.</p>
-                        }
-                        @foreach (var panel in editor.Panels)
-                        {
+                @if (canEditContent)
+                {
+                    @* Three-pane editor: outline · long-form page · inspector — matches the StudioReportEditor mockup. *@
+                    <div class="studio-report-panes" data-report-breakpoint="@editor.PreviewBreakpoint">
+                        @* ----- Outline (left) ----- *@
+                        <div class="studio-report-outline" data-report-outline>
+                            <div class="studio-report-outline-head">
+                                <h3>Outline</h3>
+                                <button class="console-button console-button-secondary console-button-small" type="button" disabled="@_busy" @onclick="AddPanel">+ Panel</button>
+                            </div>
                             <button type="button"
-                                    class="studio-report-outline-row studio-report-outline-row--item @(ReferenceEquals(panel, selectedPanel) ? "is-selected" : string.Empty)"
-                                    @key="panel"
-                                    @onclick="() => SelectPanel(panel)">
-                                <span class="studio-report-outline-label">@PanelLabel(panel)</span>
-                                <span class="tag">@panel.Kind</span>
+                                    class="studio-report-outline-row studio-report-outline-row--section @(selectedPanel is null ? "is-selected" : string.Empty)"
+                                    @onclick="() => SelectPanel(null)">
+                                <span class="studio-report-outline-label">@(string.IsNullOrWhiteSpace(editor.Title) ? "Untitled report" : editor.Title)</span>
+                                <span class="tag">report</span>
                             </button>
-                        }
-                    </div>
-
-                    @* ----- Long-form page (center) ----- *@
-                    <div class="studio-report-page-scroll">
-                        <article class="studio-report-page" data-report-page>
-                            <p class="studio-report-section-eyebrow">@(editor.IsPublished ? $"{editor.PublicationId} · r{editor.ActiveRevision}" : "draft report")</p>
-                            <h2 class="studio-report-page-title">@(string.IsNullOrWhiteSpace(editor.Title) ? "Untitled report" : editor.Title)</h2>
-
-                            @if (!string.IsNullOrWhiteSpace(editor.Narrative))
+                            @if (editor.Panels.Count == 0)
                             {
-                                <p class="studio-report-narrative">@editor.Narrative</p>
+                                <p class="studio-report-outline-empty console-muted">No panels yet.</p>
+                            }
+                            @foreach (var panel in editor.Panels)
+                            {
+                                <button type="button"
+                                        class="studio-report-outline-row studio-report-outline-row--item @(ReferenceEquals(panel, selectedPanel) ? "is-selected" : string.Empty)"
+                                        @key="panel"
+                                        @onclick="() => SelectPanel(panel)">
+                                    <span class="studio-report-outline-label">@PanelLabel(panel)</span>
+                                    <span class="tag">@panel.Kind</span>
+                                </button>
+                            }
+                        </div>
+
+                        @* ----- Long-form page (center) ----- *@
+                        <div class="studio-report-page-scroll">
+                            <article class="studio-report-page" data-report-page>
+                                <p class="studio-report-section-eyebrow">@(editor.IsPublished ? $"{editor.PublicationId} · r{editor.ActiveRevision}" : "draft report")</p>
+                                <h2 class="studio-report-page-title">@(string.IsNullOrWhiteSpace(editor.Title) ? "Untitled report" : editor.Title)</h2>
+
+                                @if (!string.IsNullOrWhiteSpace(editor.Narrative))
+                                {
+                                    <p class="studio-report-narrative">@editor.Narrative</p>
+                                }
+                                else
+                                {
+                                    <p class="studio-report-narrative console-muted">Add narrative copy in the inspector to introduce this report.</p>
+                                }
+
+                                @if (editor.Panels.Count == 0)
+                                {
+                                    <p class="console-muted">No panels yet. Add a chart (Vega-Lite), map, table, or filter panel from the outline.</p>
+                                }
+
+                                @{ var figure = 0; }
+                                @foreach (var panel in editor.Panels)
+                                {
+                                    figure++;
+                                    var isSelected = ReferenceEquals(panel, selectedPanel);
+                                    <figure class="studio-report-embed studio-report-embed--@panel.Kind @(isSelected ? "is-selected" : string.Empty)"
+                                            @key="panel"
+                                            data-report-embed="@panel.Kind"
+                                            @onclick="() => SelectPanel(panel)">
+                                        <figcaption class="studio-report-embed-head">
+                                            <span class="tag">embedded @panel.Kind</span>
+                                            <span class="console-muted">@PanelLabel(panel)@(string.IsNullOrWhiteSpace(panel.BindingAlias) ? string.Empty : $" · {panel.BindingAlias}")</span>
+                                        </figcaption>
+                                        @if (panel.Kind == StudioReportPanelKinds.Table)
+                                        {
+                                            <ConsoleTableRegion Class="console-table-wrap" Label="@($"{PanelLabel(panel)} table")">
+                                                <table class="console-table">
+                                                    <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+                                                    <tbody>
+                                                        <tr><td>binding</td><td>@(string.IsNullOrWhiteSpace(panel.BindingAlias) ? "—" : panel.BindingAlias)</td></tr>
+                                                    </tbody>
+                                                </table>
+                                            </ConsoleTableRegion>
+                                        }
+                                        else if (panel.IsChart)
+                                        {
+                                            @* The chart panel's live graph: ChartPreview renders the panel's Vega-Lite spec
+                                               over the spec's own data when a Vega runtime is reachable, and degrades to the
+                                               honest schematic placeholder otherwise (no fabricated data). Reports bind data
+                                               via content-ref aliases rather than a direct layer, so no features URL is
+                                               supplied here. (Charter §11.) *@
+                                            <div class="studio-report-embed-body" data-report-embed-kind="@panel.Kind">
+                                                <ChartPreview Spec="@panel.VegaLiteSpec"
+                                                              Height="200"
+                                                              AriaLabel="@($"{PanelLabel(panel)} chart")" />
+                                            </div>
+                                        }
+                                        else if (panel.Kind == StudioReportPanelKinds.Map)
+                                        {
+                                            <div class="studio-report-embed-body" data-report-embed-kind="@panel.Kind">
+                                                <MapPreview Mode="MapPreviewMode.Layer"
+                                                            Height="200"
+                                                            ShowPopup="false"
+                                                            AriaLabel="@($"{PanelLabel(panel)} preview")" />
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="studio-report-embed-body" data-report-embed-kind="@panel.Kind">
+                                                <span class="console-muted">@panel.Kind panel</span>
+                                            </div>
+                                        }
+                                        <figcaption class="studio-report-embed-caption console-muted">Figure @figure. @PanelLabel(panel).</figcaption>
+                                    </figure>
+                                }
+                            </article>
+                        </div>
+
+                        @* ----- Inspector (right) ----- *@
+                        <div class="studio-report-inspector" data-report-inspector="@(selectedPanel is null ? "report" : "panel")">
+                            @if (selectedPanel is { } sel)
+                            {
+                                <div class="studio-report-inspector-head">
+                                    <h2>Embedded · @sel.Kind</h2>
+                                    <p class="console-muted">@PanelLabel(sel)</p>
+                                </div>
+                                <div class="studio-report-inspector-body">
+                                    <section class="studio-report-fieldgroup">
+                                        <p class="console-kicker">Source binding</p>
+                                        <FieldStateRow State="FieldState.Input" Label="Title">
+                                            <input disabled="@_busy" class="console-input" @bind="sel.Title" @bind:after="OnEdit" placeholder="Parcels overview" />
+                                        </FieldStateRow>
+                                        <FieldStateRow State="FieldState.Input" Label="Kind">
+                                            <select disabled="@_busy" class="console-input" @bind="sel.Kind" @bind:after="OnEdit">
+                                                @foreach (var kind in StudioReportPanelKinds.All)
+                                                {
+                                                    <option value="@kind">@kind</option>
+                                                }
+                                            </select>
+                                        </FieldStateRow>
+                                        <FieldStateRow State="@(string.IsNullOrWhiteSpace(sel.BindingAlias) ? FieldState.Input : FieldState.Discovered)"
+                                                       Label="Binding alias"
+                                                       Hint="@(string.IsNullOrWhiteSpace(sel.BindingAlias) ? null : "resolved from data bindings")"
+                                                       Errors="_validation.Errors(StudioReportFieldKeys.PanelBindingAlias(editor.Panels.IndexOf(sel)))">
+                                            <input disabled="@_busy" class="console-input" @bind="sel.BindingAlias" @bind:after="OnEdit" placeholder="incidents" />
+                                        </FieldStateRow>
+                                    </section>
+                                    @if (sel.IsChart)
+                                    {
+                                        <section class="studio-report-fieldgroup">
+                                            <p class="console-kicker">Vega-Lite spec</p>
+                                            <label class="studio-form-label">
+                                                <span>Spec (JSON)</span>
+                                                <textarea disabled="@_busy" class="console-input studio-code" rows="8" @bind="sel.VegaLiteSpec" @bind:after="OnEdit"></textarea>
+                                            </label>
+                                            <ValidationMessageInline FieldKey="@StudioReportFieldKeys.PanelVegaLiteSpec(editor.Panels.IndexOf(sel))" State="_validation" />
+                                        </section>
+                                    }
+                                    <div class="console-action-row">
+                                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => RemovePanel(sel)">Remove panel</button>
+                                    </div>
+                                    <p class="studio-report-callout studio-report-callout--info">Pinning a binding to a known version means newer publishes of its source won't change this report. Use a blank pin for live content, an explicit pin for archival reports.</p>
+                                </div>
                             }
                             else
                             {
-                                <p class="studio-report-narrative console-muted">Add narrative copy in the inspector to introduce this report.</p>
-                            }
-
-                            @if (editor.Panels.Count == 0)
-                            {
-                                <p class="console-muted">No panels yet. Add a chart (Vega-Lite), map, table, or filter panel from the outline.</p>
-                            }
-
-                            @{ var figure = 0; }
-                            @foreach (var panel in editor.Panels)
-                            {
-                                figure++;
-                                var isSelected = ReferenceEquals(panel, selectedPanel);
-                                <figure class="studio-report-embed studio-report-embed--@panel.Kind @(isSelected ? "is-selected" : string.Empty)"
-                                        @key="panel"
-                                        data-report-embed="@panel.Kind"
-                                        @onclick="() => SelectPanel(panel)">
-                                    <figcaption class="studio-report-embed-head">
-                                        <span class="tag">embedded @panel.Kind</span>
-                                        <span class="console-muted">@PanelLabel(panel)@(string.IsNullOrWhiteSpace(panel.BindingAlias) ? string.Empty : $" · {panel.BindingAlias}")</span>
-                                    </figcaption>
-                                    @if (panel.Kind == StudioReportPanelKinds.Table)
-                                    {
-                                        <ConsoleTableRegion Class="console-table-wrap" Label="@($"{PanelLabel(panel)} table")">
-                                            <table class="console-table">
-                                                <thead><tr><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-                                                <tbody>
-                                                    <tr><td>binding</td><td>@(string.IsNullOrWhiteSpace(panel.BindingAlias) ? "—" : panel.BindingAlias)</td></tr>
-                                                </tbody>
-                                            </table>
-                                        </ConsoleTableRegion>
-                                    }
-                                    else if (panel.IsChart)
-                                    {
-                                        @* The chart panel's live graph: ChartPreview renders the panel's Vega-Lite spec
-                                           over the spec's own data when a Vega runtime is reachable, and degrades to the
-                                           honest schematic placeholder otherwise (no fabricated data). Reports bind data
-                                           via content-ref aliases rather than a direct layer, so no features URL is
-                                           supplied here. (Charter §11.) *@
-                                        <div class="studio-report-embed-body" data-report-embed-kind="@panel.Kind">
-                                            <ChartPreview Spec="@panel.VegaLiteSpec"
-                                                          Height="200"
-                                                          AriaLabel="@($"{PanelLabel(panel)} chart")" />
-                                        </div>
-                                    }
-                                    else if (panel.Kind == StudioReportPanelKinds.Map)
-                                    {
-                                        <div class="studio-report-embed-body" data-report-embed-kind="@panel.Kind">
-                                            <MapPreview Mode="MapPreviewMode.Layer"
-                                                        Height="200"
-                                                        ShowPopup="false"
-                                                        AriaLabel="@($"{PanelLabel(panel)} preview")" />
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <div class="studio-report-embed-body" data-report-embed-kind="@panel.Kind">
-                                            <span class="console-muted">@panel.Kind panel</span>
-                                        </div>
-                                    }
-                                    <figcaption class="studio-report-embed-caption console-muted">Figure @figure. @PanelLabel(panel).</figcaption>
-                                </figure>
-                            }
-                        </article>
-                    </div>
-
-                    @* ----- Inspector (right) ----- *@
-                    <div class="studio-report-inspector" data-report-inspector="@(selectedPanel is null ? "report" : "panel")">
-                        @if (selectedPanel is { } sel)
-                        {
-                            <div class="studio-report-inspector-head">
-                                <h2>Embedded · @sel.Kind</h2>
-                                <p class="console-muted">@PanelLabel(sel)</p>
-                            </div>
-                            <div class="studio-report-inspector-body">
-                                <section class="studio-report-fieldgroup">
-                                    <p class="console-kicker">Source binding</p>
-                                    <FieldStateRow State="FieldState.Input" Label="Title">
-                                        <input disabled="@_busy" class="console-input" @bind="sel.Title" @bind:after="OnEdit" placeholder="Parcels overview" />
-                                    </FieldStateRow>
-                                    <FieldStateRow State="FieldState.Input" Label="Kind">
-                                        <select disabled="@_busy" class="console-input" @bind="sel.Kind" @bind:after="OnEdit">
-                                            @foreach (var kind in StudioReportPanelKinds.All)
-                                            {
-                                                <option value="@kind">@kind</option>
-                                            }
-                                        </select>
-                                    </FieldStateRow>
-                                    <FieldStateRow State="@(string.IsNullOrWhiteSpace(sel.BindingAlias) ? FieldState.Input : FieldState.Discovered)"
-                                                   Label="Binding alias"
-                                                   Hint="@(string.IsNullOrWhiteSpace(sel.BindingAlias) ? null : "resolved from data bindings")"
-                                                   Errors="_validation.Errors(StudioReportFieldKeys.PanelBindingAlias(editor.Panels.IndexOf(sel)))">
-                                        <input disabled="@_busy" class="console-input" @bind="sel.BindingAlias" @bind:after="OnEdit" placeholder="incidents" />
-                                    </FieldStateRow>
-                                </section>
-                                @if (sel.IsChart)
-                                {
-                                    <section class="studio-report-fieldgroup">
-                                        <p class="console-kicker">Vega-Lite spec</p>
-                                        <label class="studio-form-label">
-                                            <span>Spec (JSON)</span>
-                                            <textarea disabled="@_busy" class="console-input studio-code" rows="8" @bind="sel.VegaLiteSpec" @bind:after="OnEdit"></textarea>
-                                        </label>
-                                        <ValidationMessageInline FieldKey="@StudioReportFieldKeys.PanelVegaLiteSpec(editor.Panels.IndexOf(sel))" State="_validation" />
-                                    </section>
-                                }
-                                <div class="console-action-row">
-                                    <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => RemovePanel(sel)">Remove panel</button>
+                                <div class="studio-report-inspector-head">
+                                    <h3>Report</h3>
+                                    <p class="console-muted">document settings</p>
                                 </div>
-                                <p class="studio-report-callout studio-report-callout--info">Pinning a binding to a known version means newer publishes of its source won't change this report. Use a blank pin for live content, an explicit pin for archival reports.</p>
-                            </div>
-                        }
-                        else
-                        {
-                            <div class="studio-report-inspector-head">
-                                <h3>Report</h3>
-                                <p class="console-muted">document settings</p>
-                            </div>
-                            <div class="studio-report-inspector-body">
-                                <section class="studio-report-fieldgroup">
-                                    <p class="console-kicker">Details</p>
-                                    @if (editor.IsPublished && !string.IsNullOrWhiteSpace(editor.PublicationId))
-                                    {
-                                        <FieldStateRow State="FieldState.System" Label="Publication id" Value="@editor.PublicationId" Hint="@($"r{editor.ActiveRevision}")" />
-                                    }
-                                    <FieldStateRow State="FieldState.Input" Label="Title" Errors="_validation.Errors(StudioReportFieldKeys.Title)">
-                                        <input disabled="@_busy" class="console-input" @bind="editor.Title" @bind:after="OnEdit" placeholder="Monthly infrastructure report" />
-                                    </FieldStateRow>
-                                    <FieldStateRow State="FieldState.Input" Label="Route slug" Hint="@(editor.IsPublished ? "locked after publish" : null)" Errors="_validation.Errors(StudioReportFieldKeys.RouteSlug)">
-                                        <input class="console-input" @bind="editor.RouteSlug" @bind:after="OnEdit" placeholder="monthly-infrastructure" disabled="@(_busy || editor.IsPublished)" />
-                                    </FieldStateRow>
-                                    <FieldStateRow State="FieldState.Input" Label="Description">
-                                        <textarea disabled="@_busy" class="console-input" rows="2" @bind="editor.Description"></textarea>
-                                    </FieldStateRow>
-                                    <FieldStateRow State="FieldState.Input" Label="Narrative">
-                                        <textarea disabled="@_busy" class="console-input" rows="3" @bind="editor.Narrative" placeholder="Context shown above the layout."></textarea>
-                                    </FieldStateRow>
-                                </section>
+                                <div class="studio-report-inspector-body">
+                                    <section class="studio-report-fieldgroup">
+                                        <p class="console-kicker">Details</p>
+                                        @if (editor.IsPublished && !string.IsNullOrWhiteSpace(editor.PublicationId))
+                                        {
+                                            <FieldStateRow State="FieldState.System" Label="Publication id" Value="@editor.PublicationId" Hint="@($"r{editor.ActiveRevision}")" />
+                                        }
+                                        <FieldStateRow State="FieldState.Input" Label="Title" Errors="_validation.Errors(StudioReportFieldKeys.Title)">
+                                            <input disabled="@_busy" class="console-input" @bind="editor.Title" @bind:after="OnEdit" placeholder="Monthly infrastructure report" />
+                                        </FieldStateRow>
+                                        <FieldStateRow State="FieldState.Input" Label="Route slug" Hint="@(editor.IsPublished ? "locked after publish" : null)" Errors="_validation.Errors(StudioReportFieldKeys.RouteSlug)">
+                                            <input class="console-input" @bind="editor.RouteSlug" @bind:after="OnEdit" placeholder="monthly-infrastructure" disabled="@(_busy || editor.IsPublished)" />
+                                        </FieldStateRow>
+                                        <FieldStateRow State="FieldState.Input" Label="Description">
+                                            <textarea disabled="@_busy" class="console-input" rows="2" @bind="editor.Description" @bind:after="OnEdit"></textarea>
+                                        </FieldStateRow>
+                                        <FieldStateRow State="FieldState.Input" Label="Narrative">
+                                            <textarea disabled="@_busy" class="console-input" rows="3" @bind="editor.Narrative" @bind:after="OnEdit" placeholder="Context shown above the layout."></textarea>
+                                        </FieldStateRow>
+                                    </section>
 
-                                <section class="studio-report-fieldgroup">
-                                    <p class="console-kicker">Presentation</p>
-                                    <label class="studio-form-label">
-                                        <span>Visibility</span>
-                                        <select disabled="@_busy" class="console-input" @bind="editor.Visibility" @bind:after="OnEdit">
-                                            @foreach (var visibility in StudioReportVisibilities.All)
-                                            {
-                                                <option value="@visibility">@visibility</option>
-                                            }
-                                        </select>
-                                    </label>
-                                    <ValidationMessageInline FieldKey="@StudioReportFieldKeys.Visibility" State="_validation" />
-                                    <label class="studio-form-label-inline">
-                                        <input disabled="@_busy" type="checkbox" @bind="editor.Embeddable" />
-                                        <span>Allow embedding</span>
-                                    </label>
-                                    <label class="studio-form-label">
-                                        <span>Preview breakpoint</span>
-                                        <select disabled="@_busy" class="console-input" @bind="editor.PreviewBreakpoint">
-                                            @foreach (var breakpoint in StudioReportBreakpoints.All)
-                                            {
-                                                <option value="@breakpoint">@breakpoint</option>
-                                            }
-                                        </select>
-                                    </label>
-                                </section>
+                                    <section class="studio-report-fieldgroup">
+                                        <p class="console-kicker">Presentation</p>
+                                        <StudioReportAccessFields Editor="editor" Validation="_validation" Disabled="_busy" Changed="OnAccessEdit" />
+                                        <label class="studio-form-label">
+                                            <span>Preview breakpoint</span>
+                                            <select disabled="@_busy" class="console-input" @bind="editor.PreviewBreakpoint">
+                                                @foreach (var breakpoint in StudioReportBreakpoints.All)
+                                                {
+                                                    <option value="@breakpoint">@breakpoint</option>
+                                                }
+                                            </select>
+                                        </label>
+                                    </section>
 
-                                <ValidationMessageInline FieldKey="@StudioReportFieldKeys.Panels" State="_validation" />
+                                    <ValidationMessageInline FieldKey="@StudioReportFieldKeys.Panels" State="_validation" />
 
-                                <section class="studio-report-fieldgroup" data-report-bindings>
-                                    <div class="studio-report-fieldgroup-head">
-                                        <p class="console-kicker">Data bindings</p>
-                                        <button class="console-button console-button-secondary console-button-small" type="button" disabled="@_busy" @onclick="AddBinding">Add binding</button>
-                                    </div>
-                                    @if (editor.Bindings.Count == 0)
-                                    {
-                                        <p class="console-muted">No data bindings yet. Add at least one source ref panels can read, with an optional version pin.</p>
-                                    }
-                                    @foreach (var binding in editor.Bindings)
-                                    {
-                                        var bindingIndex = editor.Bindings.IndexOf(binding);
-                                        <div class="studio-report-binding" @key="binding">
-                                            <FieldStateRow State="FieldState.Input" Label="Alias" Errors="_validation.Errors(StudioReportFieldKeys.BindingAlias(bindingIndex))">
-                                                <input disabled="@_busy" class="console-input" @bind="binding.Alias" @bind:after="OnEdit" placeholder="incidents" />
-                                            </FieldStateRow>
-                                            <FieldStateRow State="FieldState.Input" Label="Content ref" Errors="_validation.Errors(StudioReportFieldKeys.BindingContentRef(bindingIndex))">
-                                                <input disabled="@_busy" class="console-input" @bind="binding.ContentRef" @bind:after="OnEdit" placeholder="content:incidents" />
-                                            </FieldStateRow>
-                                            <FieldStateRow State="@(string.IsNullOrWhiteSpace(binding.VersionPin) ? FieldState.Discovered : FieldState.Input)"
-                                                           Label="Version pin"
-                                                           Hint="@(string.IsNullOrWhiteSpace(binding.VersionPin) ? "tracks latest publish" : "pinned")">
-                                                <input disabled="@_busy" class="console-input" @bind="binding.VersionPin" @bind:after="OnEdit" placeholder="latest" />
-                                            </FieldStateRow>
-                                            <div class="console-action-row">
-                                                <button class="console-button console-button-secondary console-button-small" type="button" disabled="@_busy" @onclick="() => RemoveBinding(binding)">Remove</button>
-                                            </div>
+                                    <section class="studio-report-fieldgroup" data-report-bindings>
+                                        <div class="studio-report-fieldgroup-head">
+                                            <p class="console-kicker">Data bindings</p>
+                                            <button class="console-button console-button-secondary console-button-small" type="button" disabled="@_busy" @onclick="AddBinding">Add binding</button>
                                         </div>
-                                    }
-                                </section>
+                                        @if (editor.Bindings.Count == 0)
+                                        {
+                                            <p class="console-muted">No data bindings yet. Add at least one source ref panels can read, with an optional version pin.</p>
+                                        }
+                                        @foreach (var binding in editor.Bindings)
+                                        {
+                                            var bindingIndex = editor.Bindings.IndexOf(binding);
+                                            <div class="studio-report-binding" @key="binding">
+                                                <FieldStateRow State="FieldState.Input" Label="Alias" Errors="_validation.Errors(StudioReportFieldKeys.BindingAlias(bindingIndex))">
+                                                    <input disabled="@_busy" class="console-input" @bind="binding.Alias" @bind:after="OnEdit" placeholder="incidents" />
+                                                </FieldStateRow>
+                                                <FieldStateRow State="FieldState.Input" Label="Content ref" Errors="_validation.Errors(StudioReportFieldKeys.BindingContentRef(bindingIndex))">
+                                                    <input disabled="@_busy" class="console-input" @bind="binding.ContentRef" @bind:after="OnEdit" placeholder="content:incidents" />
+                                                </FieldStateRow>
+                                                <FieldStateRow State="@(string.IsNullOrWhiteSpace(binding.VersionPin) ? FieldState.Discovered : FieldState.Input)"
+                                                               Label="Version pin"
+                                                               Hint="@(string.IsNullOrWhiteSpace(binding.VersionPin) ? "tracks latest publish" : "pinned")">
+                                                    <input disabled="@_busy" class="console-input" @bind="binding.VersionPin" @bind:after="OnEdit" placeholder="latest" />
+                                                </FieldStateRow>
+                                                <div class="console-action-row">
+                                                    <button class="console-button console-button-secondary console-button-small" type="button" disabled="@_busy" @onclick="() => RemoveBinding(binding)">Remove</button>
+                                                </div>
+                                            </div>
+                                        }
+                                    </section>
 
-                                <p class="studio-report-callout studio-report-callout--info">Pinning a binding to a known version means newer publishes of its source won't change this report. Use a blank pin for live content, an explicit pin for archival reports.</p>
-                            </div>
-                        }
+                                    <p class="studio-report-callout studio-report-callout--info">Pinning a binding to a known version means newer publishes of its source won't change this report. Use a blank pin for live content, an explicit pin for archival reports.</p>
+                                </div>
+                            }
+                        </div>
                     </div>
-                </div>
+                }
             </div>
         }
 
@@ -414,7 +419,7 @@
                         <dd>@ConsoleTimestampFormatter.FormatDateTime(publication.UpdatedAt)</dd>
                     </dl>
                     <div class="console-action-row">
-                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => EditPublished(publication)">Edit / republish</button>
+                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => EditPublishedAsync(publication.PublicationId)">Edit / republish</button>
                     </div>
                 </article>
 
@@ -459,7 +464,7 @@
                                             <td>
                                                 @if (!version.IsActive)
                                                 {
-                                                    <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => Rollback(publication, version)">Roll back to r@(version.Revision)</button>
+                                                    <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => RollbackAsync(publication, version)">Roll back to r@(version.Revision)</button>
                                                 }
                                                 else
                                                 {
@@ -481,287 +486,3 @@
         }
     }
 </section>
-
-@code {
-    private ConsoleAgentPageContext AgentContext =>
-        ConsoleAgentPageContext.EditorContext(Navigation.Uri, _dirty.IsDirty ? 1 : 0, _busy ? 1 : 0);
-
-    private bool _loading;
-    private bool _busy;
-    private bool _attempted;
-    private bool _queryInitialized;
-    private string? _queryPublicationId;
-    private long _viewGeneration;
-    private string? _publicationIdInput;
-    private StudioReportPublicationView? _publication;
-    private StudioReportEditorState? _editor;
-    private StudioReportCapabilityState? _bindingState;
-    private IReadOnlyList<StudioReportCapabilityState> _states = [];
-    private string? _status;
-    private bool _statusFailed;
-    private StudioReportPanelEditor? _selectedPanel;
-    private readonly ValidationState _validation = new();
-    private readonly FormDirtyState _dirty = new();
-
-    [SupplyParameterFromQuery(Name = "publicationId")]
-    public string? PublicationId { get; set; }
-
-    /// <summary>
-    /// Re-runs the client cross-field/referential validator over the current editor and flags it dirty.
-    /// Wired to every bound edit via <c>@bind:after</c> (cheap and synchronous). The server channel is
-    /// dropped on edit because any change makes the last publish-time server findings stale; the next
-    /// publish rebinds fresh ones.
-    /// </summary>
-    private void OnEdit()
-    {
-        _dirty.MarkDirty();
-        RecomputeClientErrors();
-        _validation.SetServerErrors(Array.Empty<ConsoleFieldError>());
-    }
-
-    private void RecomputeClientErrors() =>
-        _validation.SetClientErrors(_editor is null
-            ? Array.Empty<ConsoleFieldError>()
-            : StudioReportValidator.Instance.Evaluate(_editor));
-
-    protected override async Task OnParametersSetAsync()
-    {
-        var publicationId = string.IsNullOrWhiteSpace(PublicationId) ? null : PublicationId.Trim();
-        if (_queryInitialized && string.Equals(_queryPublicationId, publicationId, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        _queryInitialized = true;
-        _queryPublicationId = publicationId;
-        _publicationIdInput = publicationId;
-        if (publicationId is null)
-        {
-            ResetPublicationView();
-            return;
-        }
-
-        await LoadAsync(publicationId);
-    }
-
-    private void NewReport()
-    {
-        ResetPublicationView();
-        _editor = new StudioReportEditorState();
-        RecomputeClientErrors();
-    }
-
-    private void ResetPublicationView()
-    {
-        _viewGeneration++;
-        _busy = false;
-        _loading = false;
-        _attempted = false;
-        _editor = null;
-        _selectedPanel = null;
-        _publication = null;
-        _status = null;
-        _statusFailed = false;
-        _bindingState = null;
-        _states = [];
-        _validation.Clear();
-        _dirty.MarkClean();
-    }
-
-    private async Task OpenPublication()
-    {
-        if (string.IsNullOrWhiteSpace(_publicationIdInput))
-        {
-            return;
-        }
-
-        await LoadAsync(_publicationIdInput);
-    }
-
-    private async Task LoadAsync(string publicationId)
-    {
-        ResetPublicationView();
-        var generation = _viewGeneration;
-        _busy = true;
-        _loading = true;
-        _attempted = true;
-        try
-        {
-            var result = await ReportData.LoadAsync(publicationId);
-            if (generation != _viewGeneration)
-            {
-                return;
-            }
-
-            _publication = result.Publication;
-            ApplyStates(result.CapabilityStates);
-        }
-        finally
-        {
-            if (generation == _viewGeneration)
-            {
-                _busy = false;
-                _loading = false;
-            }
-        }
-    }
-
-    private void CloseEditor()
-    {
-        _editor = null;
-        _selectedPanel = null;
-        _status = null;
-        _statusFailed = false;
-        _validation.Clear();
-        _dirty.MarkClean();
-    }
-
-    private void EditPublished(StudioReportPublicationView publication)
-    {
-        // Reopen the published report's route/policy into an editable authoring state. The next publish is a
-        // republish that advances the active route pointer; earlier versions stay immutable for rollback.
-        _editor = new StudioReportEditorState
-        {
-            PublicationId = publication.PublicationId,
-            RouteSlug = publication.RouteSlug,
-            ActiveRevision = publication.ActiveRevision,
-            Title = publication.ActiveTitle ?? string.Empty,
-            Visibility = publication.Visibility,
-            Embeddable = publication.Embeddable
-        };
-        _selectedPanel = null;
-        _status = null;
-        _statusFailed = false;
-        // Reopening a published report into an editable state is a fresh baseline.
-        _validation.Clear();
-        _dirty.MarkClean();
-        RecomputeClientErrors();
-    }
-
-    private void AddBinding()
-    {
-        _editor?.Bindings.Add(new StudioReportBindingEditor());
-        OnEdit();
-    }
-
-    private void RemoveBinding(StudioReportBindingEditor binding)
-    {
-        _editor?.Bindings.Remove(binding);
-        OnEdit();
-    }
-
-    private void AddPanel()
-    {
-        if (_editor is null)
-        {
-            return;
-        }
-
-        var panel = new StudioReportPanelEditor { VegaLiteSpec = StudioReportChartSpec.DefaultBarChart() };
-        _editor.Panels.Add(panel);
-        _selectedPanel = panel;
-        OnEdit();
-    }
-
-    private void RemovePanel(StudioReportPanelEditor panel)
-    {
-        if (ReferenceEquals(panel, _selectedPanel))
-        {
-            _selectedPanel = null;
-        }
-
-        _editor?.Panels.Remove(panel);
-        OnEdit();
-    }
-
-    private void SelectPanel(StudioReportPanelEditor? panel) => _selectedPanel = panel;
-
-    private StudioReportPanelEditor? SelectedPanel(StudioReportEditorState editor) =>
-        _selectedPanel is not null && editor.Panels.Contains(_selectedPanel) ? _selectedPanel : null;
-
-    private static string PanelLabel(StudioReportPanelEditor panel) =>
-        string.IsNullOrWhiteSpace(panel.Title) ? $"Untitled {panel.Kind}" : panel.Title;
-
-    private Task Publish() => RunCommandAsync(() => ReportData.PublishAsync(_editor!), CommandTarget.Editor);
-
-    private Task UpdatePolicy() =>
-        RunCommandAsync(
-            () => ReportData.UpdatePolicyAsync(_editor!.PublicationId!, _editor.Visibility, _editor.Embeddable, _editor.ETag),
-            CommandTarget.Editor);
-
-    private Task Rollback(StudioReportPublicationView publication, StudioReportPublicationVersionView version) =>
-        RunCommandAsync(() => ReportData.RollbackAsync(publication.PublicationId, version.VersionId), CommandTarget.Publication);
-
-    private enum CommandTarget { Editor, Publication }
-
-    private async Task RunCommandAsync(Func<Task<StudioReportCommandResult>> command, CommandTarget target)
-    {
-        if (_busy)
-        {
-            return;
-        }
-
-        var generation = _viewGeneration;
-        _busy = true;
-        try
-        {
-            var result = await command();
-            if (generation == _viewGeneration)
-            {
-                ApplyCommandResult(result, target);
-            }
-        }
-        finally
-        {
-            if (generation == _viewGeneration)
-            {
-                _busy = false;
-            }
-        }
-    }
-
-    private void ApplyCommandResult(StudioReportCommandResult result, CommandTarget target)
-    {
-        _status = result.Message;
-        _statusFailed = !result.Succeeded;
-        RecomputeClientErrors();
-        _validation.SetServerErrors(StudioReportServerErrorBinder.Map(result.FieldErrors));
-        if (result.Succeeded)
-        {
-            _dirty.MarkClean();
-        }
-
-        if (result.Publication is { } publication)
-        {
-            _publication = publication;
-            _attempted = true;
-            if (target == CommandTarget.Editor && _editor is { } editor)
-            {
-                editor.PublicationId = publication.PublicationId;
-                editor.RouteSlug = publication.RouteSlug;
-                editor.ActiveRevision = publication.ActiveRevision;
-                editor.Visibility = publication.Visibility;
-                editor.Embeddable = publication.Embeddable;
-            }
-            else
-            {
-                _editor = null;
-                _selectedPanel = null;
-            }
-        }
-
-        ApplyStates(result.Issue is null ? [] : [result.Issue]);
-    }
-
-    private static bool IsActive(StudioReportPublicationView publication) =>
-        string.Equals(publication.Lifecycle, "active", StringComparison.OrdinalIgnoreCase);
-
-    private void ApplyStates(IReadOnlyList<StudioReportCapabilityState> states)
-    {
-        _bindingState = states.FirstOrDefault(state =>
-            string.Equals(state.State, "Missing binding", StringComparison.OrdinalIgnoreCase));
-        _states = states
-            .Where(state => !ReferenceEquals(state, _bindingState))
-            .ToArray();
-    }
-}

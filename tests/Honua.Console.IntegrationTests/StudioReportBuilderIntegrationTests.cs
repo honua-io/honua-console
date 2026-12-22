@@ -55,17 +55,19 @@ public sealed class StudioReportBuilderIntegrationTests
         Assert.Equal(1, published.Publication.ActiveRevision);
 
         // 2. Republish a new immutable version; the active route pointer advances and r1 stays immutable.
-        seed.PublicationId = publicationId;
-        seed.ETag = string.Empty; // re-read etag is unknown here; the server resolves the current pointer.
-        seed.Title = $"{seed.Title} (v2)";
-        var republished = await dataSource.PublishAsync(seed);
+        var reopened = (await dataSource.OpenForEditingAsync(publicationId)).Editor!;
+        Assert.True(reopened.ContentLoaded, reopened.ContentIssue);
+        Assert.Equal(seed.Narrative, reopened.Narrative);
+        Assert.Equal(seed.Panels[0].Title, Assert.Single(reopened.Panels).Title);
+        reopened.Title = $"{seed.Title} (v2)";
+        var republished = await dataSource.PublishAsync(reopened);
         Assert.True(republished.Succeeded, $"The live server rejected the republish: {republished.Message}");
         Assert.Equal(2, republished.Publication!.ActiveRevision);
         Assert.Equal(2, republished.Publication.Versions.Count);
 
         // 3. Roll the route pointer back to the earlier immutable version (version pinning).
         var firstVersion = republished.Publication.Versions.Single(v => v.Revision == 1);
-        var rolledBack = await dataSource.RollbackAsync(publicationId, firstVersion.VersionId);
+        var rolledBack = await dataSource.RollbackAsync(publicationId, firstVersion.VersionId, republished.Publication.Etag);
         Assert.True(rolledBack.Succeeded, $"The live server rejected the rollback: {rolledBack.Message}");
         Assert.Equal(1, rolledBack.Publication!.ActiveRevision);
 

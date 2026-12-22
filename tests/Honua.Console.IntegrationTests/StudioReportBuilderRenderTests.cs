@@ -291,10 +291,13 @@ public sealed class StudioReportBuilderRenderTests
         public Task<StudioReportPublicationLoad> LoadAsync(string publicationId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Load);
 
+        public Task<StudioReportEditorLoad> OpenForEditingAsync(string publicationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ReportEditorLoads.WithoutPanels(Load.Publication!));
+
         public Task<StudioReportCommandResult> PublishAsync(StudioReportEditorState state, CancellationToken cancellationToken = default) =>
             PendingCommand ?? Task.FromResult(Command);
 
-        public Task<StudioReportCommandResult> RollbackAsync(string publicationId, string targetVersionId, string? expectedEtag = null, CancellationToken cancellationToken = default) =>
+        public Task<StudioReportCommandResult> RollbackAsync(string publicationId, string targetVersionId, string expectedEtag, CancellationToken cancellationToken = default) =>
             PendingCommand ?? Task.FromResult(Command);
 
         public Task<StudioReportCommandResult> UpdatePolicyAsync(string publicationId, string visibility, bool embeddable, string? expectedEtag = null, CancellationToken cancellationToken = default) =>

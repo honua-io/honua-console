@@ -1,5 +1,6 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
+using Honua.Console.Contracts;
 
 namespace Honua.Console.Shell.Models;
 
@@ -9,7 +10,7 @@ public sealed class StudioReportEditorState
 
     public string RouteSlug { get; set; } = string.Empty;
 
-    // Empty until the first read or publish, so there is no concurrency token yet.
+    // Empty until the first publish.
     public string ETag { get; set; } = string.Empty;
 
     public long ActiveRevision { get; set; }
@@ -31,7 +32,38 @@ public sealed class StudioReportEditorState
     public string PreviewBreakpoint { get; set; } = StudioReportBreakpoints.Desktop;
 
     public bool IsPublished => !string.IsNullOrWhiteSpace(PublicationId);
+
+    // A published report can be saved only after its live content was read into this state.
+    public bool ContentLoaded { get; set; }
+
+    public string? ContentIssue { get; set; }
+
+    public HonuaContentPublicationVersion? StoredVersion { get; init; }
+
+    public StudioReportAccess? StoredAccess { get; private set; }
+
+    // Republishing keeps the stored access settings; only a policy update changes them.
+    public bool HasPendingAccessChange =>
+        IsPublished && StoredAccess is { } stored && stored != new StudioReportAccess(Visibility, Embeddable);
+
+    internal JsonObject? StoredMembers { get; set; }
+
+    public void Adopt(StudioReportPublicationView publication)
+    {
+        ArgumentNullException.ThrowIfNull(publication);
+
+        ContentLoaded |= !IsPublished;
+        PublicationId = publication.PublicationId;
+        RouteSlug = publication.RouteSlug;
+        ActiveRevision = publication.ActiveRevision;
+        ETag = publication.Etag;
+        Visibility = publication.Visibility;
+        Embeddable = publication.Embeddable;
+        StoredAccess = new StudioReportAccess(publication.Visibility, publication.Embeddable);
+    }
 }
+
+public sealed record StudioReportAccess(string Visibility, bool Embeddable);
 
 public sealed class StudioReportBindingEditor
 {
@@ -41,6 +73,8 @@ public sealed class StudioReportBindingEditor
 
     // Blank means the latest published version at publish time.
     public string VersionPin { get; set; } = string.Empty;
+
+    internal JsonObject? StoredMembers { get; init; }
 }
 
 public sealed class StudioReportPanelEditor
@@ -55,6 +89,8 @@ public sealed class StudioReportPanelEditor
 
     public bool IsChart =>
         string.Equals(Kind, StudioReportPanelKinds.Chart, StringComparison.OrdinalIgnoreCase);
+
+    internal JsonObject? StoredMembers { get; init; }
 }
 
 public static class StudioReportPanelKinds
@@ -137,7 +173,17 @@ public static class StudioReportPublishEvaluator
     {
         ArgumentNullException.ThrowIfNull(state);
 
+        if (state.IsPublished && !state.ContentLoaded)
+        {
+            return new StudioReportPublishReadiness(false, [state.ContentIssue ?? "Load the saved report content first."]);
+        }
+
         var unmet = new List<string>();
+
+        if (state.HasPendingAccessChange)
+        {
+            unmet.Add("Choose Update policy to apply the changed visibility or embedding. Republishing does not change them.");
+        }
 
         if (string.IsNullOrWhiteSpace(state.Title))
         {
@@ -180,139 +226,9 @@ public static class StudioReportPublishEvaluator
         string.IsNullOrWhiteSpace(panel.Title) ? $"untitled {panel.Kind}" : panel.Title;
 }
 
-// The server hashes this payload and does not store the document, so serialization stays deterministic.
-public static class StudioReportDocument
-{
-    public const string Format = "honua.report-document.v1";
-
-    private static readonly JsonSerializerOptions DocumentOptions = new()
-    {
-        WriteIndented = false,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
-
-    public static string Serialize(StudioReportEditorState state)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-
-        var document = new Dictionary<string, object?>
-        {
-            ["format"] = Format,
-            ["title"] = state.Title,
-            ["description"] = state.Description,
-            ["narrative"] = state.Narrative,
-            ["bindings"] = state.Bindings
-                .Select(binding => new Dictionary<string, object?>
-                {
-                    ["alias"] = binding.Alias,
-                    ["contentRef"] = binding.ContentRef,
-                    ["versionPin"] = string.IsNullOrWhiteSpace(binding.VersionPin) ? null : binding.VersionPin
-                })
-                .ToList(),
-            ["panels"] = state.Panels
-                .Select(panel => new Dictionary<string, object?>
-                {
-                    ["title"] = panel.Title,
-                    ["kind"] = panel.Kind,
-                    ["bindingAlias"] = panel.BindingAlias,
-                    ["chartSpec"] = panel.IsChart ? ParseChartSpec(panel.VegaLiteSpec) : null
-                })
-                .ToList()
-        };
-
-        return JsonSerializer.Serialize(document, DocumentOptions);
-    }
-
-    public static void ApplyTo(StudioReportEditorState state, JsonElement document)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        if (document.ValueKind != JsonValueKind.Object)
-        {
-            return;
-        }
-
-        state.Title = GetString(document, "title");
-        state.Description = GetString(document, "description");
-        state.Narrative = GetString(document, "narrative");
-
-        state.Bindings.Clear();
-        if (document.TryGetProperty("bindings", out var bindings) && bindings.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var binding in bindings.EnumerateArray())
-            {
-                if (binding.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                state.Bindings.Add(new StudioReportBindingEditor
-                {
-                    Alias = GetString(binding, "alias"),
-                    ContentRef = GetString(binding, "contentRef"),
-                    VersionPin = GetString(binding, "versionPin")
-                });
-            }
-        }
-
-        state.Panels.Clear();
-        if (document.TryGetProperty("panels", out var panels) && panels.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var panel in panels.EnumerateArray())
-            {
-                if (panel.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                var kind = GetString(panel, "kind");
-                var editor = new StudioReportPanelEditor
-                {
-                    Title = GetString(panel, "title"),
-                    Kind = string.IsNullOrWhiteSpace(kind) ? StudioReportPanelKinds.Chart : kind,
-                    BindingAlias = GetString(panel, "bindingAlias")
-                };
-
-                if (panel.TryGetProperty("chartSpec", out var spec) &&
-                    spec.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined)
-                {
-                    editor.VegaLiteSpec = spec.ValueKind == JsonValueKind.String
-                        ? spec.GetString() ?? string.Empty
-                        : spec.GetRawText();
-                }
-
-                state.Panels.Add(editor);
-            }
-        }
-    }
-
-    private static string GetString(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? string.Empty
-            : string.Empty;
-
-    private static object? ParseChartSpec(string spec)
-    {
-        if (string.IsNullOrWhiteSpace(spec))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<JsonElement>(spec);
-        }
-        catch (JsonException)
-        {
-            // Preserve the raw (invalid) spec so server validation rejects it rather than silently dropping
-            // the author's chart spec.
-            return spec;
-        }
-    }
-}
-
 public sealed record StudioReportCommandResult(
     bool Succeeded,
     string Message,
     StudioReportPublicationView? Publication = null,
     StudioReportCapabilityState? Issue = null,
-    IReadOnlyList<Honua.Console.Contracts.HonuaFieldValidationError>? FieldErrors = null);
+    IReadOnlyList<HonuaFieldValidationError>? FieldErrors = null);

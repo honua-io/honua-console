@@ -27,6 +27,12 @@ public interface IHonuaContentPublicationClient
         string versionSelector,
         CancellationToken cancellationToken = default);
 
+    // The management reads leave the document out; only the published route returns it.
+    Task<HonuaAdminEndpointResult<HonuaPublishedContent>> GetPublishedContentAsync(
+        string routeSlug,
+        string versionId,
+        CancellationToken cancellationToken = default);
+
     Task<HonuaAdminEndpointResult<HonuaContentPublicationDetail>> PublishAsync(
         HonuaPublishContentRequest request,
         CancellationToken cancellationToken = default);
@@ -54,6 +60,7 @@ public interface IHonuaContentPublicationClient
 public sealed class HonuaContentPublicationHttpClient : IHonuaContentPublicationClient, IDisposable
 {
     private const string Base = "/api/v1/console/publications";
+    private const string PublishedBase = "/api/v1/published";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -134,6 +141,21 @@ public sealed class HonuaContentPublicationHttpClient : IHonuaContentPublication
         return SendAsync<HonuaContentPublicationVersion>(
             () => new HttpRequestMessage(HttpMethod.Get, $"{Base}/{Uri.EscapeDataString(publicationId)}/versions/{Uri.EscapeDataString(versionSelector)}"),
             "GET /api/v1/console/publications/{publicationId}/versions/{versionSelector}",
+            cancellationToken);
+    }
+
+    public Task<HonuaAdminEndpointResult<HonuaPublishedContent>> GetPublishedContentAsync(
+        string routeSlug,
+        string versionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(routeSlug);
+        ArgumentException.ThrowIfNullOrWhiteSpace(versionId);
+
+        var route = string.Join('/', routeSlug.Split('/').Select(Uri.EscapeDataString));
+        return SendAsync<HonuaPublishedContent>(
+            () => new HttpRequestMessage(HttpMethod.Get, $"{PublishedBase}/{route}?version={Uri.EscapeDataString(versionId)}"),
+            "GET /api/v1/published/{routeSlug}",
             cancellationToken);
     }
 
@@ -443,6 +465,18 @@ public sealed record HonuaContentPublicationDetail
     public HonuaContentPublicationVersion[] Versions { get; init; } = [];
 }
 
+public sealed record HonuaPublishedContent
+{
+    [JsonPropertyName("publicationId")]
+    public string PublicationId { get; init; } = string.Empty;
+
+    [JsonPropertyName("versionId")]
+    public string VersionId { get; init; } = string.Empty;
+
+    [JsonPropertyName("contentPayload")]
+    public string? ContentPayload { get; init; }
+}
+
 public sealed record HonuaContentPublicationListPage
 {
     [JsonRequired]
@@ -473,7 +507,6 @@ public sealed record HonuaPublishContentRequest
     [JsonPropertyName("sourcePackageId")]
     public string? SourcePackageId { get; init; }
 
-    // The server hashes this payload and does not store the raw document.
     [JsonPropertyName("contentPayload")]
     public string? ContentPayload { get; init; }
 
@@ -507,7 +540,6 @@ public sealed record HonuaRepublishContentRequest
     [JsonPropertyName("sourcePackageId")]
     public string? SourcePackageId { get; init; }
 
-    // The server hashes this payload and does not store the raw document.
     [JsonPropertyName("contentPayload")]
     public string? ContentPayload { get; init; }
 
