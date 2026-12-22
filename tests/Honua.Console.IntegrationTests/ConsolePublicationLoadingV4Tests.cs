@@ -108,15 +108,15 @@ public sealed class ConsolePublicationLoadingV4Tests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.V4, 1)]
-    [InlineData(ConsolePresentationMode.Legacy, 0)]
-    public void EnvironmentNameUnderV4HasItsOwnElementInsideTheConversationHeaderTarget(ConsolePresentationMode mode, int nameElements)
+    [InlineData(ConsolePresentationMode.V4)]
+    [InlineData(ConsolePresentationMode.Legacy)]
+    public void EnvironmentNameHasItsOwnElementInsideTheConversationHeaderTarget(ConsolePresentationMode mode)
     {
         using var context = ConsolePublicationRenderFixture.PublicationLayoutContext(new PublicationNavigationSource());
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = mode == ConsolePresentationMode.V4 });
         var header = context.Render<ConsoleTopNavigation>();
         var target = header.Find("[data-workspace-header-target]");
-        Assert.Equal(nameElements, target.QuerySelectorAll("[data-environment-name]").Length);
+        Assert.Single(target.QuerySelectorAll("[data-environment-name]"));
         Assert.Equal("Choose an environment", target.TextContent.Trim());
     }
 }

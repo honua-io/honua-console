@@ -23,7 +23,7 @@
 <ConsoleAgentContextBridge />
 }
 <div class="console-shell" data-console-mode="@ModeName" data-console-signed-out="@(_signedIn ? null : "true")"
-     data-console-v4="@(WorkspaceServices.GetService<ConsoleV4Options>()?.Enabled == true ? "true" : null)">
+     data-console-v4="true">
     <a class="console-skip-link" href="#console-main">Skip to content</a>
     @if (_signedIn)
     {

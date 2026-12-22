@@ -12,8 +12,8 @@
     }
     else if (!_relationships.Bound)
     {
-        <div class="@(V4Enabled ? "console-state console-state-warning" : "console-panel console-state-warning")" role="status" data-relationships-unbound>
-            <p class="@(V4Enabled ? null : "console-kicker")">Unavailable</p>
+        <div class="console-state console-state-warning" role="status" data-relationships-unbound>
+            <p>Unavailable</p>
             <p>@_relationships.Detail</p>
         </div>
     }
@@ -97,7 +97,7 @@
                         <th scope="col">Origin field</th>
                         <th scope="col">Destination field</th>
                         <th scope="col">GeoServices rel id</th>
-                        <th scope="col" aria-label="Actions">@(V4Enabled ? "Actions" : null)</th>
+                        <th scope="col" aria-label="Actions">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -293,10 +293,10 @@
 
         @if (_result is { } r)
         {
-            <div class="@(V4Enabled ? "console-state" : "console-panel") @(r.Succeeded ? "console-state-success" : "console-state-danger")"
+            <div class="console-state @(r.Succeeded ? "console-state-success" : "console-state-danger")"
                  role="status"
                  data-relationships-result>
-                <p class="@(V4Enabled ? null : "console-kicker")">@r.State</p>
+                <p>@r.State</p>
                 <p>@r.Detail</p>
             </div>
         }
