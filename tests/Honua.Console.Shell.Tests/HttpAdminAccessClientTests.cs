@@ -22,7 +22,7 @@ public sealed class HttpAdminAccessClientTests
         var listed = await client.ListUsersAsync(new AdminUserQuery { Source = "local", Role = "viewer", IsActive = true });
         Assert.True(listed.Succeeded);
         Assert.Equal("alice", Assert.Single(listed.Users).UserId);
-        Assert.StartsWith("/honua/api/v1/admin/users?source=local", requests[0].PathAndQuery, StringComparison.Ordinal);
+        Assert.Equal("/honua/api/v1/admin/users?source=local&role=viewer&active=true", requests[0].PathAndQuery);
 
         var created = await client.CreateUserAsync(new CreateAdminUserRequest
         {

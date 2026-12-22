@@ -97,7 +97,7 @@ public sealed class HonuaServerRbacAccessDataSource : IRbacAccessDataSource
         var entries = (result.Data!.Entries ?? [])
             .Select(entry => new RbacAuditEntryView(entry.Id, entry.Timestamp, entry.Actor, entry.Action, entry.RoleId, entry.Outcome))
             .ToArray();
-        return new RbacAuditLoad(entries, []);
+        return new RbacAuditLoad(entries, []) { HasMoreEntries = !string.IsNullOrEmpty(result.Data.NextCursor) };
     }
 
     private static string IssueMessage(HonuaAdminEndpointIssue issue) => $"{issue.State}: {issue.Detail}";

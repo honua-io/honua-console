@@ -1,4 +1,5 @@
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Honua.Console.Shell.Validation;
@@ -48,6 +49,7 @@ public partial class StudioFormBuilderPage : IDisposable
     private bool _statusFailed;
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
+    private DiscardChangesPrompt? _discardPrompt;
 
     private FormBuilderSelection _selection = FormBuilderSelection.ForForm();
     private FormBuilderPaletteTab _paletteTab = FormBuilderPaletteTab.FieldTypes;
@@ -206,7 +208,10 @@ public partial class StudioFormBuilderPage : IDisposable
         }
     }
 
-    private async Task BackToList()
+    private Task BackToList() =>
+        _discardPrompt!.RunAsync(EventCallback.Factory.Create(this, LeaveEditorAsync));
+
+    private async Task LeaveEditorAsync()
     {
         BeginVisit();
         await LoadWorkspaceAsync();
@@ -281,7 +286,8 @@ public partial class StudioFormBuilderPage : IDisposable
 
     private Task Publish() => RunCommandAsync(() => FormData.PublishAsync(_editor!));
 
-    private Task Reopen() => RunCommandAsync(() => FormData.ReopenAsync(_editor!.FormId!, _editor.Version));
+    private Task Reopen() => _discardPrompt!.RunAsync(EventCallback.Factory.Create(this,
+        () => RunCommandAsync(() => FormData.ReopenAsync(_editor!.FormId!, _editor.Version))));
 
     private async Task RunCommandAsync(Func<Task<StudioFormCommandResult>> command)
     {

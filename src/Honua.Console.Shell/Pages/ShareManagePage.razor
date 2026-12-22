@@ -347,7 +347,7 @@
                                             <dt>Generate strategy</dt>
                                             <dd>On-demand · cache for 7 days</dd>
                                             <dt>Last regenerated</dt>
-                                            <dd>@ConsoleTimestampFormatter.FormatDateTime(summary.Modified)</dd>
+                                            <dd>@(summary.Modified > DateTimeOffset.UnixEpoch ? ConsoleTimestampFormatter.FormatDateTime(summary.Modified) : "—")</dd>
                                         </dl>
                                     </section>
 

@@ -1,0 +1,24 @@
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Validation
+
+<label class="studio-form-label">
+    <span>Visibility</span>
+    <select disabled="@Disabled" class="console-input" @bind="Editor.Visibility" @bind:after="Changed.InvokeAsync">
+        @foreach (var visibility in StudioReportVisibilities.All)
+        {
+            <option value="@visibility">@visibility</option>
+        }
+    </select>
+</label>
+<ValidationMessageInline FieldKey="@StudioReportFieldKeys.Visibility" State="Validation" />
+<label class="studio-form-label-inline">
+    <input disabled="@Disabled" type="checkbox" @bind="Editor.Embeddable" @bind:after="Changed.InvokeAsync" />
+    <span>Allow embedding</span>
+</label>
+
+@code {
+    [Parameter, EditorRequired] public StudioReportEditorState Editor { get; set; } = default!;
+    [Parameter, EditorRequired] public ValidationState Validation { get; set; } = default!;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+}

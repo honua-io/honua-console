@@ -7,7 +7,7 @@ namespace Honua.Console.Contracts;
 
 public sealed record HonuaContentPublicationClientOptions(Uri BaseUri, string? ApiKey = null);
 
-public interface IHonuaContentPublicationClient
+public partial interface IHonuaContentPublicationClient
 {
     Uri BaseUri { get; }
 
@@ -51,7 +51,7 @@ public interface IHonuaContentPublicationClient
 
 }
 
-public sealed class HonuaContentPublicationHttpClient : IHonuaContentPublicationClient, IDisposable
+public sealed partial class HonuaContentPublicationHttpClient : IHonuaContentPublicationClient, IDisposable
 {
     private const string Base = "/api/v1/console/publications";
 
@@ -332,7 +332,7 @@ public sealed record HonuaContentPublicationPolicy
     public HonuaContentServicePolicy Service { get; init; } = new();
 }
 
-public sealed record HonuaContentPublicationVersion
+public sealed partial record HonuaContentPublicationVersion
 {
     [JsonPropertyName("publicationId")]
     public string PublicationId { get; init; } = string.Empty;
@@ -473,7 +473,6 @@ public sealed record HonuaPublishContentRequest
     [JsonPropertyName("sourcePackageId")]
     public string? SourcePackageId { get; init; }
 
-    // The server hashes this payload and does not store the raw document.
     [JsonPropertyName("contentPayload")]
     public string? ContentPayload { get; init; }
 
@@ -496,7 +495,7 @@ public sealed record HonuaPublishContentRequest
     public HonuaContentPublicationProvenanceRef[]? Provenance { get; init; }
 }
 
-public sealed record HonuaRepublishContentRequest
+public sealed partial record HonuaRepublishContentRequest
 {
     [JsonPropertyName("title")]
     public string? Title { get; init; }
@@ -507,7 +506,6 @@ public sealed record HonuaRepublishContentRequest
     [JsonPropertyName("sourcePackageId")]
     public string? SourcePackageId { get; init; }
 
-    // The server hashes this payload and does not store the raw document.
     [JsonPropertyName("contentPayload")]
     public string? ContentPayload { get; init; }
 

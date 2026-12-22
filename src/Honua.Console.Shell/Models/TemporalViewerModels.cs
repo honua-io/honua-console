@@ -136,7 +136,10 @@ public sealed record TemporalFeatureTimeline(
     string FeatureId,
     string SourceId,
     IReadOnlyList<TemporalRevision> Revisions,
-    TemporalBindingState? BindingState = null);
+    TemporalBindingState? BindingState = null)
+{
+    public bool HasMoreRevisions { get; init; }
+}
 
 public sealed record TemporalRevision(
     string RevisionId,

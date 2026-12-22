@@ -676,6 +676,10 @@
                 }
                 else
                 {
+                    @if (_timeline.HasMoreRevisions)
+                    {
+                        <p class="console-muted" data-timeline-partial>Only the first @_timeline.Revisions.Count revisions are shown. The server has more.</p>
+                    }
                     <ol class="operate-temporal-revisions" aria-label="Revisions">
                         @foreach (var revision in _timeline.Revisions)
                         {

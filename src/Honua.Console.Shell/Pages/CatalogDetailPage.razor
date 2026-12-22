@@ -73,7 +73,7 @@
                             <li>
                                 <strong>@version.Label</strong>
                                 <span>@version.CreatedBy</span>
-                                <small>@version.CreatedAt.ToLocalTime().ToString("MMM d, yyyy") · @version.VersionId</small>
+                                <small>@ConsoleTimestampFormatter.FormatKnownDate(version.CreatedAt) · @version.VersionId</small>
                             </li>
                         }
                     </ul>
@@ -218,7 +218,7 @@
                                                     <tr>
                                                         <th scope="row">@version.Label <small>@version.VersionId</small></th>
                                                         <td>@version.CreatedBy</td>
-                                                        <td>@version.CreatedAt.ToLocalTime().ToString("MMM d, yyyy")</td>
+                                                        <td>@ConsoleTimestampFormatter.FormatKnownDate(version.CreatedAt)</td>
                                                     </tr>
                                                 }
                                             </tbody>
@@ -273,7 +273,7 @@
                                             <dd>@string.Join(" · ", summary.Tags)</dd>
                                         }
                                         <dt>Modified</dt>
-                                        <dd>@summary.Modified.ToLocalTime().ToString("MMM d, yyyy")</dd>
+                                        <dd>@ConsoleTimestampFormatter.FormatKnownDate(summary.Modified)</dd>
                                     </dl>
                                 </div>
                             </article>

@@ -368,6 +368,12 @@ public sealed class HonuaServerPublishingWorkspaceDataSourceTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public Task<HonuaAdminEndpointResult<HonuaPublishedContent>> GetPublishedContentAsync(
+            string routeSlug,
+            string versionId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<HonuaAdminEndpointResult<HonuaContentPublicationDetail>> PublishAsync(
             HonuaPublishContentRequest request,
             CancellationToken cancellationToken = default)

@@ -49,6 +49,11 @@ public sealed record CatalogSearchResult(
 
     public bool HasMoreItems { get; init; }
 
+    // How many of the ServerTotal items were read before the tag filter.
+    public int ItemsRead { get; init; }
+
+    public int ServerTotal { get; init; }
+
     public bool Succeeded => Status == CatalogReadStatus.Allowed;
 
     public static CatalogSearchResult Failed(CatalogListRequest request, CatalogReadStatus status, string message) =>

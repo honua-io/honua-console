@@ -23,6 +23,7 @@ public partial class OperateAccessRolesPage
     private ConsoleConfirmDialog? _confirm;
     private IReadOnlyList<RbacAuditEntryView> _audit = [];
     private RbacCapabilityState? _auditIssue;
+    private bool _auditHasMore;
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
@@ -219,6 +220,7 @@ public partial class OperateAccessRolesPage
         var load = await RbacData.LoadAuditAsync(_environmentId!);
         if (!IsCurrent(generation) || request != _auditRequest || !_showAudit) return;
         _audit = load.Entries;
+        _auditHasMore = load.HasMoreEntries;
         _auditIssue = load.FirstIssue;
     }
 

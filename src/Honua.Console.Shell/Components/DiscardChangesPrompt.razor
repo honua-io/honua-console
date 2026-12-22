@@ -1,0 +1,24 @@
+<ConsoleConfirmDialog @ref="_dialog" />
+
+@code {
+    [Parameter, EditorRequired] public bool IsDirty { get; set; }
+    [Parameter, EditorRequired] public string Subject { get; set; } = string.Empty;
+
+    private ConsoleConfirmDialog? _dialog;
+
+    public Task RunAsync(EventCallback discardingAction)
+    {
+        if (!IsDirty)
+        {
+            return discardingAction.InvokeAsync();
+        }
+
+        _dialog!.Open(
+            "Discard unsaved changes?",
+            discardingAction.InvokeAsync,
+            $"Your unsaved {Subject} changes will be lost.",
+            "Discard changes",
+            "Keep editing");
+        return Task.CompletedTask;
+    }
+}
