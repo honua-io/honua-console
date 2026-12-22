@@ -8,26 +8,8 @@
 
 @if (StandalonePageChrome)
 {
-    @if (V4Enabled)
-    {
-        <ConsolePanel Title="Base styles" HeadingId="layer-base-styles">@CatalogContent</ConsolePanel>
-        <ConsolePanel Title="Layer overrides" HeadingId="layer-overrides">@OverrideContent</ConsolePanel>
-    }
-    else
-    {
-        <article class="console-panel">
-            <p class="console-kicker">Available base styles</p>
-            <h2>Server style list</h2>
-            @CatalogContent
-        </article>
-        <section class="console-section" aria-label="Layer style overrides">
-            <div class="console-page-heading">
-                <p class="console-kicker">Layer presentation</p>
-                <h2>Layer style overrides</h2>
-            </div>
-            @OverrideContent
-        </section>
-    }
+    <ConsolePanel Title="Base styles" HeadingId="layer-base-styles">@CatalogContent</ConsolePanel>
+    <ConsolePanel Title="Layer overrides" HeadingId="layer-overrides">@OverrideContent</ConsolePanel>
 }
 else
 {
@@ -74,14 +56,14 @@ else
     private RenderFragment OverrideContent => @<text>
         @if (_loading)
         {
-            <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="loading"
+            <ConsoleStateView HeadingLevel="@(StandalonePageChrome ? 3 : 2)" Kind="loading"
                               Kicker="Layer presentation"
                               Title="Loading layer overrides"
                               Message="Reading layer style and popup overrides from honua-server." />
         }
         else if (_overrides.BindingState is { } binding)
         {
-            <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="@LayerStyleBuilderHelpers.StateKind(binding.State)"
+            <ConsoleStateView HeadingLevel="@(StandalonePageChrome ? 3 : 2)" Kind="@LayerStyleBuilderHelpers.StateKind(binding.State)"
                               Kicker="@binding.State"
                               Title="@LayerStyleBuilderHelpers.StateTitle(binding.State)"
                               Message="@binding.Detail" />
@@ -103,7 +85,7 @@ else
                 var draft = DraftFor(layer);
                 var attrFields = AttributeFields;
                 var numFields = NumericFields;
-                <article class="@(StandalonePageChrome && !V4Enabled ? "console-panel" : "console-section") layer-style-layer" data-layer-style="@layer.LayerId">
+                <article class="console-section layer-style-layer" data-layer-style="@layer.LayerId">
                     <div class="console-panel-heading">
                         <div>
                             <p class="console-kicker">@layer.ServiceName</p>
@@ -140,7 +122,7 @@ else
 
             @if (_saveResult is { } result && result.BindingState is { } saveBinding)
             {
-                <ConsoleStateView HeadingLevel="@(StandalonePageChrome && V4Enabled ? 3 : 2)" Kind="@LayerStyleBuilderHelpers.StateKind(saveBinding.State)"
+                <ConsoleStateView HeadingLevel="@(StandalonePageChrome ? 3 : 2)" Kind="@LayerStyleBuilderHelpers.StateKind(saveBinding.State)"
                                   Kicker="@saveBinding.State"
                                   Title="@LayerStyleBuilderHelpers.SaveStateTitle(saveBinding.State)"
                                   Message="@saveBinding.Detail" />

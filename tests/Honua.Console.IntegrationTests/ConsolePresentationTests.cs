@@ -13,7 +13,7 @@ public sealed class ConsolePresentationTests
     [InlineData(null)]
     [InlineData(false)]
     [InlineData(true)]
-    public void LayoutOnlyEnablesV4StylesWhenTheSingleRolloutSwitchIsEnabled(bool? enabled)
+    public void LayoutAlwaysEnablesV4Styles(bool? enabled)
     {
         using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -30,7 +30,7 @@ public sealed class ConsolePresentationTests
 
         var page = context.Render<ConsoleLayout>();
 
-        Assert.Equal(enabled == true ? "true" : null, page.Find(".console-shell").GetAttribute("data-console-v4"));
+        Assert.Equal("true", page.Find(".console-shell").GetAttribute("data-console-v4"));
         Assert.Single(page.FindAll("#console-main"));
         Assert.Equal("#console-main", page.Find(".console-skip-link").GetAttribute("href"));
     }

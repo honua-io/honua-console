@@ -23,8 +23,6 @@ public partial class LayerStyleBuilderPanel : IDisposable
 
     [Parameter] public bool StandalonePageChrome { get; set; }
 
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private bool _loading = true;
     private bool _saving;
     private string? _loadedResourceId;

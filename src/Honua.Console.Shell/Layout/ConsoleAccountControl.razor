@@ -10,23 +10,16 @@
             @{
                 RenderFragment actions = @<text>
                     <span class="console-account-identity" title="@identity">@identity</span>
-                    <button type="button" class="@(V4Enabled ? "console-button console-button-secondary" : "console-button")" data-console-signout disabled="@_signingOut"
+                    <button type="button" class="console-button console-button-secondary" data-console-signout disabled="@_signingOut"
                             @onclick="() => SignOutAsync(authentication)">@(_signingOut ? "Signing out…" : "Sign out")</button>
                 </text>;
                 RenderFragment error = @<text>@if (_error is not null) { <span class="console-account-error" role="alert">@_error</span> }</text>;
             }
-            @if (V4Enabled)
-            {
-                <details class="console-account-menu" data-navigation-menu="Account">
-                    <summary class="console-account-avatar" aria-label="Account: @identity" title="@identity">@Initials(identity)</summary>
-                    <div class="console-account-items" role="group" aria-label="Account">@actions</div>
-                </details>
-                @error
-            }
-            else
-            {
-                <div class="console-account-control">@actions @error</div>
-            }
+            <details class="console-account-menu" data-navigation-menu="Account">
+                <summary class="console-account-avatar" aria-label="Account: @identity" title="@identity">@Initials(identity)</summary>
+                <div class="console-account-items" role="group" aria-label="Account">@actions</div>
+            </details>
+            @error
         </Authorized>
         <NotAuthorized>
             @if (!OnSignInPage)
@@ -41,7 +34,6 @@
 
 @code {
     private bool _signingOut;
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
 
     public static string Initials(string identity)
     {

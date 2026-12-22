@@ -425,26 +425,6 @@ public sealed class ResourceFirstPublishFlowTests
     }
 
     [Fact]
-    public void Flow_ExistingResourceReachesGoLiveWithTheRealApply()
-    {
-        using var ctx = NewContext();
-        var cut = RenderExistingResourceFlow(ctx, new ConsoleV4Options { Enabled = false });
-        Assert.Equal("Add data & publish", cut.Find("h1").TextContent);
-        AssertStepHeading(cut, "AddData", null);
-        ContinueFrom(cut, "AddData");
-        AssertStepHeading(cut, "Publish", "Choose how to expose this dataset");
-        ContinueFrom(cut, "Publish");
-        AssertStepHeading(cut, "Style", "Style this dataset");
-        ContinueFrom(cut, "Style");
-        AssertStepHeading(cut, "GoLive", "parcels → parcels");
-        Assert.Empty(cut.FindAll("[data-step-body='GoLive'] [role='region']"));
-
-        cut.Find("[data-go-live-apply]").Click();
-        Assert.Empty(cut.FindAll("[data-step-body='GoLive'] [role='region']"));
-        AssertRealApplyResults(cut);
-    }
-
-    [Fact]
     public void Flow_V4ExistingResourceReachesGoLiveWithTheRealApply()
     {
         using var ctx = NewContext();

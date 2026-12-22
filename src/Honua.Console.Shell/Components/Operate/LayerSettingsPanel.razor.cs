@@ -10,8 +10,6 @@ public partial class LayerSettingsPanel
 {
     private const string CustomOptionValue = "__custom__";
 
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-
     [Parameter, EditorRequired]
     public IReadOnlyList<OperateLayerExposure> Exposures { get; set; } = [];
 

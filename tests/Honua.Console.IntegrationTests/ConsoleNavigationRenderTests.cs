@@ -85,13 +85,13 @@ public sealed class ConsoleNavigationRenderTests
         await using var context = CreateContext(shellOptions: new HonuaConsoleShellOptions { CatalogAdminEnabled = true });
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var navigation = context.Render<ConsoleLayout>();
-        Assert.Equal(enabled ? 0 : 1, navigation.FindAll(".console-topbar-brand > span").Count);
+        Assert.Empty(navigation.FindAll(".console-topbar-brand > span"));
         Assert.Equal("Honua Console", navigation.Find(".console-topbar-brand strong").TextContent);
         Assert.Equal("/", navigation.Find(".console-topbar-brand").GetAttribute("href"));
         Assert.Equal("/environments", navigation.Find("[data-workspace-header-target]").GetAttribute("href"));
         Assert.Equal("/support", navigation.Find("[data-help-menu] [data-help-support]").GetAttribute("href"));
         Assert.Equal("console-conversation-drawer", navigation.Find("[data-conversation-toggle]").GetAttribute("aria-controls"));
-        Assert.Equal(enabled ? 2 : 0, navigation.FindAll(".console-help-link svg, .console-conversation-toggle svg").Count);
+        Assert.Equal(2, navigation.FindAll(".console-help-link svg, .console-conversation-toggle svg").Count);
         Assert.Equal(["Data", "Author", "Catalogs", "Operate", "Access", "Settings"],
             navigation.FindAll(".console-topnav [data-navigation-menu]").Select(element => element.GetAttribute("data-navigation-menu")));
         var heading = context.Render<ConsolePageHeading>(parameters => parameters.Add(component => component.Title, "Home"));
@@ -104,16 +104,8 @@ public sealed class ConsoleNavigationRenderTests
         Assert.Equal("button", theme.GetAttribute("type"));
         Assert.Equal("false", theme.GetAttribute("aria-pressed"));
         Assert.Equal("Switch to dark mode", theme.GetAttribute("aria-label"));
-        Assert.Equal(enabled ? "Conversation" : null, conversation.GetAttribute("aria-label"));
-        Assert.Equal(enabled ? "Help" : null, help.GetAttribute("aria-label"));
-        if (!enabled)
-        {
-            Assert.Equal("Conversation", conversation.TextContent.Trim());
-            Assert.Equal("Help", help.TextContent.Trim());
-            Assert.Empty(conversation.Children);
-            Assert.Empty(help.Children);
-            Assert.Equal("SUMMARY", help.TagName);
-        }
+        Assert.Equal("Conversation", conversation.GetAttribute("aria-label"));
+        Assert.Equal("Help", help.GetAttribute("aria-label"));
         var flag = enabled.ToString().ToLowerInvariant();
         CatalogAdminPreview.Capture($"navigation-v4-{flag}", $"<div class=\"console-shell\" data-console-v4=\"{flag}\">{navigation.Find(".console-topbar").OuterHtml}<main id=\"console-main\" class=\"console-main\" tabindex=\"-1\">{heading.Markup}<h2>Workspace</h2>{panel.Markup}</main></div>");
     }

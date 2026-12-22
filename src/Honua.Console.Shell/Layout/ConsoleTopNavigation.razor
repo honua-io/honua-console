@@ -4,11 +4,11 @@
 @implements IDisposable
 
 <header class="console-topbar">
-    <a class="console-topbar-brand" href="@Navigation.ToConsoleHref("/")">@if (!V4Enabled) { <span>H</span> }<strong>Honua Console</strong></a>
+    <a class="console-topbar-brand" href="@Navigation.ToConsoleHref("/")"><strong>Honua Console</strong></a>
     <button type="button" class="console-menu-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="console-primary" data-navigation-toggle>
-        <svg viewBox="0 0 24 24" width="@(V4Enabled ? 16 : 20)" height="@(V4Enabled ? 16 : 20)" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
     </button>
-    @if (V4Enabled && AuthenticationStateTask is not null)
+    @if (AuthenticationStateTask is not null)
     {
         <AuthorizeView>
             <Authorized>
@@ -32,43 +32,18 @@
             </details>
         }
     </nav>
-    @if (!V4Enabled)
-    {
-        <ConsoleAccountControl />
-    }
     <a class="console-environment-link" href="@Navigation.ToConsoleHref("/environments")" data-workspace-header-target
-       aria-label="@(V4Enabled && _environmentName is not null ? $"Environment: {_environmentName}. Choose an environment" : null)">@if (V4Enabled)
-       {
-           <span data-environment-name>@(_environmentName ?? "Choose an environment")</span>
-       }
-       else
-       {
-           <text>Choose an environment</text>
-       }</a>
+       aria-label="@(_environmentName is not null ? $"Environment: {_environmentName}. Choose an environment" : null)"><span data-environment-name>@(_environmentName ?? "Choose an environment")</span></a>
     <ConsoleThemeToggle />
     @if (ConversationEnabled)
     {
-        <button type="button" class="console-conversation-toggle" data-conversation-toggle aria-controls="console-conversation-drawer" aria-expanded="false" aria-label="@(V4Enabled ? "Conversation" : null)" title="@(V4Enabled ? "Conversation" : null)">
-            @if (V4Enabled)
-            {
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 2V11.5a10 10 0 0 1 20 0Z" /></svg>
-            }
-            else
-            {
-                <text>Conversation</text>
-            }
+        <button type="button" class="console-conversation-toggle" data-conversation-toggle aria-controls="console-conversation-drawer" aria-expanded="false" aria-label="Conversation" title="Conversation">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 2V11.5a10 10 0 0 1 20 0Z" /></svg>
         </button>
     }
     <details class="console-navigation-menu console-help-menu" data-navigation-menu="help" data-help-menu>
-        <summary class="console-help-link" aria-label="@(V4Enabled ? "Help" : null)" title="@(V4Enabled ? "Help" : null)">
-            @if (V4Enabled)
-            {
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3v1" /></svg>
-            }
-            else
-            {
-                <text>Help</text>
-            }
+        <summary class="console-help-link" aria-label="Help" title="Help">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3v1" /></svg>
         </summary>
         <div class="console-navigation-items" role="group" aria-label="Help">
             <a href="@ConsoleDocumentation.Home" target="_blank" rel="noopener noreferrer" data-help-documentation>Documentation</a>
@@ -76,21 +51,16 @@
             <small class="console-muted" data-help-version>Console @ConsoleDocumentation.ConsoleVersion</small>
         </div>
     </details>
-    @if (V4Enabled)
-    {
-        <ConsoleAccountControl />
-    }
+    <ConsoleAccountControl />
 </header>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private bool ConversationEnabled => Services.GetService<ConsoleConversationOptions>()?.Enabled ?? true;
     private string? _environmentName;
     private IConsoleEnvironmentProfileStore? _profiles;
 
     protected override Task OnInitializedAsync()
     {
-        if (!V4Enabled) return Task.CompletedTask;
         _profiles = Services.GetService<IConsoleEnvironmentProfileStore>();
         if (_profiles is null) return Task.CompletedTask;
         _profiles.ActiveProfileChanged += ActiveProfileChanged;

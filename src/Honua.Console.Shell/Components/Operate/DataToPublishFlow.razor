@@ -12,20 +12,9 @@
 @inject IServiceProvider ServiceProvider
 
 <section class="console-page data-publish-flow" data-data-publish-flow>
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Add data">
-            <p>Add data as a dataset, publish it through the protocols you choose, style it and go live.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-    <div class="console-page-heading">
-        <p class="console-kicker">Operate / Add data</p>
-        <h1>Add data &amp; publish</h1>
-        <p>One journey: add data → it becomes a dataset → publish it as the services/protocols you choose → style → live.</p>
-    </div>
-    }
+    <ConsolePageHeading Title="Add data">
+        <p>Add data as a dataset, publish it through the protocols you choose, style it and go live.</p>
+    </ConsolePageHeading>
 
     <div class="data-publish-flow__header">
         <ol class="data-publish-flow__rail" data-step-rail>
@@ -59,7 +48,7 @@
     @switch (_flow.Step)
     {
         case FlowStep.AddData:
-            @StepShell(FlowStep.AddData, new(null, null, "Choose data"), @<text>
+            @StepShell(FlowStep.AddData, new("Choose data"), @<text>
                 <AddDataIntake Connections="_connectionOptions"
                                ExistingResources="_resourceOptions"
                                SupportedExtensions="_supportedExtensions"
@@ -91,7 +80,7 @@
             break;
 
         case FlowStep.Publish:
-            @StepShell(FlowStep.Publish, new($"③ Publish \"{_flow.Resource.Name}\"", "Choose how to expose this dataset", $"Publish {_flow.Resource.Name}"), @<text>
+            @StepShell(FlowStep.Publish, new($"Publish {_flow.Resource.Name}"), @<text>
                 <PublishProtocolPicker Enabled="_flow.EnabledProtocols"
                                        EnabledChanged="OnProtocolsChanged"
                                        Current="_flow.ReviewedSettings.EnabledProtocols"
@@ -109,7 +98,7 @@
             break;
 
         case FlowStep.Style:
-            @StepShell(FlowStep.Style, new("④ Style", "Style this dataset", "Style this dataset"), @<text>
+            @StepShell(FlowStep.Style, new("Style this dataset"), @<text>
                 <p class="console-muted">Go live does not apply the style you pick here: honua-server has no operation that binds a catalog style to a layer. Pick a shared style to open it in the style editor, or skip this step.</p>
                 <div class="studio-field-grid">
                     <label class="studio-form-label">
@@ -149,21 +138,14 @@
     [Parameter] public string? InitialResource { get; set; }
     [Parameter] public string? InitialStep { get; set; }
 
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
     private bool ConversationEnabled => ServiceProvider.GetService<ConsoleConversationOptions>()?.Enabled ?? true;
 
-    private sealed record StepFrame(string? LegacyKicker, string? LegacyTitle, string V4Title);
+    private sealed record StepFrame(string V4Title);
 
     private RenderFragment StepShell(FlowStep step, StepFrame frame, RenderFragment body) =>
-        V4Enabled
-            ? @<div data-step-body="@step.ToString()">
-                  <ConsolePanel Title="@frame.V4Title" HeadingId="@($"data-flow-{step.ToString().ToLowerInvariant()}-heading")">@body</ConsolePanel>
-              </div>
-            : @<article class="console-panel" data-step-body="@step.ToString()">
-                  @if (frame.LegacyKicker is not null) { <p class="console-kicker">@frame.LegacyKicker</p> }
-                  @if (frame.LegacyTitle is not null) { <h2>@frame.LegacyTitle</h2> }
-                  @body
-              </article>;
+        @<div data-step-body="@step.ToString()">
+             <ConsolePanel Title="@frame.V4Title" HeadingId="@($"data-flow-{step.ToString().ToLowerInvariant()}-heading")">@body</ConsolePanel>
+         </div>;
 
     private readonly DataToPublishFlowState _flow = new();
 

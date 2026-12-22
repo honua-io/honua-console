@@ -4,22 +4,10 @@
 @using Honua.Console.Shell.Services
 @inject IServiceConfigurationOperation ServiceConfiguration
 @inject IConsoleNotificationService Notifications
-@inject IServiceProvider ServiceProvider
 
-@if (V4Enabled)
-{
-    <div data-step-body="GoLive">
-        <ConsolePanel Title="@($"Go live: {Flow.Resource.Name} → {Flow.TargetService}")" HeadingId="data-flow-golive-heading">@Body</ConsolePanel>
-    </div>
-}
-else
-{
-    <article class="console-panel" data-step-body="GoLive">
-        <p class="console-kicker">⑤ Go live — review &amp; approve</p>
-        <h2>@Flow.Resource.Name → @Flow.TargetService</h2>
-        @Body
-    </article>
-}
+<div data-step-body="GoLive">
+    <ConsolePanel Title="@($"Go live: {Flow.Resource.Name} → {Flow.TargetService}")" HeadingId="data-flow-golive-heading">@Body</ConsolePanel>
+</div>
 
 @code {
     private RenderFragment Body => @<text>
@@ -123,11 +111,9 @@ else
 
     private static RenderFragment DetailCell(GoLiveStepResult result) => @<td>@result.Detail</td>;
 
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-
-    // v4 tables scroll inside a labelled region at narrow widths; legacy tables keep their markup.
-    private RenderFragment Table(string label, RenderFragment table) =>
-        V4Enabled ? @<ConsoleTableRegion Label="@label">@table</ConsoleTableRegion> : table;
+    // Tables scroll inside a labelled region at narrow widths.
+    private static RenderFragment Table(string label, RenderFragment table) =>
+        @<ConsoleTableRegion Label="@label">@table</ConsoleTableRegion>;
 
     [Parameter] public EventCallback OnBack { get; set; }
 
