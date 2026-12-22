@@ -6,28 +6,16 @@
 @inject IConsoleConnectionCreateOperation ConnectionCreate
 @inject IOperateTransitionDataSource OperateData
 @inject NavigationManager Nav
-@inject IServiceProvider Services
 
 <ConsoleAgentContext Context="@AgentContext" />
 
 <UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have an unsaved connection. Leave this page and discard it?" />
 
 <section class="console-page" data-connection-new-page>
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Add connection">
-            <ChildContent><p>@Intro</p></ChildContent>
-            <Actions><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref("/operate/connections")">All connections</a></Actions>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operate / Connections</p>
-            <h1>Add Connection</h1>
-            <p>@Intro</p>
-        </div>
-    }
+    <ConsolePageHeading Title="Add connection">
+        <ChildContent><p>@Intro</p></ChildContent>
+        <Actions><a class="console-button-link console-button-secondary" href="@Nav.ToConsoleHref("/operate/connections")">All connections</a></Actions>
+    </ConsolePageHeading>
 
     <div class="console-provider-chooser" role="group" aria-label="Choose connection provider" data-provider-chooser>
         @foreach (var provider in Providers)
@@ -53,22 +41,8 @@
         </a>
     </div>
 
-    @if (V4Enabled)
-    {
-        <ConsolePanel Title="Connection details" HeadingId="new-connection-details">@ConnectionForm</ConsolePanel>
-        <ConsolePanel Title="Test and datasets" HeadingId="new-connection-next">@NextSteps</ConsolePanel>
-    }
-    else
-    {
-        <article class="console-panel">@ConnectionForm</article>
-        <div class="console-panel-grid">
-            <article class="console-panel">
-                <p class="console-kicker">What happens next</p>
-                <h2>Test and datasets</h2>
-                @NextSteps
-            </article>
-        </div>
-    }
+    <ConsolePanel Title="Connection details" HeadingId="new-connection-details">@ConnectionForm</ConsolePanel>
+    <ConsolePanel Title="Test and datasets" HeadingId="new-connection-next">@NextSteps</ConsolePanel>
 </section>
 
 @code {
@@ -76,7 +50,6 @@
     public string? InitialProvider { get; set; }
 
     private const string Intro = "Connect a spatial database or cloud bucket so you can browse tables and publish map & feature services. Passwords are encrypted server-side and never displayed again.";
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     // Positions in DraftValues and _baseline; keep both arrays in this order.
     private const int ProviderField = 1;
     private const int PortField = 4;

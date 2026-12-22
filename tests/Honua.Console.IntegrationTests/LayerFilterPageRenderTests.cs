@@ -50,46 +50,41 @@ public sealed class LayerFilterPageRenderTests
         Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Filter_SavePreservesNewerDraftAndPublishesCountsOnly(bool enabled)
+    [Fact]
+    public async Task Filter_SavePreservesNewerDraftAndPublishesCountsOnly()
     {
         using var ctx = new BunitContext();
         ctx.AddConsoleNotifications();
         var registry = new ConsoleAgentContextRegistry();
         var filter = new FilterOperation();
         ctx.Services.AddSingleton(registry);
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<Microsoft.AspNetCore.Components.NavigationManager>(new MountedNavigationManager("/console/"));
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(FixedServicesDataSource.WithLayer(
             new OperateServiceLayer(1, "Parcels", "polygon", ResourceId, "parcels")));
         ctx.Services.AddSingleton<IConsoleLayerFilterOperation>(filter);
         var page = ctx.Render<OperateLayerFilterPage>(p => p.Add(x => x.ResourceId, ResourceId));
         page.WaitForAssertion(() => page.Find("[data-filter-save]"));
-        Assert.Equal(enabled, page.FindAll(".console-page-heading-v4").Count == 1);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Equal("/console/operate/layers/conn-1-layer-1", page.Find("[data-layer-detail-link]").GetAttribute("href"));
-        if (enabled)
-        {
-            Assert.Equal(ResourceId, Assert.Single(registry.Current.Selection).ResourceId);
-            Assert.Equal("1", Assert.Single(registry.Current.Entities).Id);
-        }
-        if (enabled) CatalogAdminPreview.Capture("data-layer-filter", page.Markup);
+        Assert.Equal(ResourceId, Assert.Single(registry.Current.Selection).ResourceId);
+        Assert.Equal("1", Assert.Single(registry.Current.Entities).Id);
+        CatalogAdminPreview.Capture("data-layer-filter", page.Markup);
         page.Find("[data-filter-expression]").Input("private_field = 1");
-        Assert.Equal(enabled ? 1 : 0, registry.Current.Unsaved.ChangedFieldCount);
+        Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
         Assert.DoesNotContain("private_field", System.Text.Json.JsonSerializer.Serialize(registry.Current));
         page.Render(p => p.Add(x => x.ResourceId, ResourceId));
         Assert.Equal("private_field = 1", page.Find("[data-filter-expression]").GetAttribute("value"));
         page.Find("[data-filter-save]").Click();
-        Assert.Equal(enabled ? 1 : 0, registry.Current.Unsaved.PendingOperationCount);
+        Assert.Equal(1, registry.Current.Unsaved.PendingOperationCount);
         page.Find("[data-filter-expression]").Input("private_field = 2");
         await page.InvokeAsync(() => filter.Completion.SetResult(new() { Succeeded = true, State = "Saved" }));
         page.WaitForAssertion(() => Assert.False(page.Find("[data-filter-save]").HasAttribute("disabled")));
         page.WaitForAssertion(() => Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount));
         Assert.Equal("private_field = 1", filter.SavedExpression);
         Assert.Equal("private_field = 2", page.Find("[data-filter-expression]").GetAttribute("value"));
-        Assert.Equal(enabled ? 1 : 0, registry.Current.Unsaved.ChangedFieldCount);
-        if (enabled) CatalogAdminPreview.Capture("data-layer-filter-saved", page.Markup);
+        Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
+        CatalogAdminPreview.Capture("data-layer-filter-saved", page.Markup);
     }
 
     [Theory]

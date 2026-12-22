@@ -1,36 +1,16 @@
-@inject NavigationManager ConsoleNavigation
 @page "/operate/services"
 @inject IOperateTransitionDataSource OperateData
-@inject IServiceProvider Services
 
 <ConsoleAgentContext Context="@AgentContext" />
 
 <section class="console-page">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Services">
-            <p>Browse services and open their protocol and access settings.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operate / Services</p>
-            <h1>Services</h1>
-            <p>Browse services and open their protocol and access settings.</p>
-        </div>
-    }
+    <ConsolePageHeading Title="Services">
+        <p>Browse services and open their protocol and access settings.</p>
+    </ConsolePageHeading>
 
-    @if (V4Enabled)
-    {
-        <ConsolePanel Title="Services" HeadingId="services-list-heading">
-            @ServiceList
-        </ConsolePanel>
-    }
-    else
-    {
+    <ConsolePanel Title="Services" HeadingId="services-list-heading">
         @ServiceList
-    }
+    </ConsolePanel>
     <Honua.Console.Shell.Components.Operate.FolderManagement OnSaved="LoadAsync" UnsavedChanged="@(summary => _folderUnsaved = summary)" SelectionChanged="@(entity => _selectedFolder = entity)" />
 </section>
 
@@ -47,8 +27,6 @@
 
     private static ConsoleAgentEntity ServiceEntity(OperateServiceDetail service) => ConsoleAgentEntity.ForService(service.Name);
 
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private RenderFragment ServiceList => @<text>
 
     @if (_loading)
@@ -59,7 +37,7 @@
 
     @if (_services.Count > 0)
     {
-        <ConsoleTableRegion Class="console-table-wrap" Label="@(V4Enabled ? "Service inventory" : "Services")">
+        <ConsoleTableRegion Class="console-table-wrap" Label="Service inventory">
             <table class="console-table">
                 <thead>
                     <tr>
@@ -74,25 +52,11 @@
                     {
                         <tr>
                             <td>
-                                @if (V4Enabled)
-                                {
-                                    <ConsoleNameIdentifier Name="@service.DisplayName" Identifier="@service.Name"
-                                                           Href="@ConsoleAgentRoutes.ForEntity(ServiceEntity(service))" />
-                                }
-                                else
-                                {
-                                    <a href="@ConsoleNavigation.ToConsoleLinkHref($"/operate/services/{Uri.EscapeDataString(service.Name)}/settings")">@service.DisplayName</a>
-                                }
+                                <ConsoleNameIdentifier Name="@service.DisplayName" Identifier="@service.Name"
+                                                       Href="@ConsoleAgentRoutes.ForEntity(ServiceEntity(service))" />
                             </td>
                             <td>
-                                @if (V4Enabled)
-                                {
-                                    <ConsoleProtocolList Protocols="@service.Protocols" />
-                                }
-                                else
-                                {
-                                    @service.ServiceType
-                                }
+                                <ConsoleProtocolList Protocols="@service.Protocols" />
                             </td>
                             <td>@if (_states.Count > 0) { <span>Unknown</span> } else if (!service.IsLayerService) { <span class="console-muted" data-service-kind="@service.ServiceCategory.ToString().ToLowerInvariant()">@ConsoleServiceKind.InventoryLabel(service.ServiceCategory)</span> } else { @service.LayerCount }</td>
                             <td>@service.RuntimeStatus</td>

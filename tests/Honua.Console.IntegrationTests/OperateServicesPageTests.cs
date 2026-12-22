@@ -9,12 +9,10 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class OperateServicesPageTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ServicesPage_WithServices_RendersListAndEscapedSettingsLinks(bool enabled)
+    [Fact]
+    public void ServicesPage_WithServices_RendersListAndEscapedSettingsLinks()
     {
-        using var context = CreateContext(enabled);
+        using var context = CreateContext(true);
         OperateServiceDetail service = new("roads/public", "Public roads", "WMS, WFS", "Ready", "", [], [], []);
         context.Services.AddSingleton<IOperateTransitionDataSource>(
             new FixedServicesDataSource(service));
@@ -22,24 +20,23 @@ public sealed class OperateServicesPageTests
         var page = context.Render<OperateServicesPage>();
 
         var registry = context.Services.GetRequiredService<ConsoleAgentContextRegistry>();
-        Assert.Equal(enabled ? "/operate/services" : "/", registry.Current.Route);
+        Assert.Equal("/operate/services", registry.Current.Route);
         Assert.Empty(registry.Current.Entities);
         Assert.Empty(registry.Current.Selection);
         var serviceTarget = new ConsoleAgentEntity { Kind = ConsoleAgentEntityKind.Service, Id = service.Name, ServiceName = service.Name };
         Assert.Single(page.FindAll($"a[href='{ConsoleAgentRoutes.ForEntity(serviceTarget)}']"));
         Assert.Equal("Services", page.Find("h1").TextContent);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-panel[aria-labelledby='services-list-heading']").Count);
-        Assert.Equal(enabled ? 0 : 1, page.FindAll(".console-page > .console-page-heading .console-kicker").Count);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Single(page.FindAll(".console-panel[aria-labelledby='services-list-heading']"));
+        Assert.Empty(page.FindAll(".console-page > .console-page-heading .console-kicker"));
         Assert.Equal("Public roads", page.Find("a[href='/operate/services/roads%2Fpublic/settings']").TextContent);
-        Assert.Equal(enabled ? "roads/public" : null, page.FindAll(".console-name-identifier-id").SingleOrDefault()?.TextContent);
-        Assert.Equal(enabled ? ["WMS", "WFS"] : [], page.FindAll(".console-protocol-list li").Select(item => item.TextContent));
-        Assert.Equal(enabled ? "Service inventory" : "Services", page.Find(".console-table-wrap").GetAttribute("aria-label"));
+        Assert.Equal("roads/public", page.FindAll(".console-name-identifier-id").SingleOrDefault()?.TextContent);
+        Assert.Equal(["WMS", "WFS"], page.FindAll(".console-protocol-list li").Select(item => item.TextContent));
+        Assert.Equal("Service inventory", page.Find(".console-table-wrap").GetAttribute("aria-label"));
         Assert.Equal("0", page.FindAll("tbody td")[2].TextContent);
         Assert.Equal("Ready", page.FindAll("tbody td")[3].TextContent);
         Assert.Empty(page.FindAll("[data-resource-tree], [data-connection-notice]"));
-        if (enabled) CatalogAdminPreview.Capture("data-services", page.Markup);
-        else Assert.Equal(["Public roads", "WMS, WFS", "0", "Ready"], page.FindAll("tbody td").Select(cell => cell.TextContent.Trim()));
+        CatalogAdminPreview.Capture("data-services", page.Markup);
     }
 
     [Theory]

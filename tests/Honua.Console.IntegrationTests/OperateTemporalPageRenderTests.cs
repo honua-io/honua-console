@@ -12,7 +12,6 @@ public sealed partial class OperateTemporalPageRenderTests
     // ---- AC #1: unsupported / unbound temporal sources render a capability explanation, not an empty viewer.
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public async Task TemporalViewer_PreviousDiffCompletionDoesNotUnlockCurrentSource(bool enabled)
     {
@@ -44,7 +43,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_SourceChangeClosesRollbackConfirmation(bool enabled)
     {
@@ -68,7 +66,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public async Task Temporal_SelectingReplicaClearsPreviousConflictsBeforeReviewCompletes(bool enabled)
     {
@@ -92,7 +89,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_WhenBindingMissing_RendersCapabilityExplanationNotEmptyViewer(bool enabled)
     {
@@ -123,7 +119,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_MergedBuildPage_RendersMissingBindingThroughRealDi(bool enabled)
     {
@@ -147,7 +142,6 @@ public sealed partial class OperateTemporalPageRenderTests
     // ---- Bound source: full surface renders the server-declared capability and is inspectable.
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_WhenSourcesBound_RendersServerDeclaredCapabilityModes(bool enabled)
     {
@@ -164,7 +158,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_InspectSource_ShowsCheckpointsAndRetentionWarning_WhenNoPolicy(bool enabled)
     {
@@ -190,7 +183,6 @@ public sealed partial class OperateTemporalPageRenderTests
     //      and AI advisory strip must be present in the rendered structure, not just the data.
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_InspectSource_RendersAsOfHeaderAndScrubberAxis(bool enabled)
     {
@@ -223,7 +215,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ScrubberTick_SelectsAsOfCheckpoint(bool enabled)
     {
@@ -245,7 +236,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_InvertedDiffSelection_ShowsOrderError_AndGatesCompare(bool enabled)
     {
@@ -276,7 +266,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ComputeDiff_RendersNowVersusAsOfSplit(bool enabled)
     {
@@ -304,7 +293,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ComputeDiff_RendersAsOfAndNowMapPanes(bool enabled)
     {
@@ -341,7 +329,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ReviewReplica_RendersBaseMapInBaseColumn(bool enabled)
     {
@@ -363,7 +350,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ReplicaQueue_RendersStatusBadgesAndAutoResolutionRules(bool enabled)
     {
@@ -387,7 +373,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ReviewReplica_RendersThreeWayColumnsAndAdvisoryStrip(bool enabled)
     {
@@ -412,7 +397,6 @@ public sealed partial class OperateTemporalPageRenderTests
     // ---- RBAC / capability denials surface explanations, never fabricated data.
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_HistoryReadForbidden_RendersForbiddenExplanation(bool enabled)
     {
@@ -429,7 +413,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_NoTemporalSupport_RendersUnsupportedExplanation(bool enabled)
     {
@@ -447,7 +430,6 @@ public sealed partial class OperateTemporalPageRenderTests
     // ---- Diff (now-vs-as-of) renders counts on success and the blocked state on a binding failure.
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ComputeDiff_RendersSummaryCounts(bool enabled)
     {
@@ -480,7 +462,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ComputeDiff_WhenBlocked_RendersBindingExplanationNotCounts(bool enabled)
     {
@@ -506,7 +487,6 @@ public sealed partial class OperateTemporalPageRenderTests
     // ---- AC #2: rollback creates a governed job + result checkpoint, never erasing history.
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_Rollback_PlanThenExecute_ProducesGovernedJobAndCheckpoint(bool enabled)
     {
@@ -550,7 +530,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_Rollback_WhenPlanBlocked_RendersExplanationNotPlan(bool enabled)
     {
@@ -577,7 +556,6 @@ public sealed partial class OperateTemporalPageRenderTests
     // ---- Disconnected replica conflict queue + base/client/server review.
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ReplicaConflictQueue_RendersOwnerDeviceGenAndStatus(bool enabled)
     {
@@ -600,7 +578,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ReviewReplica_ShowsBaseClientServerAndConflictMarkers(bool enabled)
     {
@@ -625,7 +602,6 @@ public sealed partial class OperateTemporalPageRenderTests
     // ---- AC #3: conflict resolution writes audit evidence + a committed change set.
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ResolveConflict_WritesAuditEvidenceAndCommittedChangeSet(bool enabled)
     {
@@ -658,7 +634,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_ResolveConflict_WhenBlocked_RendersExplanationNotSuccess(bool enabled)
     {
@@ -680,7 +655,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public async Task TemporalViewer_AgentContext_TracksReviewSelectionAndClearsOnDisposal(bool enabled)
     {
@@ -717,7 +691,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_AgentContext_ClearsRollbackScopeWhenChangingSource(bool enabled)
     {
@@ -749,7 +722,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_DeepLink_SelectsSourceAndCheckpointThenClearsUnknownSource(bool enabled)
     {
@@ -787,7 +759,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void TemporalViewer_OverlappingSourceLoadsKeepLatestSelection(bool manualSelection)
     {
@@ -823,8 +794,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
     public void TemporalViewer_UnchangedQueryPreservesManualCheckpointAndRollbackScope(bool enabled, bool sourceQuery)
@@ -858,7 +827,6 @@ public sealed partial class OperateTemporalPageRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public async Task Temporal_DisposedDuringResolutionDoesNotRefreshReview(bool enabled)
     {

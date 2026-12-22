@@ -4,7 +4,6 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @using Honua.Console.Shell.Validation
-@inject IServiceProvider Services
 @inject ITemporalCapabilityClient TemporalData
 @inject IConsoleCapabilityManifest Capabilities
 @inject IConsoleNotificationService Notifications
@@ -15,20 +14,9 @@
                        Title="Temporal is not available in this release"
                        Message="Temporal 'git over data' — as-of, diff, governed rollback, and feature history — is a capability-gated depth feature. It is not advertised by the connected environment for this release and lights up here once enabled for your account.">
 <section class="console-page operate-temporal" data-temporal-viewer="capability-gate">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Temporal">
-            <p class="console-page-intro">Inspect layer history, compare checkpoints, and review governed rollback and sync conflicts.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-    <div class="console-page-heading">
-        <p class="console-kicker">Operator workflow</p>
-        <h1>Temporal viewer</h1>
-        <p>Inspect temporal data history, compare a now-vs-as-of state, plan governed rollbacks, and review disconnected replica sync conflicts. Temporal capability is server-owned: each source declares which modes it supports, and unsupported sources show a capability explanation rather than an empty viewer.</p>
-    </div>
-    }
+    <ConsolePageHeading Title="Temporal">
+        <p class="console-page-intro">Inspect layer history, compare checkpoints, and review governed rollback and sync conflicts.</p>
+    </ConsolePageHeading>
     <ServiceTimeInfoSetter />
 
     @if (_loading)
@@ -77,32 +65,17 @@
         }
         else
         {
-            @if (V4Enabled)
-            {
-                <ConsolePanel Title="Sources" HeadingId="temporal-sources-heading">
-                    <ConsoleMetricTile Label="Temporal sources" Value="@_workspace.Sources.Count" />
-                    @RenderSources()
-                </ConsolePanel>
-            }
-            else
-            {
-                <section class="console-section" aria-label="Temporal sources">@RenderSources()</section>
-            }
+            <ConsolePanel Title="Sources" HeadingId="temporal-sources-heading">
+                <ConsoleMetricTile Label="Temporal sources" Value="@_workspace.Sources.Count" />
+                @RenderSources()
+            </ConsolePanel>
 
             @if (_selectedSource is not null)
             {
                 <section class="console-section operate-temporal-detail" aria-label="Temporal detail" data-temporal-detail="@_selectedSource.SourceId">
                     <div class="operate-temporal-header">
                         <div class="operate-temporal-header-title">
-                            @if (!V4Enabled)
-                            {
-                                <span class="operate-temporal-source-glyph" aria-hidden="true">◇</span>
-                            }
                             <div>
-                                @if (!V4Enabled)
-                                {
-                                    <p class="console-kicker">@_selectedSource.ResourceId</p>
-                                }
                                 <h2>@_selectedSource.ResourceId · as-of</h2>
                             </div>
                             <span class="console-status console-state-success operate-temporal-cap-badge">@DescribeMode(_selectedSource.Mode)</span>
@@ -166,7 +139,6 @@
     private int _replicaReviewGeneration;
     private Task _sourceLoadTask = Task.CompletedTask;
 
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private RenderFragment RenderSources() => __builder =>
     {
                 <ConsoleTableRegion Class="console-table-wrap" Label="Layer history capabilities">
@@ -180,7 +152,7 @@
                                 <th scope="col">Rollback</th>
                                 <th scope="col">Conflict review</th>
                                 <th scope="col">Retention</th>
-                                <th scope="col">@(V4Enabled ? "Actions" : null)</th>
+                                <th scope="col">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -351,7 +323,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!V4Enabled || _loading || _bindingState is not null) return;
+        if (_loading || _bindingState is not null) return;
         if (_queryApplied && string.Equals(_appliedSourceId, SourceId, StringComparison.Ordinal)
             && string.Equals(_appliedCheckpointId, CheckpointId, StringComparison.Ordinal)) return;
         _queryApplied = true;
@@ -462,7 +434,7 @@
         _featureIdInput = string.Empty;
         _timeline = null;
         _timelineBinding = null;
-        if (V4Enabled) _rollbackScope = TemporalRollbackScope.ChangeSet;
+        _rollbackScope = TemporalRollbackScope.ChangeSet;
         _rollbackPlan = null;
         _rollbackOperation = null;
         _rollbackBinding = null;
@@ -478,28 +450,14 @@
 
     private RenderFragment RenderTimeline() => __builder =>
     {
-        if (V4Enabled)
-        {
-            <div class="console-section operate-temporal-checkpoints" aria-label="Dataset timeline" data-temporal-region="timeline">
-                <ConsolePanel Title="Time scrubber" HeadingId="temporal-timeline-heading">@RenderTimelineContent()</ConsolePanel>
-            </div>
-        }
-        else
-        {
-        <article class="console-panel operate-temporal-checkpoints" aria-label="Dataset timeline" data-temporal-region="timeline">@RenderTimelineContent()</article>
-        }
+        <div class="console-section operate-temporal-checkpoints" aria-label="Dataset timeline" data-temporal-region="timeline">
+            <ConsolePanel Title="Time scrubber" HeadingId="temporal-timeline-heading">@RenderTimelineContent()</ConsolePanel>
+        </div>
     };
 
     private RenderFragment RenderTimelineContent() => __builder =>
     {
-            <div class="@(V4Enabled ? null : "console-panel-heading")">
-                @if (!V4Enabled)
-                {
-                <div>
-                    <p class="console-kicker">As-of time</p>
-                    <h2>Time scrubber</h2>
-                </div>
-                }
+            <div>
                 @if (_checkpoints.Count > 0)
                 {
                     <span class="console-muted operate-temporal-asof-readout">As-of @(_selectedCheckpoint?.Label ?? _checkpoints[^1].Label)</span>
@@ -572,29 +530,13 @@
             return;
         }
 
-        if (V4Enabled)
-        {
-            <div class="console-section operate-temporal-diff" aria-label="Now versus as-of comparison" data-temporal-region="diff">
-                <ConsolePanel Title="Change comparison" HeadingId="temporal-diff-heading">@RenderDiffContent()</ConsolePanel>
-            </div>
-        }
-        else
-        {
-        <article class="console-panel operate-temporal-diff" aria-label="Now versus as-of comparison" data-temporal-region="diff">@RenderDiffContent()</article>
-        }
+        <div class="console-section operate-temporal-diff" aria-label="Now versus as-of comparison" data-temporal-region="diff">
+            <ConsolePanel Title="Change comparison" HeadingId="temporal-diff-heading">@RenderDiffContent()</ConsolePanel>
+        </div>
     };
 
     private RenderFragment RenderDiffContent() => __builder =>
     {
-            <div class="@(V4Enabled ? null : "console-panel-heading")">
-                @if (!V4Enabled)
-                {
-                <div>
-                    <p class="console-kicker">Now vs as-of</p>
-                    <h2>Diff Summary</h2>
-                </div>
-                }
-            </div>
             @if (_checkpoints.Count >= 2)
             {
                 <div class="operate-temporal-diff-controls">
@@ -705,29 +647,13 @@
             return;
         }
 
-        if (V4Enabled)
-        {
-            <div class="console-section operate-temporal-feature" aria-label="Feature timeline">
-                <ConsolePanel Title="Revision history" HeadingId="temporal-feature-heading">@RenderFeatureTimelineContent()</ConsolePanel>
-            </div>
-        }
-        else
-        {
-        <article class="console-panel operate-temporal-feature" aria-label="Feature timeline">@RenderFeatureTimelineContent()</article>
-        }
+        <div class="console-section operate-temporal-feature" aria-label="Feature timeline">
+            <ConsolePanel Title="Revision history" HeadingId="temporal-feature-heading">@RenderFeatureTimelineContent()</ConsolePanel>
+        </div>
     };
 
     private RenderFragment RenderFeatureTimelineContent() => __builder =>
     {
-            <div class="@(V4Enabled ? null : "console-panel-heading")">
-                @if (!V4Enabled)
-                {
-                <div>
-                    <p class="console-kicker">Feature timeline</p>
-                    <h2>Revision History</h2>
-                </div>
-                }
-            </div>
             <div class="operate-temporal-feature-controls">
                 <label>
                     <span>Feature id</span>
@@ -773,29 +699,13 @@
             return;
         }
 
-        if (V4Enabled)
-        {
-            <div class="console-section operate-temporal-rollback" aria-label="Rollback review">
-                <ConsolePanel Title="Rollback review" HeadingId="temporal-rollback-heading">@RenderRollbackContent()</ConsolePanel>
-            </div>
-        }
-        else
-        {
-        <article class="console-panel operate-temporal-rollback" aria-label="Rollback review">@RenderRollbackContent()</article>
-        }
+        <div class="console-section operate-temporal-rollback" aria-label="Rollback review">
+            <ConsolePanel Title="Rollback review" HeadingId="temporal-rollback-heading">@RenderRollbackContent()</ConsolePanel>
+        </div>
     };
 
     private RenderFragment RenderRollbackContent() => __builder =>
     {
-            <div class="@(V4Enabled ? null : "console-panel-heading")">
-                @if (!V4Enabled)
-                {
-                <div>
-                    <p class="console-kicker">Rollback review</p>
-                    <h2>Governed Rollback</h2>
-                </div>
-                }
-            </div>
             <p class="console-muted">Rollback creates a new corrective operation and a new checkpoint. It never erases immutable history.</p>
             <div class="operate-temporal-rollback-controls">
                 <label>
@@ -861,28 +771,14 @@
             return;
         }
 
-        if (V4Enabled)
-        {
-            <div class="console-section operate-temporal-conflicts" aria-label="Replica conflict queue" data-temporal-region="sync-conflicts">
-                <ConsolePanel Title="Replica conflict queue" HeadingId="temporal-conflicts-heading">@RenderConflictReviewContent()</ConsolePanel>
-            </div>
-        }
-        else
-        {
-        <article class="console-panel operate-temporal-conflicts" aria-label="Replica conflict queue" data-temporal-region="sync-conflicts">@RenderConflictReviewContent()</article>
-        }
+        <div class="console-section operate-temporal-conflicts" aria-label="Replica conflict queue" data-temporal-region="sync-conflicts">
+            <ConsolePanel Title="Replica conflict queue" HeadingId="temporal-conflicts-heading">@RenderConflictReviewContent()</ConsolePanel>
+        </div>
     };
 
     private RenderFragment RenderConflictReviewContent() => __builder =>
     {
-            <div class="@(V4Enabled ? null : "console-panel-heading")">
-                @if (!V4Enabled)
-                {
-                <div>
-                    <p class="console-kicker">Disconnected sync</p>
-                    <h2>Replica Conflict Queue</h2>
-                </div>
-                }
+            <div>
                 @if (_replicaBinding is null && _replicas.Count > 0)
                 {
                     <span class="console-muted">@_replicas.Count(r => r.PendingConflictCount > 0) replicas with conflicts · @_replicas.Sum(r => r.PendingConflictCount) rows</span>
@@ -902,7 +798,7 @@
                 <ConsoleTableRegion Label="Replicas">
                     <table class="console-table" aria-label="Replicas">
                         <thead>
-                            <tr><th scope="col">Replica</th><th scope="col">Owner</th><th scope="col">Device</th><th scope="col">Base checkpoint</th><th scope="col">Sync gen</th><th scope="col">Status</th><th scope="col">Needs review</th><th scope="col">@(V4Enabled ? "Actions" : null)</th></tr>
+                            <tr><th scope="col">Replica</th><th scope="col">Owner</th><th scope="col">Device</th><th scope="col">Base checkpoint</th><th scope="col">Sync gen</th><th scope="col">Status</th><th scope="col">Needs review</th><th scope="col">Actions</th></tr>
                         </thead>
                         <tbody>
                             @foreach (var replica in _replicas)

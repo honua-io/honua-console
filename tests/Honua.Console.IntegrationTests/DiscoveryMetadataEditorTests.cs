@@ -191,7 +191,6 @@ public sealed class DiscoveryMetadataEditorTests
         var page = context.Render<OperateLayerDetailPage>(parameters => parameters.Add(layer => layer.ResourceId, "connection-layer-42"));
         page.WaitForAssertion(() => Assert.Equal(DiscoveryMetadataAddress.ForLayer(42), client.LastAddress));
         Assert.Contains("shared dataset metadata", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Console layer reference", page.Markup, StringComparison.Ordinal);
         Assert.Contains("canonical-roads", page.Find("[data-discovery-resource]").TextContent, StringComparison.Ordinal);
         Assert.Contains("transport / 7", page.Find("[data-discovery-impact]").TextContent, StringComparison.Ordinal);
     }
@@ -201,6 +200,7 @@ public sealed class DiscoveryMetadataEditorTests
     {
         using var context = new BunitContext();
         context.AddConsoleNotifications();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         var client = new MetadataClient();
         context.Services.AddSingleton<IHonuaDiscoveryMetadataClient>(client);
         var service = new OperateServiceDetail("svc", "Service", "FeatureServer", "running", "server", [],

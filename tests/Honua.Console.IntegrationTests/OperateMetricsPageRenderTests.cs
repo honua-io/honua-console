@@ -66,26 +66,23 @@ public sealed class OperateMetricsPageRenderTests
         ("health-heading", "Dependency health checks", "Dependency Health Checks"),
     ];
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public void Metrics_PresentationKeepsEverySectionAndBar(ConsolePresentationMode presentation)
+    [Fact]
+    public void Metrics_PresentationKeepsEverySectionAndBar()
     {
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IOperateMetricsDataSource>(new StubMetricsDataSource { Snapshot = BuildLiveSnapshot() });
 
         var page = ctx.Render<OperateMetricsPage>();
 
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("#health table.operate-table tbody tr").Count), TimeSpan.FromSeconds(5));
-        var v4 = presentation == ConsolePresentationMode.V4;
-        Assert.Equal(v4 ? "Server metrics" : "Operate Metrics", Assert.Single(page.FindAll("h1")).TextContent);
-        Assert.Equal(v4 ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(v4 ? 1 : 0, page.FindAll(".console-monitoring-v4.console-metrics-v4").Count);
-        Assert.Equal(v4, page.Markup.Contains("operate-monitoring-v4.css", StringComparison.Ordinal));
-        foreach (var (id, v4Text, legacyText) in SectionHeadings)
+        Assert.Equal("Server metrics", Assert.Single(page.FindAll("h1")).TextContent);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Single(page.FindAll(".console-monitoring-v4.console-metrics-v4"));
+        Assert.Contains("operate-monitoring-v4.css", page.Markup, StringComparison.Ordinal);
+        foreach (var (id, v4Text, _) in SectionHeadings)
         {
-            Assert.Equal(v4 ? v4Text : legacyText, page.Find($"#{id}").TextContent);
+            Assert.Equal(v4Text, page.Find($"#{id}").TextContent);
         }
         Assert.Equal(6, page.FindAll(".operate-section-nav a").Count);
         foreach (var section in new[] { "#connection-pool", "#cache", "#upload-queue", "#database-resilience" })
@@ -93,7 +90,7 @@ public sealed class OperateMetricsPageRenderTests
             Assert.NotEmpty(page.FindAll($"{section} .operate-metric-bar"));
         }
 
-        if (v4) CatalogAdminPreview.CaptureV4("metrics-live", page.Markup);
+        CatalogAdminPreview.CaptureV4("metrics-live", page.Markup);
     }
 
     [Fact]

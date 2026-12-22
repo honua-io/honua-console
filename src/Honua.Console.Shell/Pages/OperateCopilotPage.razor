@@ -17,33 +17,17 @@
    autonomy API (#289/#2557), this same seat renders server-confirmed policy, kill-switch,
    graduation and audit state. Older servers hide those controls and keep this propose-only flow. *@
 
-<section class="console-page console-operate-page @(V4Enabled ? "console-copilot-v4" : null)">
-    @if (V4Enabled)
-    {
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-copilot-v4.css" />
-        <ConsolePageHeading Title="Findings">
-            <ChildContent>
-                <p>
-                    Problems the server found in its own signals. A fix waits for your approval unless an
-                    automatic-fix rule below allows it.
-                </p>
-            </ChildContent>
-            <Actions>@RefreshControls</Actions>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading operate-heading">
-            <p class="console-kicker">Operations</p>
-            <h1>Findings</h1>
+<section class="console-page console-operate-page console-copilot-v4">
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-copilot-v4.css" />
+    <ConsolePageHeading Title="Findings">
+        <ChildContent>
             <p>
                 Problems the server found in its own signals. A fix waits for your approval unless an
                 automatic-fix rule below allows it.
             </p>
-        </div>
-
-        @RefreshControls
-    }
+        </ChildContent>
+        <Actions>@RefreshControls</Actions>
+    </ConsolePageHeading>
 
     @if (_notice is { Length: > 0 })
     {
@@ -362,8 +346,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private RenderFragment RefreshControls => @<div class="approval-inbox-toolbar" role="group" aria-label="Findings controls">
         <button type="button" class="console-button console-button-secondary"
                 disabled="@_busy" data-refresh-findings @onclick="RefreshAsync">

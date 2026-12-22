@@ -144,25 +144,23 @@ public sealed class ConnectionProviderCapabilityTests
     }
 
     [Theory]
-    [InlineData(false, "[\"postgis\"]", 1)]
-    [InlineData(true, "[\"postgis\"]", 1)]
-    [InlineData(false, "[]", 0)]
-    [InlineData(true, "[]", 0)]
-    public void V4ProviderRestrictionsAndPrivateEditContext(bool enabled, string providers, int count)
+    [InlineData("[\"postgis\"]", 1)]
+    [InlineData("[]", 0)]
+    public void V4ProviderRestrictionsAndPrivateEditContext(string providers, int count)
     {
         using var context = Context(Manifest(providers));
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         var registry = new ConsoleAgentContextRegistry();
         context.Services.AddSingleton(registry);
         var page = context.Render<OperateConnectionNewPage>();
         page.WaitForAssertion(() => Assert.Equal(count, page.FindAll("select")[0].QuerySelectorAll("option").Length));
-        Assert.Equal(enabled ? 2 : 0, page.FindAll("section.console-panel[aria-labelledby]").Count);
+        Assert.Equal(2, page.FindAll("section.console-panel[aria-labelledby]").Count);
         Assert.Equal(count == 0, page.Find("select").HasAttribute("disabled"));
-        Assert.Equal(enabled ? "/operate/connections/new" : "/", registry.Current.Route);
+        Assert.Equal("/operate/connections/new", registry.Current.Route);
         page.Find("input[type=password]").Input("private-test-password");
-        Assert.Equal(enabled ? 1 : 0, registry.Current.Unsaved.ChangedFieldCount);
+        Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
         Assert.DoesNotContain("private-test-password", System.Text.Json.JsonSerializer.Serialize(registry.Current));
-        if (enabled) CatalogAdminPreview.Capture(count == 0 ? "data-connection-new-unsupported" : "data-connection-new", page.Markup);
+        CatalogAdminPreview.Capture(count == 0 ? "data-connection-new-unsupported" : "data-connection-new", page.Markup);
     }
 
     private static string Manifest(string providers, string href = Documentation) =>

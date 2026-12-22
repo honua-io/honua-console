@@ -6,7 +6,6 @@
 @using Honua.Console.Shell.Services
 @inject IConsoleDeployApprovalClient ApprovalClient
 @inject IConsoleGitOpsReleaseClient ReleaseClient
-@inject IServiceProvider Services
 
 @* OPERATE → DEPLOY — one governed flow for two capabilities, both hiding the gitops
    plumbing behind an approval + outcome surface (matching the AI-mode direction in #193/#200):
@@ -27,25 +26,11 @@
    404/501 there degrades this page to exactly its pre-#290 behavior). Raw PR/gitops
    mechanics live behind a Details toggle on each card, never on the primary surface. *@
 
-<section class="console-page console-operate-page @(V4Enabled ? "console-monitoring-v4 console-deploy-v4" : null) operate-deploy-page">
-    @if (V4Enabled)
-    {
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
-        <ConsolePageHeading Title="Deploy">
-            <p>Upgrade the server version or promote configuration between environments with approval and rollback support.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading operate-heading">
-            <p class="console-kicker">Operations</p>
-            <h1>Deploy</h1>
-            <p>
-                Upgrade the Honua server version and promote service and layer changes across environments
-                with approval and rollback support.
-            </p>
-        </div>
-    }
+<section class="console-page console-operate-page console-monitoring-v4 console-deploy-v4 operate-deploy-page">
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
+    <ConsolePageHeading Title="Deploy">
+        <p>Upgrade the server version or promote configuration between environments with approval and rollback support.</p>
+    </ConsolePageHeading>
 
     <nav class="operate-section-nav" aria-label="Deploy sections">
         <a href="#all-operations">All operations</a>
@@ -59,7 +44,6 @@
     <section id="all-operations" class="operate-section" aria-labelledby="all-operations-heading">
         <div class="operate-section-heading">
             <div>
-                @if (!V4Enabled) { <p class="console-kicker">Deployments</p> }
                 <h2 id="all-operations-heading">All deploy operations</h2>
                 <p class="console-muted">
                     Recent deployment operations, newest first. Select a row to review its status, approve, or roll back.
@@ -235,8 +219,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     /// <summary>
     /// A deploy-control operation id to pre-track on load (console#292 correlation-id chip deep
     /// link, e.g. <c>CorrelationIdRoutes.Resolve(CorrelationIdKind.OperationId, id)</c>). Kept

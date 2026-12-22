@@ -32,9 +32,7 @@ public sealed class OperateServiceNavigationTests
     }
 
     [Theory]
-    [InlineData(false, "protocols")]
     [InlineData(true, "protocols")]
-    [InlineData(false, "access")]
     [InlineData(true, "access")]
     public async Task PreviousServiceSaveCannotChangeCurrentResultOrBusyState(bool enabled, string editor)
     {

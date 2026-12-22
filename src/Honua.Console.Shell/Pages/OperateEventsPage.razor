@@ -2,26 +2,14 @@
 @page "/operate/events"
 @inject IStudioWorkflowPackageClient Workflows
 @using Honua.Console.Shell.Components
-@inject IServiceProvider Services
 @inject NavigationManager Navigation
 
-<section class="console-page @(V4Enabled ? "console-events-v4" : null)">
-    @if (V4Enabled)
-    {
-        <ConsoleAgentContext Context="@AgentContext" />
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/events-v4.css" />
-        <ConsolePageHeading Title="Workflow events">
-            <p>Run evidence connected to its job and workflow version.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operate events</p>
-            <h1>Workflow Event Evidence</h1>
-            <p>Workflow dry-run and publication events stay connected to the server-owned job id and content version they came from.</p>
-        </div>
-    }
+<section class="console-page console-events-v4">
+    <ConsoleAgentContext Context="@AgentContext" />
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/events-v4.css" />
+    <ConsolePageHeading Title="Workflow events">
+        <p>Run evidence connected to its job and workflow version.</p>
+    </ConsolePageHeading>
 
     @if (_evidence is null)
     {
@@ -61,8 +49,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private ConsoleAgentPageContext AgentContext
     {
         get

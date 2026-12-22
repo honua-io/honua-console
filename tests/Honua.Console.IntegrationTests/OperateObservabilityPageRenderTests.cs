@@ -81,10 +81,8 @@ public sealed partial class OperateObservabilityPageRenderTests
         Assert.Empty(registry.Current.Selection);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EventTimeline_PreservesDeduplicationAndSelectedEventEvidence(bool v4Enabled)
+    [Fact]
+    public void EventTimeline_PreservesDeduplicationAndSelectedEventEvidence()
     {
         var first = BuildEvent("evt-first", "First event", "corr-first");
         var selected = BuildEvent("evt-selected", "Selected event", W3cTraceparent);
@@ -96,7 +94,7 @@ public sealed partial class OperateObservabilityPageRenderTests
             ProgressPercent = 50,
         };
         using var context = new BunitContext();
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = v4Enabled });
+        context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         context.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
         context.Services.AddSingleton<IConsoleOperateObservabilityClient>(new StubOperateClient
         {
@@ -121,8 +119,8 @@ public sealed partial class OperateObservabilityPageRenderTests
         var progress = page.Find("#jobs table .operate-progress");
         Assert.Equal("progressbar", progress.GetAttribute("role"));
         Assert.Equal(liveJob.ProgressPercent.ToString(CultureInfo.InvariantCulture), progress.GetAttribute("aria-valuenow"));
-        Assert.Equal(v4Enabled ? 3 : 0, page.FindAll("[data-feed-row]").Count);
-        if (v4Enabled) CatalogAdminPreview.Capture("activity-selected", page.Markup);
+        Assert.Equal(3, page.FindAll("[data-feed-row]").Count);
+        CatalogAdminPreview.Capture("activity-selected", page.Markup);
     }
 
     [Theory]
@@ -272,32 +270,28 @@ public sealed partial class OperateObservabilityPageRenderTests
         });
     }
 
-    [Theory]
-    [InlineData(false, "Operate Observability")]
-    [InlineData(true, "Activity")]
-    public void RolloutFlag_SelectsPresentationWithoutDroppingOperationalSections(bool enabled, string heading)
+    [Fact]
+    public void RolloutFlag_SelectsPresentationWithoutDroppingOperationalSections()
     {
         using var context = new BunitContext();
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         context.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
         context.Services.AddSingleton<IConsoleOperateObservabilityClient>(new StubOperateClient());
 
         var page = context.Render<OperateObservabilityPage>();
 
-        Assert.Equal(heading, page.Find("h1").TextContent);
+        Assert.Equal("Activity", page.Find("h1").TextContent);
         foreach (var id in new[] { "fleet", "events", "logs", "alerts", "rules", "jobs", "investigations" })
         {
             Assert.Single(page.FindAll($"section#{id}"));
         }
 
         var sections = page.FindAll("section[id]").Select(section => section.Id).ToArray();
-        Assert.True(enabled
-            ? Array.IndexOf(sections, "events") < Array.IndexOf(sections, "fleet")
-            : Array.IndexOf(sections, "fleet") < Array.IndexOf(sections, "events"));
-        Assert.Equal(enabled, page.FindAll(".activity-sync-notice").Count == 1);
-        Assert.Equal(enabled, page.FindAll(".console-activity-v4").Count == 1);
-        Assert.Equal(enabled, page.FindAll("section > link[rel='stylesheet'][href$='operate-activity-v4.css']").Count == 1);
-        if (enabled) CatalogAdminPreview.Capture("activity-empty", page.Markup);
+        Assert.True(Array.IndexOf(sections, "events") < Array.IndexOf(sections, "fleet"));
+        Assert.Single(page.FindAll(".activity-sync-notice"));
+        Assert.Single(page.FindAll(".console-activity-v4"));
+        Assert.Single(page.FindAll("section > link[rel='stylesheet'][href$='operate-activity-v4.css']"));
+        CatalogAdminPreview.Capture("activity-empty", page.Markup);
     }
 
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";

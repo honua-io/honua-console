@@ -12,9 +12,7 @@ namespace Honua.Console.IntegrationTests;
 public sealed class OperateConnectionV4RenderTests
 {
     [Theory]
-    [InlineData(false, "/")]
     [InlineData(true, "/")]
-    [InlineData(false, "/console/")]
     [InlineData(true, "/console/")]
     public void InventoryUsesStableEncodedConnectionLinks(bool enabled, string mount)
     {
@@ -65,9 +63,7 @@ public sealed class OperateConnectionV4RenderTests
     }
 
     [Theory]
-    [InlineData(false, "/")]
     [InlineData(true, "/")]
-    [InlineData(false, "/console/")]
     [InlineData(true, "/console/")]
     public void DetailDeepLinkSelectsStableEntityAndRetainsTesting(bool enabled, string mount)
     {

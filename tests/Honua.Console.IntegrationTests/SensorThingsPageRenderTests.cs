@@ -9,25 +9,20 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class SensorThingsPageRenderTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Presentation_UsesSharedFlagAndKeepsLinksInsideConsoleMount(bool enabled)
+    [Fact]
+    public void Presentation_UsesSharedFlagAndKeepsLinksInsideConsoleMount()
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IConsoleSensorThingsClient>(new InMemoryConsoleSensorThingsClient());
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<NavigationManager>(new MountedNavigationManager("/console/", "operate"));
         var page = ctx.Render<OperateSensorThingsPage>();
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("a[href]")));
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        if (enabled)
-        {
-            Assert.Equal("SensorThings", page.Find("h1").TextContent);
-            Assert.NotEmpty(page.FindAll(".console-panel[aria-labelledby]"));
-        }
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Equal("SensorThings", page.Find("h1").TextContent);
+        Assert.NotEmpty(page.FindAll(".console-panel[aria-labelledby]"));
         foreach (var link in page.FindAll("a[href]"))
         {
             Assert.StartsWith("/console/operate/", link.GetAttribute("href"));
@@ -73,13 +68,11 @@ public sealed class SensorThingsPageRenderTests
         if (enabled) CatalogAdminPreview.Capture("sensors-list", page.Markup);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Browser_WhenDatastreamSelected_RendersTimeSeriesChart(bool enabled)
+    [Fact]
+    public void Browser_WhenDatastreamSelected_RendersTimeSeriesChart()
     {
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IConsoleSensorThingsClient>(new InMemoryConsoleSensorThingsClient());
 
         // Synthetic seeded datastream id=1 from honua-server #1842.
@@ -91,8 +84,8 @@ public sealed class SensorThingsPageRenderTests
             TimeSpan.FromSeconds(5));
         Assert.Contains("data-sensorthings-detail", page.Markup, StringComparison.Ordinal);
         Assert.Contains("data-sensorthings-observations-table", page.Markup, StringComparison.Ordinal);
-        Assert.Equal(enabled, page.Find("details summary").ClassList.Contains("console-button"));
-        if (enabled) CatalogAdminPreview.Capture("sensors-detail", page.Markup);
+        Assert.Contains("console-button", page.Find("details summary").ClassList);
+        CatalogAdminPreview.Capture("sensors-detail", page.Markup);
     }
 
     [Theory]

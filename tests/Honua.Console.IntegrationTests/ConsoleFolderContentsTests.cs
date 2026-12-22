@@ -15,18 +15,6 @@ namespace Honua.Console.IntegrationTests;
 public sealed class ConsoleFolderContentsTests
 {
     [Fact]
-    public void DisabledFlagKeepsExistingFolderManagementLinkWithoutReads()
-    {
-        using var context = new BunitContext();
-        var source = new NavigationSource();
-        context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
-        var page = context.Render<OperateFolderPage>(parameters => parameters.Add(component => component.FolderId, "transport"));
-        Assert.Equal("/operate/services#folders", page.Find("a").GetAttribute("href"));
-        Assert.Empty(source.Reads);
-        CatalogAdminPreview.Capture("folder-legacy", $"<div class=\"console-shell\">{page.Markup}</div>");
-    }
-
-    [Fact]
     public void FolderPageReadsOnlyItsServicesWithTheServerFolderFilter()
     {
         using var context = new BunitContext();
