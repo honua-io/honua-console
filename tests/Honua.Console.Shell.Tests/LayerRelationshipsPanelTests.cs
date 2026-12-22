@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Bunit;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Components.Operate;
@@ -147,6 +148,51 @@ public sealed class LayerRelationshipsPanelTests
         Assert.Equal("1", esriInputs[1].GetAttribute("value"));
     }
 
+    [Fact]
+    public void LayerRelationshipsPanel_SavingNewRows_SendsAUniqueIdForEachAndKeepsExistingIds()
+    {
+        const string storedJson = """
+            {"success":true,"data":{"storageLayerId":5,"relationships":[
+              {"id":"rel-5-0","name":"parcel_zones","relatedStorageLayerId":6,"role":"origin","cardinality":"one-to-many",
+               "originField":"objectid","destinationField":"zone_id","esriRelationshipId":0,"composite":false}]}}
+            """;
+        var savedBodies = new List<string>();
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new HonuaServerConsoleLayerRelationshipsOperation(
+            CreateOperateClient(request =>
+            {
+                if (request.Method != HttpMethod.Put) return JsonResponse(HttpStatusCode.OK, storedJson);
+                savedBodies.Add(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                return JsonResponse(HttpStatusCode.BadRequest, """{"title":"Bad Request"}""");
+            }),
+            CreateHttpClient(BaseAddress, _ => JsonResponse(HttpStatusCode.OK, ForeignKeysJson))));
+        var cut = RenderPanel(ctx, []);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-fk-add]")));
+
+        cut.Find("[data-fk-add]").Click();
+        cut.Find("[data-rel-add]").Click();
+        cut.Find("[data-rel-save]").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-relationships-result]")));
+        cut.Find("[data-rel-save]").Click();
+        cut.WaitForAssertion(() => Assert.Equal(2, savedBodies.Count));
+
+        var firstIds = ReadRelationshipIds(savedBodies[0]);
+        Assert.Equal(3, firstIds.Length);
+        Assert.Equal("rel-5-0", firstIds[0]);
+        Assert.DoesNotContain(firstIds, string.IsNullOrWhiteSpace);
+        Assert.Equal(3, firstIds.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(firstIds, ReadRelationshipIds(savedBodies[1]));
+    }
+
+    private static string?[] ReadRelationshipIds(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.GetProperty("relationships").EnumerateArray()
+            .Select(relationship => relationship.GetProperty("id").GetString())
+            .ToArray();
+    }
+
     private static IRenderedComponent<LayerRelationshipsPanel> RenderPanel(BunitContext ctx, List<int> unsavedCounts) =>
         ctx.Render<LayerRelationshipsPanel>(p => p
             .Add(x => x.Layer, ParcelsLayer)
@@ -190,8 +236,11 @@ public sealed class LayerRelationshipsPanelTests
         new(new StubHandler(responder)) { BaseAddress = baseAddress };
 
     private static IHonuaAdminOperateClient CreateOperateClient() =>
+        CreateOperateClient(_ => JsonResponse(HttpStatusCode.OK, "{}"));
+
+    private static IHonuaAdminOperateClient CreateOperateClient(Func<HttpRequestMessage, HttpResponseMessage> responder) =>
         new HonuaAdminOperateHttpClient(
-            CreateHttpClient(BaseAddress, _ => JsonResponse(HttpStatusCode.OK, "{}")),
+            CreateHttpClient(BaseAddress, responder),
             new HonuaAdminOperateClientOptions(BaseAddress, "test-key"));
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
