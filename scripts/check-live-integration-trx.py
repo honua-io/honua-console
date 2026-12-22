@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
-"""Verify that all required live-integration TRX proofs ran and passed."""
+"""Verify that required live-integration or Shell Testcontainers TRX proofs ran and passed."""
 from __future__ import annotations
 
+import argparse
 import pathlib
 import sys
 import xml.etree.ElementTree as ET
 
 # Covers all 12 Testcontainers fixtures plus LicenseExpiryBannerIntegrationTests.
-# Replica tests (NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt,
-# TemporalViewer_RendersReplicaConflictReview_FromLiveServer) are omitted because the
-# pinned server image has no GeoServices createReplica verb or offline-sync entitlement.
-# LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands is skipped as a known
-# failure while the pinned server returns empty FieldErrors on invalid layer publish.
 REQUIRED_COUNTS: dict[str, int] = {
     "PaidServer_ActualLicenseStatusRendersExpiryWarning": 1,
     "Catalog_SeedsContentAndRendersFromLiveServer": 1,
@@ -49,8 +45,29 @@ REQUIRED_COUNTS: dict[str, int] = {
     "TemporalCapability_ForUnconfiguredSource_ConsoleReportsCapabilityState_NeverFabricates": 1,
 }
 
+# Replica tests lack GeoServices createReplica / offline-sync entitlement on the pinned image.
+# FieldErrors validation test is skipped while the pinned image returns empty FieldErrors on invalid publish.
+KNOWN_INTEGRATION_SKIPS: frozenset[str] = frozenset({
+    "NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt",
+    "TemporalViewer_RendersReplicaConflictReview_FromLiveServer",
+    "LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands",
+})
 
-def verify_trx_dir(results_dir: pathlib.Path, required_counts: dict[str, int] = REQUIRED_COUNTS) -> None:
+SHELL_REQUIRED_COUNTS: dict[str, int] = {
+    "OperatePageRendersLiveHonuaServerDataFromTestcontainers": 1,
+}
+
+SHELL_SOURCE_BUILD_COUNTS: dict[str, int] = {
+    "GitOpsReleaseDetailBindsToLiveReleasePackageEndpoint": 1,
+    "OperateConnectionsSurfaceRendersFromLiveHonuaServerData": 1,
+}
+
+
+def extract_method_name(test_name: str) -> str:
+    return test_name.split("(", 1)[0].rsplit(".", 1)[-1]
+
+
+def load_trx_results(results_dir: pathlib.Path) -> list[ET.Element]:
     paths = sorted(results_dir.glob("*.trx"))
     if not paths:
         raise AssertionError(f"No TRX files found under {results_dir}")
@@ -61,8 +78,28 @@ def verify_trx_dir(results_dir: pathlib.Path, required_counts: dict[str, int] = 
         for node in ET.parse(path).getroot().iter()
         if node.tag.rsplit("}", 1)[-1] == "UnitTestResult"
     ]
+    if not results:
+        raise AssertionError(f"No UnitTestResult entries found in TRX files under {results_dir}")
+    return results
+
+
+def check_outcomes(results: list[ET.Element], allowed_skips: frozenset[str]) -> None:
+    for node in results:
+        outcome = node.get("outcome")
+        test_name = node.get("testName", "")
+        method = extract_method_name(test_name)
+        if outcome == "Passed":
+            continue
+        if outcome == "NotExecuted" and method in allowed_skips:
+            continue
+        raise AssertionError(
+            f"Unexpected test outcome '{outcome}' for {test_name}: {ET.tostring(node, encoding='unicode')}"
+        )
+
+
+def verify_required_counts(results: list[ET.Element], required_counts: dict[str, int]) -> int:
     for name, expected_count in required_counts.items():
-        matched = [node for node in results if name in node.get("testName", "")]
+        matched = [node for node in results if extract_method_name(node.get("testName", "")) == name]
         if len(matched) != expected_count:
             raise AssertionError(
                 f"Expected {expected_count} {name} proof(s), found {len(matched)}"
@@ -72,13 +109,52 @@ def verify_trx_dir(results_dir: pathlib.Path, required_counts: dict[str, int] = 
                 raise AssertionError(
                     f"Proof {name} did not pass: {ET.tostring(node, encoding='unicode')}"
                 )
+    return sum(required_counts.values())
+
+
+def verify_trx_dir(
+    results_dir: pathlib.Path,
+    required_counts: dict[str, int] = REQUIRED_COUNTS,
+    allowed_skips: frozenset[str] = KNOWN_INTEGRATION_SKIPS,
+) -> int:
+    results = load_trx_results(results_dir)
+    check_outcomes(results, allowed_skips)
+    return verify_required_counts(results, required_counts)
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Verify live-integration or Shell TRX proofs.")
+    parser.add_argument("results_dir", nargs="?", default="artifacts/test-results/integration")
+    parser.add_argument("--shell", action="store_true", help="Validate Shell Testcontainers TRX output.")
+    parser.add_argument(
+        "--require-source-build",
+        action="store_true",
+        help="With --shell, require source-build live tests to pass with zero skips.",
+    )
+    args = parser.parse_args(argv)
+    if args.require_source_build and not args.shell:
+        parser.error("--require-source-build requires --shell")
+    return args
 
 
 def main(argv: list[str]) -> int:
-    results_dir = pathlib.Path(argv[1]) if len(argv) > 1 else pathlib.Path("artifacts/test-results/integration")
-    verify_trx_dir(results_dir)
-    total = sum(REQUIRED_COUNTS.values())
-    print(f"Verified {total} live-integration proof(s) across {len(REQUIRED_COUNTS)} test(s) in {results_dir}.")
+    args = parse_args(argv[1:])
+    results_dir = pathlib.Path(args.results_dir)
+    if args.shell:
+        required = dict(SHELL_REQUIRED_COUNTS)
+        if args.require_source_build:
+            required.update(SHELL_SOURCE_BUILD_COUNTS)
+            allowed_skips: frozenset[str] = frozenset()
+        else:
+            allowed_skips = frozenset(SHELL_SOURCE_BUILD_COUNTS)
+        label = "shell"
+    else:
+        required = REQUIRED_COUNTS
+        allowed_skips = KNOWN_INTEGRATION_SKIPS
+        label = "live-integration"
+
+    total = verify_trx_dir(results_dir, required, allowed_skips)
+    print(f"Verified {total} {label} proof(s) across {len(required)} test(s) in {results_dir}.")
     return 0
 
 
