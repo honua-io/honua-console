@@ -104,21 +104,7 @@ public sealed class OperationsAndJargonOverhaulTests
     public void SupportPage_TucksSreFieldsIntoCollapsedAdvancedDiagnostics()
     {
         using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
-        ctx.Services.AddSingleton<IConsoleSupportTicketClient>(new OperationsStubSupportClient());
-        ctx.Services.AddSingleton<IConsoleSupportDeflectionLog>(new OperationsNoopDeflectionLog());
-        var profiles = new InMemoryConsoleEnvironmentProfileStore([]);
-        var sessions = new InMemoryConsoleAccountSessionStore();
-        ctx.Services.AddSingleton(new HttpClient(new OperationsNoNetworkHandler()));
-        ctx.Services.AddSingleton(provider => new ConsoleSupportContextBuilder(
-            profiles,
-            sessions,
-            new HttpConsoleOperateObservabilityClient(provider.GetRequiredService<HttpClient>(), profiles, sessions)));
-        ctx.Services.AddSingleton<IConsoleSupportKnowledgeBase, OperationsEmptyKnowledgeBase>();
-
-        var page = ctx.Render<SupportPage>();
-        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-support-advanced]")));
+        var page = RenderSupportPage(ctx);
 
         var advanced = page.Find("[data-support-advanced]");
         Assert.Equal("DETAILS", advanced.TagName);
@@ -134,6 +120,15 @@ public sealed class OperationsAndJargonOverhaulTests
     public void SupportPage_MasksDiagnosticTelemetryKeyInput()
     {
         using var ctx = new BunitContext();
+        var page = RenderSupportPage(ctx);
+
+        var keyInput = page.Find("input[placeholder='Optional key for automated telemetry pull']");
+        Assert.Equal("password", keyInput.GetAttribute("type"));
+        Assert.Equal("off", keyInput.GetAttribute("autocomplete"));
+    }
+
+    private static IRenderedComponent<SupportPage> RenderSupportPage(BunitContext ctx)
+    {
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IConsoleSupportTicketClient>(new OperationsStubSupportClient());
@@ -149,10 +144,7 @@ public sealed class OperationsAndJargonOverhaulTests
 
         var page = ctx.Render<SupportPage>();
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-support-advanced]")));
-
-        var keyInput = page.Find("input[placeholder='Optional key for automated telemetry pull']");
-        Assert.Equal("password", keyInput.GetAttribute("type"));
-        Assert.Equal("off", keyInput.GetAttribute("autocomplete"));
+        return page;
     }
 
     [Fact]
