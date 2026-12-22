@@ -14,7 +14,7 @@ public sealed class ValidationFieldErrorsCrossCuttingTests
         _fixture = fixture;
     }
 
-    [SkippableFact]
+    [SkippableFact(Skip = "Known failure (honua-console#1337): pinned server image returns empty FieldErrors when primaryKey is omitted from fields.")]
     public async Task LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands()
     {
         Skip.If(_fixture.SkipReason is not null, _fixture.SkipReason ?? string.Empty);

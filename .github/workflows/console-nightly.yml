@@ -126,7 +126,6 @@ jobs:
         run: |
           dotnet test tests/Honua.Console.Shell.Tests/Honua.Console.Shell.Tests.csproj \
             --no-restore --nologo --verbosity normal \
-            --collect:"XPlat Code Coverage" \
             --logger "trx;LogFileName=shell.trx" \
             --results-directory artifacts/test-results/shell
 
@@ -137,7 +136,6 @@ jobs:
           dotnet test tests/Honua.Console.IntegrationTests/Honua.Console.IntegrationTests.csproj \
             --no-restore --nologo --verbosity normal \
             --filter "FullyQualifiedName!~ConsoleEndToEndSmokeHarnessTests" \
-            --collect:"XPlat Code Coverage" \
             --logger "trx;LogFileName=integration.trx" \
             --results-directory artifacts/test-results/integration
 
@@ -176,7 +174,7 @@ jobs:
             cat smoke-evidence/console-contract-drift.json 2>/dev/null || echo "no contract-drift evidence emitted (the version/contract-drift fact skipped)"
             echo '```'
             echo ""
-            echo "trx + cobertura coverage + contract-drift evidence are uploaded as build artifacts."
+            echo "trx + contract-drift evidence are uploaded as build artifacts."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results (trx)
@@ -185,14 +183,6 @@ jobs:
         with:
           name: console-nightly-trx
           path: artifacts/test-results/**/*.trx
-          if-no-files-found: warn
-
-      - name: Upload code coverage (cobertura)
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: console-nightly-coverage
-          path: artifacts/test-results/**/coverage.cobertura.xml
           if-no-files-found: warn
 
       - name: Upload cross-cutting contract-drift evidence
