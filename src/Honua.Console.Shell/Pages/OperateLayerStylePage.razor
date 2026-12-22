@@ -3,30 +3,17 @@
 @using Honua.Console.Shell.Components.Operate
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
-@inject IServiceProvider Services
 @inject NavigationManager Navigation
 
 <ConsoleAgentContext Context="@AgentContext" />
 
 <section class="console-page operate-layer-style" data-layer-style="@ResourceId">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Layer presentation">
-            <ChildContent>
-                <p>Edit this layer's drawing and popup settings. Every service exposing the layer uses these shared settings. Author <a href="@StudioStylesHref" data-studio-styles-link>shared catalog Styles in Studio</a>.</p>
-            </ChildContent>
-            <Actions><a class="console-button-link console-button-secondary" href="@LayerHref" data-back-to-layer>Back to layer</a></Actions>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operate / Layers</p>
-            <h1>Layer presentation</h1>
+    <ConsolePageHeading Title="Layer presentation">
+        <ChildContent>
             <p>Edit this layer's drawing and popup settings. Every service exposing the layer uses these shared settings. Author <a href="@StudioStylesHref" data-studio-styles-link>shared catalog Styles in Studio</a>.</p>
-            <p><a href="@LayerHref" data-back-to-layer>Back to layer</a></p>
-        </div>
-    }
+        </ChildContent>
+        <Actions><a class="console-button-link console-button-secondary" href="@LayerHref" data-back-to-layer>Back to layer</a></Actions>
+    </ConsolePageHeading>
 
     <LayerStyleBuilderPanel ResourceId="@ResourceId"
                             GeometryType="@_overrides.GeometryType"
@@ -37,8 +24,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     [Parameter]
     public string ResourceId { get; set; } = string.Empty;
 

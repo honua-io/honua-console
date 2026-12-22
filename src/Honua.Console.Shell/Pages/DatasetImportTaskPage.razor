@@ -1,30 +1,18 @@
 @page "/operate/resources/import/task"
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @inject NavigationManager Nav
-@inject IServiceProvider ServiceProvider
 
 <PageTitle>Dataset import · Honua Console</PageTitle>
 @if (ConsoleWorkspaceFeatures.IsEnabled(Configuration))
 {
-    @if (V4Enabled)
-    {
-        <section class="console-page" data-dataset-import-panel>
-            <ConsolePageHeading Title="Import dataset">
-                <p>Contribute the original file to the import task in this conversation.</p>
-            </ConsolePageHeading>
-            <ConsolePanel Title="Original file" HeadingId="dataset-import-file-heading">@TaskBody</ConsolePanel>
-        </section>
-    }
-    else
-    {
-        <section class="console-page" data-dataset-import-panel>
-            <h1>Import dataset</h1>
+    <section class="console-page" data-dataset-import-panel>
+        <ConsolePageHeading Title="Import dataset">
             <p>Contribute the original file to the import task in this conversation.</p>
-            @TaskBody
-        </section>
-    }
+        </ConsolePageHeading>
+        <ConsolePanel Title="Original file" HeadingId="dataset-import-file-heading">@TaskBody</ConsolePanel>
+    </section>
 }
-else if (V4Enabled)
+else
 {
     <section class="console-page">
         <ConsolePageHeading Title="Import a file">
@@ -33,18 +21,8 @@ else if (V4Enabled)
         </ConsolePageHeading>
     </section>
 }
-else
-{
-    <section class="console-page">
-        <h1>Import a file</h1>
-        @FileImportNotice
-        @FileImportLink
-    </section>
-}
 
 @code {
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private RenderFragment FileImportNotice =>
         @<p>No conversation import task is open. Use file import to preview the coordinate system and import a dataset.</p>;
 

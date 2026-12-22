@@ -1,27 +1,11 @@
-@inject IServiceProvider Services
 @inject NavigationManager ConsoleNavigation
 @page "/not-found"
 @* The not-found page shows no inventory, so it needs no session. *@
 @attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
 
 <section class="console-page">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Page not found">
-            <p>We couldn't find that page. Check the address or return Home.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Missing route</p>
-            <h1>Page Not Found</h1>
-            <p>We couldn't find that page. Check the address or return Home.</p>
-        </div>
-    }
+    <ConsolePageHeading Title="Page not found">
+        <p>We couldn't find that page. Check the address or return Home.</p>
+    </ConsolePageHeading>
     <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/")">Return Home</a>
 </section>
-
-@code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-}

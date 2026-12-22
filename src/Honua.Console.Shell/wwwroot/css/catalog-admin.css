@@ -3,6 +3,7 @@
 .catalog-admin-filters { display: flex; flex-wrap: wrap; gap: 1rem; margin-block: 1.5rem; }
 .catalog-admin-filters label { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
 .catalog-admin input, .catalog-admin select, .catalog-admin button { font: inherit; min-height: 44px; max-width: 100%; }
+.catalog-admin .console-filter-bar :is(input, select) { min-height: 44px; }
 .catalog-admin input, .catalog-admin select { color: inherit; }
 .catalog-admin-table { overflow-x: auto; }
 .catalog-admin table { width: 100%; border-collapse: collapse; text-align: start; }

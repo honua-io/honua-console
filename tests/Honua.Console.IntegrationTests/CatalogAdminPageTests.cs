@@ -9,16 +9,13 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class CatalogAdminPageTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FlagDisabled_DoesNotReadOrShowFixtureContent(bool enabled)
+    [Fact]
+    public void FlagDisabled_DoesNotReadOrShowFixtureContent()
     {
         using var context = new BunitContext();
         var source = new FixtureCatalogAdminSource();
         context.Services.AddSingleton<ICatalogAdminSource>(source);
         context.Services.AddSingleton(new CatalogAdminOptions());
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var page = context.Render<CatalogAdminPage>();
         Assert.Contains("Catalogs are not available on this server", page.Markup);
         Assert.Contains("This server has no catalog administration API.", page.Markup);
@@ -38,13 +35,10 @@ public sealed class CatalogAdminPageTests
             entry => entry.Path == "/catalogs" || entry.Path.StartsWith("/catalogs/", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void List_UsesLabeledFiltersAndAudience_WithoutClaimingLive(bool enabled)
+    [Fact]
+    public void List_UsesLabeledFiltersAndAudience_WithoutClaimingLive()
     {
         using var context = Context(new FixtureCatalogAdminSource());
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var page = context.Render<CatalogAdminPage>();
         page.WaitForAssertion(() => Assert.Contains("Open data", page.Markup));
         Assert.NotNull(page.Find("label[for='catalog-query']"));
@@ -52,21 +46,18 @@ public sealed class CatalogAdminPageTests
         Assert.Contains("Signed-in users", page.Markup);
         Assert.Contains("Fixture preview", page.Markup);
         Assert.DoesNotContain(">Live<", page.Markup);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        if (enabled) CatalogAdminPreview.CaptureV4("catalog-admin-list-v4", page.Markup);
-        else CatalogAdminPreview.Capture("list", page.Markup);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        CatalogAdminPreview.CaptureV4("catalog-admin-list-v4", page.Markup);
+        CatalogAdminPreview.Capture("list", page.Markup);
         page.Find("#catalog-audience").Change("signed-in");
         Assert.DoesNotContain("Open data", page.Find("tbody").TextContent);
         Assert.Contains("Staff", page.Find("tbody").TextContent);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Overview_DistinguishesAdminCountsFromPublicResults(bool enabled)
+    [Fact]
+    public void Overview_DistinguishesAdminCountsFromPublicResults()
     {
         using var context = Context(new FixtureCatalogAdminSource());
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var page = context.Render<CatalogAdminPage>(parameters => parameters.Add(p => p.CatalogId, "open-data"));
         page.WaitForAssertion(() => Assert.Contains("Audience-restricted", page.Markup));
         Assert.Contains("Admin visibility counts", page.Markup);
@@ -74,7 +65,7 @@ public sealed class CatalogAdminPageTests
         Assert.Contains("Missing description", page.Markup);
         Assert.Contains("Not reported", page.Markup);
         Assert.DoesNotContain("Approve", page.Markup);
-        if (enabled) CatalogAdminPreview.CaptureV4("catalog-admin-overview-v4", page.Markup);
+        CatalogAdminPreview.CaptureV4("catalog-admin-overview-v4", page.Markup);
     }
 
     [Fact]
@@ -103,16 +94,13 @@ public sealed class CatalogAdminPageTests
         Assert.DoesNotContain("Open data", page.Markup);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void List_PagesAndResetsAfterSearch(bool enabled)
+    [Fact]
+    public void List_PagesAndResetsAfterSearch()
     {
         var rows = Enumerable.Range(1, 25).Select(index =>
             new CatalogAdminRow($"catalog-{index}", $"Catalog {index:00}", "public", "All kinds", null)).ToArray();
         using var context = Context(new CallbackCatalogAdminSource((_, _) =>
             Task.FromResult(new CatalogAdminRead(rows, null, "fixture", null))));
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var page = context.Render<CatalogAdminPage>();
         Assert.Equal(12, page.FindAll("tbody tr").Count);
         page.FindAll("nav button")[1].Click();
@@ -129,13 +117,10 @@ public sealed class CatalogAdminPageTests
         Assert.True(page.Find("nav button").HasAttribute("disabled"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void MismatchedOverview_DoesNotShowItsTitleOrCounts(bool enabled)
+    [Fact]
+    public void MismatchedOverview_DoesNotShowItsTitleOrCounts()
     {
         using var context = Context(new FixtureCatalogAdminSource());
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var page = context.Render<CatalogAdminPage>(parameters => parameters.Add(p => p.CatalogId, "other"));
         page.WaitForAssertion(() => Assert.Contains("Catalog is unavailable", page.Markup));
         Assert.DoesNotContain("Open data", page.Markup);

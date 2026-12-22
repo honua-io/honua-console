@@ -4,10 +4,9 @@
 @inject IConsoleCatalogReadContextResolver ReadContexts
 @inject NavigationManager Navigation
 @inject IConsoleCapabilityManifest Capabilities
-@inject IServiceProvider ServiceProvider
 
 <CatalogAvailabilityGate>
-<section class="@(V4Enabled ? "console-page console-viewer-page console-viewer-v4" : "console-page console-viewer-page")">
+<section class="console-page console-viewer-page console-viewer-v4">
     @if (_result is null)
     {
         <ConsoleStateView Kind="loading" Kicker="Loading" Title="Loading map" Message="The saved map is loading." />
@@ -34,29 +33,12 @@
                 <a class="console-button-link" href="@Navigation.ToConsoleLinkHref(action.Href)">@action.Label</a>
             }
         </text>;
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="@map.Summary.Title" Actions="@(actions.Count > 0 ? actionLinks : null)">
-                <p>@map.Summary.Summary</p>
-                @chips
-            </ConsolePageHeading>
-        }
-        else
-        {
-            <div class="console-page-heading console-detail-heading">
-                <div>
-                    <p class="console-kicker">Map viewer</p>
-                    <h1>@map.Summary.Title</h1>
-                    <p>@map.Summary.Summary</p>
-                    @chips
-                </div>
-                <div class="console-detail-actions">
-                    @actionLinks
-                </div>
-            </div>
-        }
+        <ConsolePageHeading Title="@map.Summary.Title" Actions="@(actions.Count > 0 ? actionLinks : null)">
+            <p>@map.Summary.Summary</p>
+            @chips
+        </ConsolePageHeading>
 
-        <div class="console-map-surface" role="@(V4Enabled ? "region" : null)" aria-label="Saved map preview">
+        <div class="console-map-surface" role="region" aria-label="Saved map preview">
             <div class="console-map-canvas">
                 <span>@map.Summary.Title</span>
                 <small>Extent @map.InitialExtent</small>
@@ -76,8 +58,6 @@
 
     private MapReadResult? _result;
     private long _loadGeneration;
-
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
 
     protected override async Task OnParametersSetAsync()
     {

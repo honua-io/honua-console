@@ -43,9 +43,9 @@ public sealed class OperateHealthPageTests
             Result = OperateSectionResult<OpsHealthView>.Allowed(view)
         });
 
-        Assert.Contains("Ops Health", html);
+        Assert.Contains("Operational health", html);
         Assert.Contains("GeoServices", html);
-        Assert.Contains("Per-Protocol Latency", html);
+        Assert.Contains("Latency and error rate by protocol", html);
         Assert.Contains("SLO breach", html);          // GeoServices p95 breach flagged.
         Assert.Contains("Platform release", html);
         Assert.Contains("worker-plane", html);         // skewed plane listed.
@@ -180,32 +180,29 @@ public sealed class OperateHealthPageTests
         ("trends-heading", "Latency, errors, queue and backlog trends", "Serving Latency, Error Rate, Queue, And Backlog Over Time"),
     ];
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task PresentationKeepsSectionsDrilldownsAndRefresh(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task PresentationKeepsSectionsDrilldownsAndRefresh()
     {
         var view = OpsHealthDataSource.Map(BuildSnapshot());
         var html = await RenderAsync(new StubOpsHealthDataSource
         {
             Result = OperateSectionResult<OpsHealthView>.Allowed(view)
-        }, presentation);
+        }, ConsolePresentationMode.V4);
         var document = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(html);
-        var v4 = presentation == ConsolePresentationMode.V4;
 
-        Assert.Equal(v4 ? "Operational health" : "Ops Health", Assert.Single(document.QuerySelectorAll("h1")).TextContent);
-        Assert.Equal(v4, document.QuerySelector(".console-page-heading-v4") is not null);
-        Assert.Equal(v4, document.QuerySelector(".console-monitoring-v4.console-health-v4") is not null);
-        Assert.Equal(v4, html.Contains("operate-monitoring-v4.css", StringComparison.Ordinal));
-        foreach (var (id, v4Text, legacyText) in SectionHeadings)
+        Assert.Equal("Operational health", Assert.Single(document.QuerySelectorAll("h1")).TextContent);
+        Assert.NotNull(document.QuerySelector(".console-page-heading-v4"));
+        Assert.NotNull(document.QuerySelector(".console-monitoring-v4.console-health-v4"));
+        Assert.Contains("operate-monitoring-v4.css", html, StringComparison.Ordinal);
+        foreach (var (id, v4Text, _) in SectionHeadings)
         {
-            Assert.Equal(v4 ? v4Text : legacyText, document.QuerySelector($"#{id}")!.TextContent);
+            Assert.Equal(v4Text, document.QuerySelector($"#{id}")!.TextContent);
         }
         Assert.Equal(8, document.QuerySelectorAll(".operate-section-nav a").Length);
         Assert.NotNull(document.QuerySelector("[data-refresh-health]"));
         Assert.NotNull(document.QuerySelector("[data-health-drilldown='serving-latency']"));
         Assert.NotNull(document.QuerySelector("[data-health-drilldown='deploy']"));
-        if (v4) V4PagePreview.Capture("health-snapshot", html);
+        V4PagePreview.Capture("health-snapshot", html);
     }
 
     private static async Task<string> RenderAsync(IOpsHealthDataSource dataSource, ConsolePresentationMode presentation = ConsolePresentationMode.Legacy)

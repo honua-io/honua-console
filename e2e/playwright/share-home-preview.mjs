@@ -14,7 +14,7 @@ await runV4PagePresentation({
   inspect: async (page, name) => {
     const enabled = name.endsWith("-v4");
     assert.equal(await page.locator(".console-shell").getAttribute("data-console-v4"), enabled ? "true" : null);
-    assert.equal(await page.locator(".console-page-heading-v4").count(), enabled ? 1 : 0);
+    assert.equal(await page.locator(".console-page-heading-v4").count(), 1);
     assert.equal(await page.locator("[data-share-kpi]").count(), 3);
     assert.equal(await page.locator("[data-share-row]").count(), 2);
     assert.equal(await page.getByRole("link", { name: "Configure", exact: true }).first().getAttribute("href"), "/share/manage?itemId=svc-parcels");

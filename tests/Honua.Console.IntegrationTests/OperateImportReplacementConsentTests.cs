@@ -8,16 +8,14 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class OperateImportReplacementConsentTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void MixedSelection_RequiresCurrentActionConfirmationAndPreservesPerTargetIntent(bool enabled)
+    [Fact]
+    public void MixedSelection_RequiresCurrentActionConfirmationAndPreservesPerTargetIntent()
     {
         var operation = new RecordingImportOperation();
         using var ctx = new BunitContext().AddConsoleNotifications();
         ctx.Services.AddSingleton<IConsoleServiceImportOperation>(operation);
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<ConsoleAgentContextRegistry>();
         var page = ctx.Render<OperateImportServicePage>();
 
@@ -31,15 +29,12 @@ public sealed class OperateImportReplacementConsentTests
         }
 
         var registry = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>();
-        Assert.Equal(enabled ? "/operate/import/service" : "/", registry.Current.Route);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll("section.console-panel[aria-labelledby]").Count);
-        if (enabled)
-        {
-            Assert.Equal("2", registry.Current.Filters["selectedLayerCount"]);
-            Assert.True(registry.Current.Unsaved.ChangedFieldCount > 0);
-            Assert.DoesNotContain("source.example", System.Text.Json.JsonSerializer.Serialize(registry.Current));
-            CatalogAdminPreview.Capture("data-import-service", page.Markup);
-        }
+        Assert.Equal("/operate/import/service", registry.Current.Route);
+        Assert.Single(page.FindAll("section.console-panel[aria-labelledby]"));
+        Assert.Equal("2", registry.Current.Filters["selectedLayerCount"]);
+        Assert.True(registry.Current.Unsaved.ChangedFieldCount > 0);
+        Assert.DoesNotContain("source.example", System.Text.Json.JsonSerializer.Serialize(registry.Current));
+        CatalogAdminPreview.Capture("data-import-service", page.Markup);
 
         var replacementChoices = page.FindAll("[data-replace-target]");
         Assert.Equal(2, replacementChoices.Count);

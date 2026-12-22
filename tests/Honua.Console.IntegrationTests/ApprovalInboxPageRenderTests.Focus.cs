@@ -29,15 +29,7 @@ public sealed partial class ApprovalInboxPageRenderTests
         page.WaitForAssertion(() => page.Find("[data-proposal-approve]"));
 
         var reviewFocus = Assert.Single(FocusCalls(ctx));
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            AssertFocused(reviewFocus, references, Heading);
-        }
-        else
-        {
-            // Close review is inserted and re-rendered in one batch, so bUnit never shows its id.
-            Assert.DoesNotContain(Assert.IsType<ElementReference>(reviewFocus.Arguments[0]).Id, references.Values);
-        }
+        AssertFocused(reviewFocus, references, Heading);
 
         ClickCurrent(page, CloseReview);
 
@@ -88,7 +80,7 @@ public sealed partial class ApprovalInboxPageRenderTests
     {
         using var ctx = NewFocusContext(presentation, out var inbox);
         var page = ctx.Render<ApprovalInboxPage>();
-        var fallbackHeading = presentation == ConsolePresentationMode.V4 ? Heading : InboxHeading;
+        var fallbackHeading = Heading;
         var references = TrackReferences(page, fallbackHeading);
         inbox.Open();
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(Rows).Count));
@@ -122,7 +114,7 @@ public sealed partial class ApprovalInboxPageRenderTests
                 proposals: [server], details: [FakeProposalFactory.Detail("dup-1", ConsoleProposalKind.Deploy)]));
         });
         var page = ctx.Render<ApprovalInboxPage>();
-        var fallbackHeading = presentation == ConsolePresentationMode.V4 ? Heading : InboxHeading;
+        var fallbackHeading = Heading;
         var references = TrackReferences(page, fallbackHeading);
         inbox.Open();
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(Row("dup-1")).Count));

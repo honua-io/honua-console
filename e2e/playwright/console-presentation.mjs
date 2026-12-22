@@ -57,7 +57,7 @@ async function inspectHome(page) {
     elements.map(element => parseFloat(getComputedStyle(element).fontSize)));
   assert.ok(others.length >= 4);
   assert.ok(leadSize > Math.max(...others), "Awaiting approval must be the only large home count");
-  const headings = page.locator(".console-home-administration > h2, .console-home-recent > h2");
+  const headings = page.locator(".console-home-administration h2, .console-home-recent > h2");
   assert.equal(await headings.count(), 2);
   for (const heading of await headings.all()) {
     assert.equal(await heading.evaluate(element => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)");

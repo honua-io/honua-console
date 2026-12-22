@@ -3,26 +3,14 @@
 @using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Services
 @inject IConsoleReleaseWitnessClient WitnessClient
-@inject IServiceProvider Services
 @inject NavigationManager Navigation
 
-<section class="console-page console-operate-page @(V4Enabled ? "console-release-witness-v4" : null)" data-release-witness-page>
-    @if (V4Enabled)
-    {
-        <ConsoleAgentContext Context="@AgentContext" />
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/release-witness-v4.css" />
-        <ConsolePageHeading Title="Publication evidence">
-            <p>Read-only runtime, publication, and audit evidence for one sealed candidate approval.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading operate-heading">
-            <p class="console-kicker">Operate / Release witness</p>
-            <h1>Candidate publication evidence</h1>
-            <p>Read-only runtime, publication, and audit evidence for one sealed candidate approval.</p>
-        </div>
-    }
+<section class="console-page console-operate-page console-release-witness-v4" data-release-witness-page>
+    <ConsoleAgentContext Context="@AgentContext" />
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/release-witness-v4.css" />
+    <ConsolePageHeading Title="Publication evidence">
+        <p>Read-only runtime, publication, and audit evidence for one sealed candidate approval.</p>
+    </ConsolePageHeading>
 
     @if (_loaded && _result is { IsAllowed: true, Value: { } evidence })
     {
@@ -62,10 +50,7 @@
         </article>
     }    else
     {
-        @if (V4Enabled)
-        {
-            <h2 class="console-visually-hidden" data-release-witness-state-heading>Candidate evidence</h2>
-        }
+        <h2 class="console-visually-hidden" data-release-witness-state-heading>Candidate evidence</h2>
         @if (!_loaded)
         {
             <OperateSectionStatusPanel Heading="Candidate evidence" Loading="true" />
@@ -90,8 +75,6 @@
                new() { Kind = ConsoleAgentEntityKind.Approval, Id = evidence.ProposalId }]
             : []
     };
-
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
 
     [SupplyParameterFromQuery(Name = "family")] private string? Family { get; set; }
     [SupplyParameterFromQuery(Name = "itemId")] private string? ItemId { get; set; }

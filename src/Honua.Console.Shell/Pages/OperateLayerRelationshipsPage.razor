@@ -4,7 +4,6 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @inject IOperateTransitionDataSource OperateData
-@inject IServiceProvider ServiceProvider
 @inject NavigationManager Navigation
 
 <ConsoleAgentContext Context="@AgentContext" />
@@ -20,41 +19,20 @@
     }
     else
     {
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="@($"{_layer.Name} · relationships")">
-                <ChildContent><p>Connect this layer to related records.</p></ChildContent>
-                <Actions><LayerBackLink CanonicalResourceId="@_layer!.CanonicalResourceId" /></Actions>
-            </ConsolePageHeading>
-            <ConsolePanel Title="Relationships" HeadingId="layer-relationships-heading" Class="console-section">
-                <LayerRelationshipsPanel Layer="_layer"
-                                         CatalogLayers="_catalogLayers"
-                                         UnsavedCountChanged="OnUnsavedCountChanged"
-                                         PendingCountChanged="OnPendingCountChanged" />
-            </ConsolePanel>
-        }
-        else
-        {
-            <div class="console-page-heading">
-                <p class="console-kicker">Operate / Layers</p>
-                <h1>@_layer.Name · relationships</h1>
-                <p>Author origin/destination relationships on layer @_layer.LayerId. honua-server emits these as <code>relationships[]</code> on FeatureServer layer metadata and uses them to drive related-records / <code>$expand</code> / relationshipQuery.</p>
-                <div class="console-detail-actions">
-                    <LayerBackLink CanonicalResourceId="@_layer!.CanonicalResourceId" />
-                </div>
-            </div>
-            <section class="console-section">
-                <LayerRelationshipsPanel Layer="_layer"
-                                         CatalogLayers="_catalogLayers"
-                                         UnsavedCountChanged="OnUnsavedCountChanged"
-                                         PendingCountChanged="OnPendingCountChanged" />
-            </section>
-        }
+        <ConsolePageHeading Title="@($"{_layer.Name} · relationships")">
+            <ChildContent><p>Connect this layer to related records.</p></ChildContent>
+            <Actions><LayerBackLink CanonicalResourceId="@_layer!.CanonicalResourceId" /></Actions>
+        </ConsolePageHeading>
+        <ConsolePanel Title="Relationships" HeadingId="layer-relationships-heading" Class="console-section">
+            <LayerRelationshipsPanel Layer="_layer"
+                                     CatalogLayers="_catalogLayers"
+                                     UnsavedCountChanged="OnUnsavedCountChanged"
+                                     PendingCountChanged="OnPendingCountChanged" />
+        </ConsolePanel>
     }
 </section>
 
 @code {
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
     private string? _loadedResourceId;
     private OperateCapabilityState? _readFailure;
     private long _generation;

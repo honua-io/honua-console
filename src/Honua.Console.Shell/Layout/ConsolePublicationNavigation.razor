@@ -6,37 +6,15 @@
     <div class="console-publication-navigation" data-publication-navigation data-tree-revision="@_locationRevision">
         <button type="button" class="console-tree-backdrop" data-tree-backdrop hidden tabindex="-1" aria-label="Close service navigation"></button>
         <section id="console-publication-sidebar" class="console-publication-sidebar" aria-label="Service navigation">
-            <div class="@(V4Enabled ? "console-tree-toolbar console-tree-search" : "console-tree-toolbar")">
-                @if (V4Enabled)
-                {
-                    <ConsoleTreeIcon Name="search" />
-                    <label class="console-visually-hidden" for="console-tree-filter">Search @_environmentLabel</label>
-                }
-                else
-                {
-                    <label for="console-tree-filter">Filter services</label>
-                }
-                <input id="console-tree-filter" class="console-input" type="search" value="@_tree.Filter" autocomplete="@(V4Enabled ? "off" : null)"
-                       aria-invalid="@(FilterTooLong ? "true" : null)" aria-describedby="@(FilterTooLong ? "console-tree-filter-error" : V4Enabled ? "console-tree-scope" : null)"
-                       placeholder="@(V4Enabled ? $"Search in {_environmentLabel}…" : null)" @oninput="FilterChanged" disabled="@(_loading || Source is UnsupportedConsolePublicationNavigationSource)" data-tree-filter />
-                @if (V4Enabled)
-                {
-                    <p id="console-tree-scope" class="console-tree-scope">Scope: @_environmentLabel</p>
-                }
-                else if (Source is not UnsupportedConsolePublicationNavigationSource)
-                {
-                    <button type="button" class="console-button console-button-secondary" aria-disabled="@(_loading ? "true" : "false")" @onclick="RefreshAsync">Refresh services</button>
-                    <a href="@Navigation.ToConsoleHref("/operate/services#folders")">Manage Folders</a>
-                }
-                <button type="button" class="console-tree-close" data-tree-close aria-label="Close service navigation" title="@(V4Enabled ? "Close" : null)">
-                    @if (V4Enabled)
-                    {
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-                    }
-                    else
-                    {
-                        <text>Close</text>
-                    }
+            <div class="console-tree-toolbar console-tree-search">
+                <ConsoleTreeIcon Name="search" />
+                <label class="console-visually-hidden" for="console-tree-filter">Search @_environmentLabel</label>
+                <input id="console-tree-filter" class="console-input" type="search" value="@_tree.Filter" autocomplete="off"
+                       aria-invalid="@(FilterTooLong ? "true" : null)" aria-describedby="@(FilterTooLong ? "console-tree-filter-error" : "console-tree-scope")"
+                       placeholder="@($"Search in {_environmentLabel}…")" @oninput="FilterChanged" disabled="@(_loading || Source is UnsupportedConsolePublicationNavigationSource)" data-tree-filter />
+                <p id="console-tree-scope" class="console-tree-scope">Scope: @_environmentLabel</p>
+                <button type="button" class="console-tree-close" data-tree-close aria-label="Close service navigation" title="Close">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
                 </button>
             </div>
             <div class="console-tree-catalog">
@@ -55,13 +33,10 @@
                                             OnClose="CloseMenu" OnOpenNewFolder="OpenNewFolder"
                                             OnCloseNewFolder="CloseNewFolder" OnFolderCreated="HandleFolderCreatedAsync" />
             }
-            @if (V4Enabled)
-            {
-                <ConsolePublicationTreeFooter Loading="_loading" Live="@(_servicesRead is { IsAllowed: true })" ServiceCount="_tree.ServiceCount"
-                                              CanRefresh="@(Source is not UnsupportedConsolePublicationNavigationSource)"
-                                              Refresh="RefreshAsync" CollapseAll="CollapseAll"
-                                              LoadedServiceCount="_tree.LoadedServiceCount" PageFailure="@PageFailure" RetryPages="RetryCatalogAsync" />
-            }
+            <ConsolePublicationTreeFooter Loading="_loading" Live="@(_servicesRead is { IsAllowed: true })" ServiceCount="_tree.ServiceCount"
+                                          CanRefresh="@(Source is not UnsupportedConsolePublicationNavigationSource)"
+                                          Refresh="RefreshAsync" CollapseAll="CollapseAll"
+                                          LoadedServiceCount="_tree.LoadedServiceCount" PageFailure="@PageFailure" RetryPages="RetryCatalogAsync" />
         </section>
     </div>
 </CascadingValue>
@@ -79,7 +54,7 @@
     private const int V4ChildPageSize = 200;
     private const int EagerServicePages = 50;
     private ConsolePublicationTree? _treeInstance;
-    private ConsolePublicationTree _tree => _treeInstance ??= new() { ChildPageSize = V4Enabled ? V4ChildPageSize : ConsolePublicationTree.PageSize };
+    private ConsolePublicationTree _tree => _treeInstance ??= new() { ChildPageSize = V4ChildPageSize };
     private CancellationTokenSource _authorityLifetime = new();
     private OperateSectionResult<HonuaAdminServicePage>? _servicesRead;
     private OperateSectionResult<ConsoleFolderCatalog>? _foldersRead;
@@ -100,7 +75,6 @@
     private AuthenticationStateProvider? _authentication;
     private IConsolePublicationNavigationSource Source => Services.GetService<IConsolePublicationNavigationSource>()
         ?? new UnsupportedConsolePublicationNavigationSource();
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private string CurrentPath => "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
     private string SelectedPath
     {
@@ -113,7 +87,6 @@
     private ConsolePublicationTreeContext TreeContext => new()
     {
         Tree = _tree, SelectedPath = SelectedPath,
-        V4Enabled = V4Enabled,
         SearchPending = _inflight is { Apply: CatalogApply.Replace },
         CanOpenActions = !_loading && Source is not UnsupportedConsolePublicationNavigationSource,
         ActiveMenuNodeKey = _menuNode?.Key,

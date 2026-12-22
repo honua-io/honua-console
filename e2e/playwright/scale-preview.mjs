@@ -6,9 +6,9 @@ import { chromium } from "@playwright/test";
 import { startPresentationFixtureServer } from "./presentation-fixture-server.mjs";
 
 const previews = path.resolve(process.env.HONUA_CATALOG_PREVIEW_DIR ?? "artifacts/catalog-preview");
-const states = { v4: ["initial", "expanded", "search", "empty"], legacy: ["initial", "paged", "expanded", "search", "empty"] };
+const states = { v4: ["initial", "expanded", "search", "empty"] };
 const names = Object.entries(states).flatMap(([mode, modeStates]) => modeStates.map(state => `scale-${mode}-${state}`));
-const scrollState = { v4: "scale-v4-expanded", legacy: "scale-legacy-paged" };
+const scrollState = { v4: "scale-v4-expanded" };
 const pages = new Map(await Promise.all(names.map(async name => [name, await fs.readFile(path.join(previews, `${name}.html`), "utf8")])));
 const scripts = ["/src/Honua.Console.Web/wwwroot/js/modal-surface.js", "/src/Honua.Console.Web/wwwroot/js/publication-tree.js"];
 const server = await startPresentationFixtureServer({

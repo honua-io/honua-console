@@ -22,4 +22,5 @@
 * [Build artifact contract](deployment/BUILD_ARTIFACT.md)
 * [.NET SDK and runtime provenance](dotnet-runtime-provenance.md)
 * [Embedding contract](operate/embed-contract.md)
+* [Console bundle rollback and N-1 compatibility contract](reference/BUNDLE_ROLLBACK_CONTRACT.md)
 * [Shared Razor component API](reference/SHARED_COMPONENT_API.md)

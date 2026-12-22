@@ -24,69 +24,44 @@
     else
     {
         <fieldset disabled="@(!_interactiveReady)" aria-label="Service controls" class="console-data-controls">
-            @if (V4Enabled)
-            {
-                <div data-service-detail="@_service.Name">
-                    <ConsolePageHeading Title="@_service.DisplayName">
-                        <p class="console-service-summary" data-service-summary>@ServiceSummary</p>
-                        @if (ServiceDescription is { } description)
-                        {
-                            <p class="console-service-description">@description</p>
-                        }
-                    </ConsolePageHeading>
-                </div>
-                <ConsoleTabs Tabs="ServiceTabs" Label="Service settings" @bind-SelectedId="_selectedTab" />
-                <section id="service-layers-panel" role="tabpanel" aria-labelledby="service-layers-tab" hidden="@(_selectedTab != "service-layers-tab")" tabindex="0">
-                    @if (_service.IsLayerService)
+            <div data-service-detail="@_service.Name">
+                <ConsolePageHeading Title="@_service.DisplayName">
+                    <p class="console-service-summary" data-service-summary>@ServiceSummary</p>
+                    @if (ServiceDescription is { } description)
                     {
-                        <ServiceLayerTableV4 Service="_service" ServicePath="@ServicePath" />
+                        <p class="console-service-description">@description</p>
                     }
-                    else
-                    {
-                        <ServiceOperationsPanelV4 Service="_service" />
-                    }
-                    <ServiceWebServicesV4 Service="_service" ChangeProtocols="@(() => OpenTab("service-protocols-tab"))" />
-                </section>
-                <section id="service-protocols-panel" @ref="_protocolsPanel" role="tabpanel" aria-labelledby="service-protocols-tab" hidden="@(_selectedTab != "service-protocols-tab")" tabindex="0">
-                    @Endpoints
-                    @if (_selectedTab == "service-protocols-tab") { @ConfigurationState }
-                    @if (_settings.Bound) { @ProtocolEditor }
-                </section>
-                <section id="service-access-panel" @ref="_accessPanel" role="tabpanel" aria-labelledby="service-access-tab" hidden="@(_selectedTab != "service-access-tab")" tabindex="0">
-                    @if (_selectedTab == "service-access-tab") { @ConfigurationState }
-                    @if (_settings.Bound) { @AccessEditor }
-                </section>
-                <section id="service-limits-panel" @ref="_limitsPanel" role="tabpanel" aria-labelledby="service-limits-tab" hidden="@(_selectedTab != "service-limits-tab")" tabindex="0">
-                    @Runtime
-                    @if (_selectedTab == "service-limits-tab" && !_settings.Bound) { @ConfigurationState }
-                    @if (_settings.Bound && _settings.MapServer is not null) { @RenderingLimits }
-                </section>
-                <section id="service-general-panel" @ref="_generalPanel" role="tabpanel" aria-labelledby="service-general-tab" hidden="@(_selectedTab != "service-general-tab")" tabindex="0">
-                    @AdministrationV4
-                </section>
-            }
-            else
-            {
-                <div class="console-page-heading" data-service-detail="@_service.Name">
-                    <p class="console-kicker">Operate / Services</p>
-                    <h1>@_service.DisplayName</h1>
-                    <p>@_service.MetadataOwnership</p>
-                </div>
-                <div class="console-panel-grid">
-                    @Runtime
-                    @Endpoints
-                </div>
-                @Administration
-                @Configuration
+                </ConsolePageHeading>
+            </div>
+            <ConsoleTabs Tabs="ServiceTabs" Label="Service settings" @bind-SelectedId="_selectedTab" />
+            <section id="service-layers-panel" role="tabpanel" aria-labelledby="service-layers-tab" hidden="@(_selectedTab != "service-layers-tab")" tabindex="0">
                 @if (_service.IsLayerService)
                 {
-                    @Layers
+                    <ServiceLayerTableV4 Service="_service" ServicePath="@ServicePath" />
                 }
                 else
                 {
                     <ServiceOperationsPanelV4 Service="_service" />
                 }
-            }
+                <ServiceWebServicesV4 Service="_service" ChangeProtocols="@(() => OpenTab("service-protocols-tab"))" />
+            </section>
+            <section id="service-protocols-panel" @ref="_protocolsPanel" role="tabpanel" aria-labelledby="service-protocols-tab" hidden="@(_selectedTab != "service-protocols-tab")" tabindex="0">
+                @Endpoints
+                @if (_selectedTab == "service-protocols-tab") { @ConfigurationState }
+                @if (_settings.Bound) { @ProtocolEditor }
+            </section>
+            <section id="service-access-panel" @ref="_accessPanel" role="tabpanel" aria-labelledby="service-access-tab" hidden="@(_selectedTab != "service-access-tab")" tabindex="0">
+                @if (_selectedTab == "service-access-tab") { @ConfigurationState }
+                @if (_settings.Bound) { @AccessEditor }
+            </section>
+            <section id="service-limits-panel" @ref="_limitsPanel" role="tabpanel" aria-labelledby="service-limits-tab" hidden="@(_selectedTab != "service-limits-tab")" tabindex="0">
+                @Runtime
+                @if (_selectedTab == "service-limits-tab" && !_settings.Bound) { @ConfigurationState }
+                @if (_settings.Bound && _settings.MapServer is not null) { @RenderingLimits }
+            </section>
+            <section id="service-general-panel" @ref="_generalPanel" role="tabpanel" aria-labelledby="service-general-tab" hidden="@(_selectedTab != "service-general-tab")" tabindex="0">
+                @AdministrationV4
+            </section>
         </fieldset>
     }
 
@@ -97,7 +72,6 @@
     [Parameter]
     public string ServiceName { get; set; } = string.Empty;
 
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private string _selectedTab = "service-layers-tab";
     private IReadOnlyList<ConsoleTab> ServiceTabs =>
     [
@@ -135,30 +109,14 @@
     </text>;
 
     private RenderFragment Runtime => @<text>
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Service controls" HeadingId="service-runtime-heading">
-                <ChildContent>@RuntimeContent</ChildContent>
-                <Actions><span class="console-status">@_service!.RuntimeStatus</span></Actions>
-            </ConsolePanel>
-        }
-        else
-        {
-            <article class="console-panel">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Runtime settings</p>
-                        <h2>Service controls</h2>
-                    </div>
-                    <span class="console-status">@_service!.RuntimeStatus</span>
-                </div>
-                @RuntimeContent
-            </article>
-        }
+        <ConsolePanel Title="Service controls" HeadingId="service-runtime-heading">
+            <ChildContent>@RuntimeContent</ChildContent>
+            <Actions><span class="console-status">@_service!.RuntimeStatus</span></Actions>
+        </ConsolePanel>
     </text>;
 
     private RenderFragment RuntimeContent => @<text>
-        <ConsoleTableRegion Class="console-table-wrap" Label="@(V4Enabled ? "Runtime setting values" : "Service controls")">
+        <ConsoleTableRegion Class="console-table-wrap" Label="Runtime setting values">
             <table class="console-table">
                 <thead>
                     <tr>
@@ -184,20 +142,9 @@
     </text>;
 
     private RenderFragment Endpoints => @<text>
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Service endpoints" HeadingId="service-endpoints-heading">
-                @EndpointsContent
-            </ConsolePanel>
-        }
-        else
-        {
-            <article class="console-panel">
-                <p class="console-kicker">Protocols</p>
-                <h2>Service endpoints</h2>
-                @EndpointsContent
-            </article>
-        }
+        <ConsolePanel Title="Service endpoints" HeadingId="service-endpoints-heading">
+            @EndpointsContent
+        </ConsolePanel>
     </text>;
 
     private RenderFragment EndpointsContent => @<text>
@@ -249,29 +196,6 @@
         }
     </text>;
 
-    private RenderFragment Configuration => @<text>
-        <section class="console-section" data-service-config>
-            <div class="console-page-heading">
-                <p class="console-kicker">Protocols &amp; access</p>
-                <h2>How this service is served</h2>
-                <p>Enable the protocols this service exposes (FeatureServer, MapServer, WMS, WFS, WMTS, OGC API, OData, vector tiles, STAC) and set whether it is reachable anonymously.</p>
-            </div>
-
-            @ConfigurationState
-            @if (_settings.Bound)
-            {
-                <div class="console-panel-grid">
-                    @ProtocolEditor
-                    @AccessEditor
-                    @if (_settings.MapServer is not null)
-                    {
-                        @RenderingLimits
-                    }
-                </div>
-            }
-        </section>
-    </text>;
-
     private RenderFragment ConfigurationState => @<text>
         @if (_settings.ReadFailure is { } readFailure)
         {
@@ -294,20 +218,9 @@
     </text>;
 
     private RenderFragment ProtocolEditor => @<text>
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Enabled protocols" HeadingId="service-enabled-protocols-heading">
-                @ProtocolEditorContent
-            </ConsolePanel>
-        }
-        else
-        {
-            <article class="console-panel">
-                <p class="console-kicker">Protocols</p>
-                <h3>Enabled protocols</h3>
-                @ProtocolEditorContent
-            </article>
-        }
+        <ConsolePanel Title="Enabled protocols" HeadingId="service-enabled-protocols-heading">
+            @ProtocolEditorContent
+        </ConsolePanel>
     </text>;
 
     private RenderFragment ProtocolEditorContent => @<text>
@@ -331,20 +244,9 @@
     </text>;
 
     private RenderFragment AccessEditor => @<text>
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Access policy" HeadingId="service-access-heading">
-                @AccessEditorContent
-            </ConsolePanel>
-        }
-        else
-        {
-            <article class="console-panel">
-                <p class="console-kicker">Access</p>
-                <h3>Access policy</h3>
-                @AccessEditorContent
-            </article>
-        }
+        <ConsolePanel Title="Access policy" HeadingId="service-access-heading">
+            @AccessEditorContent
+        </ConsolePanel>
     </text>;
 
     private RenderFragment AccessEditorContent => @<text>
@@ -493,44 +395,5 @@
                 </dl>
             </ConsolePanel>
         }
-    </text>;
-
-    private RenderFragment Layers => @<text>
-        <section class="console-section">
-            <div class="console-page-heading">
-                <p class="console-kicker">Layers</p>
-                <h2>Layers</h2>
-            </div>
-            @LayersContent
-        </section>
-    </text>;
-
-    private RenderFragment LayersContent => @<text>
-        <ConsoleTableRegion Class="console-table-wrap" Label="Service layers">
-            <table class="console-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Layer ID</th>
-                        <th scope="col">Name</th>
-                        <th scope="col">Geometry</th>
-                        <th scope="col">Canonical metadata owner</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var layer in _service!.Layers)
-                    {
-                        <tr data-layer-id="@layer.LayerId">
-                            <td>@layer.LayerId</td>
-                            <td>@layer.Name</td>
-                            <td>@layer.Geometry</td>
-                            <td>
-                                <a href="@Navigation.ToConsoleHref($"/operate/resources/{Uri.EscapeDataString(layer.CanonicalResourceId)}")">@layer.CanonicalResourceName</a>
-                                <small>@layer.CanonicalResourceId</small>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </ConsoleTableRegion>
     </text>;
 }

@@ -65,7 +65,7 @@ public sealed partial class ShareManagePageRenderTests
         Assert.Contains("data-share-token=\"tok-1\"", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("data-share-panel=\"embed\"", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("data-share-panel=\"exports\"", page.Markup, StringComparison.Ordinal);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         CapturePreview(page, "link", options.V4);
     }
 
@@ -248,9 +248,9 @@ public sealed partial class ShareManagePageRenderTests
         Assert.Contains("data-share-opendata-preview", page.Markup, StringComparison.Ordinal);
         Assert.Contains("powered by Honua", page.Markup, StringComparison.Ordinal);
         var formats = page.FindAll(".share-opendata-download-name").Select(node => node.TextContent).ToArray();
-        Assert.Contains(enabled ? "GeoServices feature service" : "GeoServices:FeatureService", formats);
-        Assert.Contains(enabled ? "GeoServices map service" : "GeoServices:MapServer", formats);
-        Assert.Contains(enabled ? "OGC API Features" : "OGC:API:Features", formats);
+        Assert.Contains("GeoServices feature service", formats);
+        Assert.Contains("GeoServices map service", formats);
+        Assert.Contains("OGC API Features", formats);
         Assert.Contains("CSV (WKT)", formats);
         CapturePreview(page, "opendata-bound", new ConsoleV4Options { Enabled = enabled });
     }

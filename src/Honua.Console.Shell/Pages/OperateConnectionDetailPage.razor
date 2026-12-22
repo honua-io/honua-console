@@ -23,22 +23,10 @@
     }
     else
     {
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="@_connection.Name">
-                <ChildContent><p>@_connection.Provider connection for @_connection.Target.</p></ChildContent>
-                <Actions>@HeaderActions</Actions>
-            </ConsolePageHeading>
-        }
-        else
-        {
-            <div class="console-page-heading">
-                <p class="console-kicker">Operate / Connections</p>
-                <h1>@_connection.Name</h1>
-                <p>@_connection.Provider connection for @_connection.Target.</p>
-            </div>
-            <div class="console-action-row">@HeaderActions</div>
-        }
+        <ConsolePageHeading Title="@_connection.Name">
+            <ChildContent><p>@_connection.Provider connection for @_connection.Target.</p></ChildContent>
+            <Actions>@HeaderActions</Actions>
+        </ConsolePageHeading>
 
         @if (_confirmDelete)
         {
@@ -75,89 +63,38 @@
 
         @if (_editing && !IsObjectStorage)
         {
-            @if (V4Enabled)
-            {
-                <ConsolePanel Title="Edit connection" HeadingId="connection-edit">@EditForm</ConsolePanel>
-            }
-            else
-            {
-                <article class="console-panel">
-                    <p class="console-kicker">Connection</p>
-                    <h2>Edit connection</h2>
-                    @EditForm
-                </article>
-            }
+            <ConsolePanel Title="Edit connection" HeadingId="connection-edit">@EditForm</ConsolePanel>
         }
 
         <div class="console-panel-grid">
-            @if (V4Enabled)
-            {
-                <ConsolePanel Title="Overview" HeadingId="connection-overview">
-                    <Actions><span class="@StatusClass(_connection.Status)">@_connection.Status</span></Actions>
-                    <ChildContent>@Overview</ChildContent>
-                </ConsolePanel>
-                <ConsolePanel Title="Diagnostics" HeadingId="connection-diagnostics">@Diagnostics</ConsolePanel>
-            }
-            else
-            {
-                <article class="console-panel">
-                    <div class="console-panel-heading">
-                        <div><p class="console-kicker">Connection</p><h2>Overview</h2></div>
-                        <span class="@StatusClass(_connection.Status)">@_connection.Status</span>
-                    </div>
-                    @Overview
-                </article>
-                <article class="console-panel">
-                    <p class="console-kicker">Diagnostics</p>
-                    @Diagnostics
-                </article>
-            }
+            <ConsolePanel Title="Overview" HeadingId="connection-overview">
+                <Actions><span class="@StatusClass(_connection.Status)">@_connection.Status</span></Actions>
+                <ChildContent>@Overview</ChildContent>
+            </ConsolePanel>
+            <ConsolePanel Title="Diagnostics" HeadingId="connection-diagnostics">@Diagnostics</ConsolePanel>
         </div>
 
         @if (IsObjectStorage && Guid.TryParse(_connection.Id, out var bucketId))
         {
             <section class="console-section" data-connection-objects-entry>
-                @if (V4Enabled)
-                {
-                    <ConsolePanel Title="Bucket contents" HeadingId="connection-objects">
-                        <p>Browse cloud-optimized rasters, GeoParquet, and files in this bucket.</p>
-                        <div class="console-action-row">
-                            <a class="console-button-link" href="@Navigation.ToConsoleHref($"/operate/connections/{bucketId:D}/objects")">Browse files →</a>
-                        </div>
-                    </ConsolePanel>
-                }
-                else
-                {
-                    <article class="console-panel">
-                        <h2>Bucket contents</h2>
+                <ConsolePanel Title="Bucket contents" HeadingId="connection-objects">
+                    <p>Browse cloud-optimized rasters, GeoParquet, and files in this bucket.</p>
+                    <div class="console-action-row">
                         <a class="console-button-link" href="@Navigation.ToConsoleHref($"/operate/connections/{bucketId:D}/objects")">Browse files →</a>
-                    </article>
-                }
+                    </div>
+                </ConsolePanel>
             </section>
         }
         else if (PublishOp is not null)
         {
-            @if (V4Enabled)
-            {
-                <ConsolePanel Title="Browse tables" HeadingId="connection-tables">
-                    <Actions>
-                        <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_loadingTables" @onclick="LoadTablesAsync">
-                            @(_loadingTables ? "Refreshing…" : "Refresh tables")
-                        </button>
-                    </Actions>
-                    <ChildContent>@TablesContent</ChildContent>
-                </ConsolePanel>
-            }
-            else
-            {
-                <section class="console-section" data-connection-tables>
-                    <div class="console-page-heading">
-                        <p class="console-kicker">Tables</p>
-                        <h2>Browse tables</h2>
-                    </div>
-                    @TablesContent
-                </section>
-            }
+            <ConsolePanel Title="Browse tables" HeadingId="connection-tables">
+                <Actions>
+                    <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_loadingTables" @onclick="LoadTablesAsync">
+                        @(_loadingTables ? "Refreshing…" : "Refresh tables")
+                    </button>
+                </Actions>
+                <ChildContent>@TablesContent</ChildContent>
+            </ConsolePanel>
         }
 
         @if (_safeDiagnostic is not null)
@@ -209,7 +146,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private IServiceLayerPublishOperation? PublishOp => Services.GetService<IServiceLayerPublishOperation>();
     private bool IsObjectStorage => string.Equals(_connection?.Provider, "aws-s3", StringComparison.OrdinalIgnoreCase);
 

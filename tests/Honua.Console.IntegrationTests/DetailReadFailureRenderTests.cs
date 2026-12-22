@@ -141,12 +141,13 @@ public sealed class DetailReadFailureRenderTests
         var settings = new RecordingServiceConfiguration(ServiceSettingsView.Unreadable(
             ServiceName,
             new OperateCapabilityState("Services", OperateLayerLookup.MissingPermissionState, "GET /api/v1/admin/services/settings", "Forbidden. HTTP 403.")));
-        using var ctx = CreateContext(new FailingThenItemsDataSource(failure: null, failures: 0), ConsoleLayout.Legacy, settings);
+        using var ctx = CreateContext(new FailingThenItemsDataSource(failure: null, failures: 0), ConsoleLayout.V4, settings);
 
         var page = ctx.Render<OperateServiceDetailPage>(p => p.Add(x => x.ServiceName, ServiceName));
 
-        page.WaitForAssertion(() => page.Find("[data-service-config]"));
-        var configuration = page.Find("[data-service-config]").TextContent;
+        page.Find("#service-protocols-tab").Click();
+        page.WaitForAssertion(() => Assert.Contains("Forbidden. HTTP 403.", page.Find("#service-protocols-panel").TextContent, StringComparison.Ordinal));
+        var configuration = page.Find("#service-protocols-panel").TextContent;
         Assert.Contains("Forbidden. HTTP 403.", configuration, StringComparison.Ordinal);
         Assert.Contains(OperateLayerLookup.MissingPermissionState, configuration, StringComparison.Ordinal);
         Assert.DoesNotContain("Missing binding", configuration, StringComparison.Ordinal);

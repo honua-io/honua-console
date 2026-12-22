@@ -11,10 +11,8 @@ export async function inspectV4HomePresentation(page, { name, width }, previews)
     assert.equal(await page.locator(".console-page-heading-v4").evaluate(element => getComputedStyle(element).flexDirection), width === 390 ? "column" : "row");
   }
   await page.keyboard.press("Tab");
-  if (name.endsWith("true")) {
-    assert.equal(await page.locator(":focus").getAttribute("href"), "/operate/services");
-    await page.keyboard.press("Tab");
-  }
+  assert.equal(await page.locator(":focus").getAttribute("href"), "/operate/services");
+  await page.keyboard.press("Tab");
   assert.equal(await page.locator(":focus").getAttribute("href"), "/inbox");
   assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);
   await page.screenshot({ path: path.join(previews, `${name}-${width}-light.png`), fullPage: true });

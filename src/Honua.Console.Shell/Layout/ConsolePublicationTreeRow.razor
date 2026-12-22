@@ -2,7 +2,7 @@
 
 <div class="console-tree-row" role="treeitem" tabindex="-1" aria-level="@Placement.Level" aria-posinset="@Placement.Position" aria-setsize="@Placement.SiblingCount"
      aria-expanded="@(Node.HasChildren ? (Node.Expanded ? "true" : "false") : null)"
-     aria-busy="@(Node.Loading ? "true" : null)" aria-selected="@(View.Link(Node) is null ? null : View.Link(Node) == View.SelectedPath ? "true" : "false")"
+     aria-busy="@(Node.Loading ? "true" : null)" aria-selected="@(ConsolePublicationTreeContext.Link(Node) is null ? null : ConsolePublicationTreeContext.Link(Node) == View.SelectedPath ? "true" : "false")"
      aria-label="@AccessibleLabel" aria-owns="@View.OwnedContent(Node)" aria-describedby="@(Node.HasReadStatus && Node.Expanded ? ConsolePublicationTreeContext.StatusId(Node) : null)"
      data-publication-key="@Node.Key" data-tree-parent="@Placement.ParentKey" data-tree-label="@Node.Label"
      @oncontextmenu="OnContextMenu" @oncontextmenu:preventDefault="SupportsActions">
@@ -11,27 +11,20 @@
         var node = Node;
         Func<Task> expansionCommand = Node.Expanded ? () => View.Collapse.InvokeAsync(node) : () => View.Expand.InvokeAsync(node);
         <button type="button" tabindex="-1" data-tree-expand aria-label="@($"{(Node.Expanded ? "Collapse" : "Expand")} {Node.Label}")"
-                @onclick="expansionCommand">@if (View.V4Enabled) { <ConsoleTreeIcon Name="chevron" /> } else { <span class="console-tree-chevron" aria-hidden="true"></span> }</button>
+                @onclick="expansionCommand"><ConsoleTreeIcon Name="chevron" /></button>
     }
     else
     {
         <span class="console-tree-spacer" aria-hidden="true"></span>
     }
-    @if (View.V4Enabled)
+    <ConsoleTreeIcon Name="@ConsoleTreeIcon.ForNode(Node)" />
+    @if (ConsolePublicationTreeContext.Link(Node) is { } href)
     {
-        <ConsoleTreeIcon Name="@ConsoleTreeIcon.ForNode(Node)" />
+        <a href="@Navigation.ToConsoleHref(href)" tabindex="-1" title="@Node.Label" data-tree-link>@ConsolePublicationTreeContext.Label(Node)</a>
     }
     else
     {
-        <span class="console-tree-kind" data-kind="@Node.Kind" aria-hidden="true"></span>
-    }
-    @if (View.Link(Node) is { } href)
-    {
-        <a href="@Navigation.ToConsoleHref(href)" tabindex="-1" title="@(View.V4Enabled ? Node.Label : null)" data-tree-link>@View.Label(Node)</a>
-    }
-    else
-    {
-        <span class="console-tree-label">@View.Label(Node)</span>
+        <span class="console-tree-label">@ConsolePublicationTreeContext.Label(Node)</span>
     }
     @if (View.Count(Node) is { } count)
     {
@@ -46,10 +39,6 @@
                 @onclick="OnActionClick" @onclick:stopPropagation="true">
             <ConsoleTreeIcon Name="plus" />
         </button>
-    }
-    @if (Node.GeometryType is { } geometry && !View.V4Enabled)
-    {
-        @(" ")<span class="console-tree-geometry">@geometry</span>
     }
 </div>
 

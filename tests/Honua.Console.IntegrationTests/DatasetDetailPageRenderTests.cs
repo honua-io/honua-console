@@ -9,28 +9,23 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class DatasetDetailPageRenderTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Detail_ValidationDependenciesAndMountedTabsRemainAvailable(bool enabled)
+    [Fact]
+    public void Detail_ValidationDependenciesAndMountedTabsRemainAvailable()
     {
-        var (context, registry) = CreateContext(new ConsoleV4Options { Enabled = enabled });
+        var (context, registry) = CreateContext(new ConsoleV4Options { Enabled = true });
         using var ctx = context;
         var page = ctx.Render<OperateResourceDetailPage>(p => p.Add(x => x.ResourceId, "parcels"));
         page.WaitForAssertion(() => Assert.Equal("parcels", page.Find("h1").TextContent));
-        Assert.Equal(enabled, page.FindAll(".console-page-heading-v4").Count == 1);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Equal("/console/operate/resources/parcels#fields", page.Find("nav a").GetAttribute("href"));
         Assert.Contains("Check field values", page.Markup);
         Assert.Contains("Public parcels", page.Markup);
-        if (enabled)
-        {
-            Assert.Equal("parcels", Assert.Single(registry.Current.Entities).ResourceId);
-            CatalogAdminPreview.Capture("data-dataset-detail", page.Markup);
-        }
+        Assert.Equal("parcels", Assert.Single(registry.Current.Entities).ResourceId);
+        CatalogAdminPreview.Capture("data-dataset-detail", page.Markup);
         page.Render(p => p.Add(x => x.ResourceId, "missing"));
         page.WaitForAssertion(() => Assert.Contains("Dataset not found", page.Markup, StringComparison.OrdinalIgnoreCase));
         Assert.Empty(registry.Current.Selection);
-        if (enabled) CatalogAdminPreview.Capture("data-dataset-missing", page.Markup);
+        CatalogAdminPreview.Capture("data-dataset-missing", page.Markup);
     }
 
     private static (BunitContext Context, ConsoleAgentContextRegistry Registry) CreateContext(ConsoleV4Options options)

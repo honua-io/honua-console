@@ -4,29 +4,14 @@
 @inject IConsoleCapabilityManifest Capabilities
 @inject IServiceProvider Services
 
-<section class="console-page @(V4Enabled ? "console-environments-v4" : null)">
-    @if (V4Enabled)
-    {
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/environments-v4.css" />
-        <ConsolePageHeading Title="Environments">
-            <ChildContent>
-                <p>Choose the Honua server to manage. Each environment keeps its own sign-in and saved session.</p>
-            </ChildContent>
-            <Actions>@AddEnvironmentLink</Actions>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Console settings</p>
-            <h1>Environments</h1>
+<section class="console-page console-environments-v4">
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/environments-v4.css" />
+    <ConsolePageHeading Title="Environments">
+        <ChildContent>
             <p>Choose the Honua server to manage. Each environment keeps its own sign-in and saved session.</p>
-        </div>
-
-        <div class="console-toolbar">
-            @AddEnvironmentLink
-        </div>
-    }
+        </ChildContent>
+        <Actions>@AddEnvironmentLink</Actions>
+    </ConsolePageHeading>
 
     @if (_profiles.Count == 0)
     {
@@ -107,8 +92,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private RenderFragment AddEnvironmentLink => @<text>
         @if (!Services.IsBoundToOneServer())
         {

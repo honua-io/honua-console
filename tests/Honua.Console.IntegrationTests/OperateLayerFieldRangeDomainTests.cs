@@ -21,7 +21,6 @@ public sealed class OperateLayerFieldRangeDomainTests
     };
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void Save_AuthorsRangeDomainWithDefaultAndPolicies_IssuesUpdateAndReReadsFields(bool enabled)
     {

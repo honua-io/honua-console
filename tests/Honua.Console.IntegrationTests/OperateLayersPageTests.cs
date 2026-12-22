@@ -9,9 +9,7 @@ namespace Honua.Console.IntegrationTests;
 public sealed class OperateLayersPageTests
 {
     [Theory]
-    [InlineData(false, "/")]
     [InlineData(true, "/")]
-    [InlineData(false, "/console/")]
     [InlineData(true, "/console/")]
     public void LayersRetainExposureAndResolveCanonicalAgentLinks(bool enabled, string mount)
     {

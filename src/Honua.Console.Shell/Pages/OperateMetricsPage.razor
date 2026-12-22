@@ -1,28 +1,13 @@
 @page "/operate/metrics"
 @using Honua.Console.Shell.Components
 @inject IOperateMetricsDataSource MetricsData
-@inject IServiceProvider Services
 @inject NavigationManager ConsoleNavigation
 
-<section class="console-page console-operate-page @(V4Enabled ? "console-monitoring-v4 console-metrics-v4" : null)">
-    @if (V4Enabled)
-    {
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
-        <ConsolePageHeading Title="Server metrics">
-            <p>Connection pool, cache hit ratio, memory usage, upload queue, and database resilience.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading operate-heading">
-            <p class="console-kicker">Monitoring</p>
-            <h1>Operate Metrics</h1>
-            <p>
-                Server performance and resource metrics: database connection pool, query concurrency,
-                cache hit ratio, memory usage, upload queue, database resilience, and dependency health checks.
-            </p>
-        </div>
-    }
+<section class="console-page console-operate-page console-monitoring-v4 console-metrics-v4">
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
+    <ConsolePageHeading Title="Server metrics">
+        <p>Connection pool, cache hit ratio, memory usage, upload queue, and database resilience.</p>
+    </ConsolePageHeading>
 
     <nav class="console-chip-row operate-monitoring-tabs" aria-label="Monitoring views" data-monitoring-tabs>
         <a class="console-chip" href="@ConsoleNavigation.ToConsoleHref("/operate/health")" aria-current="false" data-monitoring-tab="health">Operational health</a>
@@ -137,7 +122,7 @@
             <div class="operate-section-heading">
                 <div>
                     <p class="console-kicker">Database connection pool</p>
-                    <h2 id="connection-pool-heading">@(V4Enabled ? "Connection pool and query admission" : "Connection Pool And Query Admission")</h2>
+                    <h2 id="connection-pool-heading">Connection pool and query admission</h2>
                 </div>
             </div>
 
@@ -217,7 +202,7 @@
             <div class="operate-section-heading">
                 <div>
                     <p class="console-kicker">Cache performance</p>
-                    <h2 id="cache-heading">@(V4Enabled ? "Cache hit ratio" : "Cache Hit Ratio")</h2>
+                    <h2 id="cache-heading">Cache hit ratio</h2>
                 </div>
             </div>
 
@@ -262,7 +247,7 @@
             <div class="operate-section-heading">
                 <div>
                     <p class="console-kicker">System resources</p>
-                    <h2 id="resources-heading">@(V4Enabled ? "Memory and garbage collection" : "Memory And Garbage Collection")</h2>
+                    <h2 id="resources-heading">Memory and garbage collection</h2>
                 </div>
             </div>
 
@@ -299,7 +284,7 @@
             <div class="operate-section-heading">
                 <div>
                     <p class="console-kicker">File upload queue</p>
-                    <h2 id="upload-queue-heading">@(V4Enabled ? "Upload queue depth" : "Upload Queue Depth")</h2>
+                    <h2 id="upload-queue-heading">Upload queue depth</h2>
                 </div>
             </div>
 
@@ -333,7 +318,7 @@
             <div class="operate-section-heading">
                 <div>
                     <p class="console-kicker">Database resilience</p>
-                    <h2 id="database-resilience-heading">@(V4Enabled ? "Circuit breaker and error rate" : "Circuit Breaker And Error Rate")</h2>
+                    <h2 id="database-resilience-heading">Circuit breaker and error rate</h2>
                 </div>
             </div>
 
@@ -394,7 +379,7 @@
             <div class="operate-section-heading">
                 <div>
                     <p class="console-kicker">Comprehensive health</p>
-                    <h2 id="health-heading">@(V4Enabled ? "Dependency health checks" : "Dependency Health Checks")</h2>
+                    <h2 id="health-heading">Dependency health checks</h2>
                 </div>
             </div>
 
@@ -450,8 +435,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private bool _loaded;
     private OperateMetricsSnapshot? _snapshot;
 

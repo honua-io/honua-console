@@ -9,17 +9,14 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class StudioReportBuilderRenderTests
 {
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, 0)]
-    [InlineData(ConsolePresentationMode.V4, 1)]
-    public void ReportBuilder_WhenBindingMissing_RendersNotBoundSurface(ConsolePresentationMode presentation, int expectedV4Headings)
+    [Fact]
+    public void ReportBuilder_WhenBindingMissing_RendersNotBoundSurface()
     {
         var data = new FakeReportDataSource
         {
             Load = new StudioReportPublicationLoad(null, [MissingBinding])
         };
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
         NavigateWithPublicationId(ctx, "pub-1");
 
@@ -30,12 +27,9 @@ public sealed class StudioReportBuilderRenderTests
             TimeSpan.FromSeconds(5));
         Assert.DoesNotContain("data-report-publication", page.Markup, StringComparison.Ordinal);
 
-        Assert.Equal(expectedV4Headings, page.FindAll(".console-page-heading-v4").Count);
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            Assert.Equal("Report builder", Assert.Single(page.FindAll("h1")).TextContent);
-            CatalogAdminPreview.Capture("report-builder-unbound", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
-        }
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Equal("Report builder", Assert.Single(page.FindAll("h1")).TextContent);
+        CatalogAdminPreview.Capture("report-builder-unbound", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
     }
 
     [Fact]
@@ -81,14 +75,11 @@ public sealed class StudioReportBuilderRenderTests
         Assert.Contains("ver-1", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, 0)]
-    [InlineData(ConsolePresentationMode.V4, 1)]
-    public void ReportBuilder_NewReport_RendersAuthoringSurfaceWithPublishGate(ConsolePresentationMode presentation, int expectedV4Headings)
+    [Fact]
+    public void ReportBuilder_NewReport_RendersAuthoringSurfaceWithPublishGate()
     {
         var data = new FakeReportDataSource();
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
 
         var page = ctx.Render<StudioReportBuilderPage>();
@@ -121,18 +112,13 @@ public sealed class StudioReportBuilderRenderTests
         // Preview breakpoint control is present in the header bar (responsive preview before publish).
         Assert.Contains("studio-report-breakpoint", page.Markup, StringComparison.Ordinal);
 
-        Assert.Equal(expectedV4Headings, page.FindAll(".console-page-heading-v4").Count);
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            Assert.Equal("Report builder", Assert.Single(page.FindAll("h1")).TextContent);
-            CatalogAdminPreview.Capture("report-builder-new", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
-        }
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Equal("Report builder", Assert.Single(page.FindAll("h1")).TextContent);
+        CatalogAdminPreview.Capture("report-builder-new", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task ReportBuilder_AddPanel_RendersOutlineEntryAndEmbeddedItemInThePage(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task ReportBuilder_AddPanel_RendersOutlineEntryAndEmbeddedItemInThePage()
     {
         var data = new FakeReportDataSource();
         using var ctx = new Bunit.BunitContext();
@@ -141,7 +127,7 @@ public sealed class StudioReportBuilderRenderTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var registry = new ConsoleAgentContextRegistry();
         ctx.Services.AddSingleton(registry);
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
 
         var page = ctx.Render<StudioReportBuilderPage>();
@@ -166,7 +152,7 @@ public sealed class StudioReportBuilderRenderTests
                 Assert.Contains("Vega-Lite spec", page.Markup, StringComparison.Ordinal);
             },
             TimeSpan.FromSeconds(5));
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, registry.Current.Unsaved.ChangedFieldCount);
+        Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
         await ctx.DisposeComponentsAsync();
         Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
     }
@@ -214,16 +200,12 @@ public sealed class StudioReportBuilderRenderTests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "Republish…", "success")]
-    [InlineData(ConsolePresentationMode.Legacy, "Republish…", "failure")]
-    [InlineData(ConsolePresentationMode.Legacy, "Update policy", "success")]
-    [InlineData(ConsolePresentationMode.Legacy, "Update policy", "failure")]
-    [InlineData(ConsolePresentationMode.V4, "Republish…", "success")]
-    [InlineData(ConsolePresentationMode.V4, "Republish…", "failure")]
-    [InlineData(ConsolePresentationMode.V4, "Update policy", "success")]
-    [InlineData(ConsolePresentationMode.V4, "Update policy", "failure")]
+    [InlineData("Republish…", "success")]
+    [InlineData("Republish…", "failure")]
+    [InlineData("Update policy", "success")]
+    [InlineData("Update policy", "failure")]
     public async Task ReportBuilder_PendingCommand_DisablesEditsUntilCompletion(
-        ConsolePresentationMode presentation, string command, string outcome)
+        string command, string outcome)
     {
         var publication = new StudioReportPublicationView(
             "pub-report-1", "monthly-infrastructure", "/published/monthly-infrastructure",
@@ -236,7 +218,7 @@ public sealed class StudioReportBuilderRenderTests
             PendingCommand = completion.Task
         };
         using var ctx = new BunitContext();
-        var page = PrepareEditableReport(ctx, presentation, data);
+        var page = PrepareEditableReport(ctx, data);
         var button = page.FindAll(".studio-report-bar button").Single(button => button.TextContent == command);
         Assert.False(button.HasAttribute("disabled"));
         var pending = button.ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
@@ -262,10 +244,9 @@ public sealed class StudioReportBuilderRenderTests
     }
 
     private static IRenderedComponent<StudioReportBuilderPage> PrepareEditableReport(
-        BunitContext ctx, ConsolePresentationMode presentation, FakeReportDataSource data)
+        BunitContext ctx, FakeReportDataSource data)
     {
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
         NavigateWithPublicationId(ctx, data.Load.Publication!.PublicationId);
         var page = ctx.Render<StudioReportBuilderPage>();

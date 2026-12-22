@@ -10,7 +10,6 @@ public partial class ConsolePublicationNavigation
 {
     private async Task CompleteV4CatalogAsync(string? nameQuery, int searchRevision)
     {
-        if (!V4Enabled) return;
         if (nameQuery is null) await LoadRemainingServicesAsync();
         else await SearchLayersAsync(nameQuery, searchRevision);
     }
@@ -114,7 +113,7 @@ public partial class ConsolePublicationNavigation
         query.NameQuery is null ? _authorityLifetime.Token : _searchLifetime.Token;
 
     // A complete unfiltered catalog is searched in place: no catalog read, and clearing restores the tree as it was.
-    private bool SearchesLoadedCatalog => V4Enabled && !_loading && _inflight is null && !_tree.HasUnloadedServices
+    private bool SearchesLoadedCatalog => !_loading && _inflight is null && !_tree.HasUnloadedServices
         && _servicesRead is { IsAllowed: true } && _settled is { Query.NameQuery: null } settled
         && settled.AuthorityRevision == _authorityRevision;
 
@@ -133,7 +132,7 @@ public partial class ConsolePublicationNavigation
     // Under v4 a later service page that fails leaves the services already shown in place; the footer offers the retry.
     private bool KeepsTreeOnFailure(CatalogAttempt attempt, OperateSectionResult<HonuaAdminServicePage> result)
     {
-        if (!V4Enabled || attempt.Apply != CatalogApply.Append || result is { IsAllowed: true, Value: not null }) return false;
+        if (attempt.Apply != CatalogApply.Append || result is { IsAllowed: true, Value: not null }) return false;
         _failed = attempt;
         _pageFailure = result;
         return true;

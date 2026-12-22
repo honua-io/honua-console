@@ -57,45 +57,52 @@ public sealed partial class HttpConsoleReleaseWitnessClient : IConsoleReleaseWit
                     "GET /api/v1/admin/version data.sourceRevision must be a lowercase 40-character Git SHA.");
             }
 
-            ReleaseStudioItem? item = null;
+            var expectedKind = PublicationKindForFamily(request.Family);
+            HonuaContentPublicationDetail? matchedPublication = null;
             string? cursor = null;
-            for (var page = 0; page < 1000 && item is null; page++)
+            for (var page = 0; page < 1000 && matchedPublication is null; page++)
             {
-                var path = $"api/v1/studio/content-items?family={Uri.EscapeDataString(request.Family)}&limit=100";
+                var path = "api/v1/console/publications?limit=100";
                 if (!string.IsNullOrWhiteSpace(cursor))
                 {
                     path += $"&cursor={Uri.EscapeDataString(cursor)}";
                 }
 
-                var items = await GetAsync(
+                var publications = await GetAsync(
                     profile,
                     path,
-                    ReleaseWitnessJsonContext.Default.ReleaseStudioItemsResponse,
+                    ReleaseWitnessJsonContext.Default.HonuaContentPublicationListPage,
                     cancellationToken).ConfigureAwait(false);
-                if (!items.IsAllowed) return Denied(items.Message, items.Detail, items.Status);
-                item = items.Value?.Items.SingleOrDefault(candidate =>
-                    string.Equals(candidate.ItemId, request.ItemId, StringComparison.Ordinal));
-                cursor = items.Value?.NextCursor?.Trim();
+                if (!publications.IsAllowed) return Denied(publications.Message, publications.Detail, publications.Status);
+                matchedPublication = publications.Value?.Items.SingleOrDefault(candidate =>
+                    string.Equals(candidate.Route.Kind, expectedKind, StringComparison.Ordinal)
+                    && candidate.Versions.Any(versionRow =>
+                        string.Equals(versionRow.SourceContentId, request.ItemId, StringComparison.Ordinal)));
+                cursor = publications.Value?.NextCursor?.Trim();
                 if (string.IsNullOrWhiteSpace(cursor)) break;
             }
-            if (item is null)
+            if (matchedPublication is null)
             {
-                return Denied($"Studio {request.Family} item {request.ItemId} was not found on the candidate.");
+                return Denied($"Published {request.Family} item {request.ItemId} was not found on the candidate.");
             }
-            if (!string.Equals(item.PublishedVersionId, request.VersionId, StringComparison.Ordinal))
-            {
-                return Denied($"Studio {request.Family} item {request.ItemId} is not on the expected immutable version.");
-            }
-            var publicationId = item.Publication?.PublicationId?.Trim();
+            var publicationId = matchedPublication.Route.PublicationId.Trim();
             if (string.IsNullOrWhiteSpace(publicationId))
             {
-                return Denied($"Studio {request.Family} item {request.ItemId} has no active publication.");
+                return Denied($"Published {request.Family} item {request.ItemId} has no active publication.");
+            }
+            var matchedActive = matchedPublication.Versions.SingleOrDefault(versionRow =>
+                string.Equals(versionRow.VersionId, matchedPublication.Route.ActiveVersionId, StringComparison.Ordinal));
+            if (matchedActive is null
+                || !string.Equals(matchedActive.SourceContentId, request.ItemId, StringComparison.Ordinal)
+                || !string.Equals(matchedActive.ContentVersionId, request.VersionId, StringComparison.Ordinal))
+            {
+                return Denied($"Published {request.Family} item {request.ItemId} is not on the expected immutable version.");
             }
 
             var publication = await GetAsync(
                 profile,
                 $"api/v1/console/publications/{Uri.EscapeDataString(publicationId)}",
-                ReleaseWitnessJsonContext.Default.ReleasePublicationDetail,
+                ReleaseWitnessJsonContext.Default.HonuaContentPublicationDetail,
                 cancellationToken).ConfigureAwait(false);
             if (!publication.IsAllowed) return Denied(publication.Message, publication.Detail, publication.Status);
             var route = publication.Value?.Route;
@@ -165,8 +172,8 @@ public sealed partial class HttpConsoleReleaseWitnessClient : IConsoleReleaseWit
             return OperateSectionResult<ConsoleReleaseWitnessEvidence>.Allowed(new(
                 sourceRevision,
                 request.Family,
-                item.ItemId!,
-                item.PublishedVersionId!,
+                active.SourceContentId!,
+                active.ContentVersionId!,
                 active.ContentHash!,
                 auditRow.ResourceId!,
                 publicationId,
@@ -233,6 +240,11 @@ public sealed partial class HttpConsoleReleaseWitnessClient : IConsoleReleaseWit
     }
 
     private static bool IsFamily(string value) => value is "map" or "app" or "dashboard";
+    private static string PublicationKindForFamily(string family) => family switch
+    {
+        "app" => "generated-app",
+        _ => family,
+    };
     private static bool IsOnServer(Uri candidate, Uri server) =>
         string.Equals(candidate.Scheme, server.Scheme, StringComparison.OrdinalIgnoreCase)
         && string.Equals(candidate.Authority, server.Authority, StringComparison.OrdinalIgnoreCase);
@@ -258,41 +270,11 @@ public sealed partial class HttpConsoleReleaseWitnessClient : IConsoleReleaseWit
 
 public sealed record ReleaseVersionEnvelope { public ReleaseVersionData? Data { get; init; } }
 public sealed record ReleaseVersionData { public string? SourceRevision { get; init; } }
-public sealed record ReleaseStudioItemsResponse
-{
-    public IReadOnlyList<ReleaseStudioItem> Items { get; init; } = [];
-    public string? NextCursor { get; init; }
-}
-public sealed record ReleaseStudioItem
-{
-    public string? ItemId { get; init; }
-    public string? PublishedVersionId { get; init; }
-    public ReleaseStudioPublicationBadge? Publication { get; init; }
-}
-public sealed record ReleaseStudioPublicationBadge { public string? PublicationId { get; init; } }
-public sealed record ReleasePublicationDetail
-{
-    public ReleasePublicationRoute? Route { get; init; }
-    public IReadOnlyList<ReleasePublicationVersion> Versions { get; init; } = [];
-}
-public sealed record ReleasePublicationRoute
-{
-    public string? PublicationId { get; init; }
-    public string? ActiveVersionId { get; init; }
-    public string? RoutePath { get; init; }
-}
-public sealed record ReleasePublicationVersion
-{
-    public string? VersionId { get; init; }
-    public string? SourceContentId { get; init; }
-    public string? ContentVersionId { get; init; }
-    public string? ContentHash { get; init; }
-}
 public sealed record ReleaseAuditIntegrity { public bool Verified { get; init; } }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ReleaseVersionEnvelope))]
-[JsonSerializable(typeof(ReleaseStudioItemsResponse))]
-[JsonSerializable(typeof(ReleasePublicationDetail))]
+[JsonSerializable(typeof(HonuaContentPublicationListPage))]
+[JsonSerializable(typeof(HonuaContentPublicationDetail))]
 [JsonSerializable(typeof(ReleaseAuditIntegrity))]
 internal partial class ReleaseWitnessJsonContext : JsonSerializerContext;

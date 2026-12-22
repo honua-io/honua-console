@@ -16,9 +16,10 @@ OKF v0.2 conformance notes that shape the rules below:
 
   - `type` is the only always-required key. A concept carrying just `type` is
     fully conformant, so `title` and `description` are encouraged, not demanded.
-  - There is no `timestamp` field in the specification. The trust family spells
-    the build stamp `generated`. honua-site emitted `timestamp` until
-    2026-09-10; that mistake is rejected by name here so it cannot spread.
+  - v0.1 used `timestamp`; v0.2 defines structured `generated` and `verified`
+    provenance. Honua's v0.2 producer profile rejects `timestamp` via
+    docs/okf-bundle.v1.json (single source of truth for rejected fields here)
+    without forbidding legacy consumers from accepting v0.1.
   - The specification requires *consumers* to tolerate unknown types and to
     preserve unknown keys. This is a producer gate over our own bundle, so it
     deliberately does neither: an unrecognised `type` in docs/ means a typo or a

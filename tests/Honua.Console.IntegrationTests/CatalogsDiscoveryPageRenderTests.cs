@@ -32,17 +32,15 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.DoesNotContain("GET registry", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void List_WhenBindingMissing_RendersMissingBindingSurface(bool enabled)
+    [Fact]
+    public void List_WhenBindingMissing_RendersMissingBindingSurface()
     {
         var data = new FakeCatalogDiscoveryDataSource
         {
             RegistryLoad = new CatalogDiscoveryRegistryLoad(null, [MissingBinding])
         };
 
-        var page = RenderList(data, options: new ConsoleV4Options { Enabled = enabled });
+        var page = RenderList(data);
 
         page.WaitForAssertion(
             () => Assert.Contains("Catalog discovery endpoints are not bound", page.Markup, StringComparison.Ordinal),
@@ -52,17 +50,15 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.DoesNotContain("data-catalogs-grid", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void List_Loaded_RendersEndpointCardsWithDefaultOnVsOptInDistinction(bool enabled)
+    [Fact]
+    public void List_Loaded_RendersEndpointCardsWithDefaultOnVsOptInDistinction()
     {
         var data = new FakeCatalogDiscoveryDataSource
         {
             RegistryLoad = new CatalogDiscoveryRegistryLoad(SampleRegistry(), [])
         };
 
-        var page = RenderList(data, options: new ConsoleV4Options { Enabled = enabled });
+        var page = RenderList(data);
 
         page.WaitForAssertion(
             () => Assert.Contains("data-catalogs-grid", page.Markup, StringComparison.Ordinal),
@@ -87,15 +83,11 @@ public sealed class CatalogsDiscoveryPageRenderTests
         // Aggregate counts strip.
         Assert.Contains("2 catalogs auto-default-on", page.Markup, StringComparison.Ordinal);
         Assert.Contains("3 opt-in", page.Markup, StringComparison.Ordinal);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        if (enabled)
-        {
-            Assert.Equal(5, page.FindAll(".console-panel-heading h2").Count);
-            Assert.Equal(3, page.FindAll(".console-metric-tile").Count);
-            Assert.Empty(page.FindAll(".console-overview-card"));
-            CatalogAdminPreview.CaptureV4("catalog-discovery-v4", page.Markup);
-        }
-
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Equal(5, page.FindAll(".console-panel-heading h2").Count);
+        Assert.Equal(3, page.FindAll(".console-metric-tile").Count);
+        Assert.Empty(page.FindAll(".console-overview-card"));
+        CatalogAdminPreview.CaptureV4("catalog-discovery-v4", page.Markup);
     }
 
     [Fact]
@@ -124,17 +116,15 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.Contains("data-catalog-disabled", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Detail_WhenBindingMissing_RendersMissingBindingSurface(bool enabled)
+    [Fact]
+    public void Detail_WhenBindingMissing_RendersMissingBindingSurface()
     {
         var data = new FakeCatalogDiscoveryDataSource
         {
             EndpointLoad = new CatalogEndpointDetailLoad(null, [MissingBinding])
         };
 
-        var page = RenderDetail(data, new CatalogRoute { Key = "esri", Presentation = new ConsoleV4Options { Enabled = enabled } });
+        var page = RenderDetail(data, new CatalogRoute { Key = "esri" });
 
         page.WaitForAssertion(
             () => Assert.Contains("Catalog discovery endpoints are not bound", page.Markup, StringComparison.Ordinal),
@@ -142,29 +132,19 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.DoesNotContain("data-catalog-items-table", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Detail_Loaded_RendersTabsAndMirroredItemsTable(bool enabled)
+    [Fact]
+    public void Detail_Loaded_RendersTabsAndMirroredItemsTable()
     {
         var data = new FakeCatalogDiscoveryDataSource
         {
             EndpointLoad = new CatalogEndpointDetailLoad(SampleEndpointDetail(), [])
         };
 
-        var page = RenderDetail(data, new CatalogRoute { Key = "esri", Presentation = new ConsoleV4Options { Enabled = enabled } });
+        var page = RenderDetail(data, new CatalogRoute { Key = "esri" });
 
         page.WaitForAssertion(
             () => Assert.Contains("data-catalog-items-table", page.Markup, StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
-
-        // Legacy endpoint tabs remain available with v4 disabled.
-        if (!enabled)
-        {
-            Assert.Contains("data-catalog-tabs", page.Markup, StringComparison.Ordinal);
-            Assert.Contains("data-catalog-tab=\"items\"", page.Markup, StringComparison.Ordinal);
-            Assert.Contains("data-catalog-tab=\"validation\"", page.Markup, StringComparison.Ordinal);
-        }
 
         // Endpoint header URL bar.
         Assert.Contains("data-catalog-endpoint-url", page.Markup, StringComparison.Ordinal);
@@ -179,22 +159,17 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.Contains("data-catalog-thumb=\"ok\"", page.Markup, StringComparison.Ordinal);
         Assert.Contains("data-catalog-thumb=\"missing\"", page.Markup, StringComparison.Ordinal);
 
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        if (enabled)
-        {
-            Assert.Single(page.FindAll(".console-panel-heading h2"));
-            Assert.Empty(page.FindAll("[data-catalog-tabs]"));
-            CatalogAdminPreview.CaptureV4("catalog-endpoint-v4", page.Markup);
-        }
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Single(page.FindAll(".console-panel-heading h2"));
+        Assert.Empty(page.FindAll("[data-catalog-tabs]"));
+        CatalogAdminPreview.CaptureV4("catalog-endpoint-v4", page.Markup);
 
         // Auto-mirror footnote.
         Assert.Contains("data-catalog-auto-mirror", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Detail_HeaderActions_CopyAndOpenAreWired_RebuildIsHonestlyDisabled(bool enabled)
+    [Fact]
+    public void Detail_HeaderActions_CopyAndOpenAreWired_RebuildIsHonestlyDisabled()
     {
         // The endpoint detail header actions were previously dead buttons (no @onclick). Copy now copies the
         // real endpoint URL via the shared clipboard interop; Open links out to that URL; Rebuild index has
@@ -205,7 +180,6 @@ public sealed class CatalogsDiscoveryPageRenderTests
         };
 
         var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         var module = ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/catalog-item-editor.js");
         module.Setup<bool>("copyText", _ => true).SetResult(true);
         ctx.Services.AddSingleton<ICatalogDiscoveryDataSource>(data);
@@ -235,17 +209,15 @@ public sealed class CatalogsDiscoveryPageRenderTests
             TimeSpan.FromSeconds(5));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Item_WhenBindingMissing_RendersMissingBindingSurface(bool enabled)
+    [Fact]
+    public void Item_WhenBindingMissing_RendersMissingBindingSurface()
     {
         var data = new FakeCatalogDiscoveryDataSource
         {
             ItemLoad = new CatalogItemLoad(null, [MissingBinding])
         };
 
-        var page = RenderItem(data, new CatalogRoute { Key = "esri", ItemId = "a3bf-0214", Presentation = new ConsoleV4Options { Enabled = enabled } });
+        var page = RenderItem(data, new CatalogRoute { Key = "esri", ItemId = "a3bf-0214" });
 
         page.WaitForAssertion(
             () => Assert.Contains("Catalog discovery endpoints are not bound", page.Markup, StringComparison.Ordinal),
@@ -253,31 +225,26 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.DoesNotContain("data-catalog-field-group", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Item_Loaded_RendersFieldGroupsWithStateLegendAndAutoMirror(bool enabled)
+    [Fact]
+    public void Item_Loaded_RendersFieldGroupsWithStateLegendAndAutoMirror()
     {
         var data = new FakeCatalogDiscoveryDataSource
         {
             ItemLoad = new CatalogItemLoad(SampleItem(), [])
         };
 
-        var page = RenderItem(data, new CatalogRoute { Key = "esri", ItemId = "a3bf-0214", Presentation = new ConsoleV4Options { Enabled = enabled } });
+        var page = RenderItem(data, new CatalogRoute { Key = "esri", ItemId = "a3bf-0214" });
 
         page.WaitForAssertion(
             () => Assert.Contains("data-catalog-field-legend", page.Markup, StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
 
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        if (enabled)
-        {
-            Assert.Empty(page.FindAll(".console-overview-card"));
-            Assert.Empty(page.FindAll(".console-panel:not(.console-panel-quiet)"));
-            Assert.NotEmpty(page.FindAll(".console-panel-quiet"));
-            Assert.Equal(page.FindAll("[data-catalog-field-group]").Count + 1, page.FindAll(".console-panel-heading h2").Count);
-            CatalogAdminPreview.CaptureV4("catalog-entry-v4", page.Markup);
-        }
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Empty(page.FindAll(".console-overview-card"));
+        Assert.Empty(page.FindAll(".console-panel:not(.console-panel-quiet)"));
+        Assert.NotEmpty(page.FindAll(".console-panel-quiet"));
+        Assert.Equal(page.FindAll("[data-catalog-field-group]").Count + 1, page.FindAll(".console-panel-heading h2").Count);
+        CatalogAdminPreview.CaptureV4("catalog-entry-v4", page.Markup);
 
         // Auto-mirror + live badges.
         Assert.Contains("data-catalog-auto-mirror", page.Markup, StringComparison.Ordinal);
@@ -300,10 +267,8 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.Contains("data-catalog-quick-facts", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Item_CopyItemUrlButton_IsWiredToClipboardInterop(bool enabled)
+    [Fact]
+    public void Item_CopyItemUrlButton_IsWiredToClipboardInterop()
     {
         // The "Copy item URL" control is a real action (no longer a dead button): clicking it imports the
         // catalog-item-editor.js module and calls copyText with the page URL, then flips the label to
@@ -316,7 +281,6 @@ public sealed class CatalogsDiscoveryPageRenderTests
         };
 
         var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         // Set up the catalog-item-editor.js module so copyText reports a successful copy; the component
         // should then flip the label to "Copied". This also lets us assert the page URL is the copied text.
         var module = ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/catalog-item-editor.js");
@@ -347,10 +311,8 @@ public sealed class CatalogsDiscoveryPageRenderTests
             TimeSpan.FromSeconds(5));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void List_WithEnvironmentQuery_PreservesEnvironmentOnDrillDownLinks(bool enabled)
+    [Fact]
+    public void List_WithEnvironmentQuery_PreservesEnvironmentOnDrillDownLinks()
     {
         // Regression: a non-default environment (e.g. /operate/catalogs?environment=tenant-a) must carry the
         // ?environment= query through the "Browse items" drill-down so the detail page does not default the
@@ -360,7 +322,7 @@ public sealed class CatalogsDiscoveryPageRenderTests
             RegistryLoad = new CatalogDiscoveryRegistryLoad(SampleRegistry(), [])
         };
 
-        var page = RenderList(data, environment: "tenant-a", options: new ConsoleV4Options { Enabled = enabled });
+        var page = RenderList(data, environment: "tenant-a");
 
         page.WaitForAssertion(
             () => Assert.Contains("data-catalogs-grid", page.Markup, StringComparison.Ordinal),
@@ -391,17 +353,15 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.Equal("/operate/catalogs/esri", browse.GetAttribute("href"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Detail_WithEnvironmentQuery_PreservesEnvironmentOnItemAndBreadcrumbLinks(bool enabled)
+    [Fact]
+    public void Detail_WithEnvironmentQuery_PreservesEnvironmentOnItemAndBreadcrumbLinks()
     {
         var data = new FakeCatalogDiscoveryDataSource
         {
             EndpointLoad = new CatalogEndpointDetailLoad(SampleEndpointDetail(), [])
         };
 
-        var page = RenderDetail(data, new CatalogRoute { Key = "esri", Environment = "tenant-a", Presentation = new ConsoleV4Options { Enabled = enabled } });
+        var page = RenderDetail(data, new CatalogRoute { Key = "esri", Environment = "tenant-a" });
 
         page.WaitForAssertion(
             () => Assert.Contains("data-catalog-items-table", page.Markup, StringComparison.Ordinal),
@@ -416,17 +376,15 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.Contains("href=\"/operate/catalogs?environment=tenant-a\"", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Item_WithEnvironmentQuery_PreservesEnvironmentOnBreadcrumbLinks(bool enabled)
+    [Fact]
+    public void Item_WithEnvironmentQuery_PreservesEnvironmentOnBreadcrumbLinks()
     {
         var data = new FakeCatalogDiscoveryDataSource
         {
             ItemLoad = new CatalogItemLoad(SampleItem(), [])
         };
 
-        var page = RenderItem(data, new CatalogRoute { Key = "esri", ItemId = "a3bf-0214", Environment = "tenant-a", Presentation = new ConsoleV4Options { Enabled = enabled } });
+        var page = RenderItem(data, new CatalogRoute { Key = "esri", ItemId = "a3bf-0214", Environment = "tenant-a" });
 
         page.WaitForAssertion(
             () => Assert.Contains("data-catalog-field-legend", page.Markup, StringComparison.Ordinal),
@@ -447,7 +405,6 @@ public sealed class CatalogsDiscoveryPageRenderTests
         };
         using var ctx = new Bunit.BunitContext();
         ctx.Services.AddSingleton<ICatalogDiscoveryDataSource>(data);
-        ctx.Services.AddSingleton(new ConsoleV4Options());
         ctx.Services.GetRequiredService<Bunit.TestDoubles.BunitNavigationManager>()
             .NavigateTo("operate/catalogs?workspace=prod");
 
@@ -465,7 +422,6 @@ public sealed class CatalogsDiscoveryPageRenderTests
             EndpointLoad = new CatalogEndpointDetailLoad(SampleEndpointDetail(), [])
         };
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options());
         ctx.Services.AddSingleton<ICatalogDiscoveryDataSource>(data);
         ctx.Services.GetRequiredService<Bunit.TestDoubles.BunitNavigationManager>()
             .NavigateTo("operate/catalogs/esri?workspace=prod");
@@ -484,7 +440,6 @@ public sealed class CatalogsDiscoveryPageRenderTests
             ItemLoad = new CatalogItemLoad(SampleItem(), [])
         };
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options());
         ctx.Services.AddSingleton<ICatalogDiscoveryDataSource>(data);
         ctx.Services.GetRequiredService<Bunit.TestDoubles.BunitNavigationManager>()
             .NavigateTo("operate/catalogs/esri/items/a3bf-0214?workspace=prod");
@@ -497,11 +452,10 @@ public sealed class CatalogsDiscoveryPageRenderTests
         Assert.Null(data.LastEnvironmentId);
     }
 
-    private static IRenderedComponent<CatalogsListPage> RenderList(FakeCatalogDiscoveryDataSource data, string? environment = null, ConsoleV4Options? options = null)
+    private static IRenderedComponent<CatalogsListPage> RenderList(FakeCatalogDiscoveryDataSource data, string? environment = null)
     {
         var ctx = new Bunit.BunitContext();
         ctx.Services.AddSingleton<ICatalogDiscoveryDataSource>(data);
-        ctx.Services.AddSingleton(options ?? new ConsoleV4Options());
         NavigateToEnvironment(ctx, "operate/catalogs", environment);
         return ctx.Render<CatalogsListPage>();
     }
@@ -509,7 +463,6 @@ public sealed class CatalogsDiscoveryPageRenderTests
     private static IRenderedComponent<CatalogsEndpointDetailPage> RenderDetail(FakeCatalogDiscoveryDataSource data, CatalogRoute route)
     {
         var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(route.Presentation);
         ctx.Services.AddSingleton<ICatalogDiscoveryDataSource>(data);
         NavigateToEnvironment(ctx, $"operate/catalogs/{route.Key}", route.Environment);
         return ctx.Render<CatalogsEndpointDetailPage>(parameters => parameters
@@ -519,7 +472,6 @@ public sealed class CatalogsDiscoveryPageRenderTests
     private static IRenderedComponent<CatalogItemEditorPage> RenderItem(FakeCatalogDiscoveryDataSource data, CatalogRoute route)
     {
         var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(route.Presentation);
         ctx.Services.AddSingleton<ICatalogDiscoveryDataSource>(data);
         NavigateToEnvironment(ctx, $"operate/catalogs/{route.Key}/items/{route.ItemId}", route.Environment);
         return ctx.Render<CatalogItemEditorPage>(parameters => parameters
@@ -532,7 +484,6 @@ public sealed class CatalogsDiscoveryPageRenderTests
         public required string Key { get; init; }
         public string? ItemId { get; init; }
         public string? Environment { get; init; }
-        public ConsoleV4Options Presentation { get; init; } = new();
     }
 
     // Drives the page's [SupplyParameterFromQuery] environment via the navigation URI, since the parameter is

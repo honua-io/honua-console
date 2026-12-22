@@ -1,102 +1,36 @@
 @page "/operate/layers"
 @using Honua.Console.Shell.Components.Operate
 @inject IOperateTransitionDataSource OperateData
-@inject IServiceProvider Services
-@inject NavigationManager Navigation
 
 <section class="console-page">
-    @if (V4Enabled)
+    <ConsolePageHeading Title="Layers">
+        <p class="console-service-summary" data-layers-summary>@LayersSummary Open a layer as a map, or export its data.</p>
+    </ConsolePageHeading>
+    <ConsoleAgentContext Context="@AgentContext" />
+    <OperateCapabilityStateList States="@_states" />
+    @if (_loading)
     {
-        <ConsolePageHeading Title="Layers">
-            <p class="console-service-summary" data-layers-summary>@LayersSummary Open a layer as a map, or export its data.</p>
-        </ConsolePageHeading>
-        <ConsoleAgentContext Context="@AgentContext" />
-        <OperateCapabilityStateList States="@_states" />
-        @if (_loading)
-        {
-            <p role="status">Reading layers…</p>
-        }
-        else if (_layers.Count == 0 && _states.Count == 0)
-        {
-            <EmptyState Area="operate" Subject="layers" />
-        }
-        else if (_layers.Count > 0)
-        {
-            <LayerPreviewListV4 Rows="_layers" />
-        }
+        <p role="status">Reading layers…</p>
     }
-    else
+    else if (_layers.Count == 0 && _states.Count == 0)
     {
-    <div class="console-page-heading">
-        <p class="console-kicker">Operate / Layers</p>
-        <h1>Layers</h1>
-        <p>Layer rows show service exposure and point back to the canonical resource that owns metadata.</p>
-    </div>
-
-        @LayerList
+        <EmptyState Area="operate" Subject="layers" />
+    }
+    else if (_layers.Count > 0)
+    {
+        <LayerPreviewListV4 Rows="_layers" />
     }
 </section>
 
 @code {
     private string LayersSummary => _loading ? string.Empty
         : $"{ConsolePublicationTreeContext.FormatCount(_layers.Count, "layer")} across {ConsolePublicationTreeContext.FormatCount(_layers.Select(row => row.Service.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "service")}.";
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private ConsoleAgentPageContext AgentContext => new()
     {
         Route = "/operate/layers",
         Entities = _layers.Select(row => ConsoleAgentEntity.ForLayer(row.Layer)).Distinct().ToArray(),
         Unsaved = new() { PendingOperationCount = _loading ? 1 : 0 }
     };
-
-    private RenderFragment LayerList => @<text>
-    <OperateCapabilityStateList States="@_states" />
-
-    @if (_layers.Count == 0 && _states.Count == 0)
-    {
-        <EmptyState Area="operate" Subject="layers" />
-    }
-    else
-    {
-        <ConsoleTableRegion Class="console-table-wrap" Label="Published service layers">
-            <table class="console-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Layer ID</th>
-                        <th scope="col">Name</th>
-                        <th scope="col">Service</th>
-                        <th scope="col">Geometry</th>
-                        <th scope="col">Canonical resource</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var row in _layers)
-                    {
-                        <tr data-layer-id="@row.Layer.LayerId" data-service-id="@row.Service.Name">
-                            <td><a href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForLayer(row.Layer)))">@row.Layer.LayerId</a></td>
-                            <td>
-                                @if (V4Enabled)
-                                {
-                                    <ConsoleNameIdentifier Name="@row.Layer.Name" Identifier="@row.Layer.CanonicalResourceId"
-                                                           Href="@ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForLayer(row.Layer))" />
-                                }
-                                else
-                                {
-                                    @row.Layer.Name
-                                }
-                            </td>
-                            <td><a href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForService(row.Service.Name)))">@row.Service.DisplayName</a></td>
-                            <td>@row.Layer.Geometry</td>
-                            <td>
-                                <a href="@Navigation.ToConsoleHref($"/operate/resources/{Uri.EscapeDataString(row.Layer.CanonicalResourceId)}")">@row.Layer.CanonicalResourceName</a>
-                                <small>@row.Layer.CanonicalResourceId</small>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </ConsoleTableRegion>
-    }
-</text>;
 
     private IReadOnlyList<(OperateServiceDetail Service, OperateServiceLayer Layer)> _layers =
         Array.Empty<(OperateServiceDetail, OperateServiceLayer)>();

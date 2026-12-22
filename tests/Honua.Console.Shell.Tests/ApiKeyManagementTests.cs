@@ -136,14 +136,6 @@ public sealed class ApiKeyManagementTests
         AssertUnsupported(context.Render<OperateApiKeysPage>());
     }
 
-    [Fact]
-    public void DisabledFeatureFailsClosed()
-    {
-        using var fixture = new Fixture();
-        fixture.Context.Services.AddSingleton(new ConsoleV4Options { Enabled = false });
-        AssertUnsupported(fixture.Context.Render<OperateApiKeysPage>());
-    }
-
     private static void AssertUnsupported(IRenderedComponent<OperateApiKeysPage> page)
     {
         Assert.Equal(OperateSectionStatus.Unsupported, page.FindComponent<OperateSectionStatusPanel>().Instance.Status);

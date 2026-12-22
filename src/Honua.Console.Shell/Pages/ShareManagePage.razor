@@ -13,29 +13,11 @@
 <UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have unsaved share configuration changes. Leave this page and discard them?" />
 
 <section class="console-page share-manage" data-share-config>
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="@(_share?.DisplayTitle ?? "Share access")">
-            <ChildContent>@HeaderStatus</ChildContent>
-            <Actions>@OpenItemForm</Actions>
-        </ConsolePageHeading>
-        <p class="console-muted share-manage-lede">Manage public links, embeds, open-data pages and exports.</p>
-    }
-    else
-    {
-        <div class="console-detail-heading">
-            <div>
-                <p class="console-kicker">Share <span class="console-crumb-sep">/</span> Link &amp; embed configuration</p>
-                <h1>@(_share?.DisplayTitle ?? "Share access")</h1>
-                @HeaderStatus
-            </div>
-            <div class="console-detail-actions">
-                @OpenItemForm
-            </div>
-        </div>
-
-        <p class="console-muted share-manage-lede">Manage public visibility, shareable links, map embeds, and open-data downloads for this item.</p>
-    }
+    <ConsolePageHeading Title="@(_share?.DisplayTitle ?? "Share access")">
+        <ChildContent>@HeaderStatus</ChildContent>
+        <Actions>@OpenItemForm</Actions>
+    </ConsolePageHeading>
+    <p class="console-muted share-manage-lede">Manage public links, embeds, open-data pages and exports.</p>
 
     @if (_share is not null)
     {
@@ -440,7 +422,7 @@
                                                     @foreach (var format in summary.Formats)
                                                     {
                                                         <li>
-                                                            <span class="share-opendata-download-name">@(V4Enabled ? ConsoleDownloadFormatLabels.Display(format) : format)</span>
+                                                            <span class="share-opendata-download-name">@ConsoleDownloadFormatLabels.Display(format)</span>
                                                             <span class="console-muted">↓</span>
                                                         </li>
                                                     }
@@ -582,8 +564,6 @@
 </CatalogAvailabilityGate>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private RenderFragment HeaderStatus => @<text>
         <div class="console-chip-row" data-share-status-row>
                 @if (_share is { } headerShare)

@@ -12,44 +12,26 @@
 
 <UnsavedChangesGuard IsDirty="_dirty" Message="You have unsaved shared-style edits. Leave this page and discard them?" />
 
-<section class="@(V4Enabled ? "console-page studio-style-editor studio-style-editor-v4" : "console-page studio-style-editor")" data-style-editor data-shared-style-editor
+<section class="console-page studio-style-editor studio-style-editor-v4" data-style-editor data-shared-style-editor
          data-style-task-id="@(_fresh ? _impact?.StyleId : null)" data-style-task-revision="@(_fresh ? _impact?.StyleVersion : null)"
          data-style-content-hash="@(_impact?.ContentHash)" data-style-impact-hash="@(_impact?.ImpactHash)"
          data-style-authority-binding="@_authorityBinding" data-style-observation-epoch="@_observationEpoch" data-style-dirty="@(_dirty ? "true" : "false")" data-style-pending="@(_loading || _saving ? "true" : "false")">
-    @if (V4Enabled)
+    @if (string.IsNullOrWhiteSpace(StyleId))
     {
-        @if (string.IsNullOrWhiteSpace(StyleId))
-        {
-            <StyleCatalogListV4 Catalog="_catalog" Loaded="_catalogLoaded" />
-        }
-        else
-        {
-            <ConsolePageHeading Title="Styles">
-                <p>Edit a shared map style using visual controls or directly in MapLibre JSON and GeoServices renderer formats. The server keeps both encodings in sync.</p>
-            </ConsolePageHeading>
-        }
-        <p class="console-state console-state-info" role="note" data-shared-style-scope>Shared catalog scope: saving updates this catalog style everywhere it is used. Use the map draft editor for a change that applies only to one map.</p>
-        <ConsolePanel Title="Style" HeadingId="style-editor-heading">@EditorBody</ConsolePanel>
+        <StyleCatalogListV4 Catalog="_catalog" Loaded="_catalogLoaded" />
     }
     else
     {
-        <div class="console-page-heading">
-            <p class="console-kicker">Studio / Styles</p>
-            <h1>Shared catalog style editor</h1>
-            <p>Author a shared map style visually or in MapLibre JSON and GeoServices renderer formats. Switching formats converts automatically on the server so both views stay in sync.</p>
-        </div>
-
-        <article class="console-panel" role="note" data-shared-style-scope>
-            <h2>Shared catalog scope</h2><p>Saving changes this catalog style for its associated resources. Use the map draft editor for a change that applies only to one map.</p>
-        </article>
-        <article class="console-panel">
-            @EditorBody
-        </article>
+        <ConsolePageHeading Title="Styles">
+            <p>Edit a shared map style using visual controls or directly in MapLibre JSON and GeoServices renderer formats. The server keeps both encodings in sync.</p>
+        </ConsolePageHeading>
     }
+    <p class="console-state console-state-info" role="note" data-shared-style-scope>Shared catalog scope: saving updates this catalog style everywhere it is used. Use the map draft editor for a change that applies only to one map.</p>
+    <ConsolePanel Title="Style" HeadingId="style-editor-heading">@EditorBody</ConsolePanel>
 </section>
 
 @code {
-    private RenderFragment SubHeading(string text) => V4Enabled ? @<h3>@text</h3> : @<h2>@text</h2>;
+    private RenderFragment SubHeading(string text) => @<h3>@text</h3>;
 
     private RenderFragment EditorBody => @<text>
         @{ var renderedReview = CurrentReview; }
@@ -160,7 +142,7 @@
         }
     </text>;
     private RenderFragment LoadIssueCallout(HonuaAdminEndpointIssue issue) => @<text>
-        <div class="@CalloutClass console-state-warning" role="status" data-style-load-issue>
+        <div class="console-state console-state-warning" role="status" data-style-load-issue>
             <p class="console-kicker">@issue.State</p>
             <p>@issue.Detail</p>
             <button class="console-button-link" type="button" disabled="@(_loading || _saving)" @onclick="ReloadAsync" data-style-reload>Try again</button>
@@ -189,7 +171,7 @@
         </section>
     </text>;
     private RenderFragment SaveResultCallout(HonuaOgcStyleSaveResult result) => @<text>
-        <div class="@CalloutClass @(_writeAcceptedAwaitingReadback ? "console-state-warning" : result.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-style-result>
+        <div class="console-state @(_writeAcceptedAwaitingReadback ? "console-state-warning" : result.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-style-result>
             <p class="console-kicker">@result.State</p>
             @if (!string.IsNullOrWhiteSpace(result.Detail))
             {

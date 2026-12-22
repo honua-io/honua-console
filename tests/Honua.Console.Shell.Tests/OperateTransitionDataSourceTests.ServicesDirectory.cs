@@ -22,7 +22,8 @@ public sealed partial class OperateTransitionDataSourceTests
         var html = await RenderPageAsync<OperateServicesPage>(CreateServerDataSource(handler), ParameterView.Empty);
 
         Assert.Contains("Planning service", html);
-        Assert.Contains("FeatureServer, OgcFeatures", html);
+        Assert.Contains("FeatureServer", html);
+        Assert.Contains("OgcFeatures", html);
         Assert.Contains(">3<", html);
         Assert.Contains("empty-svc", html);
         Assert.Contains(">0<", html);

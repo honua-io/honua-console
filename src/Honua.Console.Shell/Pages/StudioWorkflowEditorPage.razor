@@ -3,27 +3,15 @@
 @using Honua.Console.Shell.Validation
 @inject IStudioWorkflowPackageClient Workflows
 @inject NavigationManager Navigation
-@inject IServiceProvider Services
 
 <UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have unsaved workflow changes. Leave this page and discard them?" />
 
 <section class="console-page workflow-page">
-    @if (IsConsoleV4Enabled)
-    {
-        <ConsoleAgentContext Context="@AgentContext" />
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-builders-v4.css" />
-        <ConsolePageHeading Title="Workflow editor">
-            <p>Edit a workflow, test a run, and review it before publishing.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Studio workflow</p>
-            <h1>Workflow Editor</h1>
-            <p>Author a unified GP/ETL workflow, dry-run it through job contracts, save a versioned workflow, and publish to job runner or an eligible process endpoint.</p>
-        </div>
-    }
+    <ConsoleAgentContext Context="@AgentContext" />
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-builders-v4.css" />
+    <ConsolePageHeading Title="Workflow editor">
+        <p>Edit a workflow, test a run, and review it before publishing.</p>
+    </ConsolePageHeading>
 
     @if (_binding is not null)
     {
@@ -105,7 +93,7 @@
                 </div>
             </aside>
 
-            @{ RenderFragment workflowContent = @<text>
+            <section class="workflow-main" aria-label="Workflow editing">
                 <section class="console-panel workflow-package-panel" aria-label="Workflow metadata">
                     <div class="workflow-form-grid">
                         <label>
@@ -339,16 +327,7 @@
                         </ul>
                     </section>
                 </div>
-            </text>;
-            if (IsConsoleV4Enabled)
-            {
-                <section class="workflow-main" aria-label="Workflow editing">@workflowContent</section>
-            }
-            else
-            {
-                <main class="workflow-main">@workflowContent</main>
-            }
-            }
+            </section>
 
             <aside class="workflow-inspector" aria-label="Publish and dry-run review">
                 <section class="console-panel">
@@ -643,8 +622,6 @@
 @code {
     private ConsoleAgentPageContext AgentContext =>
         ConsoleAgentPageContext.EditorContext(Navigation.Uri, _dirty.IsDirty ? 1 : 0, _busy ? 1 : 0);
-
-    private bool IsConsoleV4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
 
     private static readonly string[] ParameterTypes = ["string", "date", "number", "boolean", "geometry"];
 

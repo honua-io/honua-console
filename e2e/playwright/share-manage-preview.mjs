@@ -15,15 +15,15 @@ await runV4PagePresentation({
   inspect: async (page, name) => {
     const enabled = name.endsWith("-v4");
     assert.equal(await page.locator(".console-shell").getAttribute("data-console-v4"), enabled ? "true" : null);
-    assert.equal(await page.locator(".console-page-heading-v4").count(), enabled ? 1 : 0);
+    assert.equal(await page.locator(".console-page-heading-v4").count(), 1);
     assert.equal(await page.locator("[data-share-tab]").count(), 5);
     assert.equal(await page.locator("[data-share-sidebar]").count(), 1);
     assert.equal(await page.getByRole("button", { name: "Open share access", exact: true }).count(), 1);
     if (name.includes("opendata-bound")) {
       const formats = await page.locator(".share-opendata-download-name").allTextContents();
-      assert.ok(formats.includes(enabled ? "GeoServices feature service" : "GeoServices:FeatureService"));
-      assert.ok(formats.includes(enabled ? "GeoServices map service" : "GeoServices:MapServer"));
-      assert.ok(formats.includes(enabled ? "OGC API Features" : "OGC:API:Features"));
+      assert.ok(formats.includes("GeoServices feature service"));
+      assert.ok(formats.includes("GeoServices map service"));
+      assert.ok(formats.includes("OGC API Features"));
     }
     if (enabled) {
       const input = page.locator("input[placeholder='item-...']");

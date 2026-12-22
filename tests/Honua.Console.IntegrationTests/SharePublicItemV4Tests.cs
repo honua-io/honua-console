@@ -19,31 +19,22 @@ public sealed class SharePublicItemV4Tests
         var page = context.Render<SharePublicItemPage>(parameters => parameters.Add(p => p.IdOrSlug, "coastal-flood-service"));
         Assert.Equal("Coastal Flood Service", page.Find("h1").TextContent);
         const string route = "/share/public/items/coastal-flood-service";
-        Assert.Equal(enabled ? "http://localhost" + route : route, page.Find("[data-share-opendata-routes] code").TextContent);
+        Assert.Equal("http://localhost" + route, page.Find("[data-share-opendata-routes] code").TextContent);
         Assert.Empty(page.FindAll(".console-panel .console-panel"));
-        if (enabled)
-        {
-            var downloads = page.Find("[data-share-opendata-downloads]");
-            Assert.Contains("No download links are published", downloads.TextContent);
-            Assert.Empty(downloads.QuerySelectorAll("a"));
-            Assert.Contains("resilience-team", page.Find(".public-item-meta").TextContent);
-            Assert.Contains("resilience-team", page.Find(".public-item-kv").TextContent);
-            Assert.Equal(["#flood", "#open-data", "#coastal"], page.FindAll(".public-item-tags li").Select(node => node.TextContent));
-            Assert.Equal(["Connect from your software", "Download data", "Apps using this", "Details"], page.FindAll("h2").Select(node => node.TextContent));
-            Assert.Equal("/share/public", page.Find(".share-opendata-back").GetAttribute("href"));
-            Assert.Single(page.FindAll("button[data-console-copy]"));
-        }
-        else
-        {
-            Assert.Equal(["GeoServices:FeatureService", "OGC:API:Features"], page.FindAll(".share-opendata-download-name").Select(node => node.TextContent));
-            Assert.Contains("resilience-team", page.Find("[data-share-opendata-footer]").TextContent);
-            Assert.Empty(page.FindAll("button,input,select,textarea"));
-        }
+        var downloads = page.Find("[data-share-opendata-downloads]");
+        Assert.Contains("No download links are published", downloads.TextContent);
+        Assert.Empty(downloads.QuerySelectorAll("a"));
+        Assert.Contains("resilience-team", page.Find(".public-item-meta").TextContent);
+        Assert.Contains("resilience-team", page.Find(".public-item-kv").TextContent);
+        Assert.Equal(["#flood", "#open-data", "#coastal"], page.FindAll(".public-item-tags li").Select(node => node.TextContent));
+        Assert.Equal(["Connect from your software", "Download data", "Apps using this", "Details"], page.FindAll("h2").Select(node => node.TextContent));
+        Assert.Equal("/share/public", page.Find(".share-opendata-back").GetAttribute("href"));
+        Assert.Single(page.FindAll("button[data-console-copy]"));
         CatalogAdminPreview.Capture($"share-public-{(enabled ? "v4" : "legacy")}", $"<div class=\"console-shell\" data-console-v4=\"{enabled.ToString().ToLowerInvariant()}\">{page.Markup}</div>");
     }
 
     [Theory]
-    [InlineData(false, "GeoServices:MapServer", "GeoServices:MapServer")]
+    [InlineData(false, "GeoServices:MapServer", "GeoServices map service")]
     [InlineData(true, "GeoServices:MapServer", "GeoServices map service")]
     [InlineData(false, "custom-format/vNext", "custom-format/vNext")]
     [InlineData(true, "custom-format/vNext", "custom-format/vNext")]
@@ -57,16 +48,9 @@ public sealed class SharePublicItemV4Tests
         detail.Publications[0] = detail.Publications[0] with { Route = downloadUrl, Format = format };
         using var context = Context(new ConsoleV4Options { Enabled = enabled }, catalog);
         var page = context.Render<SharePublicItemPage>(parameters => parameters.Add(p => p.IdOrSlug, "coastal-flood-service"));
-        if (enabled)
-        {
-            var download = page.Find("[data-share-opendata-downloads] a");
-            Assert.Equal(expected, download.TextContent);
-            Assert.Equal(downloadUrl, download.GetAttribute("href"));
-        }
-        else
-        {
-            Assert.Equal(expected, page.Find(".share-opendata-download-name").TextContent);
-        }
+        var download = page.Find("[data-share-opendata-downloads] a");
+        Assert.Equal(expected, download.TextContent);
+        Assert.Equal(downloadUrl, download.GetAttribute("href"));
     }
 
     [Fact]

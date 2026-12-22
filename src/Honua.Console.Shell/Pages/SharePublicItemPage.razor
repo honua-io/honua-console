@@ -28,14 +28,12 @@
     else
     {
         var item = _result.Item;
-        @if (V4Enabled)
-        {
-            var summary = item.Summary;
-            var description = ItemDescription(item);
-            var viewer = ConsoleCatalogActionPolicy.Resolve(summary, isAuthenticated: false)
-                .FirstOrDefault(action => action.Id == "viewer");
-            var downloads = PublishedDownloads(item);
-            <article class="share-opendata-landing share-opendata-v4" data-share-opendata-landing>
+        var summary = item.Summary;
+        var description = ItemDescription(item);
+        var viewer = ConsoleCatalogActionPolicy.Resolve(summary, isAuthenticated: false)
+            .FirstOrDefault(action => action.Id == "viewer");
+        var downloads = PublishedDownloads(item);
+        <article class="share-opendata-landing share-opendata-v4" data-share-opendata-landing>
                 <nav aria-label="Breadcrumb">
                     <ol class="public-item-crumbs">
                         <li><a class="share-opendata-back" href="@Navigation.ToConsoleHref("/share/public")">Open-data catalog</a></li>
@@ -154,40 +152,6 @@
                     <p class="console-muted share-opendata-poweredby">Served by this Honua server · public open data</p>
                 </footer>
             </article>
-        }
-        else
-        {
-            <article class="console-panel share-opendata-landing" data-share-opendata-landing>
-                <header class="share-opendata-hero">
-                    <p class="console-kicker">Open-data page <span class="console-crumb-sep">/</span> @CatalogContentTypes.LabelFor(item.Summary.Type)</p>
-                    <h1>@item.Summary.Title</h1>
-                    <div class="console-chip-row">
-                        <span class="console-status console-state-success">public</span>
-                        <span class="console-status console-state-info">open data</span>
-                        @foreach (var tag in item.Summary.Tags)
-                        {
-                            <span>#@tag</span>
-                        }
-                    </div>
-                </header>
-                <p class="share-opendata-intro">@item.Description</p>
-                <section class="share-opendata-downloads" data-share-opendata-downloads>
-                    <p class="console-kicker">Download</p>
-                    @DownloadContent(item)
-                </section>
-                @if (item.Publications.Any())
-                {
-                    <section class="share-opendata-routes" data-share-opendata-routes>
-                        <p class="console-kicker">Routes</p>
-                        @RoutesContent(item)
-                    </section>
-                }
-                <footer class="share-opendata-footer" data-share-opendata-footer>
-                    <p class="console-muted">Owner: @item.Summary.Owner</p>
-                    <p class="console-muted share-opendata-poweredby">Powered by Honua · public open-data</p>
-                </footer>
-            </article>
-        }
     }
 </section>
 </CatalogAvailabilityGate>
@@ -201,7 +165,6 @@
     public string IdOrSlug { get; set; } = string.Empty;
 
     private CatalogItemReadResult? _result;
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
 
     private static string ItemDescription(ConsoleContentDetail item) =>
         string.IsNullOrWhiteSpace(item.Description) ? item.Summary.Summary : item.Description;
@@ -299,35 +262,6 @@
         {
             <p class="console-muted">No tags published.</p>
         }
-    </text>;
-
-    private static RenderFragment DownloadContent(ConsoleContentDetail item) => @<text>
-                @if (!item.Summary.Formats.Any())
-                {
-                    <p class="console-muted">No downloadable formats are published for this item.</p>
-                }
-                else
-                {
-                    <ul class="share-opendata-download-list">
-                        @foreach (var format in item.Summary.Formats)
-                        {
-                            <li>
-                                <span class="share-opendata-download-name">@format</span>
-                                <span class="console-muted">download ↓</span>
-                            </li>
-                        }
-                    </ul>
-                }
-    </text>;
-
-    private static RenderFragment RoutesContent(ConsoleContentDetail item) => @<text>
-                    <dl class="console-definition-list">
-                        @foreach (var publication in item.Publications)
-                        {
-                            <dt>Route</dt>
-                            <dd><code class="console-inline-code">@publication.Route</code></dd>
-                        }
-                    </dl>
     </text>;
 
     private string PublicRoute(string route) =>

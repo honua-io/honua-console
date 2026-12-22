@@ -27,15 +27,15 @@ public sealed class ConsolePublicationAncestryRecoveryTests
             .Add(component => component.Value, selection)
             .AddChildContent<ConsolePublicationNavigation>(child => child
                 .Add(component => component.SelectionChanged, value => path = value)));
-        tree.WaitForAssertion(() => Assert.Equal(1, source.ServiceReads));
+        tree.WaitForAssertion(() => Assert.Equal(5, source.ServiceReads));
         source.FailNext = OperateSectionResult<Honua.Console.Contracts.HonuaAdminServicePage>.Denied(failure, "Ancestry unavailable.");
         var layer = new OperateServiceLayer(7, "Bridges", "LineString", "connection-one-layer-7", "bridges");
         var service = new OperateServiceDetail("service-499", "Parcels", "FeatureServer", "Running", "server", [layer], [], []);
         await tree.InvokeAsync(() => selection.CompleteRead(selection.BeginRead(layer.CanonicalResourceId), [new(service, layer)]));
-        tree.WaitForAssertion(() => Assert.Equal(2, source.ServiceReads));
+        tree.WaitForAssertion(() => Assert.Equal(6, source.ServiceReads));
         Assert.Empty(path);
         await tree.InvokeAsync(() => navigation.NavigateTo("/operate/layers/connection-one-layer-7?retry=1"));
-        tree.WaitForAssertion(() => Assert.Equal(recovers ? 3 : 2, source.ServiceReads));
+        tree.WaitForAssertion(() => Assert.Equal(recovers ? 7 : 6, source.ServiceReads));
         if (recovers)
             tree.WaitForAssertion(() => Assert.Equal("Bridges", path.Last().Label));
         else

@@ -15,18 +15,7 @@
                        Title="Disconnected sync review is not available in this release"
                        Message="Disconnected sync conflict review — replica three-way merge over base, client, and server revisions — is a capability-gated depth feature. It is not advertised by the connected environment for this release and lights up here once enabled for your account.">
 <section class="console-page operate-sync" data-sync-review="capability-gate">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Sync"><p>Review replica queues and resolve conflicts.</p></ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operator workflow</p>
-            <h1>Disconnected sync review</h1>
-            <p>Review disconnected replica edits against current server state, compare the base, client, and server revisions, choose a per-conflict or batch resolution, and confirm the committed change set and audit evidence. Sync conflict review is server-owned: each source declares whether it supports replica conflict review, and unsupported or unbound sources show a capability explanation rather than an empty queue.</p>
-        </div>
-    }
+    <ConsolePageHeading Title="Sync"><p>Review replica queues and resolve conflicts.</p></ConsolePageHeading>
 
     @if (_loading)
     {
@@ -50,70 +39,33 @@
         }
         else
         {
-            @if (V4Enabled)
-            {
-                <div class="console-section">
-                    <ConsolePanel Title="Sources" HeadingId="sync-sources-heading">
-                        <ConsoleMetricTile Label="Sources" Value="@(_syncSources.Count)" />
-                        @SyncSourcesContent
-                    </ConsolePanel>
-                </div>
-            }
-            else
-            {
-                <section class="console-section" aria-label="Sync-eligible sources">
+            <div class="console-section">
+                <ConsolePanel Title="Sources" HeadingId="sync-sources-heading">
+                    <ConsoleMetricTile Label="Sources" Value="@(_syncSources.Count)" />
                     @SyncSourcesContent
-                </section>
-            }
+                </ConsolePanel>
+            </div>
 
             @if (_selectedSource is not null)
             {
-                @if (V4Enabled)
-                {
-                    <div class="console-section" data-sync-region="replica-queue" data-sync-source="@_selectedSource.SourceId">
-                        <ConsolePanel Title="Replica conflict queue" HeadingId="sync-queue-heading">
-                            <p class="console-muted" data-sync-selected-source>Source @_selectedSource.ResourceId</p>
-                            <ConsoleMetricTile Label="Replicas" Value="@(_replicaBinding is null ? _replicas.Count : (long?)null)" />
-                            @ReplicaQueueContent
-                        </ConsolePanel>
-                    </div>
-                }
-                else
-                {
-                    <section class="console-section operate-sync-detail" aria-label="Replica conflict queue"
-                             data-sync-region="replica-queue" data-sync-source="@_selectedSource.SourceId">
-                        <div class="console-page-heading">
-                            <p class="console-kicker">@_selectedSource.ResourceId</p>
-                            <h2>Replica Conflict Queue</h2>
-                        </div>
+                <div class="console-section" data-sync-region="replica-queue" data-sync-source="@_selectedSource.SourceId">
+                    <ConsolePanel Title="Replica conflict queue" HeadingId="sync-queue-heading">
+                        <p class="console-muted" data-sync-selected-source>Source @_selectedSource.ResourceId</p>
+                        <ConsoleMetricTile Label="Replicas" Value="@(_replicaBinding is null ? _replicas.Count : (long?)null)" />
                         @ReplicaQueueContent
-                    </section>
-                }
+                    </ConsolePanel>
+                </div>
             }
 
             @if (_selectedReplica is not null && _replicaBinding is null)
             {
-                @if (V4Enabled)
-                {
-                    <div class="console-section" data-sync-region="conflict-merge">
-                        <ConsolePanel Title="Conflict comparison" HeadingId="sync-comparison-heading">
-                            <p class="console-muted" data-sync-selected-replica>Replica @_selectedReplica.ReplicaName</p>
-                            <ConsoleMetricTile Label="Pending conflicts" Value="@(_conflictReviewBinding is null ? _conflicts.Count : (long?)null)" />
-                            @ConflictComparisonContent
-                        </ConsolePanel>
-                    </div>
-                }
-                else
-                {
-                    <section class="console-section operate-sync-merge" aria-label="Base/client/server comparison"
-                             data-sync-region="conflict-merge">
-                        <div class="console-page-heading">
-                            <p class="console-kicker">@_selectedReplica.ReplicaName</p>
-                            <h2>Base / Client / Server Comparison</h2>
-                        </div>
+                <div class="console-section" data-sync-region="conflict-merge">
+                    <ConsolePanel Title="Conflict comparison" HeadingId="sync-comparison-heading">
+                        <p class="console-muted" data-sync-selected-replica>Replica @_selectedReplica.ReplicaName</p>
+                        <ConsoleMetricTile Label="Pending conflicts" Value="@(_conflictReviewBinding is null ? _conflicts.Count : (long?)null)" />
                         @ConflictComparisonContent
-                    </section>
-                }
+                    </ConsolePanel>
+                </div>
             }
         }
     }
@@ -121,8 +73,6 @@
 </ConsoleCapabilityGate>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private ConsoleAgentPageContext AgentContext => new()
     {
         Route = "/operate/sync",
@@ -173,7 +123,7 @@
                     @foreach (var source in _syncSources)
                     {
                         var active = string.Equals(source.SourceId, _selectedSource?.SourceId, StringComparison.Ordinal);
-                        <tr class="@(active ? "console-row-selected" : string.Empty)" aria-current="@(V4Enabled && active ? "true" : null)">
+                        <tr class="@(active ? "console-row-selected" : string.Empty)" aria-current="@(active ? "true" : null)">
                             <td>
                                 <strong>@source.ResourceId</strong>
                                 <small>@source.SourceId</small>
@@ -194,7 +144,7 @@
     private RenderFragment ReplicaQueueContent => @<div>
         @if (_replicaBinding is not null)
         {
-            <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 2)" Kind="missing"
+            <ConsoleStateView HeadingLevel="3" Kind="missing"
                               Kicker="@_replicaBinding.State"
                               Title="Replica queue is not bound"
                               Message="@_replicaBinding.Detail" />
@@ -223,7 +173,7 @@
                     <tbody>
                         @foreach (var replica in _replicas)
                         {
-                            var reviewing = V4Enabled && string.Equals(replica.ReplicaId, _selectedReplica?.ReplicaId, StringComparison.Ordinal);
+                            var reviewing = string.Equals(replica.ReplicaId, _selectedReplica?.ReplicaId, StringComparison.Ordinal);
                             <tr class="@(reviewing ? "console-row-selected" : null)" aria-current="@(reviewing ? "true" : null)">
                                 <td>
                                     <strong>@replica.ReplicaName</strong>
@@ -260,7 +210,7 @@
     private RenderFragment ConflictComparisonContent => @<div>
         @if (_conflictReviewBinding is not null)
         {
-            <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 2)" Kind="missing"
+            <ConsoleStateView HeadingLevel="3" Kind="missing"
                               Kicker="@_conflictReviewBinding.State"
                               Title="Conflict review is not bound"
                               Message="@_conflictReviewBinding.Detail" />
@@ -297,7 +247,7 @@
                 <article class="console-panel operate-sync-conflict" data-sync-conflict="@conflict.ConflictId">
                     <div class="console-panel-heading">
                         <div>
-                            <label class="@(V4Enabled ? "console-data-controls" : "console-inline-check")">
+                            <label class="console-data-controls">
                                 <input type="checkbox"
                                        checked="@_selectedConflictIds.Contains(conflict.ConflictId)"
                                        @onchange="e => ToggleConflict(conflict.ConflictId, e)" />
@@ -360,7 +310,7 @@
         {
             @if (_resolutionBinding is not null)
             {
-                <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 2)" Kind="missing"
+                <ConsoleStateView HeadingLevel="3" Kind="missing"
                                   Kicker="@_resolutionBinding.State"
                                   Title="Resolution write is not bound"
                                   Message="@_resolutionBinding.Detail" />
@@ -414,7 +364,7 @@
 
     private async Task LoadSourceEntitiesAsync()
     {
-        if (!V4Enabled || Services.GetService<IOperateTransitionDataSource>() is not { } data)
+        if (Services.GetService<IOperateTransitionDataSource>() is not { } data)
         {
             return;
         }
@@ -434,7 +384,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!V4Enabled || _loading || _bindingState is not null)
+        if (_loading || _bindingState is not null)
         {
             return;
         }
@@ -568,10 +518,7 @@
         _selectedConflictIds.Clear();
         _lastResolution = null;
         _resolutionBinding = null;
-        if (V4Enabled)
-        {
-            _batchAction = SyncResolutionAction.KeepServer;
-        }
+        _batchAction = SyncResolutionAction.KeepServer;
     }
 
     private void ToggleConflict(string conflictId, ChangeEventArgs e)

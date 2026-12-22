@@ -10,17 +10,15 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class OperateSyncPageRenderTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Sync_SelectingReplicaClearsPreviousConflictsBeforeReviewCompletes(bool enabled)
+    [Fact]
+    public async Task Sync_SelectingReplicaClearsPreviousConflictsBeforeReviewCompletes()
     {
         var client = DeepLinkClient();
         var secondReplica = SampleReplica with { ReplicaId = "replica-2" };
         client.ReplicaQueue = new ReplicaConflictQueue([SampleReplica, secondReplica]);
         var pending = new TaskCompletionSource<ReplicaConflictReview>(TaskCreationOptions.RunContinuationsAsynchronously);
         client.PendingReviews[secondReplica.ReplicaId] = pending.Task;
-        var page = Render(client, enabled);
+        var page = Render(client, true);
         ClickByText(page, "Open queue");
         ClickByText(page, "Review");
         page.WaitForAssertion(() => Assert.Contains("Client wins", page.Markup, StringComparison.Ordinal));
@@ -34,21 +32,19 @@ public sealed class OperateSyncPageRenderTests
         Assert.DoesNotContain("Client wins", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Sync_WhenBindingMissing_RendersNotBoundSurfaceNotEmptyQueue(bool enabled)
+    [Fact]
+    public void Sync_WhenBindingMissing_RendersNotBoundSurfaceNotEmptyQueue()
     {
         var page = Render(new FakeSyncClient
         {
             Workspace = new TemporalViewerWorkspace([], [MissingBindingState])
-        }, enabled);
+        }, true);
 
         page.WaitForAssertion(
             () => Assert.Contains("Sync conflict review is not bound", page.Markup, StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        if (enabled) CatalogAdminPreview.Capture("sync-missing", page.Markup);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        CatalogAdminPreview.Capture("sync-missing", page.Markup);
         Assert.Contains("honua-server#1167", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("<table", page.Markup, StringComparison.Ordinal);
     }
@@ -69,10 +65,8 @@ public sealed class OperateSyncPageRenderTests
         Assert.DoesNotContain("<table", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Sync_WhenSyncSourceBound_ListsReplicaQueueAndResolvesConflict(bool enabled)
+    [Fact]
+    public void Sync_WhenSyncSourceBound_ListsReplicaQueueAndResolvesConflict()
     {
         var client = new FakeSyncClient
         {
@@ -91,28 +85,28 @@ public sealed class OperateSyncPageRenderTests
                 AuditEventIds: ["audit-1"], JobRunId: "job-3"),
             ReviewAfterResolution = new ReplicaConflictReview(SampleReplica, [])
         };
-        var page = Render(client, enabled);
-        Assert.Equal(enabled ? "Sync" : "Disconnected sync review", page.Find("h1").TextContent);
-        if (enabled) CatalogAdminPreview.Capture("sync-list", page.Markup);
+        var page = Render(client, true);
+        Assert.Equal("Sync", page.Find("h1").TextContent);
+        CatalogAdminPreview.Capture("sync-list", page.Markup);
 
         page.WaitForAssertion(() => Assert.Contains("Open queue", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
         ClickByText(page, "Open queue");
         page.WaitForAssertion(() => Assert.Contains("Field Crew 7", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
-        Assert.Contains(enabled ? "Replica conflict queue" : "Replica Conflict Queue", page.Markup, StringComparison.Ordinal);
-        if (enabled) CatalogAdminPreview.Capture("sync-queue", page.Markup);
+        Assert.Contains("Replica conflict queue", page.Markup, StringComparison.Ordinal);
+        CatalogAdminPreview.Capture("sync-queue", page.Markup);
 
         ClickByText(page, "Review");
-        page.WaitForAssertion(() => Assert.Contains(enabled ? "Conflict comparison" : "Base / Client / Server Comparison", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        page.WaitForAssertion(() => Assert.Contains("Conflict comparison", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
         Assert.Contains("owner_name", page.Markup, StringComparison.Ordinal);
         Assert.Contains("Geometry conflict", page.Markup, StringComparison.Ordinal);
 
-        if (enabled) CatalogAdminPreview.Capture("sync-conflicts", page.Markup);
+        CatalogAdminPreview.Capture("sync-conflicts", page.Markup);
         ClickByText(page, "Client wins");
         page.WaitForAssertion(() => Assert.Contains("Committed Change Set", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
         Assert.Contains("cs-9", page.Markup, StringComparison.Ordinal);
         Assert.Contains("audit-1", page.Markup, StringComparison.Ordinal);
         Assert.Equal("/console/operate/jobs/job-3", page.Find("[data-sync-region=committed] a").GetAttribute("href"));
-        if (enabled) CatalogAdminPreview.Capture("sync-resolved", page.Markup);
+        CatalogAdminPreview.Capture("sync-resolved", page.Markup);
     }
 
     [Theory]
@@ -337,26 +331,19 @@ public sealed class OperateSyncPageRenderTests
         return NewContext(client, enabled).Render<OperateSyncPage>();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Sync_DisposedDuringResolutionDoesNotRefreshReview(bool enabled)
+    [Fact]
+    public async Task Sync_DisposedDuringResolutionDoesNotRefreshReview()
     {
         var completion = new TaskCompletionSource<SyncConflictResolutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = DeepLinkClient();
         client.PendingResolution = completion.Task;
-        using var ctx = NewContext(client, enabled);
+        using var ctx = NewContext(client, true);
         Navigate(ctx, "cadastre/0", "replica-1");
         var page = ctx.Render<OperateSyncPage>();
-        if (!enabled)
-        {
-            ClickByText(page, "Open queue");
-            ClickByText(page, "Review");
-        }
         var action = page.InvokeAsync(() => page.FindAll("button").Single(button => button.TextContent.Trim() == "Client wins")
             .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()));
         page.WaitForAssertion(() => Assert.True(client.ResolutionStarted));
-        CatalogAdminPreview.Capture("sync-resolving-" + enabled.ToString().ToLowerInvariant(), page.Markup);
+        CatalogAdminPreview.Capture("sync-resolving-true", page.Markup);
         await ctx.DisposeComponentsAsync();
         completion.SetResult(new SyncConflictResolutionResult("res-1", ["conflict-1"], SyncResolutionAction.AcceptClient,
             ResultRevisionId: "rev-55", ResultChangeSetId: "cs-9", AuditEventIds: ["audit-1"], JobRunId: "job-3"));

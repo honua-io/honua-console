@@ -5,39 +5,27 @@
 @inject IOperateAlertRulesDataSource RulesData
 @inject IConsoleCapabilityManifest Capabilities
 @inject IConsoleNotificationService Notifications
-@inject IServiceProvider Services
 
 <ConsoleCapabilityGate Capability="@ConsoleCapabilityKeys.RealtimeAlerting"
                        Title="Realtime / geofence alerting is not available in this release"
                        Message="Realtime, geofence, threshold, and dwell alert-rule authoring is a capability-gated depth feature. It is not advertised by the connected environment for this release and lights up here once enabled for your account.">
-<section class="console-page operate-alert-rule @(V4Enabled ? "console-alert-rules-v4" : null)" data-alert-rule-detail="@RuleId">
-    @if (V4Enabled)
-    {
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-alert-rules-v4.css" />
-        <p class="console-alert-rules-back"><a href="@ConsoleNavigation.ToConsoleLinkHref(OperateAlertRulesRoutes.List)">Back to alert rules</a></p>
-        <ConsolePageHeading Title="@(_rule?.Name is { Length: > 0 } name ? name : "Alert rule")">
-            <ChildContent>
-                @if (_rule is not null)
-                {
-                    <p>@_rule.RuleType rule <span class="console-mono">@_rule.RuleId</span></p>
-                }
-            </ChildContent>
-            <Actions>
-                @if (_rule is not null)
-                {
-                    <span class="console-status @StatusClass(_rule)">@_rule.Status.State</span>
-                }
-            </Actions>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operator workflow / Alert rules</p>
-            <h1>Alert rule</h1>
-            <p><a href="@ConsoleNavigation.ToConsoleLinkHref(OperateAlertRulesRoutes.List)">Back to alert rules</a></p>
-        </div>
-    }
+<section class="console-page operate-alert-rule console-alert-rules-v4" data-alert-rule-detail="@RuleId">
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-alert-rules-v4.css" />
+    <p class="console-alert-rules-back"><a href="@ConsoleNavigation.ToConsoleLinkHref(OperateAlertRulesRoutes.List)">Back to alert rules</a></p>
+    <ConsolePageHeading Title="@(_rule?.Name is { Length: > 0 } name ? name : "Alert rule")">
+        <ChildContent>
+            @if (_rule is not null)
+            {
+                <p>@_rule.RuleType rule <span class="console-mono">@_rule.RuleId</span></p>
+            }
+        </ChildContent>
+        <Actions>
+            @if (_rule is not null)
+            {
+                <span class="console-status @StatusClass(_rule)">@_rule.Status.State</span>
+            }
+        </Actions>
+    </ConsolePageHeading>
 
     @if (_loading)
     {
@@ -59,43 +47,20 @@
     }
     else
     {
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Overview" HeadingId="alert-rule-overview-heading">
-                @RuleOverview(_rule)
-            </ConsolePanel>
-            <ConsolePanel Title="Condition builder" HeadingId="alert-rule-condition-heading">
-                <div data-alert-rule-editor>
-                    @RuleEditor(_rule)
-                </div>
-            </ConsolePanel>
-        }
-        else
-        {
-            <article class="console-panel">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">@_rule.RuleType</p>
-                        <h2>@_rule.Name</h2>
-                    </div>
-                    <span class="console-status @StatusClass(_rule)">@_rule.Status.State</span>
-                </div>
-                @RuleOverview(_rule)
-            </article>
-
-            <article class="console-panel" data-alert-rule-editor>
-                <p class="console-kicker">Condition</p>
-                <h2>Condition builder</h2>
+        <ConsolePanel Title="Overview" HeadingId="alert-rule-overview-heading">
+            @RuleOverview(_rule)
+        </ConsolePanel>
+        <ConsolePanel Title="Condition builder" HeadingId="alert-rule-condition-heading">
+            <div data-alert-rule-editor>
                 @RuleEditor(_rule)
-            </article>
-        }
+            </div>
+        </ConsolePanel>
     }
 </section>
 </ConsoleCapabilityGate>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-    private int StateHeadingLevel => V4Enabled ? 3 : 2;
+    private const int StateHeadingLevel = 3;
 
     private RenderFragment<OperateAlertRuleDefinition> RuleOverview => rule => @<text>
         <p class="console-muted">@(rule.Description)</p>
@@ -178,10 +143,10 @@
             <button class="console-button" type="button" disabled="@_saving" @onclick="SaveAsync" data-rule-save>
                 @(_saving ? "Saving..." : "Save rule")
             </button>
-            <button class="@(V4Enabled ? "console-button console-button-secondary" : "console-button-secondary")" type="button" disabled="@_testing" @onclick="TestAsync" data-rule-test>
+            <button class="console-button console-button-secondary" type="button" disabled="@_testing" @onclick="TestAsync" data-rule-test>
                 @(_testing ? "Testing..." : "Test rule")
             </button>
-            <button class="@(V4Enabled ? "console-button console-button-secondary" : "console-button-secondary")" type="button"
+            <button class="console-button console-button-secondary" type="button"
                     disabled="@(_enabling || (!rule.Enabled && !CanEnable))"
                     @onclick="ToggleEnabledAsync" data-rule-enable>
                 @(_enabling ? "Updating..." : rule.Enabled ? "Disable rule" : "Enable tested rule")
