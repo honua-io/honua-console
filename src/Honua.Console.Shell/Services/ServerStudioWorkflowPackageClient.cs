@@ -11,6 +11,8 @@ namespace Honua.Console.Shell.Services;
 public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowPackageClient
 {
     internal const string Surface = "Studio workflow";
+    private const string ServerSchemaVersion = "workflow-package.v1";
+
     internal const string EditorStateKey = "console.editorState";
     internal const string AuthoringStateKey = "console.authoringState";
     internal const string NodeLabelKey = "console.label";
@@ -465,6 +467,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             CurrentVersionId = string.Empty,
             VersionNumber = 0,
             PackageType = StudioWorkflowContractValues.PackageType,
+            SchemaVersion = ServerSchemaVersion,
             Title = "Untitled workflow",
             Summary = "Author a GP/ETL workflow and save a version to create it on the server.",
             Nodes = [],
@@ -557,9 +560,13 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             CurrentVersionId = string.Empty,
             VersionNumber = package.LatestVersion ?? 0,
             PackageType = StudioWorkflowContractValues.PackageType,
-            SchemaVersion = package.Graph?.SchemaVersion ?? "workflow-package.v1",
+            SchemaVersion = package.Graph?.SchemaVersion ?? ServerSchemaVersion,
             Title = package.Name,
             Summary = package.Description ?? string.Empty,
+            Namespace = package.Namespace,
+            Metadata = package.Metadata ?? EmptyStringMap,
+            EditorMetadata = package.Graph?.EditorMetadata ?? EmptyStringMap,
+            UnknownAuthoringState = authoringState.UnknownProperties,
             Nodes = nodes,
             Edges = edges,
             Parameters = authoringState.Parameters,
@@ -606,7 +613,9 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             TimeoutSeconds = node.TimeoutSeconds,
             Condition = node.Condition,
             ForEach = node.ForEach,
-            Configuration = WithoutPaletteMarkers(parameters)
+            Configuration = WithoutPaletteMarkers(parameters),
+            WorkerProfile = node.WorkerProfile,
+            Metadata = metadata
         };
     }
 
@@ -658,19 +667,21 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         var nodes = draft.Nodes.Select(ToExecutableNode).ToList();
         var edges = draft.Edges.Select(edge => ToExecutableEdge(edge, draft.Nodes)).ToList();
 
-        var editorMetadata = new Dictionary<string, string>(StringComparer.Ordinal)
+        var editorMetadata = new Dictionary<string, string>(draft.EditorMetadata, StringComparer.Ordinal)
         {
             [AuthoringStateKey] = SerializeAuthoringState(draft)
         };
+        editorMetadata.Remove(EditorStateKey);
 
         return new SaveWorkflowPackageRequest
         {
             PackageId = string.IsNullOrWhiteSpace(draft.ContentItemId) ? null : draft.ContentItemId,
             Name = string.IsNullOrWhiteSpace(draft.Title) ? "Untitled workflow" : draft.Title,
             Description = string.IsNullOrWhiteSpace(draft.Summary) ? null : draft.Summary,
-            Namespace = "studio.workflow",
+            Namespace = draft.Namespace,
             Graph = new WorkflowGraph
             {
+                SchemaVersion = draft.SchemaVersion,
                 Nodes = nodes,
                 Edges = edges,
                 Schedule = ToSchedule(draft.Schedule),
@@ -679,10 +690,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
                     : draft.WorkerProfile.ProfileId,
                 EditorMetadata = editorMetadata
             },
-            Metadata = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["console.origin"] = "studio-workflow-editor"
-            }
+            Metadata = draft.Metadata
         };
     }
 
@@ -924,6 +932,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             OutputSchemas = draft.OutputSchemas,
             ScheduleMode = draft.Schedule.Mode,
             WorkerProfile = draft.WorkerProfile,
+            UnknownProperties = draft.UnknownAuthoringState,
             ReplacedWires = draft.Edges
                 .Where(edge => edge.InputTypedByHand)
                 .Select(edge => new ReplacedWire(edge.FromNodeId, edge.ToNodeId, edge.ToPort.Trim()))
@@ -995,7 +1004,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
 
     // Editor-only authoring fields the server graph does not model first-class. Persisted into the server's
     // opaque graph editor metadata so they round-trip without fabricating server-owned data.
-    private sealed class WorkflowAuthoringState
+    private sealed class WorkflowAuthoringState : StudioWorkflowStoredValue
     {
         public List<StudioWorkflowParameter> Parameters { get; set; } = [];
         public string? FailureMode { get; set; }

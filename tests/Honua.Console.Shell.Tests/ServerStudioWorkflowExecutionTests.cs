@@ -191,6 +191,58 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
         };
     }
 
+    private static WorkflowPackage PackageWithValuesTheEditorDoesNotShow() => new()
+    {
+        PackageId = "authored-by-api",
+        Name = "Authored by API",
+        Namespace = "county.assessor",
+        Metadata = new Dictionary<string, string> { ["costCenter"] = "gis-42" },
+        Graph = new WorkflowGraph
+        {
+            SchemaVersion = "workflow-package.v2",
+            EditorMetadata = new Dictionary<string, string>
+            {
+                ["otherEditor.zoom"] = "3",
+                [ServerStudioWorkflowPackageClient.AuthoringStateKey] = """{"reviewNote":"check with parcels","parameters":[{"name":"region","unit":"county"}]}"""
+            },
+            Nodes =
+            [
+                new WorkflowNode
+                {
+                    NodeId = "a",
+                    NodeTypeId = "process:test.echo",
+                    WorkerProfile = "high-memory",
+                    Metadata = new Dictionary<string, string> { ["owner"] = "parcels-team" }
+                }
+            ]
+        }
+    };
+
+    [Fact]
+    public async Task SaveVersion_ValuesTheEditorDoesNotShow_AreKept()
+    {
+        var api = new FakeWorkflowApi();
+        api.Packages.Add(PackageWithValuesTheEditorDoesNotShow());
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = (await client.GetDraftAsync("authored-by-api"))!;
+        draft.Nodes[0].Label = "Echo parcels";
+
+        await client.SaveVersionAsync(draft, "rename step");
+
+        var saved = Assert.Single(api.Packages);
+        Assert.Equal("county.assessor", saved.Namespace);
+        Assert.Equal("gis-42", Assert.Single(saved.Metadata).Value);
+        Assert.Equal("workflow-package.v2", saved.Graph.SchemaVersion);
+        Assert.Equal("3", saved.Graph.EditorMetadata["otherEditor.zoom"]);
+        using var authoringState = JsonDocument.Parse(saved.Graph.EditorMetadata[ServerStudioWorkflowPackageClient.AuthoringStateKey]);
+        Assert.Equal("check with parcels", authoringState.RootElement.GetProperty("reviewNote").GetString());
+        Assert.Equal("county", authoringState.RootElement.GetProperty("parameters")[0].GetProperty("unit").GetString());
+        var node = Assert.Single(saved.Graph.Nodes);
+        Assert.Equal("high-memory", node.WorkerProfile);
+        Assert.Equal("parcels-team", node.Metadata["owner"]);
+        Assert.Equal("Echo parcels", node.Metadata[ServerStudioWorkflowPackageClient.NodeLabelKey]);
+    }
+
     [Fact]
     public async Task SaveVersion_UneditedGraph_KeepsStoredEdgesAndDisabledSchedule()
     {
