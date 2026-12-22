@@ -6,26 +6,26 @@
       "id": "diagnostic-bundle.v1",
       "group": "diagnostics",
       "canonicalUrl": "https://honua.io/schemas/diagnostic-bundle.v1.json",
-      "sourceCommit": "0c990fbe8f519a00a57e26dab21cbb8f80d559ea",
+      "sourceCommit": "319600292b92921756125da455d2e9bc3aad6624",
       "sourcePath": "schemas/diagnostic-bundle.v1.json",
       "localPath": "contracts/diagnostics/diagnostic-bundle.v1.json",
       "provenanceFile": "contracts/diagnostics/diagnostic-bundle.v1.provenance.json",
-      "sha256": "4dd7282d17bb417d56f1c3cfa243e03b612a401e5d22be766658849287e431a9",
-      "bytes": 6494,
-      "syncedAt": "2026-07-11",
+      "sha256": "8569a86ebbc74e86b7bd9bdea32a4b6e38830390945033645f1f09ea10f30964",
+      "bytes": 6475,
+      "syncedAt": "2026-12-22",
       "maxAgeDays": 90
     },
     {
       "id": "ops-parity-map",
       "group": "honua-server",
       "sourceRepository": "honua-io/honua-server",
-      "sourceCommit": "b6c8ed40ca1ea95fc4171054e5f9c6e47437a12e",
+      "sourceCommit": "d99963902e9661333ae34e53da99568bbba5f2f0",
       "sourcePath": "tests/dotnet/Honua.Ai.Tests/ConformanceSchemas/geospatial-mcp/ops-parity-map.yaml",
       "localPath": "contracts/honua-server/ops-parity-map.yaml",
       "provenanceFile": "contracts/honua-server/ops-parity-map.provenance.json",
-      "sha256": "f4189cf1e7f4b0e1e9ba909705f9ac5cac76a85d979551bfafc91aaea0d3b5a0",
-      "bytes": 4429,
-      "syncedAt": "2026-12-06",
+      "sha256": "483dcba195e21c0a4ef4b41b447038c943f1fe07501499d31fac7ef783ba72c1",
+      "bytes": 4625,
+      "syncedAt": "2026-12-22",
       "maxAgeDays": 90
     },
     {
@@ -37,7 +37,7 @@
       "localPath": "contracts/terminal-error-receipts.v1.json",
       "sha256": "3cd722b8f70caf84788506d95f2eac21e4dfbb9562fc667c1d595e04a0357fa4",
       "bytes": 4286,
-      "syncedAt": "2026-09-13",
+      "syncedAt": "2026-12-22",
       "maxAgeDays": 90
     }
   ]

@@ -2,7 +2,7 @@
   "schema": "honua.public-schema-provenance.v1",
   "sourceRepository": "honua-io/honua-server",
   "sourcePath": "tests/dotnet/Honua.Ai.Tests/ConformanceSchemas/geospatial-mcp/ops-parity-map.yaml",
-  "sourceCommit": "b6c8ed40ca1ea95fc4171054e5f9c6e47437a12e",
-  "sha256": "f4189cf1e7f4b0e1e9ba909705f9ac5cac76a85d979551bfafc91aaea0d3b5a0",
-  "bytes": 4429
+  "sourceCommit": "d99963902e9661333ae34e53da99568bbba5f2f0",
+  "sha256": "483dcba195e21c0a4ef4b41b447038c943f1fe07501499d31fac7ef783ba72c1",
+  "bytes": 4625
 }

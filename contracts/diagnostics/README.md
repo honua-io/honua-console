@@ -17,9 +17,9 @@ edits this contract. See honua-console#307 and honua-support#54 / honua-support#
 ## Provenance / pinning
 
 - Schema source commit (from `diagnostic-bundle.v1.provenance.json`):
-  `honua-io/honua-support@0c990fbe8f519a00a57e26dab21cbb8f80d559ea`,
+  `honua-io/honua-support@319600292b92921756125da455d2e9bc3aad6624`,
   path `schemas/diagnostic-bundle.v1.json`.
-- Schema SHA-256: `4dd7282d17bb417d56f1c3cfa243e03b612a401e5d22be766658849287e431a9` (6494 bytes).
+- Schema SHA-256: `8569a86ebbc74e86b7bd9bdea32a4b6e38830390945033645f1f09ea10f30964` (6475 bytes).
 - Kit mirrored from `honua-io/honua-support@3704ab95c880fcc709417d4dc31c25a36796a6b1`.
 
 `DiagnosticBundleProvenanceTests` enforces the pin: the schema bytes here, the copy embedded
