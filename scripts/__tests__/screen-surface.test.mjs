@@ -11,6 +11,16 @@ import {
 } from '../lib/screen-surface.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const DISCOVERED = [{ file: 'src/Pages/Home.razor', routes: ['/home', '/'] }];
+const EXISTING = new Set(['tests/HomeTests.cs']);
+const VALID = {
+  schema: 'honua.screen_surface.v1',
+  screens: [{ file: 'src/Pages/Home.razor', routes: ['/home', '/'], status: 'covered', tests: ['tests/HomeTests.cs'] }],
+};
+
+function verifyErrors(manifest, discovered = DISCOVERED) {
+  return verifyScreenSurface({ manifest, discovered, existingFiles: EXISTING }).join('\n');
+}
 
 test('contracts/screen-surface.json covers every @page .razor file and route directive with zero stale entries', () => {
   const manifest = JSON.parse(readFileSync(path.join(REPO_ROOT, 'contracts/screen-surface.json'), 'utf8'));
@@ -18,10 +28,8 @@ test('contracts/screen-surface.json covers every @page .razor file and route dir
   const existingFiles = collectExistingTestFiles(REPO_ROOT);
 
   assert.ok(discovered.length > 0, 'discovered_surface_count must be > 0');
-  const routeCount = discovered.reduce((sum, item) => sum + item.routes.length, 0);
-  assert.ok(routeCount >= discovered.length);
-  const errors = verifyScreenSurface({ manifest, discovered, existingFiles });
-  assert.deepEqual(errors, []);
+  assert.ok(discovered.reduce((sum, item) => sum + item.routes.length, 0) >= discovered.length);
+  assert.deepEqual(verifyScreenSurface({ manifest, discovered, existingFiles }), []);
 });
 
 test('extractPageRoutes strips UTF-8 BOM before matching @page directives', () => {
@@ -31,90 +39,35 @@ test('extractPageRoutes strips UTF-8 BOM before matching @page directives', () =
   ]);
 });
 
-test('verifyScreenSurface fails closed on empty discovery, missing routes, stale entries, duplicates, and missing tests', () => {
-  const discovered = [{ file: 'src/Pages/Home.razor', routes: ['/home', '/'] }];
-  const existingFiles = new Set(['tests/HomeTests.cs']);
-  const valid = {
+test('verifyScreenSurface fails closed on empty discovery and missing files or routes', () => {
+  assert.equal(verifyErrors(VALID), '');
+  assert.match(verifyErrors(VALID, []), /discovered_surface_count must be > 0/);
+  assert.match(verifyErrors({ schema: 'honua.screen_surface.v1', screens: [] }), /missing manifest entry/);
+  const missingRoute = {
     schema: 'honua.screen_surface.v1',
-    screens: [{ file: 'src/Pages/Home.razor', routes: ['/home', '/'], status: 'covered', tests: ['tests/HomeTests.cs'] }],
+    screens: [{ file: 'src/Pages/Home.razor', routes: ['/home'], status: 'covered', tests: ['tests/HomeTests.cs'] }],
   };
+  assert.match(verifyErrors(missingRoute), /missing @page route "\/"/);
+});
 
-  assert.deepEqual(verifyScreenSurface({ manifest: valid, discovered, existingFiles }), []);
+test('verifyScreenSurface fails closed on stale entries, duplicates, and missing tests', () => {
+  const stale = {
+    schema: 'honua.screen_surface.v1',
+    screens: [...VALID.screens, { file: 'src/Pages/Gone.razor', routes: ['/gone'], status: 'covered', tests: ['tests/HomeTests.cs'] }],
+  };
+  assert.match(verifyErrors(stale), /stale manifest entry/);
 
-  assert.match(
-    verifyScreenSurface({ manifest: valid, discovered: [], existingFiles }).join('\n'),
-    /discovered_surface_count must be > 0/,
-  );
+  assert.match(verifyErrors({ schema: 'honua.screen_surface.v1', screens: [...VALID.screens, VALID.screens[0]] }), /duplicate manifest entry/);
 
-  assert.match(
-    verifyScreenSurface({
-      manifest: { schema: 'honua.screen_surface.v1', screens: [] },
-      discovered,
-      existingFiles,
-    }).join('\n'),
-    /missing manifest entry/,
-  );
+  const staleTest = {
+    schema: 'honua.screen_surface.v1',
+    screens: [{ file: 'src/Pages/Home.razor', routes: ['/home', '/'], status: 'covered', tests: ['tests/Missing.cs'] }],
+  };
+  assert.match(verifyErrors(staleTest), /stale test reference/);
 
-  assert.match(
-    verifyScreenSurface({
-      manifest: {
-        schema: 'honua.screen_surface.v1',
-        screens: [{ file: 'src/Pages/Home.razor', routes: ['/home'], status: 'covered', tests: ['tests/HomeTests.cs'] }],
-      },
-      discovered,
-      existingFiles,
-    }).join('\n'),
-    /missing @page route "\/"/,
-  );
-
-  assert.match(
-    verifyScreenSurface({
-      manifest: {
-        schema: 'honua.screen_surface.v1',
-        screens: [
-          ...valid.screens,
-          { file: 'src/Pages/Gone.razor', routes: ['/gone'], status: 'covered', tests: ['tests/HomeTests.cs'] },
-        ],
-      },
-      discovered,
-      existingFiles,
-    }).join('\n'),
-    /stale manifest entry/,
-  );
-
-  assert.match(
-    verifyScreenSurface({
-      manifest: {
-        schema: 'honua.screen_surface.v1',
-        screens: [...valid.screens, valid.screens[0]],
-      },
-      discovered,
-      existingFiles,
-    }).join('\n'),
-    /duplicate manifest entry/,
-  );
-
-  assert.match(
-    verifyScreenSurface({
-      manifest: {
-        schema: 'honua.screen_surface.v1',
-        screens: [{ file: 'src/Pages/Home.razor', routes: ['/home', '/'], status: 'covered', tests: ['tests/Missing.cs'] }],
-      },
-      discovered,
-      existingFiles,
-    }).join('\n'),
-    /stale test reference/,
-  );
-
-  assert.match(
-    verifyScreenSurface({
-      manifest: {
-        schema: 'honua.screen_surface.v1',
-        screens: [{ file: 'src/Pages/Home.razor', routes: ['/home', '/'], status: 'covered', tests: [] }],
-      },
-      discovered,
-      existingFiles,
-    }).join('\n'),
-    /must list at least one test file/,
-  );
+  const emptyTests = {
+    schema: 'honua.screen_surface.v1',
+    screens: [{ file: 'src/Pages/Home.razor', routes: ['/home', '/'], status: 'covered', tests: [] }],
+  };
+  assert.match(verifyErrors(emptyTests), /must list at least one test file/);
 });

@@ -3,110 +3,98 @@ import path from 'node:path';
 
 const PAGE_DIRECTIVE_RE = /^\s*@page\s+"([^"]+)"/gm;
 
-function walk(dir, rootDir, predicate, out) {
+function walk(dir, rootDir, predicate) {
+  const results = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory() && entry.name === 'node_modules') {
+      continue;
+    }
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      walk(full, rootDir, predicate, out);
+      results.push(...walk(full, rootDir, predicate));
     } else if (entry.isFile() && predicate(entry.name)) {
-      out.push(path.relative(rootDir, full).replaceAll(path.sep, '/'));
+      results.push(path.relative(rootDir, full).replaceAll(path.sep, '/'));
     }
   }
+  return results;
 }
 
 export function extractPageRoutes(source) {
   const withoutBom = source.replace(/^\uFEFF/, '');
-  const routes = [];
-  for (const match of withoutBom.matchAll(PAGE_DIRECTIVE_RE)) {
-    routes.push(match[1]);
-  }
-  return routes;
+  return [...withoutBom.matchAll(PAGE_DIRECTIVE_RE)].map(match => match[1]);
 }
 
 export function discoverPageRoutes(rootDir) {
-  const srcDir = path.join(rootDir, 'src');
-  const razorFiles = [];
-  walk(srcDir, rootDir, name => name.endsWith('.razor'), razorFiles);
-  razorFiles.sort();
-
-  const discovered = [];
-  for (const file of razorFiles) {
-    const routes = extractPageRoutes(readFileSync(path.join(rootDir, file), 'utf8'));
-    if (routes.length > 0) {
-      discovered.push({ file, routes });
-    }
-  }
-  return discovered;
+  const razorFiles = walk(path.join(rootDir, 'src'), rootDir, name => name.endsWith('.razor')).sort();
+  return razorFiles
+    .map(file => ({ file, routes: extractPageRoutes(readFileSync(path.join(rootDir, file), 'utf8')) }))
+    .filter(item => item.routes.length > 0);
 }
 
 export function collectExistingTestFiles(rootDir) {
-  const files = [];
-  for (const base of ['tests', 'e2e/playwright']) {
-    walk(path.join(rootDir, base), rootDir, () => true, files);
-  }
+  const files = ['tests', 'e2e/playwright'].flatMap(base => walk(path.join(rootDir, base), rootDir, () => true));
   return new Set(files);
 }
 
-export function verifyScreenSurface({ manifest, discovered, existingFiles }) {
-  const errors = [];
-  if (!manifest || typeof manifest !== 'object' || manifest.schema !== 'honua.screen_surface.v1') {
-    return ['manifest schema must be "honua.screen_surface.v1"'];
-  }
-  if (!Array.isArray(manifest.screens)) {
-    return ['manifest.screens must be an array'];
-  }
-  if (discovered.length === 0) {
-    errors.push('discovered_surface_count must be > 0');
-  }
-
+function indexManifestScreens(screens) {
   const byFile = new Map();
-  for (const entry of manifest.screens) {
+  const errors = [];
+  for (const entry of screens) {
     if (!entry || typeof entry.file !== 'string' || !Array.isArray(entry.routes)) {
       errors.push(`invalid screen entry: ${JSON.stringify(entry)}`);
-      continue;
-    }
-    if (byFile.has(entry.file)) {
+    } else if (byFile.has(entry.file)) {
       errors.push(`duplicate manifest entry for ${entry.file}`);
-      continue;
+    } else {
+      byFile.set(entry.file, entry);
     }
-    byFile.set(entry.file, entry);
   }
+  return { byFile, errors };
+}
 
-  const discoveredMap = new Map(discovered.map(item => [item.file, item.routes]));
+function findMissingFromManifest(discoveredMap, byFile) {
+  const errors = [];
   for (const [file, routes] of discoveredMap) {
     const entry = byFile.get(file);
     if (!entry) {
       errors.push(`missing manifest entry for @page file ${file}`);
       continue;
     }
-    for (const route of routes) {
-      if (!entry.routes.includes(route)) {
-        errors.push(`missing @page route "${route}" in manifest entry for ${file}`);
-      }
-    }
+    const missing = routes.filter(route => !entry.routes.includes(route));
+    errors.push(...missing.map(route => `missing @page route "${route}" in manifest entry for ${file}`));
   }
+  return errors;
+}
 
+function findEntryErrors(file, entry, actualRoutes, existingFiles) {
+  if (!actualRoutes) {
+    return [`stale manifest entry for missing @page file ${file}`];
+  }
+  const staleRoutes = entry.routes
+    .filter(route => !actualRoutes.includes(route))
+    .map(route => `stale @page route "${route}" in manifest entry for ${file}`);
+  const tests = Array.isArray(entry.tests) ? entry.tests : [];
+  const missingTests = entry.status !== 'ratcheted' && tests.length === 0
+    ? [`covered screen ${file} must list at least one test file`]
+    : [];
+  const staleTests = tests
+    .filter(testFile => !existingFiles.has(testFile))
+    .map(testFile => `stale test reference "${testFile}" in manifest entry for ${file}`);
+  return [...staleRoutes, ...missingTests, ...staleTests];
+}
+
+export function verifyScreenSurface({ manifest, discovered, existingFiles }) {
+  if (!manifest || typeof manifest !== 'object' || manifest.schema !== 'honua.screen_surface.v1') {
+    return ['manifest schema must be "honua.screen_surface.v1"'];
+  }
+  if (!Array.isArray(manifest.screens)) {
+    return ['manifest.screens must be an array'];
+  }
+  const errors = discovered.length === 0 ? ['discovered_surface_count must be > 0'] : [];
+  const { byFile, errors: indexErrors } = indexManifestScreens(manifest.screens);
+  const discoveredMap = new Map(discovered.map(item => [item.file, item.routes]));
+  errors.push(...indexErrors, ...findMissingFromManifest(discoveredMap, byFile));
   for (const [file, entry] of byFile) {
-    const actualRoutes = discoveredMap.get(file);
-    if (!actualRoutes) {
-      errors.push(`stale manifest entry for missing @page file ${file}`);
-      continue;
-    }
-    for (const route of entry.routes) {
-      if (!actualRoutes.includes(route)) {
-        errors.push(`stale @page route "${route}" in manifest entry for ${file}`);
-      }
-    }
-    const tests = Array.isArray(entry.tests) ? entry.tests : [];
-    if (entry.status !== 'ratcheted' && tests.length === 0) {
-      errors.push(`covered screen ${file} must list at least one test file`);
-    }
-    for (const testFile of tests) {
-      if (!existingFiles.has(testFile)) {
-        errors.push(`stale test reference "${testFile}" in manifest entry for ${file}`);
-      }
-    }
+    errors.push(...findEntryErrors(file, entry, discoveredMap.get(file), existingFiles));
   }
-
   return errors;
 }
