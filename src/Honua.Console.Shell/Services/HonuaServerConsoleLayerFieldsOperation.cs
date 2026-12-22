@@ -710,7 +710,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
         if (!string.IsNullOrWhiteSpace(authoring.MergePolicy) || !string.IsNullOrWhiteSpace(authoring.SplitPolicy))
         {
-            parts.Add($"policies (merge={authoring.MergePolicy ?? "—"}, split={authoring.SplitPolicy ?? "—"})");
+            parts.Add($"policies (merge={domain?.MergePolicy ?? "—"}, split={domain?.SplitPolicy ?? "—"})");
         }
 
         parts.Add(authoring.DefaultValueIntent switch

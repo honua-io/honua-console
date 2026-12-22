@@ -148,6 +148,21 @@ public sealed class FieldDomainServerContractTests
     }
 
     [Fact]
+    public async Task TheConfirmation_NamesTheStoredPolicyThatWasKept()
+    {
+        var result = await Operation(new FieldsServer("BigInteger", LargeRange)).SetDomainAsync(7, new ConsoleDomainAuthoring
+        {
+            FieldName = "score",
+            Kind = ConsoleDomainKind.Range,
+            RangeMin = "1",
+            RangeMax = "2",
+            SplitPolicy = "esriSPTDuplicate"
+        });
+
+        Assert.Contains("merge=esriMPTSumValues, split=esriSPTDuplicate", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task APolicyLeftUnchanged_KeepsTheStoredPolicy()
     {
         var server = new FieldsServer("BigInteger", LargeRange);
