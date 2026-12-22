@@ -151,7 +151,7 @@
             <section class="console-state console-state-empty" aria-live="polite" data-catalog-filtered-empty>
                 <p class="console-kicker">No matches</p>
                 <h2>No content matched</h2>
-                <p>No catalog items matched the active filters.</p>
+                <p>@(_result.HasMoreItems ? "None of the items that were read matched the active filters." : "No catalog items matched the active filters.")</p>
                 <div class="console-action-row">
                     <button type="button" class="console-button console-button-secondary" @onclick="ClearAllFiltersAsync">Clear filters</button>
                 </div>

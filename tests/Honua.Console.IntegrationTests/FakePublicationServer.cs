@@ -23,6 +23,8 @@ internal sealed class FakePublicationServer : HttpMessageHandler
 
     public HttpStatusCode DocumentStatus { get; set; } = HttpStatusCode.OK;
 
+    public bool ListsActiveVersion { get; set; } = true;
+
     public string Visibility { get; private set; } = "organization";
 
     public bool Embeddable { get; private set; } = true;
@@ -68,7 +70,7 @@ internal sealed class FakePublicationServer : HttpMessageHandler
             ? Json(new { publicationId = PublicationId, routeSlug = "public-works", kind = "report", revision = 2, versionId = "ver-2", contentPayload = Document })
             : Json(new { title = "Forbidden", detail = "You do not have access." }, DocumentStatus);
 
-    private object Detail() => new { route = Route(), versions = new[] { Version(1), Version(2) } };
+    private object Detail() => new { route = Route(), versions = ListsActiveVersion ? new[] { Version(1), Version(2) } : [Version(1)] };
 
     private object Route() => new
     {
@@ -90,6 +92,8 @@ internal sealed class FakePublicationServer : HttpMessageHandler
         revision,
         kind = "report",
         title = "Public works overview",
+        sourceMetadataRevision = 41,
+        sourceMetadataEtag = "metadata-41",
         createdBy = "ops@honua.test",
         dependencies = new[] { new { kind = "service", refId = "svc-1" } },
         provenance = new[] { new { kind = "job", refId = "import-7" } },

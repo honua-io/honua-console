@@ -47,6 +47,8 @@ public sealed class StudioReportEditPublishedTests
         Assert.Equal("svc-1", view.Server.LastBody.GetProperty("dependencies")[0].GetProperty("refId").GetString());
         Assert.Equal("import-7", view.Server.LastBody.GetProperty("provenance")[0].GetProperty("refId").GetString());
         Assert.Equal(-158.3, view.Server.LastBody.GetProperty("defaultViewBbox").GetProperty("minX").GetDouble());
+        Assert.Equal(41, view.Server.LastBody.GetProperty("sourceMetadataRevision").GetInt64());
+        Assert.Equal("metadata-41", view.Server.LastBody.GetProperty("sourceMetadataEtag").GetString());
         Assert.False(view.IsDirty);
     }
 
@@ -105,6 +107,18 @@ public sealed class StudioReportEditPublishedTests
         view.Click("Edit / republish");
 
         Assert.Single(view.Page.FindAll("[data-report-content-issue]"));
+        Assert.True(view.Button("Republish…").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void AReportWhoseActiveVersionIsNotListed_CannotBeRepublished()
+    {
+        using var view = new ReportEditor();
+        view.Server.ListsActiveVersion = false;
+
+        view.Click("Edit / republish");
+
+        Assert.Contains("version", view.Page.Find("[data-report-content-issue]").TextContent, StringComparison.Ordinal);
         Assert.True(view.Button("Republish…").HasAttribute("disabled"));
     }
 

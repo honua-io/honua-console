@@ -389,6 +389,12 @@ public sealed record HonuaContentPublicationVersion
     [JsonPropertyName("contentVersionId")]
     public string? ContentVersionId { get; init; }
 
+    [JsonPropertyName("sourceMetadataRevision")]
+    public long? SourceMetadataRevision { get; init; }
+
+    [JsonPropertyName("sourceMetadataEtag")]
+    public string? SourceMetadataEtag { get; init; }
+
     [JsonPropertyName("defaultViewBbox")]
     public HonuaContentPublicationBbox? DefaultViewBbox { get; init; }
 
@@ -548,6 +554,12 @@ public sealed record HonuaRepublishContentRequest
 
     [JsonPropertyName("contentVersionId")]
     public string? ContentVersionId { get; init; }
+
+    [JsonPropertyName("sourceMetadataRevision")]
+    public long? SourceMetadataRevision { get; init; }
+
+    [JsonPropertyName("sourceMetadataEtag")]
+    public string? SourceMetadataEtag { get; init; }
 
     [JsonPropertyName("defaultViewBbox")]
     public HonuaContentPublicationBbox? DefaultViewBbox { get; init; }

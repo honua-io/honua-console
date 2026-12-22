@@ -67,6 +67,11 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             return $"The saved report content could not be loaded. {issue.Detail}";
         }
 
+        if (editor.StoredVersion is null)
+        {
+            return "The server did not list the active version of this report, so republishing could lose its stored details. Roll back to a listed version to edit it.";
+        }
+
         return StudioReportDocument.TryApply(editor, content.Data!.ContentPayload)
             ? null
             : "The saved report content could not be loaded. It is empty or in a format this editor cannot read.";
@@ -162,12 +167,15 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
         return ToCommandResult(RepublishContract, ExplainConflict(republishResult), "Republished report");
     }
 
-    // The server drops every one of these that a republish leaves out.
+    // The server drops every one of these that a republish leaves out. ContentVersionId is left out on
+    // purpose: it names the stored content the document was published from, which an edit no longer matches.
     private static HonuaRepublishContentRequest StartFromStoredVersion(StudioReportEditorState state) => new()
     {
         ExpectedEtag = NullIfBlank(state.ETag),
         SourceContentId = state.StoredVersion?.SourceContentId,
         SourcePackageId = state.StoredVersion?.SourcePackageId,
+        SourceMetadataRevision = state.StoredVersion?.SourceMetadataRevision,
+        SourceMetadataEtag = state.StoredVersion?.SourceMetadataEtag,
         DefaultViewBbox = state.StoredVersion?.DefaultViewBbox,
         Dependencies = state.StoredVersion?.Dependencies,
         Provenance = state.StoredVersion?.Provenance

@@ -46,6 +46,14 @@ public sealed class CatalogCompleteListTests
     }
 
     [Fact]
+    public void AnIncompleteReadDoesNotClaimThatNothingMatches()
+    {
+        using var view = new CatalogView(Items(2300), address: "catalog?tag=absent");
+
+        Assert.Contains("items that were read", view.Page.Find("[data-catalog-filtered-empty]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AFailedLaterPageIsAFailedRead()
     {
         using var view = new CatalogView(Items(450), failAfterFirstPage: true);
