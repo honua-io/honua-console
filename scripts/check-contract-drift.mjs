@@ -9,6 +9,8 @@ import { resolveWithinRoot } from "./lib/path-guard.mjs";
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const SHA1_RE = /^[0-9a-f]{40}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const ISO_DATE_LENGTH = 10;
 const MS_PER_DAY = 86_400_000;
 
 function readJson(filePath, label) {
@@ -95,15 +97,15 @@ function checkEntryStaleness(entry, label, context) {
   };
 }
 
-function verifyContractEntry(root, entry, context) {
+function verifyLocalContractEntry(root, entry, context) {
   const label = entry?.id ?? entry?.localPath ?? "<unnamed>";
   const errors = validateEntryFields(entry, label);
   const localPath = resolveWithinRoot(root, entry.localPath);
   if (!localPath) {
-    return { staleItem: null, errors: [...errors, `${label}: unsafe or invalid localPath '${String(entry.localPath)}'.`] };
+    return { actualSha256: null, staleItem: null, errors: [...errors, `${label}: unsafe or invalid localPath '${String(entry.localPath)}'.`] };
   }
   if (!existsSync(localPath)) {
-    return { staleItem: null, errors: [...errors, `${label}: missing vendored contract file '${String(entry.localPath)}'.`] };
+    return { actualSha256: null, staleItem: null, errors: [...errors, `${label}: missing vendored contract file '${String(entry.localPath)}'.`] };
   }
   const content = readFileSync(localPath);
   const actualSha256 = createHash("sha256").update(content).digest("hex");
@@ -116,7 +118,46 @@ function verifyContractEntry(root, entry, context) {
   errors.push(...verifyCompanionProvenance(root, entry, label));
   const staleness = checkEntryStaleness(entry, label, context);
   errors.push(...staleness.errors);
-  return { staleItem: staleness.staleItem, errors };
+  return { actualSha256, staleItem: staleness.staleItem, errors };
+}
+
+function buildUpstreamUrl(entry, upstreamRef) {
+  if (entry.sourceRepository) {
+    if (!REPO_RE.test(entry.sourceRepository)) return null;
+    if (typeof entry.sourcePath !== "string" || entry.sourcePath.length === 0 || entry.sourcePath.split("/").includes("..")) {
+      return null;
+    }
+    return `https://raw.githubusercontent.com/${entry.sourceRepository}/${encodeURIComponent(upstreamRef)}/${entry.sourcePath}`;
+  }
+  if (typeof entry.canonicalUrl === "string" && entry.canonicalUrl.startsWith("https://")) {
+    return entry.canonicalUrl;
+  }
+  return null;
+}
+
+async function compareUpstreamDigest(target, response) {
+  if (!response.ok) {
+    return { verified: false, errors: [`${target.label}: unable to verify upstream ${target.url} (HTTP ${response.status}).`] };
+  }
+  const upstreamSha256 = createHash("sha256").update(Buffer.from(await response.arrayBuffer())).digest("hex");
+  if (upstreamSha256 === target.actualSha256) return { verified: true, errors: [] };
+  return {
+    verified: false,
+    errors: [`${target.label}: upstream drift in ${target.localPath} (local ${target.actualSha256}, upstream ${upstreamSha256} at ${target.url}).`],
+  };
+}
+
+async function checkEntryUpstream(record, context) {
+  if (!context.checkUpstream || !record.actualSha256) return { verified: false, errors: [] };
+  const label = record.entry.id ?? record.entry.localPath ?? "<unnamed>";
+  const url = buildUpstreamUrl(record.entry, context.upstreamRef);
+  if (!url) return { verified: false, errors: [`${label}: invalid upstream source coordinates.`] };
+  try {
+    const response = await context.fetchImpl(url);
+    return await compareUpstreamDigest({ label, localPath: record.entry.localPath, actualSha256: record.actualSha256, url }, response);
+  } catch (error) {
+    return { verified: false, errors: [`${label}: failed to fetch upstream ${url}: ${error.message}`] };
+  }
 }
 
 function loadManifest(root, manifestRelativePath) {
@@ -131,9 +172,14 @@ function loadManifest(root, manifestRelativePath) {
   return { manifest, errors };
 }
 
-function verifyAllEntries(root, contracts, context) {
+function formatStaleErrors(stale) {
+  return stale.map((item) =>
+    `${item.id}: vendored contract ${item.localPath} is stale (${item.ageDays}d > ${item.maxAgeDays}d threshold; syncedAt=${item.syncedAt}).`);
+}
+
+function collectUniqueEntries(contracts) {
   const seenIds = new Set();
-  const stale = [];
+  const entries = [];
   const errors = [];
   for (const entry of contracts) {
     const label = entry?.id ?? entry?.localPath ?? "<unnamed>";
@@ -142,45 +188,83 @@ function verifyAllEntries(root, contracts, context) {
       continue;
     }
     seenIds.add(entry.id);
-    const outcome = verifyContractEntry(root, entry, context);
-    errors.push(...outcome.errors);
-    if (outcome.staleItem) stale.push(outcome.staleItem);
+    entries.push(entry);
   }
-  for (const item of stale) {
-    errors.push(`${item.id}: vendored contract ${item.localPath} is stale (${item.ageDays}d > ${item.maxAgeDays}d threshold; syncedAt=${item.syncedAt}).`);
-  }
-  return { stale, errors };
+  return { entries, errors };
 }
 
-export function checkContractDrift(repoRoot, {
-  manifestRelativePath = "contracts/provenance.v1.json",
-  checkStaleness = false,
-  asOfDate = new Date().toISOString().slice(0, 10),
-  maxAgeDaysOverride,
-} = {}) {
-  const root = resolve(repoRoot);
+function runLocalChecks(repoRoot, options) {
   try {
-    const asOfMs = checkStaleness ? parseUtcDate(asOfDate, "asOf") : 0;
-    const { manifest, errors: headerErrors } = loadManifest(root, manifestRelativePath);
+    const { root, manifest, headerErrors, context } = prepareCheck(repoRoot, options);
     if (!Array.isArray(manifest.contracts) || manifest.contracts.length === 0) {
-      return { ok: false, checked: 0, stale: [], errors: headerErrors };
+      return { checked: 0, records: [], errors: headerErrors, context };
     }
-    const { stale, errors: entryErrors } = verifyAllEntries(root, manifest.contracts, { checkStaleness, asOfMs, maxAgeDaysOverride });
-    const errors = [...headerErrors, ...entryErrors];
-    return { ok: errors.length === 0, checked: manifest.contracts.length, stale, errors };
+    const { entries, errors } = collectUniqueEntries(manifest.contracts);
+    const records = entries.map((entry) => {
+      const outcome = verifyLocalContractEntry(root, entry, context);
+      errors.push(...outcome.errors);
+      return { entry, ...outcome };
+    });
+    return { checked: manifest.contracts.length, records, errors: [...headerErrors, ...errors], context };
   } catch (error) {
-    return { ok: false, checked: 0, stale: [], errors: [error.message] };
+    return { checked: 0, records: [], errors: [error.message], context: null };
   }
+}
+
+function finalizeResult(state, upstreamErrors = [], verifiedIds = new Set()) {
+  const stale = state.records
+    .filter((record) => record.staleItem && !verifiedIds.has(record.entry.id))
+    .map((record) => record.staleItem);
+  const errors = [...state.errors, ...upstreamErrors, ...formatStaleErrors(stale)];
+  return { ok: errors.length === 0, checked: state.checked, stale, errors };
+}
+
+function prepareCheck(repoRoot, options) {
+  const manifestRelativePath = options.manifestRelativePath ?? "contracts/provenance.v1.json";
+  const checkStaleness = options.checkStaleness ?? false;
+  const asOfDate = options.asOfDate ?? new Date().toISOString().slice(0, ISO_DATE_LENGTH);
+  const root = resolve(repoRoot);
+  const asOfMs = checkStaleness ? parseUtcDate(asOfDate, "asOf") : 0;
+  const { manifest, errors: headerErrors } = loadManifest(root, manifestRelativePath);
+  const context = {
+    checkStaleness,
+    asOfMs,
+    maxAgeDaysOverride: options.maxAgeDaysOverride,
+    checkUpstream: options.checkUpstream ?? false,
+    upstreamRef: options.upstreamRef ?? "trunk",
+    fetchImpl: options.fetchImpl ?? globalThis.fetch,
+  };
+  return { root, manifest, headerErrors, context };
+}
+
+export function checkContractDrift(repoRoot, options = {}) {
+  return finalizeResult(runLocalChecks(repoRoot, options));
+}
+
+export async function checkContractDriftAsync(repoRoot, options = {}) {
+  const state = runLocalChecks(repoRoot, options);
+  if (!state.context) return finalizeResult(state);
+  const upstreamErrors = [];
+  const verifiedIds = new Set();
+  for (const record of state.records) {
+    const upstream = await checkEntryUpstream(record, state.context);
+    upstreamErrors.push(...upstream.errors);
+    if (upstream.verified) verifiedIds.add(record.entry.id);
+  }
+  return finalizeResult(state, upstreamErrors, verifiedIds);
 }
 
 function parseArgs(argv) {
   const options = {
     repoRoot: resolve(fileURLToPath(new URL("..", import.meta.url))),
     checkStaleness: false,
+    checkUpstream: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--check-staleness") options.checkStaleness = true;
+    else if (arg === "--check-upstream") options.checkUpstream = true;
+    else if (arg === "--upstream-ref") options.upstreamRef = argv[++i];
     else if (arg === "--repo-root") options.repoRoot = resolve(argv[++i]);
     else if (arg === "--manifest") options.manifestRelativePath = argv[++i];
     else if (arg === "--as-of") options.asOfDate = argv[++i];
@@ -194,7 +278,9 @@ const invokedPath = process.argv[1] ? resolve(process.argv[1]) : undefined;
 if (invokedPath === fileURLToPath(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
-    const result = checkContractDrift(options.repoRoot, options);
+    const result = options.checkUpstream
+      ? await checkContractDriftAsync(options.repoRoot, options)
+      : checkContractDrift(options.repoRoot, options);
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = result.ok ? 0 : 1;
   } catch (error) {

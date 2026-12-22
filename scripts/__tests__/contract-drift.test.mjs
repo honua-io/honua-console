@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkContractDrift } from "../check-contract-drift.mjs";
+import { checkContractDrift, checkContractDriftAsync } from "../check-contract-drift.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const script = join(root, "scripts/check-contract-drift.mjs");
@@ -51,9 +51,65 @@ async function writeContractFixture(baseDir, entryOverrides = {}) {
 }
 
 test("repository vendored contracts match their provenance manifests", () => {
-  const result = checkContractDrift(root);
+  const result = checkContractDrift(root, { checkStaleness: true, asOfDate: "2026-12-22" });
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.checked, 3);
+});
+
+test("upstream drift check flags drift, skips age failure for matching entries, and reports HTTP errors", async () => {
+  const tmp = await mkdtemp(join(tmpdir(), "console-contract-upstream-"));
+  try {
+    await writeContractFixture(tmp, { syncedAt: "2026-12-20", maxAgeDays: 30 });
+    const drifted = await checkContractDriftAsync(tmp, {
+      checkStaleness: true,
+      checkUpstream: true,
+      asOfDate: "2026-12-22",
+      fetchImpl: async () => new Response('{"version":"2.0"}\n', { status: 200 }),
+    });
+    assert.equal(drifted.ok, false);
+    assert.match(drifted.errors.join("\n"), /upstream drift/);
+
+    const unchanged = await checkContractDriftAsync(tmp, {
+      checkStaleness: true,
+      checkUpstream: true,
+      asOfDate: "2028-01-01",
+      fetchImpl: async () => new Response('{"version":"1.0"}\n', { status: 200 }),
+    });
+    assert.equal(unchanged.ok, true, unchanged.errors.join("\n"));
+    assert.deepEqual(unchanged.stale, []);
+
+    const unavailable = await checkContractDriftAsync(tmp, {
+      checkUpstream: true,
+      fetchImpl: async () => new Response("server error", { status: 500 }),
+    });
+    assert.equal(unavailable.ok, false);
+    assert.match(unavailable.errors.join("\n"), /HTTP 500/);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("upstream drift check fetches canonicalUrl when sourceRepository is absent", async () => {
+  const tmp = await mkdtemp(join(tmpdir(), "console-contract-canonical-"));
+  try {
+    const fetched = [];
+    await writeContractFixture(tmp, {
+      sourceRepository: undefined,
+      canonicalUrl: "https://honua.io/schemas/sample.json",
+      provenanceFile: undefined,
+    });
+    const canonical = await checkContractDriftAsync(tmp, {
+      checkUpstream: true,
+      fetchImpl: async (url) => {
+        fetched.push(url);
+        return new Response('{"version":"1.0"}\n', { status: 200 });
+      },
+    });
+    assert.equal(canonical.ok, true, canonical.errors.join("\n"));
+    assert.deepEqual(fetched, ["https://honua.io/schemas/sample.json"]);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
 });
 
 test("drift checker flags staleness and single-byte checksum drift", async () => {

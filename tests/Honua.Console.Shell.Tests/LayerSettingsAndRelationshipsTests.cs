@@ -122,7 +122,7 @@ public sealed class LayerSettingsAndRelationshipsTests
         {
             captured = request;
             body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
-            return JsonResponse(HttpStatusCode.OK, """{"success":true,"data":{"layerId":5}}""");
+            return JsonResponse(HttpStatusCode.OK, """{"success":true,"data":{"layerId":5,"display":{"minScale":25000,"maxScale":null,"displayField":"parcel_name"}}}""");
         });
 
         var operation = new HonuaServerConsoleLayerMetadataOperation(CreateOperateClient(), httpClient);
@@ -134,6 +134,21 @@ public sealed class LayerSettingsAndRelationshipsTests
         AssertCombinedPutBody(body!);
     }
 
+    [Theory]
+    [InlineData("""{"success":true,"data":{"layerId":5}}""")]
+    [InlineData("")]
+    public async Task SetEditingAsync_WhenServerOmitsDisplayConfirmation_ReportsFailure(string responseBody)
+    {
+        var httpClient = CreateHttpClient(BaseAddress, _ => JsonResponse(HttpStatusCode.OK, responseBody));
+        var operation = new HonuaServerConsoleLayerMetadataOperation(CreateOperateClient(), httpClient);
+
+        var result = await operation.SetEditingAsync(CreateCombinedChange());
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("Unsupported", result.State);
+        Assert.Contains("display settings", result.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task SetEditingAsync_NonFeatureServerLayer_SendsPutToStorageDisplayRoute()
     {
@@ -143,7 +158,7 @@ public sealed class LayerSettingsAndRelationshipsTests
         {
             captured = request;
             body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
-            return JsonResponse(HttpStatusCode.OK, """{"success":true,"data":{"layerId":5}}""");
+            return JsonResponse(HttpStatusCode.OK, """{"success":true,"data":{"layerId":5,"display":{"minScale":25000,"maxScale":null,"displayField":"parcel_name"}}}""");
         });
 
         var operation = new HonuaServerConsoleLayerMetadataOperation(CreateOperateClient(), httpClient);

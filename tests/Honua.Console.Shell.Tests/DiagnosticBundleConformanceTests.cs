@@ -8,7 +8,7 @@ namespace Honua.Console.Shell.Tests;
 public sealed class DiagnosticBundleConformanceTests
 {
     private const string ExpectedSchemaSha256 =
-        "4dd7282d17bb417d56f1c3cfa243e03b612a401e5d22be766658849287e431a9";
+        "8569a86ebbc74e86b7bd9bdea32a4b6e38830390945033645f1f09ea10f30964";
 
     [Fact]
     public void PinnedSchema_MatchesPublishedProvenanceAndEmbeddedResource()

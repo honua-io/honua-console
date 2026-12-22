@@ -6,6 +6,8 @@ namespace Honua.Console.Shell.Services;
 
 public static class PublishingWorkspaceMapper
 {
+    internal const string LegacyGeneratedAppKind = "generated-app";
+
     public static PublishingReview ToReview(HonuaContentPublicationDetail detail)
     {
         ArgumentNullException.ThrowIfNull(detail);
@@ -73,7 +75,8 @@ public static class PublishingWorkspaceMapper
         HonuaContentPublicationKinds.Map => PublishingResourceKind.StudioArtifact,
         HonuaContentPublicationKinds.Dashboard => PublishingResourceKind.StudioArtifact,
         HonuaContentPublicationKinds.Report => PublishingResourceKind.StudioArtifact,
-        HonuaContentPublicationKinds.GeneratedApp => PublishingResourceKind.StudioArtifact,
+        HonuaContentPublicationKinds.App => PublishingResourceKind.StudioArtifact,
+        LegacyGeneratedAppKind => PublishingResourceKind.StudioArtifact,
         _ => PublishingResourceKind.CatalogEntry
     };
 
@@ -98,7 +101,8 @@ public static class PublishingWorkspaceMapper
             HonuaContentPublicationKinds.Map => "Published map",
             HonuaContentPublicationKinds.Dashboard => "Published dashboard",
             HonuaContentPublicationKinds.Report => "Published report",
-            HonuaContentPublicationKinds.GeneratedApp => "Generated app",
+            HonuaContentPublicationKinds.App => "Published app",
+            LegacyGeneratedAppKind => "Published app",
             _ => "Published route"
         };
 
@@ -245,7 +249,8 @@ public static class PublishingWorkspaceMapper
             HonuaContentPublicationKinds.Map => "Published map route",
             HonuaContentPublicationKinds.Dashboard => "Published dashboard route",
             HonuaContentPublicationKinds.Report => "Published report route",
-            HonuaContentPublicationKinds.GeneratedApp => "Generated app route",
+            HonuaContentPublicationKinds.App => "Published app route",
+            LegacyGeneratedAppKind => "Published app route",
             _ => "Published route"
         };
 

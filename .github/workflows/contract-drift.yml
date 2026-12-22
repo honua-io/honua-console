@@ -37,5 +37,5 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 20.x
-      - name: Fail when any vendored contract exceeds its staleness threshold
-        run: node scripts/check-contract-drift.mjs --check-staleness
+      - name: Check vendored contract staleness and upstream drift
+        run: node scripts/check-contract-drift.mjs --check-staleness --check-upstream
