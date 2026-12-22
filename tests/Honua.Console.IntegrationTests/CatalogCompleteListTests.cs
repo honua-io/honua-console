@@ -45,10 +45,13 @@ public sealed class CatalogCompleteListTests
         Assert.Equal("2000+", view.TypeCount("Datasets"));
     }
 
-    [Fact]
-    public void AnIncompleteReadDoesNotClaimThatNothingMatches()
+    [Theory]
+    [InlineData("catalog?tag=absent")]
+    [InlineData("catalog?type=map&tag=absent")]
+    public void AnIncompleteReadDoesNotClaimThatNothingMatches(string address)
     {
-        using var view = new CatalogView(Items(2300), address: "catalog?tag=absent");
+        var items = Enumerable.Range(1, 2300).Select(id => Item(id, $"Item {id}", type: "map")).ToArray();
+        using var view = new CatalogView(items, address: address);
 
         Assert.Contains("items that were read", view.Page.Find("[data-catalog-filtered-empty]").TextContent, StringComparison.Ordinal);
     }

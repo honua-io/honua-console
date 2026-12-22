@@ -131,7 +131,7 @@
     }
     else if (_result.Items.Count == 0)
     {
-        @if (string.Equals(_search.Type, "map", StringComparison.OrdinalIgnoreCase))
+        @if (string.Equals(_search.Type, "map", StringComparison.OrdinalIgnoreCase) && !_result.HasMoreItems)
         {
             <section class="console-state console-state-empty" aria-live="polite" data-catalog-maps-empty>
                 <p class="console-kicker">Maps</p>
