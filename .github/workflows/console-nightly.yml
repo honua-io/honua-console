@@ -129,6 +129,15 @@ jobs:
             --logger "trx;LogFileName=shell.trx" \
             --results-directory artifacts/test-results/shell
 
+      - name: Require live Testcontainers evidence from Shell suite
+        if: ${{ !cancelled() }}
+        run: |
+          if [[ -n "${HONUA_SERVER_PROJECT:-}" ]]; then
+            python3 scripts/check-live-integration-trx.py --shell --require-source-build artifacts/test-results/shell
+          else
+            python3 scripts/check-live-integration-trx.py --shell artifacts/test-results/shell
+          fi
+
       - name: Run Console integration live-server suites
         # ConsoleEndToEndSmokeHarnessTests asserts the absent-opt-in-env clean-skip contract,
         # so it is structurally incompatible with this lane where opt-in env is SET.

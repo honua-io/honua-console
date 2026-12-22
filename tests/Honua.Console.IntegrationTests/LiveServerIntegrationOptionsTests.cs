@@ -26,4 +26,30 @@ public sealed class LiveServerIntegrationOptionsTests
         Assert.Equal("true", environment["Experimental__Features__SnowflakeProvider"]);
         Assert.Equal("false", environment["Experimental__Features__RedshiftProvider"]);
     }
+
+    [Theory]
+    [InlineData("ASPNETCORE_ENVIRONMENT")]
+    [InlineData("=Test")]
+    [InlineData("ASPNETCORE_ENVIRONMENT=Test;MALFORMED_TOKEN")]
+    public void BuildServerEnvironment_ThrowsOnMalformedEnvironmentEntry(string raw)
+    {
+        var options = new LiveServerIntegrationOptions { ServerEnvironment = raw };
+
+        var exception = Assert.Throws<FormatException>(() => options.BuildServerEnvironment("Host=postgres"));
+        Assert.DoesNotContain("MALFORMED_TOKEN", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildServerEnvironment_PreservesEqualsInsideValueAndIgnoresEmptyDelimiters()
+    {
+        var options = new LiveServerIntegrationOptions
+        {
+            ServerEnvironment = ";TOKEN=abc=def;;EMPTY=;"
+        };
+
+        var environment = options.BuildServerEnvironment("Host=postgres");
+
+        Assert.Equal("abc=def", environment["TOKEN"]);
+        Assert.Equal(string.Empty, environment["EMPTY"]);
+    }
 }

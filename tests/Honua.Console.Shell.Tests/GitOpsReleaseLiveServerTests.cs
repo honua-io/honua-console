@@ -46,14 +46,7 @@ public sealed class GitOpsReleaseLiveServerTests
             .WithPassword("honua_password")
             .Build();
 
-        try
-        {
-            await postgres.StartAsync();
-        }
-        catch (Exception ex) when (LooksLikeDockerUnavailable(ex))
-        {
-            Skip.If(true, $"Docker is unavailable for Testcontainers: {ex.Message}");
-        }
+        await postgres.StartAsync();
 
         await postgres.ExecScriptAsync("CREATE EXTENSION IF NOT EXISTS postgis;");
 
@@ -96,15 +89,6 @@ public sealed class GitOpsReleaseLiveServerTests
         var detail = await client.GetReleaseDetailAsync(unknownId);
         Assert.Equal(OperateSectionStatus.Missing, detail.Status);
         Assert.Null(detail.Value);
-    }
-
-    private static bool LooksLikeDockerUnavailable(Exception ex)
-    {
-        var text = ex.ToString();
-        return text.Contains("Docker", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("daemon", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("NamedPipe", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("/var/run/docker.sock", StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class HonuaServerProcess : IDisposable
