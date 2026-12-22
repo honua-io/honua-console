@@ -26,10 +26,6 @@
       "why": "Information models and visualization designs, every one marked `Status: draft` or `draft for backlog planning`. Design work in progress, not documentation of a shipped surface."
     },
     {
-      "path": "docs/design",
-      "why": "A UX redesign proposal, marked `Status: design proposal (draft)`."
-    },
-    {
       "path": "docs/migration",
       "why": "Portal migration policy: freeze policy, parity checklist, retirement playbook, route disposition, SDK shim policy. Internal programme documents for retiring the legacy portal."
     },
@@ -52,20 +48,12 @@
       "why": "A 1251-line route inventory filed against a ticket. A contributor's map of what exists, regenerated as the app changes rather than maintained as prose."
     },
     {
-      "path": "docs/metadata-ui-gap-analysis.md",
-      "why": "Marked `Read-only investigation`. Analysis feeding a decision, not the decision or its result."
-    },
-    {
       "path": "docs/operate/native-transition-surface.md",
       "why": "Scoped to honua-console#36 and written as its implementation record."
     },
     {
       "path": "docs/reference/ROUTE_IMPLEMENTATION_CHECKLIST.md",
       "why": "Its own header says it: filed as a contributor guide. A checklist for people implementing routes, which sits under docs/reference only by filing convention. SHARED_COMPONENT_API.md beside it is the genuinely consumer-facing reference and stays in."
-    },
-    {
-      "path": "docs/vega-security-upgrade.md",
-      "why": "Dependency-upgrade record for one advisory: versions, residual risk, test evidence. Maintainer material."
     }
   ],
   "includedFiles": [],

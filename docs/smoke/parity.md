@@ -360,9 +360,7 @@ Contract-shape parity is enforced by
 ## Evidence format
 
 The runner writes a JSON evidence file (default
-`smoke-evidence/console-parity.json`; override with `--output`). A
-committed sample lives at
-[`smoke/parity/sample-evidence/console-parity.json`](../../smoke/parity/sample-evidence/console-parity.json).
+`smoke-evidence/console-parity.json`; override with `--output`).
 
 Top-level fields:
 
@@ -370,8 +368,7 @@ Top-level fields:
 - `ranAt` — ISO-8601 timestamp.
 - `originUrl` — The normalized origin the smoke ran against
   (`new URL(<origin>).origin`).
-- `repoRoot` — Local repository root used by the runner. The committed
-  sample sanitizes this path.
+- `repoRoot` — Local repository root used by the runner.
 - `buildArtifact` — Deployed `<origin>/version.json`, local published
   artifact metadata, or local fixture snapshot. Includes `source:
   "origin"|"artifact"|"fixture"` so promotion tooling can distinguish a

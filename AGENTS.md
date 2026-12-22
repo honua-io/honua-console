@@ -19,8 +19,7 @@ dotnet run --project src/Honua.Console.Web/Honua.Console.Web.csproj -- --urls ht
 - Commit `packages.lock.json` changes; CI fails when restore changes a lock file.
 - Live-server and Testcontainers lanes are opt-in and skip without Docker; their env vars are
   in `README.md` "Opt-in live-server test lanes". Full Docker e2e: `make e2e-live`.
-- Smoke output goes to the ignored `smoke-evidence/`; committed samples live in
-  `smoke/parity/sample-evidence/`.
+- Smoke output goes to the ignored `smoke-evidence/`.
 - Configure the static browser with `apiBaseUrl` in `src/Honua.Console.Web/wwwroot/config.json`
   (or deployed `/console/config.json`); sign in through Console. Keep credentials out of this
   public file. See README "Connect it to a honua-server" and `docs/deployment/STATIC_SPA.md`.
