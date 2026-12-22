@@ -107,10 +107,6 @@
     [Parameter]
     public string? SeedQuery { get; set; }
 
-    /// <summary>
-    /// Raised whenever the viewed-KB set changes, so the page can fold the
-    /// captured context into the ticket and track activity.
-    /// </summary>
     [Parameter]
     public EventCallback<SupportSelfServiceContext> OnContextChanged { get; set; }
 
