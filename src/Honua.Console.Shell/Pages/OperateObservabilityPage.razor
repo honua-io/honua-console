@@ -5,15 +5,11 @@
 @page "/operate/jobs/{SelectedJobRunId}"
 @inject IConsoleOperateObservabilityClient OperateClient
 @inject IConsoleCapabilityManifest Capabilities
-@inject IServiceProvider Services
 @inject NavigationManager Navigation
 
-<section class="console-page console-operate-page @(V4Enabled ? "console-activity-v4" : null)">
-    @if (V4Enabled)
-    {
-        <ConsoleAgentContext Context="@AgentContext" />
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-activity-v4.css" />
-    }
+<section class="console-page console-operate-page console-activity-v4">
+    <ConsoleAgentContext Context="@AgentContext" />
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-activity-v4.css" />
     @{
         RenderFragment FleetSections = @<text>
             <nav class="operate-section-nav" aria-label="Operate observability sections">
@@ -177,57 +173,22 @@
     }
 
     <div class="console-page-heading operate-heading">
-        @if (V4Enabled)
-        {
-            <h1>Activity</h1>
-            <p>Every change on the connected Honua server, newest first, with who made it: a person, an agent and the person it acts for, an API key or the system. Alerts and operational evidence follow.</p>
-        }
-        else
-        {
-            <p class="console-kicker">Operator workflow</p>
-            <h1>Operate Observability</h1>
-            <p>
-                One evidence surface for environment health, telemetry status, events, alerts, realtime rules, jobs, and investigations,
-                bound to the connected honua-server admin observability APIs.
-            </p>
-        }
+        <h1>Activity</h1>
+        <p>Every change on the connected Honua server, newest first, with who made it: a person, an agent and the person it acts for, an API key or the system. Alerts and operational evidence follow.</p>
     </div>
 
-    @if (V4Enabled)
-    {
-        <ConsoleActivityFeed />
-    }
-    else
-    {
-        @FleetSections
-    }
+    <ConsoleActivityFeed />
 
     <section id="events" class="operate-section" aria-labelledby="events-heading">
         <div class="operate-section-heading">
             <div>
-                @if (!V4Enabled)
-                {
-                    <p class="console-kicker">Unified event viewer</p>
-                }
-                <h2 id="events-heading">@(V4Enabled ? "Event history" : "Evidence Timeline")</h2>
+                <h2 id="events-heading">Event history</h2>
             </div>
         </div>
 
-        @if (V4Enabled)
-        {
-            <p class="activity-sync-notice">This is a server snapshot. Apply filters to refresh the event history.</p>
-        }
+        <p class="activity-sync-notice">This is a server snapshot. Apply filters to refresh the event history.</p>
 
         <form class="console-panel operate-filter-bar" aria-label="Operate evidence filters" @onsubmit="ApplyEventFilters" @onsubmit:preventDefault="true">
-            @if (!V4Enabled)
-            {
-                <label>
-                    <span>Time range</span>
-                    <select>
-                        <option>Last 24 hours</option>
-                    </select>
-                </label>
-            }
             <label>
                 <span>Environment</span>
                 <select @bind="_pendingEnvironmentFilter">
@@ -308,11 +269,8 @@
         </div>
     </section>
 
-    @if (V4Enabled)
-    {
-        <ActivityEvidenceContext />
-        @FleetSections
-    }
+    <ActivityEvidenceContext />
+    @FleetSections
 
     <section id="logs" class="operate-section" aria-labelledby="logs-heading">
         <div class="operate-section-heading">
@@ -859,7 +817,6 @@
     }
 
     private OperateEventQuery _activeEventQuery = new();
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
 
     private bool _loaded;
     private string _routeCorrelationFilter = string.Empty;

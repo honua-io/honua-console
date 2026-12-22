@@ -11,26 +11,6 @@ namespace Honua.Console.IntegrationTests;
 public sealed class DatasetPageRenderTests
 {
     [Fact]
-    public async Task Datasets_LegacyTreeSelectionAndQueryChangesUseCanonicalResource()
-    {
-        var (context, registry) = CreateContext(new ConsoleV4Options { Enabled = false });
-        using var ctx = context;
-        var navigation = ctx.Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo("/console/operate/data?focus=parcels");
-        var page = ctx.Render<OperateDataPage>();
-        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-resource-tree]")));
-        Assert.Empty(page.FindAll(".console-page-heading-v4"));
-        Assert.Empty(page.FindAll("[data-layer-preview-catalog]"));
-        Assert.Equal("/console/operate/data/new", page.Find("a.console-button").GetAttribute("href"));
-        Assert.Contains("parcels", page.Find("[data-layer-preview] h2").TextContent);
-        await page.InvokeAsync(() => navigation.NavigateTo("/console/operate/data?focus=draft"));
-        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-preview-empty]")));
-        Assert.Contains("in the tree", page.Find("[data-preview-empty]").TextContent);
-        page.Find("[data-resource-node='parcels'] .resource-tree__name").Click();
-        Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount);
-    }
-
-    [Fact]
     public void Datasets_V4CatalogListsEveryDatasetWithTypeRoutesAndPublishActions()
     {
         var (context, registry) = CreateContext(new ConsoleV4Options { Enabled = true });

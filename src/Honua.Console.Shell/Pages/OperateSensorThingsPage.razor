@@ -5,76 +5,29 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @inject NavigationManager Navigation
-@inject IServiceProvider ServiceProvider
 @inject IConsoleSensorThingsClient SensorThings
 
 <ConsoleAgentContext Context="@AgentContext" />
 
 <section class="console-page" data-sensorthings-page>
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="SensorThings"><p>Browse things, datastreams, and observations.</p></ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operate / SensorThings</p>
-            <h1>SensorThings browser</h1>
-            <p>
-                Browse the connected server's OGC SensorThings (STA v1.1) Things, Datastreams, and
-                Observations, navigate a datastream to its observations, and chart a datastream's
-                observations over time. Read-only (Phase 1); the server serves the conformance-shaped
-                <code>/sta/v1.1</code> API.
-            </p>
-        </div>
-    }
+    <ConsolePageHeading Title="SensorThings"><p>Browse things, datastreams, and observations.</p></ConsolePageHeading>
 
     @* ---- Things ---- *@
-    @if (V4Enabled)
-        {
-            <div class="console-section" data-sensorthings-things>
-                <ConsolePanel Title="Things" HeadingId="sensor-things-heading">@ThingsContent</ConsolePanel>
-            </div>
-        }
-        else
-        {
-            <section class="console-section" data-sensorthings-things>
-                <h2>Things</h2>
-                @ThingsContent
-            </section>
-        }
+    <div class="console-section" data-sensorthings-things>
+        <ConsolePanel Title="Things" HeadingId="sensor-things-heading">@ThingsContent</ConsolePanel>
+    </div>
 
     @* ---- Datastreams (the browseable catalog of chartable series) ---- *@
-    @if (V4Enabled)
-        {
-            <div class="console-section" data-sensorthings-datastreams>
-                <ConsolePanel Title="Datastreams" HeadingId="sensor-streams-heading">@DatastreamsContent</ConsolePanel>
-            </div>
-        }
-        else
-        {
-            <section class="console-section" data-sensorthings-datastreams>
-                <h2>Datastreams</h2>
-                @DatastreamsContent
-            </section>
-        }
+    <div class="console-section" data-sensorthings-datastreams>
+        <ConsolePanel Title="Datastreams" HeadingId="sensor-streams-heading">@DatastreamsContent</ConsolePanel>
+    </div>
 
     @* ---- Selected datastream: $expand navigation + time-series chart ---- *@
     @if (DatastreamId.HasValue)
     {
-        @if (V4Enabled)
-        {
-            <div class="console-section" data-sensorthings-detail>
-                <ConsolePanel Title="Observations" HeadingId="sensor-detail-heading">@DetailContent</ConsolePanel>
-            </div>
-        }
-        else
-        {
-            <section class="console-section" data-sensorthings-detail>
-                <h2>Datastream @DatastreamId.Value.ToString(CultureInfo.InvariantCulture)</h2>
-                @DetailContent
-            </section>
-        }
+        <div class="console-section" data-sensorthings-detail>
+            <ConsolePanel Title="Observations" HeadingId="sensor-detail-heading">@DetailContent</ConsolePanel>
+        </div>
     }
 </section>
 
@@ -85,13 +38,8 @@
         Filters = DatastreamId.HasValue ? new Dictionary<string, string> { ["datastreamId"] = DatastreamId.Value.ToString(CultureInfo.InvariantCulture) } : new Dictionary<string, string>()
     };
 
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private RenderFragment ThingsContent => @<div>
-        @if (V4Enabled)
-        {
-            <ConsoleMetricTile Label="Things" Value="@(_things?.IsOk == true ? _things.Value!.Count : (long?)null)" />
-        }
+        <ConsoleMetricTile Label="Things" Value="@(_things?.IsOk == true ? _things.Value!.Count : (long?)null)" />
 @if (_things is null)
         {
             <OperateSectionStatusPanel Heading="Things" Loading="true" />
@@ -131,10 +79,7 @@
     </div>;
 
     private RenderFragment DatastreamsContent => @<div>
-        @if (V4Enabled)
-        {
-            <ConsoleMetricTile Label="Datastreams" Value="@(_datastreams?.IsOk == true ? _datastreams.Value!.Count : (long?)null)" />
-        }
+        <ConsoleMetricTile Label="Datastreams" Value="@(_datastreams?.IsOk == true ? _datastreams.Value!.Count : (long?)null)" />
 @if (_datastreams is null)
         {
             <OperateSectionStatusPanel Heading="Datastreams" Loading="true" />
@@ -204,7 +149,7 @@
                 @if (series.HasPoints)
                 {
                     <details class="console-detail">
-                        <summary class="@(V4Enabled ? "console-button console-button-secondary" : null)">Observations (@series.Points.Count.ToString(CultureInfo.InvariantCulture))</summary>
+                        <summary class="console-button console-button-secondary">Observations (@series.Points.Count.ToString(CultureInfo.InvariantCulture))</summary>
                         <ConsoleTableRegion Label="Observations table">
 <table class="console-table" data-sensorthings-observations-table>
                             <thead>

@@ -4,7 +4,6 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @inject IOperateTransitionDataSource OperateData
-@inject IServiceProvider ServiceProvider
 @inject NavigationManager Navigation
 
 <ConsoleAgentContext Context="@AgentContext" />
@@ -20,39 +19,19 @@
     }
     else
     {
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="@($"{Layer.Name} · settings & editing")">
-                <ChildContent><p>Configure display scale, time awareness, and FeatureServer editing policy for this layer.</p></ChildContent>
-                <Actions><LayerBackLink CanonicalResourceId="@Layer.CanonicalResourceId" /></Actions>
-            </ConsolePageHeading>
-            <ConsolePanel Title="Layer settings & editing" HeadingId="layer-editing-heading" Class="console-section">
-                <LayerSettingsPanel Exposures="_exposures"
-                                    UnsavedCountChanged="OnUnsavedCountChanged"
-                                    PendingCountChanged="OnPendingCountChanged" />
-            </ConsolePanel>
-        }
-        else
-        {
-            <div class="console-page-heading">
-                <p class="console-kicker">Operate / Layers</p>
-                <h1>@Layer.Name · settings &amp; editing</h1>
-                <p>Configure display scale, time awareness, and the editing policy of layer @Layer.LayerId.</p>
-                <div class="console-detail-actions">
-                    <LayerBackLink CanonicalResourceId="@Layer.CanonicalResourceId" />
-                </div>
-            </div>
-            <section class="console-section">
-                <LayerSettingsPanel Exposures="_exposures"
-                                    UnsavedCountChanged="OnUnsavedCountChanged"
-                                    PendingCountChanged="OnPendingCountChanged" />
-            </section>
-        }
+        <ConsolePageHeading Title="@($"{Layer.Name} · settings & editing")">
+            <ChildContent><p>Configure display scale, time awareness, and FeatureServer editing policy for this layer.</p></ChildContent>
+            <Actions><LayerBackLink CanonicalResourceId="@Layer.CanonicalResourceId" /></Actions>
+        </ConsolePageHeading>
+        <ConsolePanel Title="Layer settings & editing" HeadingId="layer-editing-heading" Class="console-section">
+            <LayerSettingsPanel Exposures="_exposures"
+                                UnsavedCountChanged="OnUnsavedCountChanged"
+                                PendingCountChanged="OnPendingCountChanged" />
+        </ConsolePanel>
     }
 </section>
 
 @code {
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
     private long _generation;
     private bool _loading;
     private int _changedFields;

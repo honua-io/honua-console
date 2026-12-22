@@ -4,7 +4,6 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @inject IOperateTransitionDataSource OperateData
-@inject IServiceProvider ServiceProvider
 
 <ConsoleAgentContext Context="@AgentContext" />
 
@@ -19,24 +18,10 @@
     }
     else
     {
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="@($"{_layer.Name} · permanent filter")">
-                <ChildContent><p>Set the query filter applied to every read of this layer.</p></ChildContent>
-                <Actions><LayerBackLink CanonicalResourceId="@_layer!.CanonicalResourceId" /></Actions>
-            </ConsolePageHeading>
-        }
-        else
-        {
-            <div class="console-page-heading">
-                <p class="console-kicker">Operate / Layers</p>
-                <h1>@_layer.Name · permanent filter</h1>
-                <p>Author the server-enforced query filter on layer @_layer.LayerId. honua-server applies the <strong>permanent filter</strong> to every read of this layer (queries, exports, map renders) and validates the expression against the layer schema. Send a bad expression and the server rejects it with a reason; clearing removes the constraint entirely.</p>
-                <div class="console-detail-actions">
-                    <LayerBackLink CanonicalResourceId="@_layer!.CanonicalResourceId" />
-                </div>
-            </div>
-        }
+        <ConsolePageHeading Title="@($"{_layer.Name} · permanent filter")">
+            <ChildContent><p>Set the query filter applied to every read of this layer.</p></ChildContent>
+            <Actions><LayerBackLink CanonicalResourceId="@_layer!.CanonicalResourceId" /></Actions>
+        </ConsolePageHeading>
 
         <section class="console-section">
             <LayerFieldsAndFilterPanel @key="_layer.LayerId"
@@ -51,7 +36,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
     private string? _loadedResourceId;
     private OperateCapabilityState? _readFailure;
     private long _generation;

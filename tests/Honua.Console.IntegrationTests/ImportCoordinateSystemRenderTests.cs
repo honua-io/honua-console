@@ -88,26 +88,21 @@ public sealed partial class ImportCoordinateSystemRenderTests
         Assert.Empty(picker.FindAll("select"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FileImportUsesPreviewAndNeverInventsATarget(bool enabled)
+    [Fact]
+    public void FileImportUsesPreviewAndNeverInventsATarget()
     {
         using var context = new BunitContext();
-        var import = Register(context, enabled);
+        var import = Register(context, true);
         var page = context.Render<OperateImportFilePage>();
         page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("projected", "projected.gpkg"));
         page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-import-coordinate-system]")));
         var registry = context.Services.GetRequiredService<ConsoleAgentContextRegistry>();
-        Assert.Equal(enabled ? "/operate/resources/import" : "/", registry.Current.Route);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll("section.console-panel[aria-labelledby]").Count);
-        if (enabled)
-        {
-            Assert.Equal(2, registry.Current.Unsaved.ChangedFieldCount);
-            Assert.Empty(registry.Current.Entities);
-            Assert.DoesNotContain("projected.gpkg", System.Text.Json.JsonSerializer.Serialize(registry.Current));
-            CatalogAdminPreview.Capture("data-import-file", page.Markup);
-        }
+        Assert.Equal("/operate/resources/import", registry.Current.Route);
+        Assert.Single(page.FindAll("section.console-panel[aria-labelledby]"));
+        Assert.Equal(2, registry.Current.Unsaved.ChangedFieldCount);
+        Assert.Empty(registry.Current.Entities);
+        Assert.DoesNotContain("projected.gpkg", System.Text.Json.JsonSerializer.Serialize(registry.Current));
+        CatalogAdminPreview.Capture("data-import-file", page.Markup);
         page.Find("button.console-button").Click();
         page.WaitForAssertion(() => Assert.NotNull(import.Command));
         Assert.Null(import.Command!.TargetSrid);
@@ -117,7 +112,7 @@ public sealed partial class ImportCoordinateSystemRenderTests
         Assert.Equal("EPSG:2193", page.Find("[data-import-stored-system]").TextContent);
         Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
         Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount);
-        if (enabled) CatalogAdminPreview.Capture("data-import-file-complete", page.Markup);
+        CatalogAdminPreview.Capture("data-import-file-complete", page.Markup);
     }
 
     [Fact]

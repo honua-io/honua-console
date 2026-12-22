@@ -13,8 +13,6 @@ public sealed class OperateLayerFieldAliasHiddenTests
     private const int LayerId = 7;
 
     [Theory]
-    [InlineData(false, ResourceId, "/")]
-    [InlineData(false, ResourceId, "/console/")]
     [InlineData(true, ResourceId, "/")]
     [InlineData(true, ResourceId, "/console/")]
     [InlineData(true, "7", "/console/")]

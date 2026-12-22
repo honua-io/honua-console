@@ -9,30 +9,25 @@ namespace Honua.Console.Shell.Tests;
 
 public sealed partial class OperateCopilotPageTests
 {
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "Findings")]
-    [InlineData(ConsolePresentationMode.V4, "Findings")]
-    public void RolloutKeepsFindingsAndAutonomyControls(ConsolePresentationMode presentation, string heading)
+    [Fact]
+    public void RolloutKeepsFindingsAndAutonomyControls()
     {
         var findings = new StubOpsFindingsClient { List = OperateSectionResult<OpsFindingsListResponse>.Allowed(BuildAutonomyFindings()) };
-        using var ctx = V4Context(presentation, findings, new StubOpsAutonomyClient { LoadResult = OperateSectionResult<OpsAutonomySnapshot>.Allowed(BuildAutonomySnapshot()) });
+        using var ctx = V4Context(ConsolePresentationMode.V4, findings, new StubOpsAutonomyClient { LoadResult = OperateSectionResult<OpsAutonomySnapshot>.Allowed(BuildAutonomySnapshot()) });
 
         var page = ctx.Render<OperateCopilotPage>();
 
-        Assert.Equal(heading, Assert.Single(page.FindAll("h1")).TextContent);
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, page.FindAll("section.console-copilot-v4 > link[rel='stylesheet'][href$='operate-copilot-v4.css']").Count);
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, page.FindAll(".console-page-heading-actions [data-refresh-findings]").Count);
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 0 : 1, page.FindAll(".console-kicker").Count(kicker => kicker.TextContent == "Operations"));
+        Assert.Equal("Findings", Assert.Single(page.FindAll("h1")).TextContent);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Single(page.FindAll("section.console-copilot-v4 > link[rel='stylesheet'][href$='operate-copilot-v4.css']"));
+        Assert.Single(page.FindAll(".console-page-heading-actions [data-refresh-findings]"));
+        Assert.DoesNotContain(page.FindAll(".console-kicker"), kicker => kicker.TextContent == "Operations");
         Assert.Single(page.FindAll("[data-refresh-findings]"));
         Assert.NotNull(page.Find("#autonomy-policy-heading"));
         Assert.NotNull(page.Find("#autonomy-audit-heading"));
         Assert.NotNull(page.Find("[data-autonomy-kill-switch]"));
         Assert.NotEmpty(page.FindAll("[data-finding-id]"));
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            V4PagePreview.Capture("copilot-findings", page.Markup);
-        }
+        V4PagePreview.Capture("copilot-findings", page.Markup);
     }
 
     [Theory]

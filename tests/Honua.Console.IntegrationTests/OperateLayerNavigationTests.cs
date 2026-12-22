@@ -10,14 +10,12 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class OperateLayerNavigationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void NavigationClearsThePreviousLayersDomainDraft(bool enabled)
+    [Fact]
+    public void NavigationClearsThePreviousLayersDomainDraft()
     {
-        var options = new ConsoleV4Options { Enabled = enabled };
+        var options = new ConsoleV4Options { Enabled = true };
         var fields = new NavigationFields();
-        using var context = CreateContext(fields, enabled);
+        using var context = CreateContext(fields, true);
         var page = context.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, "first"));
         AuthorFirstLayerRangeDraft(page, options);
 

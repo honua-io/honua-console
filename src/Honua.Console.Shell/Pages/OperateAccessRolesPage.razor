@@ -3,9 +3,7 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Services
-@using Microsoft.Extensions.DependencyInjection
 @inject IRbacAccessDataSource RbacData
-@inject IServiceProvider Services
 @inject IConsoleNotificationService Notifications
 @implements IDisposable
 
@@ -15,28 +13,14 @@
    (honua-server#1162); renders an explicit missing-binding surface when unconfigured (Charter section 11). *@
 
 <section class="console-page rbac-overview" data-rbac-overview>
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Roles and permissions">
-            <ChildContent><p class="console-muted rbac-lede">Administrators have full access. Per-service read and write roles come from identity-provider groups named in each service's access policy.</p></ChildContent>
-            <Actions>@HeaderActions</Actions>
-        </ConsolePageHeading>
-        <nav class="console-chip-row rbac-navigation" aria-label="Access settings">
-            <a href="@AccessHref("operate/access")" aria-current="page">Roles and permissions</a>
-            <a href="@AccessHref("operate/access/members")" aria-current="false">Users</a>
-        </nav>
-    }
-    else
-    {
-        <div class="console-detail-heading">
-            <div>
-                <p class="console-kicker">Settings <span class="console-crumb-sep">/</span> Access · RBAC</p>
-                <h1>Access · roles &amp; permissions</h1>
-                <p class="console-muted rbac-lede">Administrators have full access. Per-service read and write roles come from identity-provider groups named in each service's access policy.</p>
-            </div>
-            <div class="console-detail-actions">@HeaderActions</div>
-        </div>
-    }
+    <ConsolePageHeading Title="Roles and permissions">
+        <ChildContent><p class="console-muted rbac-lede">Administrators have full access. Per-service read and write roles come from identity-provider groups named in each service's access policy.</p></ChildContent>
+        <Actions>@HeaderActions</Actions>
+    </ConsolePageHeading>
+    <nav class="console-chip-row rbac-navigation" aria-label="Access settings">
+        <a href="@AccessHref("operate/access")" aria-current="page">Roles and permissions</a>
+        <a href="@AccessHref("operate/access/members")" aria-current="false">Users</a>
+    </nav>
 
     @if (_showCreate && _overview is { } createOverview)
     {
@@ -127,7 +111,7 @@
     {
         var presentation = _bindingState.ToPresentation();
         <ConsoleStateView HeadingLevel="2" Kind="@presentation.Kind"
-                          Kicker="@(V4Enabled ? string.Empty : _bindingState.State)"
+                          Kicker=""
                           Title="@presentation.Title"
                           Message="@_bindingState.Detail">
             @if (presentation.CanRetry)
@@ -138,12 +122,9 @@
     }
     else if (_overview is { } overview)
     {
-        @if (V4Enabled)
-        {
-            <ConsoleMetricTile Label="Roles" Value="@(overview.BuiltInRoleCount + overview.CustomRoleCount)">
-                <p class="console-muted">@overview.BuiltInRoleCount built-in roles · @overview.CustomRoleCount custom · @overview.MembersAffected users affected</p>
-            </ConsoleMetricTile>
-        }
+        <ConsoleMetricTile Label="Roles" Value="@(overview.BuiltInRoleCount + overview.CustomRoleCount)">
+            <p class="console-muted">@overview.BuiltInRoleCount built-in roles · @overview.CustomRoleCount custom · @overview.MembersAffected users affected</p>
+        </ConsoleMetricTile>
 
         <div class="rbac-scope-strip" data-rbac-scope-strip>
             <h2 class="rbac-section-title">Permission scope hierarchy</h2>
@@ -165,19 +146,6 @@
             </ol>
             <p class="console-muted rbac-scope-note">Default flows top → bottom. Overrides at any level take precedence.</p>
         </div>
-
-        @if (!V4Enabled)
-        {
-            <div class="console-toolbar console-toolbar-spread" data-rbac-toolbar>
-                <div class="console-chip-row">
-                    <span class="console-status console-state-neutral">built-in only</span>
-                    <span class="console-status console-state-neutral">custom</span>
-                </div>
-                <span class="console-muted" data-rbac-counts>
-                    @overview.BuiltInRoleCount built-in roles · @overview.CustomRoleCount custom · @overview.MembersAffected users affected
-                </span>
-            </div>
-        }
 
         <ConsoleTableRegion Class="console-table-wrap rbac-matrix-wrap" Label="Roles and permissions">
             <table class="console-table rbac-matrix" data-rbac-matrix>
@@ -243,8 +211,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private RenderFragment HeaderActions => @<text>
             @* Bound to honua-server's Console Access (RBAC) authoring + audit contract (honua-server#1162):
                role create/delete and the role-change audit trail. Enabled once the overview loads and the

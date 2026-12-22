@@ -43,7 +43,7 @@ public sealed class ConsoleNavigationRenderTests
         context.Services.AddSingleton<IOperateTransitionDataSource>(InMemoryOperateTransitionDataSource.CreateSeeded());
         var page = context.Render<OperateConnectionsPage>();
 
-        Assert.Equal(applicationPath + "operate/connections/new", page.Find(".console-toolbar a").GetAttribute("href"));
+        Assert.Equal(applicationPath + "operate/connections/new", page.Find("[data-add-connection]").GetAttribute("href"));
         Assert.All(page.FindAll("a[href]"), link => Assert.StartsWith(applicationPath, link.GetAttribute("href")));
     }
 

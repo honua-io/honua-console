@@ -26,7 +26,7 @@ public sealed partial class OperateGeoprocessingPageTests
                 ])
             });
 
-        Assert.Contains("Geoprocessing Jobs", html);
+        Assert.Contains("Geoprocessing jobs", html);
         Assert.Contains("gp-run-1", html);
         Assert.Contains("gp-run-2", html);
         Assert.Contains("operate/geoprocessing/gp-run-1", html);

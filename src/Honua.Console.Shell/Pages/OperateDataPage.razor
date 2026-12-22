@@ -10,25 +10,10 @@
 <ConsoleAgentContext Context="@AgentContext" />
 
 <section class="console-page operate-data-page" data-operate-data>
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Datasets">
-            <ChildContent><p>Browse every dataset and open it as a map or through its served routes.</p></ChildContent>
-            <Actions><a class="console-button" href="@Navigation.ToConsoleHref("/operate/data/new")">Add data</a></Actions>
-        </ConsolePageHeading>
-    }
-    else
-    {
-    <div class="console-page-heading">
-        <p class="console-kicker">Operate / Datasets</p>
-        <h1>Datasets</h1>
-        <p>Datasets and the services that expose them. Expand a dataset to see its layers, then select a layer to preview its endpoint.</p>
-        <div class="console-action-row">
-            <a class="console-button" href="@Navigation.ToConsoleHref("/operate/data/new")">+ Add data</a>
-        </div>
-    </div>
-
-    }
+    <ConsolePageHeading Title="Datasets">
+        <ChildContent><p>Browse every dataset and open it as a map or through its served routes.</p></ChildContent>
+        <Actions><a class="console-button" href="@Navigation.ToConsoleHref("/operate/data/new")">Add data</a></Actions>
+    </ConsolePageHeading>
 
     @if (!_loaded)
     {
@@ -37,46 +22,29 @@
     <ConsoleConnectionNotice Heading="Could not read all datasets" States="_states" Error="@_loadError" OnRetry="LoadAsync" Busy="@(!_loaded)" />
     @if (_loaded && (_states.Count == 0 && _loadError is null || _nodes.Count > 0))
     {
-
-        @if (V4Enabled)
+        <ConsolePanel Title="Layers" HeadingId="data-publications-heading">
+            <LayerPreviewCatalog Rows="@_catalogRows" SelectedResourceId="@_selectedResource?.ResourceId" SelectedProtocolId="@_preview?.ProtocolId"
+                                 OnPublicationSelected="OnPublicationSelected" />
+        </ConsolePanel>
+        @if (_selectedResource is not null)
         {
-            <ConsolePanel Title="Layers" HeadingId="data-publications-heading">
-                <LayerPreviewCatalog Rows="@_catalogRows" SelectedResourceId="@_selectedResource?.ResourceId" SelectedProtocolId="@_preview?.ProtocolId"
-                                     OnPublicationSelected="OnPublicationSelected" />
+            <LayerPreviewPane Selection="@_preview"
+                              Layer="@PreviewLayer"
+                              EnvironmentId="@_environmentId"
+                              Protocols="@_previewProtocols"
+                              EmptyText="This dataset is not published yet. Publish it, or pick Map on a published layer."
+                              OnProtocolSelected="OnPreviewProtocolChanged" />
+        }
+        @if (_unpublishedTables.Count > 0 || _tableNotice is not null)
+        {
+            <ConsolePanel Title="Unpublished tables" HeadingId="data-unpublished-tables-heading" Class="operate-unpublished-tables">
+                @UnpublishedTablesTable
             </ConsolePanel>
-            @if (_selectedResource is not null)
-            {
-                <LayerPreviewPane Selection="@_preview"
-                                  Layer="@PreviewLayer"
-                                  EnvironmentId="@_environmentId"
-                                  Protocols="@_previewProtocols"
-                                  EmptyText="This dataset is not published yet. Publish it, or pick Map on a published layer."
-                                  OnProtocolSelected="OnPreviewProtocolChanged" />
-            }
-            @if (_unpublishedTables.Count > 0 || _tableNotice is not null)
-            {
-                <ConsolePanel Title="Unpublished tables" HeadingId="data-unpublished-tables-heading" Class="operate-unpublished-tables">
-                    @UnpublishedTablesTable
-                </ConsolePanel>
-            }
         }
-        else
-        {
-            @DatasetBrowser
-            @if (_unpublishedTables.Count > 0 || _tableNotice is not null)
-            {
-                <section class="console-panel operate-unpublished-tables" aria-labelledby="data-unpublished-tables-heading">
-                    <h2 id="data-unpublished-tables-heading">Unpublished tables</h2>
-                    @UnpublishedTablesTable
-                </section>
-            }
-        }
-
     }
 </section>
 
 @code {
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
     private ConsoleAgentPageContext AgentContext => new()
     {
         Route = "/operate/data",
@@ -89,20 +57,6 @@
     {
         Kind = ConsoleAgentEntityKind.Item, Id = node.ResourceId, ResourceId = node.ResourceId
     };
-
-    private RenderFragment DatasetBrowser => @<div>
-    <div class="operate-data-page__split">
-        <ResourcePublicationsTree Nodes="@_nodes"
-                                  FocusResourceId="@Focus"
-                                  OnPublicationSelected="OnPublicationSelected"
-                                  OnResourceSelected="OnResourceSelected" />
-        <LayerPreviewPane Selection="@_preview"
-                          Layer="@PreviewLayer"
-                          EnvironmentId="@_environmentId"
-                          Protocols="@_previewProtocols"
-                          OnProtocolSelected="OnPreviewProtocolChanged" />
-    </div>
-    </div>;
 
     private RenderFragment UnpublishedTablesTable => @<text>
         <p class="console-muted">Imported or database tables that are not yet published as layers.</p>
@@ -248,7 +202,7 @@
         _environmentId = environmentId;
 
         _nodes = ResourcePublicationsTreeBuilder.Build(dataView.ResourceEdits, servicesView.Services);
-        if (V4Enabled) _catalogRows = CatalogRows(_nodes, servicesView);
+        _catalogRows = CatalogRows(_nodes, servicesView);
         _unpublishedTables = await LoadUnpublishedTablesAsync(servicesView, generation);
         if (generation != _loadGeneration) return;
         _states = OperateCapabilityStateFilters.ForSurface(
@@ -264,8 +218,6 @@
         }
         finally { if (generation == _loadGeneration) _loaded = true; }
     }
-
-    private void OnResourceSelected(ResourceTreeNode node) => _selectedResource = node;
 
     private void OnPublicationSelected(LayerPreviewPane.PreviewSelection selection)
     {

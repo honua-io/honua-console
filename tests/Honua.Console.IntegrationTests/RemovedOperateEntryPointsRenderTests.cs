@@ -16,32 +16,27 @@ public sealed class RemovedOperateEntryPointsRenderTests
             [new("maxFeatures", "1000", "Runtime", RequiresRestart: false)],
             [new("FeatureServer", "https://server.example.test/rest/services/a-long-service-identifier-that-must-fit-on-a-phone/FeatureServer", "Exposed by honua-server")]);
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void LayerPage_LinksOnlyToSurfacesTheServerSupports(bool enabled)
+    [Fact]
+    public void LayerPage_LinksOnlyToSurfacesTheServerSupports()
     {
-        using var ctx = CreateContext(new ConsoleV4Options { Enabled = enabled });
+        using var ctx = CreateContext(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<Microsoft.AspNetCore.Components.NavigationManager>(new MountedNavigationManager("/console/"));
         ctx.Services.AddSingleton<IConsoleLayerFieldsOperation>(new UnsupportedConsoleLayerFieldsOperation());
 
         var page = ctx.Render<OperateLayerDetailPage>(p => p.Add(c => c.ResourceId, Parcels.CanonicalResourceId));
 
-        page.WaitForAssertion(() => Assert.NotNull(page.Find(enabled ? "#layer-style-tab" : "[data-layer-style-link]")));
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("#layer-style-tab")));
         var hrefs = page.FindAll(".console-detail-actions a, .console-page-heading-actions a").Select(link => link.GetAttribute("href")).ToArray();
         Assert.DoesNotContain(hrefs, href => href!.EndsWith("/extrusion") || href.EndsWith("/subtypes") || href.EndsWith("/discovery"));
         Assert.Equal("/console/operate/exports/new?serviceId=cadastre&layerId=0&name=Parcels",
             page.Find("[data-layer-export-link]").GetAttribute("href"));
-        if (!enabled) return;
         page.Find("#layer-fields-tab").Click();
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-fields-unbound]")));
         CatalogAdminPreview.Capture("data-layer-detail-unbound", page.Markup);
     }
 
     [Theory]
-    [InlineData(false, "/")]
     [InlineData(true, "/")]
-    [InlineData(false, "/console/")]
     [InlineData(true, "/console/")]
     public void ServicePage_OffersNoOverridesDiscoveryOrSettingsCaps(bool enabled, string mount)
     {
@@ -70,8 +65,6 @@ public sealed class RemovedOperateEntryPointsRenderTests
     }
 
     [Theory]
-    [InlineData("Updated", "success", false)]
-    [InlineData("Rejected", "danger", false)]
     [InlineData("Updated", "success", true)]
     [InlineData("Rejected", "danger", true)]
     public void ServiceResult_PreservesItsOutcomeAndAnnouncement(string state, string appearance, bool enabled)

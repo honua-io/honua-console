@@ -10,8 +10,6 @@ namespace Honua.Console.IntegrationTests;
 public sealed class OperateLayerFieldDraftTests
 {
     [Theory]
-    [InlineData(false, SaveOperation.Field)]
-    [InlineData(false, SaveOperation.Domain)]
     [InlineData(true, SaveOperation.Field)]
     [InlineData(true, SaveOperation.Domain)]
     public async Task SuccessfulSavePreservesEditsMadeDuringWrite(bool enabled, SaveOperation operation)
@@ -34,8 +32,6 @@ public sealed class OperateLayerFieldDraftTests
     }
 
     [Theory]
-    [InlineData(false, SaveOperation.Field)]
-    [InlineData(false, SaveOperation.Domain)]
     [InlineData(true, SaveOperation.Field)]
     [InlineData(true, SaveOperation.Domain)]
     public async Task SuccessfulSavePreservesEditsMadeDuringReadBack(bool enabled, SaveOperation operation)
@@ -57,8 +53,6 @@ public sealed class OperateLayerFieldDraftTests
     }
 
     [Theory]
-    [InlineData(false, SaveOperation.Field)]
-    [InlineData(false, SaveOperation.Domain)]
     [InlineData(true, SaveOperation.Domain)]
     public void SuccessfulSavePreservesAnotherFieldsDraft(bool enabled, SaveOperation operation)
     {
@@ -83,8 +77,6 @@ public sealed class OperateLayerFieldDraftTests
     }
 
     [Theory]
-    [InlineData(false, EditedProperty.Hidden)]
-    [InlineData(false, EditedProperty.Alias)]
     [InlineData(true, EditedProperty.Hidden)]
     [InlineData(true, EditedProperty.Alias)]
     public async Task UnchangedInputsAcceptServerValuesIndependently(bool enabled, EditedProperty editedProperty)
@@ -108,7 +100,6 @@ public sealed class OperateLayerFieldDraftTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public void SavedInputsAdoptCanonicalServerValuesAndClearDirtyState(bool enabled)
     {
@@ -124,7 +115,6 @@ public sealed class OperateLayerFieldDraftTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public async Task FailedSaveKeepsTheLatestDraftWithoutReloading(bool enabled)
     {
@@ -145,7 +135,6 @@ public sealed class OperateLayerFieldDraftTests
     }
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public async Task RevertingDuringWriteRemainsDirtyUntilTheNextSave(bool enabled)
     {

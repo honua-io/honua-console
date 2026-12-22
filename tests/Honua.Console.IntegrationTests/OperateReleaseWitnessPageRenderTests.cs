@@ -14,12 +14,10 @@ public sealed class OperateReleaseWitnessPageRenderTests
         "server-revision-one", "map", "item-one", "version-one", "hash-one", "proposal-one",
         "publication-one", "https://example.test/maps/publication-one", "correlation-one", "operation-one", true);
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CompleteQueryPreservesWitnessAttributesAndPublicLink(bool enabled)
+    [Fact]
+    public async Task CompleteQueryPreservesWitnessAttributesAndPublicLink()
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = enabled });
+        using var context = CreateContext(new ConsoleV4Options { Enabled = true });
         var registry = new ConsoleAgentContextRegistry();
         context.Services.AddSingleton(registry);
         var client = new WitnessClient(Task.FromResult(OperateSectionResult<ConsoleReleaseWitnessEvidence>.Allowed(Evidence)));
@@ -29,7 +27,7 @@ public sealed class OperateReleaseWitnessPageRenderTests
         var page = context.Render<OperateReleaseWitnessPage>();
 
         Assert.Equal(new ConsoleReleaseWitnessRequest("map", "item-one", "version-one", "hash-one", "proposal-one"), Assert.Single(client.Requests));
-        AssertPresentation(page, enabled ? "Publication evidence" : "Candidate publication evidence", enabled ? 1 : 0);
+        AssertPresentation(page, "Publication evidence", 1);
         var witness = page.Find("[data-release-witness]");
         Assert.Equal("server-revision-one", witness.GetAttribute("data-server-source-revision"));
         Assert.Equal("map", witness.GetAttribute("data-family"));
@@ -43,11 +41,11 @@ public sealed class OperateReleaseWitnessPageRenderTests
         Assert.Equal("operation-one", witness.GetAttribute("data-audit-operation-id"));
         Assert.Equal("true", witness.GetAttribute("data-audit-verified"));
         Assert.Equal(Evidence.PublicUrl, page.Find("[data-release-public-link]").GetAttribute("href"));
-        if (enabled) CatalogAdminPreview.CaptureV4("release-witness-verified", page.Markup);
-        Assert.Equal(enabled ? "/operate/release-witness" : "/", registry.Current.Route);
+        CatalogAdminPreview.CaptureV4("release-witness-verified", page.Markup);
+        Assert.Equal("/operate/release-witness", registry.Current.Route);
         Assert.Empty(registry.Current.Filters);
         Assert.Empty(registry.Current.Selection);
-        Assert.Equal(enabled ? new[] { "item-one", "proposal-one" } : [], registry.Current.Entities.Select(entity => entity.Id));
+        Assert.Equal(["item-one", "proposal-one"], registry.Current.Entities.Select(entity => entity.Id));
         await context.DisposeComponentsAsync();
         Assert.Empty(registry.Current.Entities);
     }
@@ -67,61 +65,55 @@ public sealed class OperateReleaseWitnessPageRenderTests
         Assert.Equal("javascript:alert(1)", page.Find("[data-release-public-text]").TextContent);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void IncompleteQueryDoesNotReadOrInventEvidence(bool enabled)
+    [Fact]
+    public void IncompleteQueryDoesNotReadOrInventEvidence()
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = enabled });
+        using var context = CreateContext(new ConsoleV4Options { Enabled = true });
         var client = new WitnessClient(Task.FromResult(OperateSectionResult<ConsoleReleaseWitnessEvidence>.Allowed(Evidence)));
         context.Services.AddSingleton<IConsoleReleaseWitnessClient>(client);
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/release-witness?family=map");
 
         var page = context.Render<OperateReleaseWitnessPage>();
 
-        AssertPresentation(page, enabled ? "Publication evidence" : "Candidate publication evidence", enabled ? 1 : 0);
+        AssertPresentation(page, "Publication evidence", 1);
         Assert.Empty(client.Requests);
         Assert.Empty(page.FindAll("[data-release-witness]"));
         Assert.Contains("requires a complete sealed candidate query", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DeniedEvidencePreservesServerMessageAndDiagnostics(bool enabled)
+    [Fact]
+    public void DeniedEvidencePreservesServerMessageAndDiagnostics()
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = enabled });
+        using var context = CreateContext(new ConsoleV4Options { Enabled = true });
         context.Services.AddSingleton<IConsoleReleaseWitnessClient>(new WitnessClient(Task.FromResult(
             OperateSectionResult<ConsoleReleaseWitnessEvidence>.Denied(OperateSectionStatus.Forbidden, "Evidence access is denied.", "request-denied-one"))));
         context.Services.GetRequiredService<NavigationManager>().NavigateTo(CompleteQuery);
 
         var page = context.Render<OperateReleaseWitnessPage>();
 
-        AssertPresentation(page, enabled ? "Publication evidence" : "Candidate publication evidence", enabled ? 1 : 0);
+        AssertPresentation(page, "Publication evidence", 1);
         Assert.Empty(page.FindAll("[data-release-witness], [data-release-public-link]"));
         Assert.Contains("Evidence access is denied.", page.Markup, StringComparison.Ordinal);
         Assert.Contains("request-denied-one", page.Markup, StringComparison.Ordinal);
-        if (enabled) CatalogAdminPreview.CaptureV4("release-witness-denied", page.Markup);
+        CatalogAdminPreview.CaptureV4("release-witness-denied", page.Markup);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task LoadingDoesNotExposeVerifiedEvidenceBeforeResponse(bool enabled)
+    [Fact]
+    public async Task LoadingDoesNotExposeVerifiedEvidenceBeforeResponse()
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = enabled });
+        using var context = CreateContext(new ConsoleV4Options { Enabled = true });
         var response = new TaskCompletionSource<OperateSectionResult<ConsoleReleaseWitnessEvidence>>();
         context.Services.AddSingleton<IConsoleReleaseWitnessClient>(new WitnessClient(response.Task));
         context.Services.GetRequiredService<NavigationManager>().NavigateTo(CompleteQuery);
 
         var page = context.Render<OperateReleaseWitnessPage>();
 
-        AssertPresentation(page, enabled ? "Publication evidence" : "Candidate publication evidence", enabled ? 1 : 0);
+        AssertPresentation(page, "Publication evidence", 1);
         Assert.Contains("Loading...", page.Markup, StringComparison.Ordinal);
         Assert.Empty(page.FindAll("[data-release-witness]"));
         await page.InvokeAsync(() => response.SetResult(OperateSectionResult<ConsoleReleaseWitnessEvidence>.Allowed(Evidence)));
         page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-release-witness]")));
-        AssertPresentation(page, enabled ? "Publication evidence" : "Candidate publication evidence", enabled ? 1 : 0);
+        AssertPresentation(page, "Publication evidence", 1);
     }
 
     [Theory]

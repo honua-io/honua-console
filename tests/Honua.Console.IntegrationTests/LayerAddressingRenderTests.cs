@@ -45,6 +45,7 @@ public sealed class LayerAddressingRenderTests
     private static BunitContext CreateContext(LayerAddressingFixture server)
     {
         var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.AddConsoleNotifications();
         ctx.Services.AddSingleton<NavigationManager>(new MountedNavigationManager("/console/"));
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new HonuaServerOperateTransitionDataSource(server.CreateClient()));

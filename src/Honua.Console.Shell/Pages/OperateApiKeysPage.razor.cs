@@ -71,7 +71,7 @@ public partial class OperateApiKeysPage
     {
         if (_busy) return;
         ClearSensitiveState();
-        if (Services.GetService<ConsoleV4Options>()?.Enabled != true || _client is null || _authority is null)
+        if (_client is null || _authority is null)
         {
             _readIssue = new("Unsupported", "API keys", "Operator-bound API-key management is unavailable in this Console environment.");
             return;

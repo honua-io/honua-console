@@ -1,7 +1,6 @@
 @page "/operate/resources/{ResourceId}"
 @using Honua.Console.Shell.Components.Operate
 @inject IOperateTransitionDataSource OperateData
-@inject IServiceProvider ServiceProvider
 @inject NavigationManager Navigation
 
 <ConsoleAgentContext Context="@AgentContext" />
@@ -17,19 +16,7 @@
     }
     else
     {
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="@_resource.Name"><p>@_resource.DraftChange</p></ConsolePageHeading>
-        }
-        else
-        {
-        <div class="console-page-heading">
-            <p class="console-kicker">Operate / Datasets</p>
-            <h1>@_resource.Name</h1>
-            <p>@_resource.DraftChange</p>
-        </div>
-
-        }
+        <ConsolePageHeading Title="@_resource.Name"><p>@_resource.DraftChange</p></ConsolePageHeading>
 
         <nav class="console-tab-row" aria-label="Dataset edit tabs">
             @foreach (var tab in _resource.EditTabs)
@@ -38,38 +25,11 @@
             }
         </nav>
 
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Validation" HeadingId="resource-validation-heading">
-                <p class="console-status @(NeedsReview ? "console-status-warning" : null)">@_resource.ValidationState@(NeedsReview ? " · Review required" : null)</p>
-                @ValidationIssues
-            </ConsolePanel>
-            <ConsolePanel Title="Dependent objects" HeadingId="resource-dependencies-heading" Class="console-section">@Dependencies</ConsolePanel>
-        }
-        else
-        {
-        <div class="console-panel-grid">
-            <article class="console-panel">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Validation</p>
-                        <h2>@_resource.ValidationState</h2>
-                    </div>
-                    @if (NeedsReview)
-                    {
-                        <span class="console-status console-status-warning">Review required</span>
-                    }
-                </div>
-                @ValidationIssues
-            </article>
-
-            <article class="console-panel">
-                <p class="console-kicker">Blast Radius</p>
-                <h2>Dependent Objects</h2>
-                @Dependencies
-            </article>
-        </div>
-        }
+        <ConsolePanel Title="Validation" HeadingId="resource-validation-heading">
+            <p class="console-status @(NeedsReview ? "console-status-warning" : null)">@_resource.ValidationState@(NeedsReview ? " · Review required" : null)</p>
+            @ValidationIssues
+        </ConsolePanel>
+        <ConsolePanel Title="Dependent objects" HeadingId="resource-dependencies-heading" Class="console-section">@Dependencies</ConsolePanel>
         <DatasetFeatureEditing ResourceId="@_resource.ResourceId" />
 
         @if (!string.IsNullOrWhiteSpace(_resource.TableName))
@@ -82,7 +42,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
     private ConsoleAgentPageContext AgentContext => new()
     {
         Route = $"/operate/resources/{Uri.EscapeDataString(ResourceId)}",

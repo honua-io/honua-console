@@ -234,7 +234,8 @@ public sealed class OperateAccessPageRenderTests
             TimeSpan.FromSeconds(5));
 
         Assert.Contains("Public Works", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("14 active · 2 pending · 1 deactivated", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("14", page.Find(".console-metric-value").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Public Works · 2 pending · 1 deactivated", page.Find(".console-metric-tile").TextContent, StringComparison.Ordinal);
         Assert.Contains("data-rbac-member=\"jamie\"", page.Markup, StringComparison.Ordinal);
         // Custom-role members are badged distinctly.
         Assert.Contains("data-rbac-member-role=\"custom\"", page.Markup, StringComparison.Ordinal);
@@ -247,28 +248,23 @@ public sealed class OperateAccessPageRenderTests
         Assert.DoesNotContain("Resend", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AccessRollout_PreservesLoadedViewsAndActions(bool enabled)
+    [Fact]
+    public void AccessRollout_PreservesLoadedViewsAndActions()
     {
-        var options = new ConsoleV4Options { Enabled = enabled };
+        var options = new ConsoleV4Options { Enabled = true };
         var roles = RenderRoles(new FakeRbacDataSource { OverviewLoad = new RbacOverviewLoad(SampleOverview(), []) }, options);
         roles.WaitForAssertion(() => Assert.NotEmpty(roles.FindAll("[data-rbac-matrix]")));
-        Assert.Equal(enabled ? 1 : 0, roles.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(enabled ? 1 : 0, roles.FindAll(".console-metric-tile").Count);
-        Assert.Equal(enabled ? 0 : 1, roles.FindAll("[data-rbac-toolbar]").Count);
-        Assert.Equal(enabled ? 0 : 1, roles.FindAll("[data-rbac-counts]").Count);
-        Assert.Equal(enabled ? 1 : 0, roles.FindAll("nav[aria-label='Access settings']").Count);
-        if (enabled)
-        {
-            Assert.Equal("operate/access", roles.Find("nav[aria-label='Access settings'] [aria-current='page']").GetAttribute("href"));
-            Assert.Equal(new[] { "/console/operate/access", "/console/operate/access/members" },
-                roles.FindAll("nav[aria-label='Access settings'] a").Select(link =>
-                    new Uri(new Uri("https://example.test/console/"), link.GetAttribute("href")!).AbsolutePath));
-            Assert.Equal("10", roles.Find(".console-metric-value").TextContent.Trim());
-            Assert.Contains("8 built-in roles · 2 custom · 14 users affected", roles.Find(".console-metric-tile").TextContent, StringComparison.Ordinal);
-        }
+        Assert.Single(roles.FindAll(".console-page-heading-v4"));
+        Assert.Single(roles.FindAll(".console-metric-tile"));
+        Assert.Empty(roles.FindAll("[data-rbac-toolbar]"));
+        Assert.Empty(roles.FindAll("[data-rbac-counts]"));
+        Assert.Single(roles.FindAll("nav[aria-label='Access settings']"));
+        Assert.Equal("operate/access", roles.Find("nav[aria-label='Access settings'] [aria-current='page']").GetAttribute("href"));
+        Assert.Equal(new[] { "/console/operate/access", "/console/operate/access/members" },
+            roles.FindAll("nav[aria-label='Access settings'] a").Select(link =>
+                new Uri(new Uri("https://example.test/console/"), link.GetAttribute("href")!).AbsolutePath));
+        Assert.Equal("10", roles.Find(".console-metric-value").TextContent.Trim());
+        Assert.Contains("8 built-in roles · 2 custom · 14 users affected", roles.Find(".console-metric-tile").TextContent, StringComparison.Ordinal);
         CapturePreview(roles, "roles", options);
         roles.Find("[data-rbac-custom-role]").Click();
         Assert.NotNull(roles.Find("[data-rbac-create-form]"));
@@ -276,38 +272,31 @@ public sealed class OperateAccessPageRenderTests
 
         var members = RenderMembers(new FakeRbacDataSource { MembershipLoad = new TeamMembershipLoad(SampleMembership(), []) }, options);
         members.WaitForAssertion(() => Assert.NotEmpty(members.FindAll("[data-rbac-members-table]")));
-        Assert.Equal(enabled ? 1 : 0, members.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(enabled ? 1 : 0, members.FindAll(".console-metric-tile").Count);
-        Assert.Equal(enabled ? 0 : 1, members.FindAll("[data-rbac-members-toolbar]").Count);
-        Assert.Equal(enabled ? 0 : 1, members.FindAll("[data-rbac-member-counts]").Count);
-        Assert.Equal(enabled ? 1 : 0, members.FindAll("nav[aria-label='Access settings']").Count);
-        if (enabled)
-        {
-            Assert.Equal("operate/access/members", members.Find("nav[aria-label='Access settings'] [aria-current='page']").GetAttribute("href"));
-            Assert.Equal(new[] { "/console/operate/access", "/console/operate/access/members" },
-                members.FindAll("nav[aria-label='Access settings'] a").Select(link =>
-                    new Uri(new Uri("https://example.test/console/"), link.GetAttribute("href")!).AbsolutePath));
-            Assert.Equal("14", members.Find(".console-metric-value").TextContent.Trim());
-            Assert.Contains("Public Works · 2 pending · 1 deactivated", members.Find(".console-metric-tile").TextContent, StringComparison.Ordinal);
-        }
+        Assert.Single(members.FindAll(".console-page-heading-v4"));
+        Assert.Single(members.FindAll(".console-metric-tile"));
+        Assert.Empty(members.FindAll("[data-rbac-members-toolbar]"));
+        Assert.Empty(members.FindAll("[data-rbac-member-counts]"));
+        Assert.Single(members.FindAll("nav[aria-label='Access settings']"));
+        Assert.Equal("operate/access/members", members.Find("nav[aria-label='Access settings'] [aria-current='page']").GetAttribute("href"));
+        Assert.Equal(new[] { "/console/operate/access", "/console/operate/access/members" },
+            members.FindAll("nav[aria-label='Access settings'] a").Select(link =>
+                new Uri(new Uri("https://example.test/console/"), link.GetAttribute("href")!).AbsolutePath));
+        Assert.Equal("14", members.Find(".console-metric-value").TextContent.Trim());
+        Assert.Contains("Public Works · 2 pending · 1 deactivated", members.Find(".console-metric-tile").TextContent, StringComparison.Ordinal);
         CapturePreview(members, "users", options);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AccessRollout_PreservesMissingBinding(bool enabled)
+    [Fact]
+    public void AccessRollout_PreservesMissingBinding()
     {
-        var options = new ConsoleV4Options { Enabled = enabled };
+        var options = new ConsoleV4Options { Enabled = true };
         var roles = RenderRoles(new FakeRbacDataSource { OverviewLoad = new RbacOverviewLoad(null, [MissingBinding]) }, options);
         roles.WaitForAssertion(() => Assert.Contains("API is not bound", roles.Markup, StringComparison.Ordinal));
-        Assert.Equal(enabled ? 0 : 2, roles.FindAll(".console-kicker").Count);
-        if (!enabled) Assert.Contains(roles.FindAll(".console-kicker"), kicker => kicker.TextContent == MissingBinding.State);
+        Assert.Empty(roles.FindAll(".console-kicker"));
         CapturePreview(roles, "roles-unbound", options);
         var members = RenderMembers(new FakeRbacDataSource { MembershipLoad = new TeamMembershipLoad(null, [MissingBinding]) }, options);
         members.WaitForAssertion(() => Assert.Contains("API is not bound", members.Markup, StringComparison.Ordinal));
-        Assert.Equal(enabled ? 0 : 2, members.FindAll(".console-kicker").Count);
-        if (!enabled) Assert.Contains(members.FindAll(".console-kicker"), kicker => kicker.TextContent == MissingBinding.State);
+        Assert.Empty(members.FindAll(".console-kicker"));
         CapturePreview(members, "users-unbound", options);
     }
 
