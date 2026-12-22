@@ -23,7 +23,7 @@ const server = (mode: string, port: number) => ({
 });
 
 export default defineConfig({
-  testDir: './operator', workers: 1, retries: 0, timeout: 30_000,
+  testDir: './operator', workers: 1, forbidOnly: !!process.env.CI, retries: 0, timeout: 30_000,
   use: { ...devices['Desktop Chrome'] },
   projects: [
     { name: 'full', use: { baseURL: 'http://127.0.0.1:5197' } },

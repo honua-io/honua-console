@@ -87,13 +87,6 @@ export default defineConfig({
         storageState: { cookies: [], origins: [] }, trace: 'off', video: 'off', screenshot: 'off' },
     },
     {
-      name: 'studio-customer',
-      testMatch: /studio-customer-journey\.live\.spec\.ts/,
-      retries: 0,
-      timeout: 600_000,
-      use: { ...devices['Desktop Chrome'], storageState: { cookies: [], origins: [] }, trace: 'off', video: 'off', screenshot: 'off' },
-    },
-    {
       name: 'setup',
       testDir: './live',
       testMatch: /operator-session\.setup\.ts/,
@@ -104,7 +97,7 @@ export default defineConfig({
     },
     {
       name: 'chromium',
-      testIgnore: /(?:studio-customer-journey|agent-reflection)\.live\.spec\.ts/,
+      testIgnore: /agent-reflection\.live\.spec\.ts/,
       testDir: './live/specs',
       dependencies: ['setup'],
       use: {
