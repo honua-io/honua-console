@@ -56,7 +56,7 @@ test("repository vendored contracts match their provenance manifests", () => {
   assert.equal(result.checked, 3);
 });
 
-test("upstream drift check flags freshly synced drift and skips age failure for matching entries", async () => {
+test("upstream drift check flags drift, skips age failure for matching entries, and reports HTTP errors", async () => {
   const tmp = await mkdtemp(join(tmpdir(), "console-contract-upstream-"));
   try {
     await writeContractFixture(tmp, { syncedAt: "2026-12-20", maxAgeDays: 30 });
@@ -84,7 +84,14 @@ test("upstream drift check flags freshly synced drift and skips age failure for 
     });
     assert.equal(unavailable.ok, false);
     assert.match(unavailable.errors.join("\n"), /HTTP 500/);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
 
+test("upstream drift check fetches canonicalUrl when sourceRepository is absent", async () => {
+  const tmp = await mkdtemp(join(tmpdir(), "console-contract-canonical-"));
+  try {
     const fetched = [];
     await writeContractFixture(tmp, {
       sourceRepository: undefined,
