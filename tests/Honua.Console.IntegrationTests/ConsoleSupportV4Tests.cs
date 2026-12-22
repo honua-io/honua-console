@@ -99,7 +99,7 @@ public sealed class ConsoleSupportV4Tests
         Assert.Equal("Ticket ticket-9", page.Find("h1").TextContent);
         Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
         Assert.Equal(enabled ? "Resolved" : "resolved", page.FindAll(".support-phase-badge")[0].TextContent);
-        Assert.Equal(enabled ? "Read-only" : "read-only", page.FindAll(".support-phase-badge")[1].TextContent);
+        Assert.Equal("Read-only", page.FindAll(".support-phase-badge")[1].TextContent);
         Assert.Contains(enabled ? "Sev2 - major impact" : "sev2", page.Markup);
         Assert.Contains("diagnose errors", page.Markup);
         Assert.Contains("honua-server", page.Markup);

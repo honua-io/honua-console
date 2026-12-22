@@ -16,8 +16,10 @@ public sealed class LiveManifestBindingTests
     public async Task ActiveProfileSwitch_RetargetsSdkRequestAndUpdatesExistingNavigation()
     {
         using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.AddConsoleNotifications();
         ctx.Services.AddSingleton(new CatalogAdminOptions());
+        ctx.Services.AddSingleton<ConsoleAgentContextRegistry>();
         var profiles = new InMemoryConsoleEnvironmentProfileStore([
             new ConsoleEnvironmentProfile { Id = "one", ServerBaseUri = new Uri("https://one.example") },
             new ConsoleEnvironmentProfile { Id = "two", ServerBaseUri = new Uri("https://two.example") },

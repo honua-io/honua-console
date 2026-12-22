@@ -74,7 +74,7 @@ public sealed class ConsoleConnectedHomeTests
         home.WaitForAssertion(() =>
         {
             Assert.Equal("/inbox", home.Find("[data-open-inbox]").GetAttribute("href"));
-            Assert.Equal(enabled ? 1 : 0, home.FindAll("[data-home-awaiting-count] .console-metric-tile").Count);
+            Assert.Single(home.FindAll("[data-home-awaiting-count] .console-metric-tile"));
             Assert.Empty(home.FindAll("[data-home-inbox-error]"));
         });
         var flag = enabled.ToString().ToLowerInvariant();

@@ -13,7 +13,7 @@ public sealed class EsriImportV4RenderTests
 
     [Theory]
     [MemberData(nameof(ContentPages))]
-    public void ContentImportPages_V4RenderHeadingIntakeMappingAndPreviewAsPanels(string slug)
+    public void ContentImportPages_RenderHeadingIntakeMappingAndPreviewAsPanels(string slug)
     {
         using var ctx = NewContext(v4: true);
         var (type, title, _, noun) = Page(slug);
@@ -34,33 +34,8 @@ public sealed class EsriImportV4RenderTests
         CatalogAdminPreview.Capture($"data-esri-{slug}", page.Markup);
     }
 
-    [Theory]
-    [MemberData(nameof(ContentPages))]
-    public void ContentImportPages_LegacyKeepBreadcrumbHeadingAsideAndNestedMappingHeading(string slug)
-    {
-        using var ctx = NewContext(v4: false);
-        var (type, title, crumb, _) = Page(slug);
-        var page = ctx.Render(builder => { builder.OpenComponent(0, type); builder.CloseComponent(); });
-        page.Find("[data-intake-sample]").Click();
-
-        Assert.Empty(page.FindAll(".console-page-heading-v4, .console-panel"));
-        var heading = page.Find(".console-page > .console-detail-heading");
-        Assert.Equal($"Operate / Import source content / {crumb}", Normalize(heading.QuerySelector(".console-kicker")!.TextContent));
-        Assert.Equal(title, heading.QuerySelector("h1")!.TextContent);
-        Assert.NotNull(heading.QuerySelector(":scope > div > p.console-muted"));
-        Assert.NotEmpty(heading.QuerySelectorAll(":scope > .console-button-row > :is(a, button)"));
-        Assert.Empty(page.FindAll("[aria-labelledby='esri-intake-heading']"));
-        var preview = page.Find("[data-esri-target-preview]");
-        Assert.Equal("ASIDE", preview.TagName);
-        Assert.NotNull(preview.QuerySelector(":scope > .esri-import__preview-head > .console-kicker"));
-        var mapping = page.Find("[data-esri-mapping]");
-        Assert.Equal("DIV", mapping.TagName);
-        Assert.NotNull(mapping.QuerySelector(".esri-mapping__heading > h3"));
-        Assert.Null(mapping.GetAttribute("aria-labelledby"));
-    }
-
     [Fact]
-    public void WizardPage_V4PutsTheSourceContextBesideTheHeading()
+    public void WizardPage_PutsTheSourceContextBesideTheHeading()
     {
         using var ctx = NewWizardContext(v4: true);
         var page = ctx.Render<ImportEsriWizardPage>();
@@ -70,19 +45,6 @@ public sealed class EsriImportV4RenderTests
         Assert.Empty(page.FindAll(".console-detail-heading"));
         Assert.Single(page.FindAll("[data-publish-wizard]"));
         CatalogAdminPreview.Capture("data-esri-wizard", page.Markup);
-    }
-
-    [Fact]
-    public void WizardPage_LegacyKeepsTheBreadcrumbHeading()
-    {
-        using var ctx = NewWizardContext(v4: false);
-        var page = ctx.Render<ImportEsriWizardPage>();
-
-        var heading = page.Find(".console-page > .console-detail-heading");
-        Assert.Equal("Operate / Import source content", Normalize(heading.QuerySelector(".console-kicker")!.TextContent));
-        Assert.Equal("Import source content", heading.QuerySelector("h1")!.TextContent);
-        Assert.NotNull(heading.QuerySelector(":scope > .esri-wizard__context"));
-        Assert.Single(page.FindAll("[data-publish-wizard]"));
     }
 
     private static BunitContext NewWizardContext(bool v4)

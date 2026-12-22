@@ -17,13 +17,13 @@ public sealed class ConsoleThemeTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ThemeUsesTheSingleV4Flag(bool enabled)
+    public async Task ThemeIsEnabledOutsideEmbedRoutes(bool v4Enabled)
     {
-        await using var context = CreateContext(new ConsoleV4Options { Enabled = enabled });
+        await using var context = CreateContext(new ConsoleV4Options { Enabled = v4Enabled });
         context.Render<ConsoleTheme>();
         var invocation = context.JSInterop.Invocations.Single();
-        Assert.Equal(enabled ? Enable : Disable, invocation.Identifier);
-        Assert.Equal(enabled, invocation.Arguments.SingleOrDefault() is string);
+        Assert.Equal(Enable, invocation.Identifier);
+        Assert.IsType<string>(invocation.Arguments.SingleOrDefault());
     }
 
     [Fact]

@@ -30,7 +30,7 @@ await runV4PagePresentation({
       }
     } else {
       assert.ok((await page.locator("main").textContent()).includes("diagnose errors"));
-      assert.deepEqual(await page.locator(".support-phase-badge").allTextContents(), enabled ? ["Resolved", "Read-only"] : ["resolved", "read-only"]);
+      assert.deepEqual(await page.locator(".support-phase-badge").allTextContents(), enabled ? ["Resolved", "Read-only"] : ["resolved", "Read-only"]);
       const links = "main a[href]:not([aria-disabled=true])";
       if (await page.locator(links).count()) {
         await checkKeyboardControls(page, { controls: links, sizedControls: "button", minimumHeight: 24 });
