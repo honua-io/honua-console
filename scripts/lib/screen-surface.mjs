@@ -65,7 +65,8 @@ function findMissingFromManifest(discoveredMap, byFile) {
   return errors;
 }
 
-function findEntryErrors(file, entry, actualRoutes, existingFiles) {
+function findEntryErrors(entry, actualRoutes, existingFiles) {
+  const { file } = entry;
   if (!actualRoutes) {
     return [`stale manifest entry for missing @page file ${file}`];
   }
@@ -93,8 +94,8 @@ export function verifyScreenSurface({ manifest, discovered, existingFiles }) {
   const { byFile, errors: indexErrors } = indexManifestScreens(manifest.screens);
   const discoveredMap = new Map(discovered.map(item => [item.file, item.routes]));
   errors.push(...indexErrors, ...findMissingFromManifest(discoveredMap, byFile));
-  for (const [file, entry] of byFile) {
-    errors.push(...findEntryErrors(file, entry, discoveredMap.get(file), existingFiles));
+  for (const entry of byFile.values()) {
+    errors.push(...findEntryErrors(entry, discoveredMap.get(entry.file), existingFiles));
   }
   return errors;
 }
