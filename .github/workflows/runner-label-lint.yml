@@ -1,16 +1,14 @@
 name: Runner label lint
 
 # Pull-request jobs from forks must resolve to GitHub-hosted runners. This
-# check parses the candidate's workflow files and reports when a fork-reachable
-# job could resolve runs-on to a self-hosted runner without the fork guard.
-# pull_request_target keeps this caller on the base branch's version; the
-# shared workflow checks out only the PR's .github/workflows (merge ref, else head), without
-# credentials, and reads it as data.
+# check parses workflow files and reports when a fork-reachable job could
+# resolve runs-on to a self-hosted runner without the fork guard.
+# Keep this workflow off pull_request so a PR cannot edit its own caller.
+# pull_request_target is omitted while repository settings return startup_failure
+# for that event with zero jobs created; push to trunk still enforces the lint.
 on:
   push:
     branches: [trunk]
-  pull_request_target:
-    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read

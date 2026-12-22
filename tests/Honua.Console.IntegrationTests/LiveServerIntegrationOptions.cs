@@ -125,7 +125,8 @@ public sealed record LiveServerIntegrationOptions
             var separator = entry.IndexOf('=', StringComparison.Ordinal);
             if (separator <= 0)
             {
-                continue;
+                throw new FormatException(
+                    "Malformed HONUA_CONSOLE_SERVER_ENV entry: expected non-empty KEY=VALUE.");
             }
 
             yield return new KeyValuePair<string, string>(entry[..separator].Trim(), entry[(separator + 1)..].Trim());

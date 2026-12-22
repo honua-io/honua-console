@@ -38,10 +38,8 @@ public sealed class OperateObservabilityTestcontainersTests
         var database = "honua_console_operate";
         var username = "honua";
         var password = "honua_password";
-        // Build the Docker network INSIDE the try (NetworkBuilder.Build() pings the Docker daemon to
-        // validate, so when Docker is unavailable it must convert to a Skip via the IsDockerUnavailable
-        // catch below, not a hard failure). Resolve the server image first so the env-driven Skip.If in
-        // ResolveServerImageAsync fires before any Docker call when no server image/context is configured.
+        // Resolve the server image first so the env-driven Skip.If in ResolveServerImageAsync fires
+        // before any Docker call when no server image/context is configured.
         INetwork? network = null;
         PostgreSqlContainer? postgres = null;
         IContainer? server = null;
@@ -161,10 +159,6 @@ public sealed class OperateObservabilityTestcontainersTests
             Assert.Contains(FixtureCorrelationId, html);
             Assert.DoesNotContain("OperateObservabilityFixture.Default", html);
             Assert.DoesNotContain("job-publish-001", html);
-        }
-        catch (Exception ex) when (IsDockerUnavailable(ex))
-        {
-            throw new SkipException($"Docker is unavailable for Testcontainers: {ex.Message}");
         }
         finally
         {
@@ -304,26 +298,5 @@ public sealed class OperateObservabilityTestcontainersTests
             var body = await response.Content.ReadAsStringAsync();
             Assert.Fail($"Failed to {operation}: {(int)response.StatusCode} {response.ReasonPhrase}. {body}");
         }
-    }
-
-    private static bool IsDockerUnavailable(Exception exception)
-    {
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            var name = current.GetType().FullName ?? current.GetType().Name;
-            if (name.Contains("DockerUnavailable", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            if (current.Message.Contains("Docker is either not running", StringComparison.OrdinalIgnoreCase)
-                || current.Message.Contains("Cannot connect to the Docker daemon", StringComparison.OrdinalIgnoreCase)
-                || current.Message.Contains("error during connect", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }
