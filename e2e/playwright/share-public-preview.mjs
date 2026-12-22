@@ -15,18 +15,18 @@ await runV4PagePresentation({
     const enabled = name.endsWith("-v4");
     const route = "/share/public/items/coastal-flood-service";
     assert.equal(await page.locator("[data-share-opendata-routes] code").textContent(),
-      enabled ? `http://localhost${route}` : route);
+      `http://localhost${route}`);
     assert.equal(await page.locator(".console-panel .console-panel").count(), 0);
+    const downloads = page.locator("[data-share-opendata-downloads]");
+    assert.match(await downloads.textContent(), /No download links are published/);
+    assert.equal(await downloads.locator("a").count(), 0);
+    assert.deepEqual(await page.locator("h2").allTextContents(), ["Connect from your software", "Download data", "Apps using this", "Details"]);
+    assert.equal(await page.locator(".share-opendata-back").getAttribute("href"), "/share/public");
+    assert.match(await page.locator(".public-item-meta").textContent(), /resilience-team/);
+    assert.match(await page.locator(".public-item-kv").textContent(), /resilience-team/);
+    assert.deepEqual(await page.locator(".public-item-tags li").allTextContents(), ["#flood", "#open-data", "#coastal"]);
+    assert.equal(await page.locator("button[data-console-copy]").count(), 1);
     if (enabled) {
-      const downloads = page.locator("[data-share-opendata-downloads]");
-      assert.match(await downloads.textContent(), /No download links are published/);
-      assert.equal(await downloads.locator("a").count(), 0);
-      assert.deepEqual(await page.locator("h2").allTextContents(), ["Connect from your software", "Download data", "Apps using this", "Details"]);
-      assert.equal(await page.locator(".share-opendata-back").getAttribute("href"), "/share/public");
-      assert.match(await page.locator(".public-item-meta").textContent(), /resilience-team/);
-      assert.match(await page.locator(".public-item-kv").textContent(), /resilience-team/);
-      assert.deepEqual(await page.locator(".public-item-tags li").allTextContents(), ["#flood", "#open-data", "#coastal"]);
-      assert.equal(await page.locator("button[data-console-copy]").count(), 1);
       const intro = page.locator(".share-opendata-intro");
       assert.ok(await intro.evaluate(element => {
         const ruler = element.cloneNode(false);
@@ -38,9 +38,6 @@ await runV4PagePresentation({
         ruler.remove();
         return Math.abs(parseFloat(getComputedStyle(element).maxWidth) - expected) < 0.1;
       }));
-    } else {
-      assert.deepEqual(await page.locator(".share-opendata-download-name").allTextContents(),
-        ["GeoServices:FeatureService", "OGC:API:Features"]);
     }
   },
 });

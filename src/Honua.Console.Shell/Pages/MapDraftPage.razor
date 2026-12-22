@@ -4,10 +4,9 @@
 @inject IConsoleCatalogReadContextResolver ReadContexts
 @inject NavigationManager Navigation
 @inject IConsoleCapabilityManifest Capabilities
-@inject IServiceProvider ServiceProvider
 
 <CatalogAvailabilityGate>
-<section class="@(V4Enabled ? "console-page console-viewer-page console-viewer-v4" : "console-page console-viewer-page")">
+<section class="console-page console-viewer-page console-viewer-v4">
     @if (!_accessResolved)
     {
         <ConsoleStateView Kind="loading" Kicker="Loading" Title="Checking map access" Message="Your session is being checked before draft map hydration starts." />
@@ -31,22 +30,9 @@
     else
     {
         var map = _result.Map;
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="@map.Summary.Title"><p>@map.Summary.Summary</p></ConsolePageHeading>
-        }
-        else
-        {
-            <div class="console-page-heading console-detail-heading">
-                <div>
-                    <p class="console-kicker">Draft map</p>
-                    <h1>@map.Summary.Title</h1>
-                    <p>@map.Summary.Summary</p>
-                </div>
-            </div>
-        }
+        <ConsolePageHeading Title="@map.Summary.Title"><p>@map.Summary.Summary</p></ConsolePageHeading>
 
-        <div class="console-map-surface" role="@(V4Enabled ? "region" : null)" aria-label="Draft map preview">
+        <div class="console-map-surface" role="region" aria-label="Draft map preview">
             <div class="console-map-canvas">
                 <span>@map.Summary.Title</span>
                 <small>Unsaved draft · Extent @map.InitialExtent</small>
@@ -66,8 +52,6 @@
     private long _loadGeneration;
     private bool _accessResolved;
     private bool _requiresAuthentication;
-
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
 
     protected override async Task OnParametersSetAsync()
     {

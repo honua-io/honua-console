@@ -8,17 +8,16 @@ public sealed class ConsolePublicationTreeContext
 {
     public required ConsolePublicationTree Tree { get; init; }
     public required string SelectedPath { get; init; }
-    public bool V4Enabled { get; init; }
     public bool SearchPending { get; init; }
     public bool CanOpenActions { get; init; }
     public string? ActiveMenuNodeKey { get; init; }
 
-    public string? Link(ConsolePublicationNode node) => node.Kind == ConsolePublicationNodeKind.Folder && !V4Enabled ? null : node.Href;
+    public static string? Link(ConsolePublicationNode node) => node.Href;
 
-    public string Label(ConsolePublicationNode node) => V4Enabled ? node.ShortestLabel : node.Label;
+    public static string Label(ConsolePublicationNode node) => node.ShortestLabel;
 
     public int? Count(ConsolePublicationNode node) =>
-        V4Enabled && node.Kind == ConsolePublicationNodeKind.Environment ? Tree.ServiceCount : node.ChildCount;
+        node.Kind == ConsolePublicationNodeKind.Environment ? Tree.ServiceCount : node.ChildCount;
 
     public bool IsMenuOpen(ConsolePublicationNode node) =>
         string.Equals(ActiveMenuNodeKey, node.Key, StringComparison.Ordinal);

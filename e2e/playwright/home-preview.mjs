@@ -9,7 +9,7 @@ import { checkKeyboardControls } from "./console-presentation.mjs";
 const previews = path.resolve(process.env.HONUA_CATALOG_PREVIEW_DIR ?? "artifacts/catalog-preview");
 const pages = new Map(await Promise.all(["home-inventory-v4", "home-inventory-legacy"].map(async name => {
   const markup = await fs.readFile(path.join(previews, `${name}.html`), "utf8");
-  return [name, `<div class="console-shell"${name.endsWith("v4") ? ' data-console-v4="true"' : ""}>${markup}</div>`];
+  return [name, `<div class="console-shell" data-console-v4="true">${markup}</div>`];
 })));
 const server = await startPresentationFixtureServer({
   pages, title: "Home presentation fixture",
@@ -30,7 +30,7 @@ try {
       assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Welcome");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}/${width} overflows`);
       const inventory = page.locator(".console-home-inventory");
-      if (name.endsWith("v4")) {
+      if (name.endsWith("v4") || name.endsWith("legacy")) {
         assert.equal((await inventory.locator(".console-metric-value").textContent()).trim(), "500");
         assert.equal((await inventory.locator("[data-home-layer-count]").textContent()).trim(), "5,000");
         assert.equal((await inventory.locator("[data-home-folder-count]").textContent()).trim(), "1");

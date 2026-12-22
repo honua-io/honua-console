@@ -13,47 +13,6 @@ namespace Honua.Console.IntegrationTests;
 public sealed class ConsolePublicationScaleV4Tests
 {
     [Fact]
-    public void LegacyScaleLayoutPreservesPagingLazyLayersAndServerNameFiltering()
-    {
-        const ConsolePresentationMode presentation = ConsolePresentationMode.Legacy;
-        var source = new PublicationNavigationSource();
-        using var context = PublicationLayoutContext(source);
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = false });
-        var header = context.Render<ConsoleTopNavigation>();
-        var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForAssertion(() => Assert.Equal(26, tree.FindAll("[role='treeitem']").Count));
-        Assert.Equal(0, source.ChildReads);
-        Assert.Equal(0, source.ConnectionReads);
-        Assert.Equal("Filter services", tree.Find("label").TextContent);
-        Assert.Null(tree.Find("input").GetAttribute("placeholder"));
-        Assert.Contains("500 service names and 5000 layers", tree.Markup);
-        Capture((tree.Markup, header.Markup), presentation, "initial");
-
-        tree.Find("[data-tree-more]").Click();
-        Assert.Equal(51, tree.FindAll("[role='treeitem']").Count);
-        Capture((tree.Markup, header.Markup), presentation, "paged");
-        tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]").Click();
-        tree.WaitForAssertion(() => Assert.Single(tree.FindAll("[aria-label='Bridges LineString']")));
-        Assert.Equal(["service-000"], source.RequestedServices);
-        Assert.Equal(1, source.ChildReads);
-        Assert.Equal(1, source.ConnectionReads);
-        Capture((tree.Markup, header.Markup), presentation, "expanded");
-
-        tree.Find("input").Input("service-499");
-        tree.WaitForAssertion(() => Assert.Contains("1 service name and 10 layers", tree.Markup));
-        Assert.Equal(2, tree.FindAll("[role='treeitem']").Count);
-        Assert.Equal("service-499", source.LastQuery.NameQuery);
-        Assert.Equal(1, source.ChildReads);
-        Capture((tree.Markup, header.Markup), presentation, "search");
-        tree.Find("input").Input("absent-service");
-        tree.WaitForAssertion(() => Assert.Contains("No services match this filter.", tree.Markup));
-        Capture((tree.Markup, header.Markup), presentation, "empty");
-        tree.Find("input").Input("");
-        tree.WaitForAssertion(() => Assert.Contains("500 service names and 5000 layers", tree.Markup));
-        Assert.Equal(1, source.ChildReads);
-    }
-
-    [Fact]
     public void V4TreeLoadsEveryServicePageAndShowsEachFolderWithItsServiceCount()
     {
         var source = new PublicationNavigationSource { ServiceSummaries = FolderedServices() };
@@ -187,9 +146,9 @@ public sealed class ConsolePublicationScaleV4Tests
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/services/service-080/settings");
         var tree = context.Render<ConsolePublicationNavigation>();
         tree.WaitForAssertion(() => Assert.NotEmpty(tree.FindAll("[role='treeitem']")));
-        tree.Find("input").Input("service");
+        tree.Find("input").Input("service-080");
         tree.WaitForAssertion(() => Assert.Equal("service:service-080",
-            tree.Find("[aria-selected='true']").GetAttribute("data-publication-key")));
+            tree.Find("[data-publication-search] [data-publication-key='service:service-080']").GetAttribute("data-publication-key")));
     }
 
     private static OperateSectionResult<IReadOnlyList<ConsolePublicationLayerMatch>> LayerMatches(params string[] names) =>

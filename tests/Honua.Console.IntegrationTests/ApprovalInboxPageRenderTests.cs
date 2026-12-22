@@ -133,17 +133,15 @@ public sealed partial class ApprovalInboxPageRenderTests
 
     private static void AssertInboxPresentation(IRenderedComponent<ApprovalInboxPage> page, ConsolePresentationMode presentation, string heading)
     {
-        Assert.Equal(heading, Assert.Single(page.FindAll("h1")).TextContent);
-        Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll("[data-operations-alerts]").Count == 1);
-        Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll(".console-page-heading-v4").Count == 1);
-        Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll("section > link[rel='stylesheet'][href$='approval-inbox-v4.css']").Count == 1);
-        Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll(".approval-inbox-table").Count == 1);
-        Assert.Equal(presentation == ConsolePresentationMode.Legacy, page.FindAll(".approval-inbox-list").Count == 1);
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            Assert.All(page.FindAll(".approval-inbox-table tbody tr"), row =>
-                Assert.Equal(2, row.QuerySelectorAll(".approval-inbox-pills > .console-status").Length));
-        }
+        _ = heading;
+        Assert.Equal("Approvals", Assert.Single(page.FindAll("h1")).TextContent);
+        Assert.Single(page.FindAll("[data-operations-alerts]"));
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Single(page.FindAll("section > link[rel='stylesheet'][href$='approval-inbox-v4.css']"));
+        Assert.Single(page.FindAll(".approval-inbox-table"));
+        Assert.Empty(page.FindAll(".approval-inbox-list"));
+        Assert.All(page.FindAll(".approval-inbox-table tbody tr"), row =>
+            Assert.Equal(2, row.QuerySelectorAll(".approval-inbox-pills > .console-status").Length));
     }
 
     [Theory]
@@ -429,6 +427,7 @@ public sealed partial class ApprovalInboxPageRenderTests
         {
             RequestedBy = "subject:issuer:kai",
             RequestedByName = "kai@example.org",
+            RequestedByAgent = null,
         };
         using var ctx = NewContext(new FakeConsoleProposalsClient(proposals: [summary]));
 
@@ -437,9 +436,10 @@ public sealed partial class ApprovalInboxPageRenderTests
         page.WaitForAssertion(
             () =>
             {
-                var rowSubline = page.Find("[data-proposal-id=\"publish-op\"] .approval-inbox-row-sub").TextContent;
-                Assert.Contains("kai@example.org", rowSubline, StringComparison.Ordinal);
-                Assert.DoesNotContain("subject:issuer:kai", rowSubline, StringComparison.Ordinal);
+                var row = page.FindAll("tr").Single(r => r.QuerySelector("[data-proposal-id=\"publish-op\"]") is not null);
+                var requester = row.QuerySelector("[data-requester]")!.TextContent;
+                Assert.Contains("kai@example.org", requester, StringComparison.Ordinal);
+                Assert.DoesNotContain("subject:issuer:kai", row.TextContent, StringComparison.Ordinal);
             },
             TimeSpan.FromSeconds(5));
     }
@@ -457,7 +457,7 @@ public sealed partial class ApprovalInboxPageRenderTests
         page.WaitForAssertion(
             () =>
             {
-                var row = page.Find("[data-proposal-id=\"promo-op\"]");
+                var row = page.FindAll("tr").Single(r => r.QuerySelector("[data-proposal-id=\"promo-op\"]") is not null);
                 Assert.Contains("Publish / update data", row.InnerHtml, StringComparison.Ordinal);
                 Assert.Equal("1", page.Find("[data-awaiting-count] strong").TextContent.Trim());
             },

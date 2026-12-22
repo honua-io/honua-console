@@ -14,7 +14,7 @@ await runV4PagePresentation({
   controls: null,
   inspect: async (page, name) => {
     const enabled = name.endsWith("-v4");
-    assert.equal(await page.locator(".console-page-heading-v4").count(), enabled ? 1 : 0);
+    assert.equal(await page.locator(".console-page-heading-v4").count(), 1);
     if (name.includes("form")) {
       assert.equal(await page.getByRole("combobox", { includeHidden: true }).count(), 2);
       assert.equal(await page.getByRole("button", { name: "Submit ticket" }).isDisabled(), true);
@@ -30,7 +30,7 @@ await runV4PagePresentation({
       }
     } else {
       assert.ok((await page.locator("main").textContent()).includes("diagnose errors"));
-      assert.deepEqual(await page.locator(".support-phase-badge").allTextContents(), enabled ? ["Resolved", "Read-only"] : ["resolved", "Read-only"]);
+      assert.deepEqual(await page.locator(".support-phase-badge").allTextContents(), ["Resolved", "Read-only"]);
       const links = "main a[href]:not([aria-disabled=true])";
       if (await page.locator(links).count()) {
         await checkKeyboardControls(page, { controls: links, sizedControls: "button", minimumHeight: 24 });

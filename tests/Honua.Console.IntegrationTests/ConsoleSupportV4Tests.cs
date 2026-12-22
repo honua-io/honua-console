@@ -25,8 +25,8 @@ public sealed class ConsoleSupportV4Tests
         {
             Assert.Contains(contextItem, lead);
         }
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(enabled ? "new-ticket-heading" : null, page.Find("article.console-panel").GetAttribute("aria-labelledby"));
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Equal("new-ticket-heading", page.Find("article.console-panel").GetAttribute("aria-labelledby"));
         Assert.Equal(2, page.FindAll("select").Count);
         Assert.Equal(4, page.FindAll("input:not([type=checkbox])").Count);
         Assert.Single(page.FindAll("textarea"));
@@ -97,10 +97,10 @@ public sealed class ConsoleSupportV4Tests
         var page = context.Render<SupportTicketDetailPage>(parameters => parameters.Add(component => component.TicketId, "ticket-9"));
         page.WaitForAssertion(() => Assert.Contains("Status", page.Markup));
         Assert.Equal("Ticket ticket-9", page.Find("h1").TextContent);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(enabled ? "Resolved" : "resolved", page.FindAll(".support-phase-badge")[0].TextContent);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Equal("Resolved", page.FindAll(".support-phase-badge")[0].TextContent);
         Assert.Equal("Read-only", page.FindAll(".support-phase-badge")[1].TextContent);
-        Assert.Contains(enabled ? "Sev2 - major impact" : "sev2", page.Markup);
+        Assert.Contains("Sev2 - major impact", page.Markup);
         Assert.Contains("diagnose errors", page.Markup);
         Assert.Contains("honua-server", page.Markup);
         Capture(page.Markup, context.Services.GetRequiredService<ConsoleV4Options>(), "ticket");
@@ -162,8 +162,8 @@ public sealed class ConsoleSupportV4Tests
             Phase = "approval-pending"
         });
         var page = context.Render<SupportTicketDetailPage>(parameters => parameters.Add(component => component.TicketId, "ticket-9"));
-        page.WaitForAssertion(() => Assert.Equal(enabled ? "In progress" : "in-progress", page.FindAll(".support-phase-badge")[0].TextContent));
-        Assert.Contains(enabled ? "Approval pending" : "approval-pending", page.Markup);
+        page.WaitForAssertion(() => Assert.Equal("In progress", page.FindAll(".support-phase-badge")[0].TextContent));
+        Assert.Contains("Approval pending", page.Markup);
     }
 
     private static void Capture(string markup, ConsoleV4Options options, string kind) =>

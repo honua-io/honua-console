@@ -15,7 +15,7 @@ public sealed class ConsoleUtilityPagesV4Tests
         using var context = CreateContext(enabled);
         var page = context.Render<LocalSetupPage>();
         Assert.Equal("Start Honua with your local agent", page.Find("h1").TextContent);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Contains("Check Docker on this computer", page.Find("[data-local-agent-prompt]").TextContent);
         Assert.Equal("Copy request for my local agent", page.Find("[data-agent-handoff]").TextContent);
         Assert.Equal("/environments/new", page.Find("a[href$='/environments/new']").GetAttribute("href"));
@@ -29,8 +29,8 @@ public sealed class ConsoleUtilityPagesV4Tests
     {
         using var context = CreateContext(enabled);
         var page = context.Render<NotFoundPage>();
-        Assert.Equal(enabled ? "Page not found" : "Page Not Found", page.Find("h1").TextContent);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Equal("Page not found", page.Find("h1").TextContent);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Contains("couldn't find that page", page.Markup);
         Assert.Equal("/", page.Find("a").GetAttribute("href"));
         Assert.Equal("Return Home", page.Find("a").TextContent);

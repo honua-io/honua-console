@@ -4,23 +4,9 @@
 @inject IServiceProvider Services
 
 <section class="console-page console-support-page">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="@($"Ticket {TicketId}")">
-            <p class="console-muted">Track the diagnosis, access, and validation for this ticket.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Support</p>
-            <h1>Ticket @TicketId</h1>
-            <p>
-                This view polls honua-support for the live phase, the guided commands the diagnosis produced, and the
-                validation steps, so the support loop closes in-product without leaving the Console.
-            </p>
-        </div>
-    }
+    <ConsolePageHeading Title="@($"Ticket {TicketId}")">
+        <p class="console-muted">Track the diagnosis, access, and validation for this ticket.</p>
+    </ConsolePageHeading>
 
     @if (_ticket is null && !_loaded)
     {
@@ -124,8 +110,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     [Parameter]
     public string TicketId { get; set; } = string.Empty;
 
@@ -149,7 +133,7 @@
         _ => "info"
     };
 
-    private string? TicketLabel(string? value) => V4Enabled ? SupportTicketLabels.Display(value) : value;
+    private static string? TicketLabel(string? value) => SupportTicketLabels.Display(value);
 
     private string PhaseLabel =>
         string.IsNullOrWhiteSpace(_ticket?.CustomerStatus) ? _ticket?.Phase ?? "unknown" : _ticket!.CustomerStatus;

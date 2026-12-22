@@ -130,16 +130,15 @@ public sealed class ConsoleHomeInventoryRenderTests
     }
 
     [Fact]
-    public void LegacyHomeDoesNotReadInventory()
+    public void LegacyFlagStillShowsInventory()
     {
         using var context = HomeContext();
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = false });
         var source = new PublicationNavigationSource();
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
+        context.Services.AddSingleton<IConsoleFolderClient>(new FolderReads());
         var home = context.Render<ConsoleHomePage>();
-        home.WaitForAssertion(() => Assert.Equal("Welcome", home.Find("h1").TextContent.Trim()));
-        Assert.Empty(home.FindAll(".console-home-inventory"));
-        Assert.Equal(0, source.ServiceReads);
+        home.WaitForAssertion(() => Assert.Equal("500", home.Find(".console-home-inventory .console-metric-value").TextContent.Trim()));
         CatalogAdminPreview.Capture("home-inventory-legacy", home.Markup);
     }
 

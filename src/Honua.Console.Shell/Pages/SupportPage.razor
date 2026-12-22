@@ -7,24 +7,11 @@
 @inject NavigationManager Nav
 
 <section class="console-page console-support-page">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Contact support">
-            <p class="console-muted">
-                @SupportDescription
-            </p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Support</p>
-            <h1>Contact support</h1>
-            <p>
-                @SupportDescription
-            </p>
-        </div>
-    }
+    <ConsolePageHeading Title="Contact support">
+        <p class="console-muted">
+            @SupportDescription
+        </p>
+    </ConsolePageHeading>
 
     <p data-support-documentation>
         Most answers are in the <a href="@ConsoleDocumentation.Home" target="_blank" rel="noopener noreferrer">Honua documentation</a>.
@@ -37,11 +24,8 @@
     <SupportSelfServicePanel SeedQuery="@_symptoms" OnContextChanged="OnSelfServiceContextChanged" />
 
     <div class="console-page-body support-layout">
-        <article class="console-panel" aria-labelledby="@(V4Enabled ? "new-ticket-heading" : null)">
-            @if (V4Enabled)
-            {
-                <div class="console-panel-heading"><h2 id="new-ticket-heading">New ticket</h2></div>
-            }
+        <article class="console-panel" aria-labelledby="new-ticket-heading">
+            <div class="console-panel-heading"><h2 id="new-ticket-heading">New ticket</h2></div>
             <div class="studio-field-grid">
                 <label>
                     <span>Urgency</span>
@@ -113,7 +97,7 @@
         <aside class="console-panel support-context-panel" aria-label="Auto-attached context">
             <div class="console-panel-heading">
                 <h2>Auto-attached context</h2>
-                <p class="console-muted">@(V4Enabled ? "Included when you submit the ticket." : "Captured for you. Submitted with the ticket - no copy/paste required.")</p>
+                <p class="console-muted">Included when you submit the ticket.</p>
             </div>
 
             @if (_context is null)

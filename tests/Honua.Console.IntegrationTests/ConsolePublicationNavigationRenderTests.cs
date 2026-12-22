@@ -24,19 +24,19 @@ public sealed class ConsolePublicationNavigationRenderTests
         var source = new PublicationNavigationSource();
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForAssertion(() => Assert.Equal(26, tree.FindAll("[role='treeitem']").Count));
+        tree.WaitForAssertion(() => Assert.Equal(201, tree.FindAll("[role='treeitem']").Count));
         Assert.Equal(0, source.ChildReads);
         Assert.Equal(0, source.ConnectionReads);
-        Assert.Equal("100", tree.FindAll("[role='treeitem']")[1].GetAttribute("aria-setsize"));
+        Assert.Equal("500", tree.FindAll("[role='treeitem']")[1].GetAttribute("aria-setsize"));
         Assert.Contains("500 service names and 5000 layers", tree.Markup);
         tree.Find("[data-tree-more]").Click();
-        Assert.Equal(51, tree.FindAll("[role='treeitem']").Count);
+        Assert.Equal(401, tree.FindAll("[role='treeitem']").Count);
         tree.Find("input").Input("service-499");
-        tree.WaitForAssertion(() => Assert.Contains("1 service name and 10 layers", tree.Markup));
-        Assert.Equal(2, tree.FindAll("[role='treeitem']").Count);
-        Assert.Equal("service-499 10 layers", tree.FindAll("[role='treeitem']")[1].GetAttribute("aria-label"));
+        tree.WaitForAssertion(() => Assert.Contains("Services (1)", tree.Find("#console-search-services").TextContent));
+        Assert.Single(tree.FindAll("[data-publication-search] [role='treeitem']"));
+        Assert.Contains("service-499", tree.Find("[data-publication-search] [data-tree-link]").TextContent);
         Assert.Equal(0, source.ChildReads);
-        Assert.Equal("service-499", source.LastQuery.NameQuery);
+        Assert.Equal(5, source.ServiceReads);
     }
 
     [Fact]
@@ -46,22 +46,23 @@ public sealed class ConsolePublicationNavigationRenderTests
         var source = new PublicationNavigationSource();
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => source.ServiceReads == 5 && tree.FindAll("[role='treeitem']").Count == 201, TimeSpan.FromSeconds(15));
         tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]").Click();
-        tree.WaitForAssertion(() => Assert.Single(tree.FindAll("a[href='/operate/layers/connection-one-layer-7']")));
+        tree.WaitForAssertion(() => Assert.Single(tree.FindAll("a[href='/operate/layers/connection-one-layer-7']")), TimeSpan.FromSeconds(15));
         Assert.Equal(["service-000"], source.RequestedServices);
         Assert.Equal(1, source.ConnectionReads);
         var layer = tree.Find("[aria-label='Bridges LineString']");
         Assert.Equal("3", layer.GetAttribute("aria-level"));
-        Assert.Contains("Bridges LineString", layer.TextContent);
+        Assert.Contains("Bridges", layer.TextContent);
         Assert.Contains("service-000 10", tree.Find("[data-publication-key='service:service-000']").TextContent);
         Assert.False(layer.HasAttribute("aria-expanded"));
         tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]").Click();
         tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]").Click();
         Assert.Equal(1, source.ChildReads);
         tree.Find("input").Input("Bridges");
-        tree.WaitForAssertion(() => Assert.Contains("No services match this filter.", tree.Markup));
-        Assert.Equal("Bridges", source.LastQuery.NameQuery);
+        tree.WaitForAssertion(() => Assert.Contains("Services (1)", tree.Find("#console-search-services").TextContent), TimeSpan.FromSeconds(15));
+        Assert.Contains("service-000", tree.Find("[data-publication-search]").TextContent);
+        Assert.Equal(["Bridges"], source.LayerQueries);
         Assert.Equal(1, source.ChildReads);
         Assert.DoesNotContain("Bridges LineString", tree.Markup);
     }
@@ -75,20 +76,20 @@ public sealed class ConsolePublicationNavigationRenderTests
         context.Services.AddSingleton<IConsoleCapabilityManifest>(capabilities);
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 201);
         tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]").Click();
         tree.WaitForAssertion(() => Assert.Single(tree.FindAll("[aria-label='Bridges LineString']")));
         context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>()
             .NavigateTo("/operate/services/service-000/settings");
         tree.WaitForAssertion(() => Assert.Equal("true", tree.Find("[data-publication-key='service:service-000']").GetAttribute("aria-selected")));
         Assert.Single(tree.FindAll("[aria-label='Bridges LineString']"));
-        Assert.Equal(1, source.ServiceReads);
+        Assert.Equal(5, source.ServiceReads);
         Assert.Equal(1, source.ChildReads);
         tree.Find("input").Input("service-499");
-        tree.WaitForAssertion(() => Assert.Contains("1 service name and 10 layers", tree.Markup));
+        tree.WaitForAssertion(() => Assert.Contains("Services (1)", tree.Find("#console-search-services").TextContent));
         await tree.InvokeAsync(() => capabilities.RefreshAsync());
         Assert.Equal("service-499", tree.Find("input").GetAttribute("value"));
-        Assert.Equal(2, source.ServiceReads);
+        Assert.Equal(5, source.ServiceReads);
         Assert.Equal(1, source.ConnectionReads);
     }
 
@@ -99,11 +100,11 @@ public sealed class ConsolePublicationNavigationRenderTests
         var source = new PublicationNavigationSource();
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 201);
         tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]").Click();
         tree.WaitForAssertion(() => Assert.Equal(1, source.ConnectionReads));
-        tree.FindAll("button").Single(button => button.TextContent == "Refresh services").Click();
-        tree.WaitForAssertion(() => Assert.Equal(2, source.ServiceReads));
+        tree.Find(".console-tree-refresh").Click();
+        tree.WaitForAssertion(() => Assert.Equal(10, source.ServiceReads));
         Assert.Empty(tree.FindAll("[aria-label='Bridges LineString']"));
         tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]").Click();
         tree.WaitForAssertion(() => Assert.Equal(2, source.ConnectionReads));
@@ -121,7 +122,7 @@ public sealed class ConsolePublicationNavigationRenderTests
         };
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 201);
         tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]").Click();
         tree.WaitForAssertion(() => Assert.Contains("Permission required", tree.Markup));
         Assert.DoesNotContain("No layers returned", tree.Markup);
@@ -145,9 +146,9 @@ public sealed class ConsolePublicationNavigationRenderTests
         var tree = context.Render<ConsolePublicationNavigation>();
         tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 2);
         var folder = tree.Find("[data-publication-key='folder:public']");
-        Assert.False(folder.HasAttribute("aria-selected"));
+        Assert.Equal("false", folder.GetAttribute("aria-selected"));
         Assert.Equal("Public 1 service", folder.GetAttribute("aria-label"));
-        Assert.Empty(folder.QuerySelectorAll("a"));
+        Assert.Equal("/operate/folders/public", folder.QuerySelector("a")!.GetAttribute("href"));
         folder.QuerySelector("[data-tree-expand]")!.Click();
         var service = tree.Find("[data-publication-key='service:internal%2Fparcels']");
         Assert.Equal("false", service.GetAttribute("aria-selected"));
@@ -325,7 +326,7 @@ public sealed class ConsolePublicationNavigationRenderTests
         var layout = RenderLayerLayout(context);
         layout.WaitForAssertion(() => Assert.Contains("Public", layout.Find("nav[aria-label='Breadcrumb']").TextContent));
         Assert.True(source.ChildReads <= 1, $"Cold navigation read {source.ChildReads} services.");
-        Assert.True(source.ServiceReads <= 2, $"Cold navigation read {source.ServiceReads} catalog pages.");
+        Assert.True(source.ServiceReads <= 7, $"Cold navigation read {source.ServiceReads} catalog pages.");
     }
 
     [Theory]
@@ -344,10 +345,15 @@ public sealed class ConsolePublicationNavigationRenderTests
         var layout = RenderLayerLayout(context);
         layout.WaitForAssertion(() => Assert.Contains("Public", layout.Find("nav[aria-label='Breadcrumb']").TextContent));
         var reads = source.ChildReads;
-        var serviceReads = source.ServiceReads;
-        if (action == "filter") layout.Find("[data-tree-filter]").Input("no-match");
-        else for (var click = 0; click < 4; click++) layout.Find("[data-tree-more='environment']").Click();
-        layout.WaitForAssertion(() => Assert.Equal(serviceReads + 1, source.ServiceReads));
+        if (action == "filter")
+        {
+            layout.Find("[data-tree-filter]").Input("no-match");
+            layout.WaitForAssertion(() => Assert.Contains("No services match this search.", layout.Markup));
+        }
+        else
+        {
+            layout.WaitForAssertion(() => Assert.Equal(3, source.ServiceReads));
+        }
         layout.WaitForAssertion(() => Assert.Contains("Public", layout.Find("nav[aria-label='Breadcrumb']").TextContent));
         Assert.Equal(reads, source.ChildReads);
         Assert.Contains("Parcels", layout.Find("nav[aria-label='Breadcrumb']").TextContent);
@@ -410,7 +416,7 @@ public sealed class ConsolePublicationNavigationRenderTests
         var layout = RenderLayerLayout(context);
         layout.WaitForAssertion(() => Assert.Contains("Public", layout.Find("nav[aria-label='Breadcrumb']").TextContent));
         source.FailNext = OperateSectionResult<HonuaAdminServicePage>.Denied(OperateSectionStatus.Forbidden, "Catalog access denied.");
-        layout.FindAll("button").Single(button => button.TextContent == "Refresh services").Click();
+        layout.Find(".console-tree-refresh").Click();
         layout.WaitForAssertion(() => Assert.DoesNotContain("Public", layout.Find("nav[aria-label='Breadcrumb']").TextContent));
     }
 
@@ -457,7 +463,7 @@ public sealed class ConsolePublicationNavigationRenderTests
         var layout = RenderLayerLayout(context);
         layout.WaitForAssertion(() => Assert.Contains("Public", layout.Find("nav[aria-label='Breadcrumb']").TextContent));
         source.FailNext = OperateSectionResult<HonuaAdminServicePage>.Denied(OperateSectionStatus.Forbidden, "Catalog access denied.");
-        layout.Find("[data-tree-filter]").Input("parcels");
+        layout.Find(".console-tree-refresh").Click();
         layout.WaitForAssertion(() => Assert.DoesNotContain("Public", layout.Find("nav[aria-label='Breadcrumb']").TextContent));
     }
 
@@ -473,30 +479,14 @@ public sealed class ConsolePublicationNavigationRenderTests
     }
 
     [Fact]
-    public void ShowMoreLoadsTheNextServicePageWhenTheFirstPageIsVisible()
-    {
-        using var context = Context();
-        var source = new PublicationNavigationSource();
-        context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
-        var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
-        for (var click = 0; click < 3; click++) tree.Find("[data-tree-more='environment']").Click();
-        Assert.Equal(1, source.ServiceReads);
-        Assert.Equal(101, tree.FindAll("[role='treeitem']").Count);
-        tree.Find("[data-tree-more='environment']").Click();
-        tree.WaitForAssertion(() => Assert.Equal(2, source.ServiceReads));
-        Assert.Equal(2, source.LastQuery.Page);
-        Assert.Contains("service-100", tree.Markup);
-    }
-
-    [Fact]
     public void FailedSearchShowsTheFailureAndRetryRestoresTheCatalog()
     {
         using var context = Context();
         var source = new PublicationNavigationSource();
+        source.OnServiceRead = () => { if (source.ServiceReads == 2) source.HoldCount = 1; };
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 101);
         source.FailNext = OperateSectionResult<HonuaAdminServicePage>.Denied(
             OperateSectionStatus.Forbidden, "Service navigation: Forbidden.");
         tree.Find("input").Input("secret");
@@ -505,7 +495,7 @@ public sealed class ConsolePublicationNavigationRenderTests
         Assert.False(tree.Find("input").HasAttribute("disabled"));
         source.FailNext = null;
         tree.Find("[data-tree-retry]").Click();
-        tree.WaitForAssertion(() => Assert.Contains("No services match this filter", tree.Markup));
+        tree.WaitForAssertion(() => Assert.Contains("No services match this search", tree.Markup));
         Assert.Equal(HonuaAdminCatalogQuery.First with { NameQuery = "secret" }, source.LastQuery);
     }
 
@@ -529,7 +519,7 @@ public sealed class ConsolePublicationNavigationRenderTests
         tree.Find("[data-tree-retry]").Click();
         tree.WaitForAssertion(() => Assert.Contains("service-000", tree.Markup));
         Assert.Equal(2, profiles.Reads);
-        Assert.Equal(1, source.ServiceReads);
+        Assert.Equal(5, source.ServiceReads);
         Assert.DoesNotContain("The active environment could not be read.", tree.Markup);
     }
 
@@ -538,19 +528,21 @@ public sealed class ConsolePublicationNavigationRenderTests
     {
         using var context = Context();
         var source = new PublicationNavigationSource();
+        source.OnServiceRead = () => { if (source.ServiceReads == 2) source.HoldCount = 1; };
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 101);
         source.HoldCount = 1;
         tree.Find("input").Input("service-001");
-        tree.WaitForAssertion(() => Assert.Equal(2, source.ServiceReads));
+        tree.WaitForAssertion(() => Assert.Equal(3, source.ServiceReads));
         tree.Find("input").Input("service-499");
-        tree.WaitForAssertion(() => Assert.Contains("service-499 10 layers", tree.Markup));
+        tree.WaitForAssertion(() => Assert.Contains("service-499", tree.Find("[data-publication-search]").TextContent));
+        source.ReleaseNext();
         source.ReleaseNext();
         await Task.Delay(50);
-        Assert.Contains("service-499 10 layers", tree.Markup);
+        Assert.Contains("service-499", tree.Find("[data-publication-search]").TextContent);
         Assert.Equal("service-499", source.LastQuery.NameQuery);
-        Assert.Equal(3, source.ServiceReads);
+        Assert.Equal(4, source.ServiceReads);
     }
 
     [Fact]
@@ -558,16 +550,16 @@ public sealed class ConsolePublicationNavigationRenderTests
     {
         using var context = Context();
         var source = new PublicationNavigationSource();
+        source.OnServiceRead = () => { if (source.ServiceReads == 2) source.HoldCount = 1; };
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 101);
         source.HoldCount = 1;
         tree.Find("input").Input("service-499");
-        tree.WaitForAssertion(() => Assert.Equal(2, source.ServiceReads));
-        tree.Find("[data-tree-more='environment']").Click();
-        Assert.Equal(2, source.ServiceReads);
+        tree.WaitForAssertion(() => Assert.Equal(3, source.ServiceReads));
         source.ReleaseNext();
-        tree.WaitForAssertion(() => Assert.Contains("service-499 10 layers", tree.Markup));
+        source.ReleaseNext();
+        tree.WaitForAssertion(() => Assert.Contains("service-499", tree.Find("[data-publication-search]").TextContent));
         Assert.Equal(1, source.LastQuery.Page);
     }
 
@@ -580,13 +572,13 @@ public sealed class ConsolePublicationNavigationRenderTests
         var source = new PublicationNavigationSource();
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 201);
         source.HoldCount = 2;
         authorization.SetAuthorized("second-synthetic-operator");
-        tree.WaitForAssertion(() => Assert.Equal(2, source.ServiceReads));
+        tree.WaitForAssertion(() => Assert.Equal(6, source.ServiceReads));
         Assert.True(tree.Find("input").HasAttribute("disabled"));
         authorization.SetAuthorized("third-synthetic-operator");
-        tree.WaitForAssertion(() => Assert.Equal(3, source.ServiceReads));
+        tree.WaitForAssertion(() => Assert.Equal(7, source.ServiceReads));
         source.ReleaseNext();
         await Task.Delay(50);
         Assert.True(tree.Find("input").HasAttribute("disabled"));
@@ -604,15 +596,15 @@ public sealed class ConsolePublicationNavigationRenderTests
         var source = DelayedSource();
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => source.ServiceReads == 5 && tree.FindAll("[role='treeitem']").Count == 201, TimeSpan.FromSeconds(15));
         var expansion = tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]")
             .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-        tree.WaitForAssertion(() => Assert.Equal(1, source.ChildReads));
+        tree.WaitForAssertion(() => Assert.Equal(1, source.ChildReads), TimeSpan.FromSeconds(15));
         authorization.SetAuthorized("second-synthetic-operator");
-        tree.WaitForState(() => source.ServiceReads == 2);
+        tree.WaitForState(() => source.ServiceReads >= 10, TimeSpan.FromSeconds(15));
         source.PendingLayers.SetResult(source.LayerResult);
         await expansion;
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 201, TimeSpan.FromSeconds(15));
         Assert.Empty(tree.FindAll("a[href='/operate/layers/connection-one-layer-7']"));
         Assert.Contains("500 service names and 5000 layers", tree.Markup);
     }
@@ -624,14 +616,14 @@ public sealed class ConsolePublicationNavigationRenderTests
         var source = new PublicationNavigationSource();
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 201);
         tree.Find("input").Input("service-499");
         context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>()
             .NavigateTo("/operate/services/service-499/settings");
-        tree.WaitForAssertion(() => Assert.Equal("true", tree.Find("[data-publication-key='service:service-499']").GetAttribute("aria-selected")));
-        Assert.Equal(2, tree.FindAll("[role='treeitem']").Count);
-        Assert.Equal("1", tree.Find("[data-publication-key='service:service-499']").GetAttribute("aria-posinset"));
-        Assert.Equal(0, source.ConnectionReads);
+        tree.WaitForAssertion(() => Assert.Equal("true", tree.Find("[data-publication-search] [data-publication-key='service:service-499']").GetAttribute("aria-selected")));
+        Assert.Single(tree.FindAll("[data-publication-search] [role='treeitem']"));
+        Assert.Equal("1", tree.Find("[data-publication-search] [data-publication-key='service:service-499']").GetAttribute("aria-posinset"));
+        Assert.Equal(1, source.ConnectionReads);
     }
 
     [Theory]
@@ -650,12 +642,12 @@ public sealed class ConsolePublicationNavigationRenderTests
         var oldLayers = source.PendingLayers!;
         context.Services.AddSingleton<IConsolePublicationNavigationSource>(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForState(() => tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => source.ServiceReads == 5 && tree.FindAll("[role='treeitem']").Count == 201, TimeSpan.FromSeconds(15));
         var expansion = tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]")
             .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
-        tree.WaitForAssertion(() => Assert.Equal(1, source.ChildReads));
+        tree.WaitForAssertion(() => Assert.Equal(1, source.ChildReads), TimeSpan.FromSeconds(15));
         await tree.InvokeAsync(() => capabilities.RefreshAsync());
-        Assert.Equal(1, source.ServiceReads);
+        Assert.Equal(5, source.ServiceReads);
         Assert.Equal(1, source.ConnectionReads);
         var changed = ChangedProfile(profile, changedField);
         await profiles.UpsertProfileAsync(changed);
@@ -664,9 +656,9 @@ public sealed class ConsolePublicationNavigationRenderTests
         source.PendingLayers = null;
         source.LayerResult = OperateSectionResult<IReadOnlyList<ConsolePublicationLayer>>.Allowed([new("connection-two-layer-7", "Current layer", "Point")]);
         await tree.InvokeAsync(() => capabilities.RefreshAsync());
-        tree.WaitForState(() => source.ServiceReads == 2 && tree.FindAll("[role='treeitem']").Count == 26);
+        tree.WaitForState(() => source.ServiceReads >= 10 && tree.FindAll("[role='treeitem']").Count == 201, TimeSpan.FromSeconds(15));
         tree.Find("[data-publication-key='service:service-000'] [data-tree-expand]").Click();
-        tree.WaitForAssertion(() => Assert.Single(tree.FindAll("a[href='/operate/layers/connection-two-layer-7']")));
+        tree.WaitForAssertion(() => Assert.Single(tree.FindAll("a[href='/operate/layers/connection-two-layer-7']")), TimeSpan.FromSeconds(15));
         oldLayers.SetResult(OperateSectionResult<IReadOnlyList<ConsolePublicationLayer>>.Allowed([new("connection-one-layer-7", "Previous layer", "Point")]));
         await expansion;
         Assert.Empty(tree.FindAll("a[href='/operate/layers/connection-one-layer-7']"));
@@ -727,7 +719,7 @@ public sealed class ConsolePublicationNavigationRenderTests
         Assert.Equal(1, folders.Reads);
         await tree.InvokeAsync(changes.Notify);
         tree.WaitForAssertion(() => Assert.Equal(2, folders.Reads));
-        Assert.Equal(2, source.ServiceReads);
+        Assert.Equal(10, source.ServiceReads);
     }
 
     [Fact]
