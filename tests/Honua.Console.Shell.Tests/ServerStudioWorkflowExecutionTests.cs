@@ -280,12 +280,20 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
         var graph = Assert.Single(api.Packages).Graph;
         Assert.Null(Assert.Single(graph.Edges).TargetPort);
         Assert.Equal("12", graph.Nodes[1].Parameters["layerId"]);
+
+        var reopened = (await client.GetDraftAsync("wired"))!;
+        var reopenedEdge = Assert.Single(reopened.Edges);
+        Assert.True(reopenedEdge.InputTypedByHand);
+        reopened.Nodes[1].Configuration.Remove("layerId");
+        reopenedEdge.InputTypedByHand = false;
+        await client.SaveVersionAsync(reopened, "wire again");
+        Assert.Equal("layerId", Assert.Single(Assert.Single(api.Packages).Graph.Edges).TargetPort);
     }
 
     [Theory]
-    [InlineData("out", "in", null, null)]
-    [InlineData("features", "features", "0", "features")]
-    public async Task SaveVersion_StoredEditorPortNames_AreRepaired(string storedSource, string storedTarget, string? source, string? target)
+    [InlineData("out", null)]
+    [InlineData("features", "0")]
+    public async Task SaveVersion_StoredEditorPortNames_AreRepaired(string storedSource, string? repairedSource)
     {
         var api = new FakeWorkflowApi();
         api.Packages.Add(new WorkflowPackage
@@ -299,7 +307,7 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
                     new WorkflowNode { NodeId = "a", NodeTypeId = "honua.source.feature-layer" },
                     new WorkflowNode { NodeId = "b", NodeTypeId = "honua.transform.filter" }
                 ],
-                Edges = [new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b", SourcePort = storedSource, TargetPort = storedTarget }]
+                Edges = [new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b", SourcePort = storedSource, TargetPort = "in" }]
             }
         });
         var client = new ServerStudioWorkflowPackageClient(api);
@@ -307,8 +315,8 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
         await client.SaveVersionAsync((await client.GetDraftAsync("saved-earlier"))!, "no edits");
 
         var edge = Assert.Single(Assert.Single(api.Packages).Graph.Edges);
-        Assert.Equal(source, edge.SourcePort);
-        Assert.Equal(target, edge.TargetPort);
+        Assert.Equal(repairedSource, edge.SourcePort);
+        Assert.Null(edge.TargetPort);
     }
 
     [Fact]

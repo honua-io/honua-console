@@ -102,21 +102,33 @@ public sealed class ConnectionsOverhaulTests
     }
 
     [Theory]
-    [InlineData("new-db.internal", 5432, true)]
-    [InlineData("db.internal", 6432, true)]
-    [InlineData("db.internal", 5432, false)]
-    public async Task ConnectionOperation_SaysTheSecretMustMatchAMovedEndpoint(string host, int port, bool warns)
+    [InlineData("new-db.internal", 5432)]
+    [InlineData("db.internal", 6432)]
+    public async Task ConnectionOperation_SaysTheSecretMustChangeWithAMovedEndpoint(string host, int port)
     {
-        var handler = new ScriptedConnectionHandler(MauiConnectionId, credentialReference: "env:MAUI_DB");
-        using var client = CreateClient(handler);
-        var operation = new HonuaServerConsoleConnectionCreateOperation(client);
+        var detail = await SavedDetailForSecretReferenceConnection(host, port);
 
-        var updated = await operation.UpdateAsync(
+        Assert.Contains("in the secret too", detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ConnectionOperation_LeavesTheSecretOutWhenTheEndpointStays()
+    {
+        var detail = await SavedDetailForSecretReferenceConnection("db.internal", 5432);
+
+        Assert.Equal("Connection settings saved.", detail);
+    }
+
+    private static async Task<string?> SavedDetailForSecretReferenceConnection(string host, int port)
+    {
+        using var client = CreateClient(new ScriptedConnectionHandler(MauiConnectionId, credentialReference: "env:MAUI_DB"));
+
+        var updated = await new HonuaServerConsoleConnectionCreateOperation(client).UpdateAsync(
             MauiConnectionId.ToString("D"),
             new ConsoleConnectionUpdateCommand { Host = host, Port = port });
 
         Assert.True(updated.Succeeded);
-        Assert.Equal(warns, updated.Detail!.Contains("in the secret too", StringComparison.Ordinal));
+        return updated.Detail;
     }
 
     [Fact]

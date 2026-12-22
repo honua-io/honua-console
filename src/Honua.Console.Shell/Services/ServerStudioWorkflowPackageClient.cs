@@ -532,7 +532,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         var nodes = (package.Graph?.Nodes ?? [])
             .Select((node, index) => ToNode(node, index, definitionsByType))
             .ToList();
-        var edges = (package.Graph?.Edges ?? []).Select(ToEdge).ToList();
+        var edges = RestoreReplacedWires(package.Graph?.Edges ?? [], authoringState.ReplacedWires, nodes);
 
         if (authoringState.RetryPolicy is { } legacyRetry && (package.Graph?.Nodes ?? []).All(node => node.RetryPolicy is null))
         {
@@ -608,6 +608,30 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             ForEach = node.ForEach,
             Configuration = WithoutPaletteMarkers(parameters)
         };
+    }
+
+    // A wire replaced by a typed value is stored as ordering only. Naming its input again lets the user clear
+    // the value and return to the earlier step's result.
+    private static List<StudioWorkflowEdge> RestoreReplacedWires(
+        IReadOnlyList<WorkflowEdge> storedEdges,
+        IReadOnlyList<ReplacedWire>? replacedWires,
+        IReadOnlyList<StudioWorkflowNode> nodes)
+    {
+        var edges = storedEdges.Select(ToEdge).ToList();
+        foreach (var wire in replacedWires ?? [])
+        {
+            var isTyped = nodes.Any(node => node.Id == wire.ToNodeId && node.Configuration.ContainsKey(wire.Input));
+            var index = edges.FindIndex(edge => edge.FromNodeId == wire.FromNodeId
+                && edge.ToNodeId == wire.ToNodeId
+                && edge.ServerEdge is { Kind: WorkflowEdgeKind.Data, TargetPort: null });
+            if (isTyped && index >= 0)
+            {
+                edges[index] = ToEdge(edges[index].ServerEdge! with { TargetPort = wire.Input });
+                edges[index].InputTypedByHand = true;
+            }
+        }
+
+        return edges;
     }
 
     private static StudioWorkflowEdge ToEdge(WorkflowEdge edge)
@@ -899,7 +923,11 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             PublicationIntent = draft.PublicationIntent,
             OutputSchemas = draft.OutputSchemas,
             ScheduleMode = draft.Schedule.Mode,
-            WorkerProfile = draft.WorkerProfile
+            WorkerProfile = draft.WorkerProfile,
+            ReplacedWires = draft.Edges
+                .Where(edge => edge.InputTypedByHand)
+                .Select(edge => new ReplacedWire(edge.FromNodeId, edge.ToNodeId, edge.ToPort.Trim()))
+                .ToList()
         };
 
         return JsonSerializer.Serialize(state, EditorStateOptions);
@@ -978,5 +1006,8 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         public List<StudioWorkflowOutputSchema> OutputSchemas { get; set; } = [];
         public string ScheduleMode { get; set; } = "manual";
         public StudioWorkflowWorkerProfile WorkerProfile { get; set; } = new();
+        public List<ReplacedWire> ReplacedWires { get; set; } = [];
     }
+
+    private sealed record ReplacedWire(string FromNodeId, string ToNodeId, string Input);
 }
