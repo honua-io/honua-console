@@ -16,7 +16,7 @@ const assets = path.resolve("artifacts/honua-console-web/wwwroot/console");
 const navigationPreviews = ["navigation-v4-true", "navigation-v4-false"];
 const operatePreviews = ["operate-shared-v4-true", "operate-shared-v4-false"];
 const v4Previews = ["home-v4-true", "home-v4-false", ...navigationPreviews, ...operatePreviews];
-const sharedPreviews = ["navigation", "home", "service", "state-info", "state-warning", "state-danger", "state-unsupported", "service-success", "service-danger", "share-warning"];
+const sharedPreviews = ["navigation", "home", "state-info", "state-warning", "state-danger", "state-unsupported", "share-warning"];
 const pages = new Map(await Promise.all(["list", "overview", "settings", "templates", "template-editor", "template-dirty", "template-confirmation", "listing", "listing-dirty", "categories", "categories-dirty", ...metadataPreviews, ...sharedPreviews, ...v4Previews].map(async name => [name, await fs.readFile(path.join(previews, `${name}.html`), "utf8")])));
 
 const server = await startPresentationFixtureServer({
