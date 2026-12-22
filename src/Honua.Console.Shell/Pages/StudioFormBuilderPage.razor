@@ -4,7 +4,7 @@
 @using Honua.Console.Shell.Validation
 
 <UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have unsaved form changes. Leave this page and discard them?" />
-<ConsoleConfirmDialog @key="_viewGeneration" @ref="_discardConfirm" />
+<DiscardChangesPrompt @key="_viewGeneration" @ref="_discardPrompt" IsDirty="_dirty.IsDirty" Subject="form" />
 
 <section class="console-page studio-form-builder @(_editor is not null ? "sfb-editor-mode" : "sfb-list-mode")">
     <ConsoleAgentContext Context="@AgentContext" />

@@ -22,6 +22,12 @@ public static class ConsoleTimestampFormatter
     public static string FormatTime(DateTime value, TimeZoneInfo? timeZone = null) =>
         Format(ToUtcOffset(value), "HH:mm:ss", timeZone);
 
+    // The Unix epoch marks a date the server did not state.
+    public static string FormatKnownDate(DateTimeOffset value) =>
+        value > DateTimeOffset.UnixEpoch
+            ? value.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture)
+            : "—";
+
     public static string LocalTimeZoneLabel(DateTimeOffset reference, TimeZoneInfo? timeZone = null)
     {
         var tz = timeZone ?? TimeZoneInfo.Local;

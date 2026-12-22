@@ -28,7 +28,10 @@ public sealed record StudioReportPublicationView(
     string? PreviousVersionId,
     string? RollbackTargetVersionId,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<StudioReportPublicationVersionView> Versions);
+    IReadOnlyList<StudioReportPublicationVersionView> Versions)
+{
+    public string Etag { get; init; } = string.Empty;
+}
 
 public sealed record StudioReportPublicationVersionView(
     string VersionId,
@@ -46,6 +49,12 @@ public sealed record StudioReportPublicationLoad(
 {
     public bool HasPublication => Publication is not null;
 }
+
+// Editor is null when the publication itself could not be read.
+public sealed record StudioReportEditorLoad(
+    StudioReportEditorState? Editor,
+    StudioReportPublicationView? Publication,
+    IReadOnlyList<StudioReportCapabilityState> CapabilityStates);
 
 public static class StudioReportPublicationMapper
 {
@@ -88,6 +97,9 @@ public static class StudioReportPublicationMapper
             PreviousVersionId: route.PreviousVersionId,
             RollbackTargetVersionId: route.RollbackTargetVersionId,
             UpdatedAt: route.UpdatedAt,
-            Versions: versions);
+            Versions: versions)
+        {
+            Etag = route.Etag ?? string.Empty
+        };
     }
 }

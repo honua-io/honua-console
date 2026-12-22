@@ -54,6 +54,24 @@ public sealed partial class StudioWorkflowEditorPageTests
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-workflow-schedule-disabled]")), TimeSpan.FromSeconds(5));
     }
 
+    [Theory]
+    [InlineData("select[aria-label='Parameter type']", "number")]
+    [InlineData(".workflow-table-row input[type='checkbox']", true)]
+    [InlineData("select:has(option[value='scheduled-job'])", "scheduled-job")]
+    [InlineData(".workflow-form-grid-compact input[type='checkbox']", true)]
+    public void EveryContractSettingMarksTheWorkflowUnsaved(string selector, object value)
+    {
+        var client = new RecordingWorkflowPackageClient();
+        client.Draft.Parameters.Add(new StudioWorkflowParameter { Name = "region", Type = "string" });
+        using var ctx = new Bunit.BunitContext();
+        var page = RenderEditor(ctx, client);
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(selector)), TimeSpan.FromSeconds(5));
+
+        page.Find(selector).Change(value);
+
+        Assert.True(page.FindComponent<UnsavedChangesGuard>().Instance.IsDirty);
+    }
+
     private static IRenderedComponent<StudioWorkflowEditorPage> RenderEditor(BunitContext ctx, RecordingWorkflowPackageClient client)
     {
         ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);

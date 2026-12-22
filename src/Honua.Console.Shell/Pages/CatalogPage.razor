@@ -1,4 +1,6 @@
 @page "/catalog"
+@using System.Globalization
+@implements IDisposable
 @inject IConsoleCatalogClient Catalog
 @inject IConsoleCatalogReadContextResolver ReadContexts
 @inject IOperateTransitionDataSource OperateData
@@ -18,7 +20,7 @@
         <form class="console-filter-bar console-filter-bar-quiet" method="get" action="@Navigation.ToConsoleHref("/catalog")" @onsubmit="ApplyFiltersAsync" @onsubmit:preventDefault="true" data-catalog-filter-form>
             <label>
                 <span>Search</span>
-                <input name="q" value="@_queryInput" @oninput="OnQueryInputAsync" placeholder="Search title, summary, or tag" data-catalog-filter="q" />
+                <input name="q" value="@_queryInput" @oninput="OnQueryInputAsync" placeholder="Search name, title, or summary" data-catalog-filter="q" />
             </label>
             <label>
                 <span>Type</span>
@@ -79,13 +81,16 @@
         @if (_result is null || _result.Succeeded)
         {
             <div class="console-summary" role="status">
-                <ConsoleMetricTile Label="Items shown" Value="@(_result is { Succeeded: true } ? _result.Items.Count : (long?)null)" />
+                <ConsoleMetricTile Label="@(_result is { HasMoreItems: true } ? "Items found so far" : "Items found")" Value="@(_result is { Succeeded: true } ? _result.Items.Count : (long?)null)" />
             </div>
 
             <nav class="console-type-strip" aria-label="Catalog content types">
                 <a class="@TypeStripClass(string.Empty)" href="@Navigation.ToConsoleLinkHref(BuildTypeHref(string.Empty))" @onclick="() => SelectTypeAsync(string.Empty)" @onclick:preventDefault="true">
                     <span>All</span>
-                    <small>@(_result?.Items.Count ?? 0)</small>
+                    @if (TypeCount(string.Empty) is { } total)
+                    {
+                        <small>@total</small>
+                    }
                 </a>
                 @foreach (var type in CatalogContentTypes.All)
                 {
@@ -93,10 +98,18 @@
                     <a class="@TypeStripClass(key)" href="@Navigation.ToConsoleLinkHref(BuildTypeHref(key))" @onclick="() => SelectTypeAsync(key)" @onclick:preventDefault="true" title="@type.Description">
                         <span class="console-type-glyph" aria-hidden="true">@type.Glyph</span>
                         <span>@type.Label</span>
-                        <small>@TypeCount(key)</small>
+                        @if (TypeCount(key) is { } count)
+                        {
+                            <small>@count</small>
+                        }
                     </a>
                 }
             </nav>
+
+            @if (_result is { HasMoreItems: true })
+            {
+                <p class="console-warning" role="note" data-catalog-truncated>@TruncationMessage(_result)</p>
+            }
         }
     }
 
@@ -118,7 +131,7 @@
     }
     else if (_result.Items.Count == 0)
     {
-        @if (string.Equals(_search.Type, "map", StringComparison.OrdinalIgnoreCase))
+        @if (string.Equals(_search.Type, "map", StringComparison.OrdinalIgnoreCase) && !_result.HasMoreItems)
         {
             <section class="console-state console-state-empty" aria-live="polite" data-catalog-maps-empty>
                 <p class="console-kicker">Maps</p>
@@ -138,7 +151,7 @@
             <section class="console-state console-state-empty" aria-live="polite" data-catalog-filtered-empty>
                 <p class="console-kicker">No matches</p>
                 <h2>No content matched</h2>
-                <p>No catalog items matched the active filters.</p>
+                <p>@(_result.HasMoreItems ? "None of the items that were read matched the active filters." : "No catalog items matched the active filters.")</p>
                 <div class="console-action-row">
                     <button type="button" class="console-button console-button-secondary" @onclick="ClearAllFiltersAsync">Clear filters</button>
                 </div>
@@ -185,7 +198,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var item in _result.Items)
+                    @foreach (var item in PageItems(_result))
                     {
                         <tr>
                             <th scope="row">
@@ -213,7 +226,7 @@
                                 }
                             </td>
                             <td>@item.Owner</td>
-                            <td>@item.Modified.ToLocalTime().ToString("MMM d, yyyy")</td>
+                            <td data-catalog-modified>@ConsoleTimestampFormatter.FormatKnownDate(item.Modified)</td>
                             <td>
                                 <div class="console-action-row">
                                     @foreach (var action in ConsoleCatalogActionPolicy.Resolve(item, isAuthenticated: true))
@@ -227,6 +240,7 @@
                 </tbody>
             </table>
         </ConsoleTableRegion>
+        <ConsoleListPager Label="Catalog pages" Page="_page" PageSize="PageSize" Total="_result.Items.Count" PageChanged="page => _page = page" />
     }
     </section>
 </section>
@@ -246,6 +260,10 @@
     private bool _requiresAuthentication;
     private int? _liveResourceCount;
     private long _searchGeneration;
+    private CancellationTokenSource _supersededSearch = new();
+    private int _page = 1;
+
+    private const int PageSize = 25;
 
     private sealed record ActiveFilterPill(string Key, string Label);
 
@@ -282,6 +300,12 @@
         }
 
         await ExecuteSearchAsync(context);
+    }
+
+    public void Dispose()
+    {
+        _searchGeneration++;
+        _supersededSearch.Cancel();
     }
 
     private void SyncInputsFromSearch()
@@ -387,9 +411,21 @@
     private async Task ExecuteSearchAsync(CatalogReadContext context)
     {
         var generation = ++_searchGeneration;
-        var result = await Catalog.SearchAsync(_search.ToListRequest(), context);
+        _supersededSearch.Cancel();
+        _supersededSearch = new CancellationTokenSource();
+        CatalogSearchResult result;
+        try
+        {
+            result = await Catalog.SearchAsync(_search.ToListRequest(), context, _supersededSearch.Token);
+        }
+        catch (OperationCanceledException) when (generation != _searchGeneration)
+        {
+            return;
+        }
+
         if (generation != _searchGeneration) return;
         _result = result;
+        _page = 1;
         _liveResourceCount = null;
 
         // Only the genuine, unfiltered empty state bridges to the server's live resource count. A failed
@@ -440,8 +476,25 @@
             ? "active"
             : string.Empty;
 
-    private int TypeCount(string type) =>
-        _result?.TypeCounts.GetValueOrDefault(type) ?? 0;
+    // A type filter leaves the other types unread, so their counts are unknown and not zero.
+    private string? TypeCount(string type)
+    {
+        if (_result is not { Succeeded: true } result
+            || (!string.IsNullOrWhiteSpace(result.Request.Type) && result.Request.Type != type))
+        {
+            return null;
+        }
+
+        var count = string.IsNullOrEmpty(type) ? result.Items.Count : result.TypeCounts.GetValueOrDefault(type);
+        return result.HasMoreItems ? $"{count}+" : count.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private IEnumerable<ConsoleContentSummary> PageItems(CatalogSearchResult result) =>
+        result.Items.Skip((_page - 1) * PageSize).Take(PageSize);
+
+    private static string TruncationMessage(CatalogSearchResult result) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"Only the first {result.ItemsRead:N0} of {result.ServerTotal:N0} items were read, so items may be missing here. Narrow the search, type, owner, or visibility to see the rest.");
 
     private string CatalogErrorMessage() =>
         string.IsNullOrWhiteSpace(_result?.FailureMessage)

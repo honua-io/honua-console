@@ -170,6 +170,9 @@ public sealed class OperateAccessPageRenderTests
             AuditLoad = new RbacAuditLoad([
                 new RbacAuditEntryView(1, "2026-11-16T22:00:00Z", "fixture-operator", "role.created", "synthetic-role", "success")
             ], [])
+            {
+                HasMoreEntries = true
+            }
         };
         var page = RenderRoles(data, new ConsoleV4Options { Enabled = enabled });
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-rbac-audit]")));
@@ -182,6 +185,7 @@ public sealed class OperateAccessPageRenderTests
             Assert.Equal("Role change audit", region.GetAttribute("aria-label"));
             Assert.Equal("0", region.GetAttribute("tabindex"));
             Assert.Contains("console-table-wrap", region.ClassList);
+            Assert.Contains("server has more", page.Find("[data-rbac-audit-partial]").TextContent, StringComparison.Ordinal);
             Assert.Contains("fixture-operator", region.QuerySelector("[data-rbac-audit-table]")!.TextContent, StringComparison.Ordinal);
         });
     }

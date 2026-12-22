@@ -84,7 +84,7 @@ public sealed class CatalogBrowseV4Tests
         var result = await new InMemoryConsoleCatalogClient().SearchAsync(new CatalogListRequest(), CatalogReadContext.Authenticated);
         await page.InvokeAsync(() => pending.SetResult(result));
         page.WaitForAssertion(() => Assert.Contains(result.Items.Count.ToString(), page.Find("[role='status']").TextContent));
-        Assert.Contains("Items shown", page.Find("[role='status']").TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Items found", page.Find("[role='status']").TextContent, StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class PendingSearchClient(Task<CatalogSearchResult> search) : IConsoleCatalogClient

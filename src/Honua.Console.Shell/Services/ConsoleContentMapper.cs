@@ -12,8 +12,7 @@ internal static class ConsoleContentMapper
             ItemType = ToServerItemType(request.Type),
             Visibility = ToServerVisibility(request.Sharing),
             Owner = NullIfBlank(request.Owner),
-            SearchTerm = NullIfBlank(request.Query),
-            Cursor = NullIfBlank(request.Cursor)
+            SearchTerm = NullIfBlank(request.Query)
         };
     }
 
@@ -82,7 +81,7 @@ internal static class ConsoleContentMapper
             Owner = item.OwnerId ?? string.Empty,
             Tags = item.Tags ?? [],
             Formats = ItemTypeFormats(item.ItemType),
-            Modified = item.UpdatedAt ?? item.CreatedAt ?? DateTimeOffset.UtcNow,
+            Modified = item.UpdatedAt ?? item.CreatedAt ?? DateTimeOffset.UnixEpoch,
             Access = ToAccess(item),
             ResolvedRole = ResolveRole(actions),
             ViewerSupport = new ConsoleViewerSupport
@@ -285,8 +284,7 @@ internal static class ConsoleContentMapper
             CatalogSharingTiers.Organization => HonuaConsoleVisibilities.Organization,
             CatalogSharingTiers.Group => HonuaConsoleVisibilities.Team,
             CatalogSharingTiers.Private => HonuaConsoleVisibilities.Personal,
-            // public-link is a Share-facet tier with no direct visibility scope; do not constrain the
-            // server list by it.
+            // A public link is a share grant, not a visibility the server list can filter by.
             _ => null
         };
     }

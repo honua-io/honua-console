@@ -220,14 +220,14 @@
                             {
                                 <div class="workflow-table-row">
                                     <input disabled="@_busy" class="console-input" aria-label="Parameter name" @bind="parameter.Name" @bind:event="oninput" @bind:after="OnEdit" />
-                                    <select disabled="@_busy" class="console-input" aria-label="Parameter type" @bind="parameter.Type">
+                                    <select disabled="@_busy" class="console-input" aria-label="Parameter type" @bind="parameter.Type" @bind:after="OnEdit">
                                         @foreach (var type in ParameterTypes)
                                         {
                                             <option value="@type">@type</option>
                                         }
                                     </select>
                                     <label class="workflow-checkbox">
-                                        <input disabled="@_busy" type="checkbox" @bind="parameter.Required" />
+                                        <input disabled="@_busy" type="checkbox" @bind="parameter.Required" @bind:after="OnEdit" />
                                         <span>Required</span>
                                     </label>
                                     <input disabled="@_busy" class="console-input" aria-label="Parameter default value" @bind="parameter.DefaultValue" @bind:event="oninput" @bind:after="OnEdit" />
@@ -350,7 +350,7 @@
                     <div class="workflow-form-grid workflow-form-grid-compact">
                         <label>
                             <span>Mode</span>
-                            <select disabled="@_busy" class="console-input" @bind="_draft.PublicationIntent.Mode">
+                            <select disabled="@_busy" class="console-input" @bind="_draft.PublicationIntent.Mode" @bind:after="OnEdit">
                                 <option value="@StudioWorkflowContractValues.PublicationModeBatchWorkflow">Batch workflow</option>
                                 <option value="@StudioWorkflowContractValues.PublicationModeScheduledJob">Scheduled job</option>
                                 <option value="@StudioWorkflowContractValues.PublicationModeProcessEndpoint">Process endpoint</option>
@@ -362,7 +362,7 @@
                             <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.RouteSlug" State="_validation" />
                         </label>
                         <label class="workflow-checkbox">
-                            <input disabled="@_busy" type="checkbox" @bind="_draft.PublicationIntent.ExposeInvocationEndpoint" />
+                            <input disabled="@_busy" type="checkbox" @bind="_draft.PublicationIntent.ExposeInvocationEndpoint" @bind:after="OnEdit" />
                             <span>Expose invocation endpoint</span>
                         </label>
                     </div>

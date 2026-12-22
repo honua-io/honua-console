@@ -155,7 +155,7 @@ public sealed partial class HttpAdminAccessClient
         var pairs = new List<string>();
         if (!string.IsNullOrWhiteSpace(query.Source)) pairs.Add($"source={Uri.EscapeDataString(query.Source.Trim())}");
         if (!string.IsNullOrWhiteSpace(query.Role)) pairs.Add($"role={Uri.EscapeDataString(query.Role.Trim())}");
-        if (query.IsActive.HasValue) pairs.Add($"isActive={(query.IsActive.Value ? "true" : "false")}");
+        if (query.IsActive.HasValue) pairs.Add($"active={(query.IsActive.Value ? "true" : "false")}");
 
         return pairs.Count == 0
             ? "/api/v1/admin/users"

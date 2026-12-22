@@ -49,7 +49,7 @@ public partial class StudioFormBuilderPage : IDisposable
     private bool _statusFailed;
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
-    private ConsoleConfirmDialog? _discardConfirm;
+    private DiscardChangesPrompt? _discardPrompt;
 
     private FormBuilderSelection _selection = FormBuilderSelection.ForForm();
     private FormBuilderPaletteTab _paletteTab = FormBuilderPaletteTab.FieldTypes;
@@ -208,27 +208,13 @@ public partial class StudioFormBuilderPage : IDisposable
         }
     }
 
-    private async Task BackToList()
-    {
-        if (_dirty.IsDirty && _discardConfirm is not null)
-        {
-            _discardConfirm.Open(
-                "Discard unsaved form changes?",
-                LeaveEditorAsync,
-                body: "You have unsaved form changes. Going back to forms will discard them.",
-                confirmLabel: "Discard changes",
-                cancelLabel: "Keep editing");
-            return;
-        }
-
-        await LeaveEditorAsync();
-    }
+    private Task BackToList() =>
+        _discardPrompt!.RunAsync(EventCallback.Factory.Create(this, LeaveEditorAsync));
 
     private async Task LeaveEditorAsync()
     {
         BeginVisit();
         await LoadWorkspaceAsync();
-        StateHasChanged();
     }
 
     private void ToggleImport() => _importOpen = !_importOpen && !_importBusy;
@@ -300,7 +286,8 @@ public partial class StudioFormBuilderPage : IDisposable
 
     private Task Publish() => RunCommandAsync(() => FormData.PublishAsync(_editor!));
 
-    private Task Reopen() => RunCommandAsync(() => FormData.ReopenAsync(_editor!.FormId!, _editor.Version));
+    private Task Reopen() => _discardPrompt!.RunAsync(EventCallback.Factory.Create(this,
+        () => RunCommandAsync(() => FormData.ReopenAsync(_editor!.FormId!, _editor.Version))));
 
     private async Task RunCommandAsync(Func<Task<StudioFormCommandResult>> command)
     {

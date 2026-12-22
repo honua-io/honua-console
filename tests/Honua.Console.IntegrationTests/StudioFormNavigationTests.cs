@@ -107,6 +107,23 @@ public sealed class StudioFormNavigationTests
     }
 
     [Fact]
+    public async Task ADiscardQuestionDoesNotOutliveItsForm()
+    {
+        using var view = new FormView();
+        await view.Complete("a");
+        view.Title.Change("Local draft");
+        view.Button("Back to forms").Click();
+        Assert.Single(view.Page.FindAll("[data-console-confirm]"));
+
+        view.ConfirmNavigation();
+        view.Navigate("b");
+        await view.Complete("b");
+
+        view.AssertEditor("b");
+        Assert.Empty(view.Page.FindAll("[data-console-confirm]"));
+    }
+
+    [Fact]
     public void SameQueryDoesNotDuplicatePendingRead()
     {
         using var view = new FormView();

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 
@@ -28,30 +27,75 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(publicationId);
 
+        var (detail, unreadable) = await ReadReportAsync(publicationId, cancellationToken).ConfigureAwait(false);
+        return detail is null
+            ? new StudioReportPublicationLoad(null, [unreadable!])
+            : new StudioReportPublicationLoad(StudioReportPublicationMapper.ToView(detail), []);
+    }
+
+    public async Task<StudioReportEditorLoad> OpenForEditingAsync(
+        string publicationId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(publicationId);
+
+        var (detail, unreadable) = await ReadReportAsync(publicationId, cancellationToken).ConfigureAwait(false);
+        if (detail is null)
+        {
+            return new StudioReportEditorLoad(null, null, [unreadable!]);
+        }
+
+        var publication = StudioReportPublicationMapper.ToView(detail);
+        var editor = new StudioReportEditorState
+        {
+            Title = publication.ActiveTitle ?? string.Empty,
+            StoredVersion = (detail.Versions ?? []).FirstOrDefault(version => version.VersionId == publication.ActiveVersionId)
+        };
+        var content = await _client
+            .GetPublishedContentAsync(publication.RouteSlug, publication.ActiveVersionId, cancellationToken)
+            .ConfigureAwait(false);
+        editor.ContentIssue = ApplyContent(editor, content);
+        editor.Adopt(publication);
+        editor.ContentLoaded = editor.ContentIssue is null;
+        return new StudioReportEditorLoad(editor, publication, []);
+    }
+
+    private static string? ApplyContent(StudioReportEditorState editor, HonuaAdminEndpointResult<HonuaPublishedContent> content)
+    {
+        if (content.Issue is { } issue)
+        {
+            return $"The saved report content could not be loaded. {issue.Detail}";
+        }
+
+        if (editor.StoredVersion is null)
+        {
+            return "The server did not list the active version of this report, so republishing could lose its stored details. Roll back to a listed version to edit it.";
+        }
+
+        return StudioReportDocument.TryApply(editor, content.Data!.ContentPayload)
+            ? null
+            : "The saved report content could not be loaded. It is empty or in a format this editor cannot read.";
+    }
+
+    private async Task<(HonuaContentPublicationDetail? Detail, StudioReportCapabilityState? Unreadable)> ReadReportAsync(
+        string publicationId,
+        CancellationToken cancellationToken)
+    {
         var result = await _client.GetAsync(publicationId, cancellationToken).ConfigureAwait(false);
         if (result.Issue is { } issue)
         {
-            return new StudioReportPublicationLoad(null, [ToCapabilityState(GetContract, issue)]);
+            return (null, ToCapabilityState(GetContract, issue));
         }
 
-        var detail = result.Data!;
-        // Route is non-null-typed with a new() initializer but deserializes to null on an explicit server
-        // JSON null, so coalesce before reading Kind.
-        var route = detail.Route ?? new();
-        if (!string.Equals(route.Kind, HonuaContentPublicationKinds.Report, StringComparison.Ordinal))
-        {
-            return new StudioReportPublicationLoad(
-                null,
-                [
-                    new StudioReportCapabilityState(
-                        Surface,
-                        "Unsupported",
-                        GetContract,
-                        $"Publication '{publicationId}' is a '{route.Kind}' artifact, not a report. Open it in the matching Studio editor.")
-                ]);
-        }
-
-        return new StudioReportPublicationLoad(StudioReportPublicationMapper.ToView(detail), []);
+        // System.Text.Json replaces the initializer with null when the server sends an explicit null route.
+        var kind = result.Data!.Route?.Kind ?? string.Empty;
+        return string.Equals(kind, HonuaContentPublicationKinds.Report, StringComparison.Ordinal)
+            ? (result.Data, null)
+            : (null, new StudioReportCapabilityState(
+                Surface,
+                "Unsupported",
+                GetContract,
+                $"Publication '{publicationId}' is a '{kind}' artifact, not a report. Open it in the matching Studio editor."));
     }
 
     public async Task<StudioReportCommandResult> PublishAsync(
@@ -69,8 +113,6 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
         }
 
         var payload = StudioReportDocument.Serialize(state);
-        var policy = BuildPolicy(state.Visibility, state.Embeddable);
-
         // No publication id yet => first publish claims a new server-owned route. An existing publication
         // id => republish a new immutable version and advance the active pointer (version pinning keeps the
         // earlier versions immutable for rollback).
@@ -83,7 +125,7 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
                         RouteSlug = string.IsNullOrWhiteSpace(state.RouteSlug) ? null : state.RouteSlug,
                         Title = state.Title,
                         ContentPayload = payload,
-                        Policy = policy
+                        Policy = BuildPolicy(state.Visibility, state.Embeddable)
                     },
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -118,21 +160,41 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
 
         var republishResult = await _client.RepublishAsync(
                 state.PublicationId!,
-                new HonuaRepublishContentRequest
-                {
-                    Title = state.Title,
-                    ContentPayload = payload,
-                    ExpectedEtag = string.IsNullOrWhiteSpace(state.ETag) ? null : state.ETag
-                },
+                StartFromStoredVersion(state) with { Title = state.Title, ContentPayload = payload },
                 cancellationToken)
             .ConfigureAwait(false);
-        return ToCommandResult(RepublishContract, republishResult, "Republished report");
+
+        return ToCommandResult(RepublishContract, ExplainConflict(republishResult), "Republished report");
     }
+
+    // The server drops every one of these that a republish leaves out. ContentVersionId is left out on
+    // purpose: it names the stored content behind the loaded version, which an edited document differs from.
+    private static HonuaRepublishContentRequest StartFromStoredVersion(StudioReportEditorState state) => new()
+    {
+        ExpectedEtag = NullIfBlank(state.ETag),
+        SourceContentId = state.StoredVersion?.SourceContentId,
+        SourcePackageId = state.StoredVersion?.SourcePackageId,
+        SourceMetadataRevision = state.StoredVersion?.SourceMetadataRevision,
+        SourceMetadataEtag = state.StoredVersion?.SourceMetadataEtag,
+        DefaultViewBbox = state.StoredVersion?.DefaultViewBbox,
+        Dependencies = state.StoredVersion?.Dependencies,
+        Provenance = state.StoredVersion?.Provenance
+    };
+
+    private static HonuaAdminEndpointResult<T> ExplainConflict<T>(HonuaAdminEndpointResult<T> result) =>
+        result.Issue is { StatusCode: 409 } issue
+            ? HonuaAdminEndpointResult<T>.FromIssue(issue with
+            {
+                Detail = $"This publication changed since you opened it, so nothing was changed. Open it again to continue from the latest version. {issue.Detail}"
+            })
+            : result;
+
+    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     public async Task<StudioReportCommandResult> RollbackAsync(
         string publicationId,
         string targetVersionId,
-        string? expectedEtag = null,
+        string expectedEtag,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(publicationId);
@@ -143,12 +205,12 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
                 new HonuaRollbackContentRequest
                 {
                     TargetVersionId = targetVersionId,
-                    ExpectedEtag = string.IsNullOrWhiteSpace(expectedEtag) ? null : expectedEtag
+                    ExpectedEtag = NullIfBlank(expectedEtag)
                 },
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return ToCommandResult(RollbackContract, result, $"Rolled back to {targetVersionId}");
+        return ToCommandResult(RollbackContract, ExplainConflict(result), $"Rolled back to {targetVersionId}");
     }
 
     public async Task<StudioReportCommandResult> UpdatePolicyAsync(
@@ -167,11 +229,11 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
         }
 
         var update = StartFromStoredPolicy(current.Data!.Route, expectedEtag) with { Visibility = NormalizeVisibility(visibility) };
-        var result = await _client.UpdatePolicyAsync(
+        var result = ExplainConflict(await _client.UpdatePolicyAsync(
                 publicationId,
                 update with { Embed = update.Embed! with { AllowEmbedding = embeddable } },
                 cancellationToken)
-            .ConfigureAwait(false);
+            .ConfigureAwait(false));
 
         if (result.Issue is { } issue)
         {
@@ -182,14 +244,14 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
                 FieldErrors: issue.FieldErrors);
         }
 
-        // The policy update returns the route only; re-read the detail so the version history panel stays
-        // consistent after a visibility/embed change.
-        var refreshed = await LoadAsync(publicationId, cancellationToken).ConfigureAwait(false);
-        var policy = (result.Data!.Route ?? new()).Policy;
+        // A policy update creates no version, and its token must come from this response: a later read could
+        // return the token of someone else's change and hide the conflict from the next save.
+        var publication = StudioReportPublicationMapper.ToView(
+            current.Data with { Route = result.Data!.Route ?? current.Data.Route });
         return new StudioReportCommandResult(
             true,
-            $"Updated visibility to {policy?.Visibility ?? HonuaContentPublicationVisibilities.Private} (embed {(policy?.Embed?.AllowEmbedding == true ? "on" : "off")}).",
-            refreshed.Publication);
+            $"Updated visibility to {publication.Visibility} (embed {(publication.Embeddable ? "on" : "off")}).",
+            publication);
     }
 
     private static StudioReportCommandResult PolicyReadFailed(HonuaAdminEndpointIssue issue) => new(
@@ -200,16 +262,12 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
     // The server replaces the whole embed policy, so an update has to carry the stored one.
     private static HonuaUpdatePublicationPolicyRequest StartFromStoredPolicy(HonuaContentPublicationRouteState stored, string? expectedEtag)
     {
-        var etag = string.IsNullOrWhiteSpace(expectedEtag) ? stored.Etag : expectedEtag;
         return new()
         {
             Embed = stored.Policy.Embed,
-            ExpectedEtag = string.IsNullOrWhiteSpace(etag) ? null : etag
+            ExpectedEtag = NullIfBlank(expectedEtag) ?? NullIfBlank(stored.Etag)
         };
     }
-
-    private const string GenProvidersContract = "GET /api/v1/console/publications/generation/providers";
-    private const string GenerateContract = "POST /api/v1/console/publications/generate";
 
     private static HonuaContentPublicationPolicy BuildPolicy(string visibility, bool embeddable) =>
         new()

@@ -8,7 +8,10 @@ public interface IStudioReportPublicationDataSource
         string publicationId,
         CancellationToken cancellationToken = default);
 
-    // The server hashes the serialized report. Call this only after the pre-publish gate passes.
+    Task<StudioReportEditorLoad> OpenForEditingAsync(
+        string publicationId,
+        CancellationToken cancellationToken = default);
+
     Task<StudioReportCommandResult> PublishAsync(
         StudioReportEditorState state,
         CancellationToken cancellationToken = default);
@@ -17,7 +20,7 @@ public interface IStudioReportPublicationDataSource
     Task<StudioReportCommandResult> RollbackAsync(
         string publicationId,
         string targetVersionId,
-        string? expectedEtag = null,
+        string expectedEtag,
         CancellationToken cancellationToken = default);
 
     // A policy update does not create a content version; the server records it as an audited event.
@@ -27,5 +30,4 @@ public interface IStudioReportPublicationDataSource
         bool embeddable,
         string? expectedEtag = null,
         CancellationToken cancellationToken = default);
-
 }
