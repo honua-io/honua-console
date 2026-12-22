@@ -55,20 +55,7 @@ public sealed class StudioReportBuilderIntegrationTests
         Assert.Equal(1, published.Publication.ActiveRevision);
 
         // 2. Republish a new immutable version; the active route pointer advances and r1 stays immutable.
-        var reopened = (await dataSource.OpenForEditingAsync(publicationId)).Editor!;
-        if (await ServerReturnsTheDocumentAsync(published.Publication))
-        {
-            Assert.True(reopened.ContentLoaded, reopened.ContentIssue);
-            Assert.Equal(seed.Narrative, reopened.Narrative);
-            Assert.Equal(seed.Panels[0].Title, Assert.Single(reopened.Panels).Title);
-        }
-        else
-        {
-            await AssertRepublishIsRefusedAsync(dataSource, reopened);
-            Assert.True(StudioReportDocument.TryApply(reopened, StudioReportDocument.Serialize(seed)));
-            reopened.ContentLoaded = true;
-        }
-
+        var reopened = await ReopenAsync(dataSource, seed, published.Publication);
         reopened.Title = $"{seed.Title} (v2)";
         var republished = await dataSource.PublishAsync(reopened);
         Assert.True(republished.Succeeded, $"The live server rejected the republish: {republished.Message}");
@@ -114,6 +101,26 @@ public sealed class StudioReportBuilderIntegrationTests
                 Assert.Contains("Immutable versions", page.Markup, StringComparison.Ordinal);
             },
             TimeSpan.FromSeconds(10));
+    }
+
+    private async Task<StudioReportEditorState> ReopenAsync(
+        HonuaServerStudioReportPublicationDataSource dataSource,
+        StudioReportEditorState seed,
+        StudioReportPublicationView publication)
+    {
+        var reopened = (await dataSource.OpenForEditingAsync(publication.PublicationId)).Editor!;
+        if (await ServerReturnsTheDocumentAsync(publication))
+        {
+            Assert.True(reopened.ContentLoaded, reopened.ContentIssue);
+            Assert.Equal(seed.Narrative, reopened.Narrative);
+            Assert.Equal(seed.Panels[0].Title, Assert.Single(reopened.Panels).Title);
+            return reopened;
+        }
+
+        await AssertRepublishIsRefusedAsync(dataSource, reopened);
+        Assert.True(StudioReportDocument.TryApply(reopened, StudioReportDocument.Serialize(seed)));
+        reopened.ContentLoaded = true;
+        return reopened;
     }
 
     // A server that does not store published documents answers the published route without one.
