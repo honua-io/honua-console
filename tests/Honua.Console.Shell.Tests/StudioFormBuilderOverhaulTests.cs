@@ -81,7 +81,7 @@ public sealed class StudioFormBuilderOverhaulTests
         var pressure = Assert.Single(editor.Fields, f => f.TargetField == "pressure_psi");
         Assert.Equal("range", pressure.DomainKind);
         Assert.Equal("0", pressure.RangeMin);
-        Assert.Equal("250", pressure.RangeMax);
+        Assert.Equal("9007199254740993", pressure.RangeMax);
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed class StudioFormBuilderOverhaulTests
             Type = "esriFieldTypeDouble",
             DomainKind = ConsoleDomainKind.Range,
             RangeMin = "0",
-            RangeMax = "250"
+            RangeMax = "9007199254740993"
         }
     ];
 }

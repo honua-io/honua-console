@@ -612,25 +612,24 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
     private static HonuaAdminFieldDomain WithCodedValues(HonuaAdminLayerField current, IReadOnlyList<ConsoleCodedValue> codedValues)
     {
         var stored = (current.Domain?.CodedValues ?? [])
-            .GroupBy(value => CodeKey(value.Code), StringComparer.Ordinal)
+            .GroupBy(value => CodeKey(FormatCode(value.Code), current.Type), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         return (current.Domain ?? new()) with
         {
             Type = "codedValue",
             Range = null,
             CodedValues = codedValues
-                .Select(value => (Code: ParseCode(value.Code, current.Type), value.Label))
-                .Select(value => (stored.GetValueOrDefault(CodeKey(value.Code)) ?? new()) with
+                .Select(value => (stored.GetValueOrDefault(CodeKey(value.Code, current.Type)) ?? new()) with
                 {
-                    Code = value.Code,
+                    Code = ParseCode(value.Code, current.Type),
                     Name = value.Label
                 })
                 .ToArray(),
         };
     }
 
-    private static string CodeKey(JsonElement code) =>
-        code.ValueKind == JsonValueKind.Number ? JsonNumberText.KeyOf(code) : FormatCode(code);
+    private static string CodeKey(string code, string? fieldType) =>
+        IsNumericField(fieldType) && JsonNumberText.TryParse(code, out var number) ? JsonNumberText.KeyOf(number) : code;
 
     private static string FormatCode(JsonElement code) => code.ValueKind switch
     {
@@ -640,17 +639,12 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
     };
 
     private static bool CanParseCode(string code, string? fieldType) =>
-        !IsNumericField(fieldType) || ParseJsonScalar(code)?.ValueKind == JsonValueKind.Number;
+        !IsNumericField(fieldType) || JsonNumberText.TryParse(code, out _);
 
-    private static JsonElement ParseCode(string code, string? fieldType)
-    {
-        if (IsNumericField(fieldType))
-        {
-            return ParseJsonScalar(code)!.Value;
-        }
-
-        return ParseJsonScalar(JsonSerializer.Serialize(code))!.Value;
-    }
+    private static JsonElement ParseCode(string code, string? fieldType) =>
+        IsNumericField(fieldType) && JsonNumberText.TryParse(code, out var number)
+            ? number
+            : JsonSerializer.SerializeToElement(code);
 
     // The admin fields endpoint reports honua-server's own type names; GeoServices names come from imported metadata.
     private static readonly string[] NumericFieldTypes =
@@ -701,19 +695,6 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         return element.ValueKind == JsonValueKind.String
             ? element.GetString()
             : element.GetRawText();
-    }
-
-    private static JsonElement? ParseJsonScalar(string json)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            return document.RootElement.Clone();
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 
     private static string DescribeAuthoring(string fieldName, ConsoleDomainAuthoring authoring, HonuaAdminFieldDomain? domain)

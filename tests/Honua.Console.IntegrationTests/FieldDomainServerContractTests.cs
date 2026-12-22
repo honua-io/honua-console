@@ -128,6 +128,16 @@ public sealed class FieldDomainServerContractTests
     }
 
     [Fact]
+    public async Task ANumericCodeStoredAsText_KeepsItsUnknownProperties()
+    {
+        var server = new FieldsServer("BigInteger", DescribedCodes.Replace("9007199254740993", "\"9007199254740993\"", StringComparison.Ordinal));
+
+        await EditDomainAsync(server, modal => modal.Find("[data-coded-label]").Change("Lowest"));
+
+        AssertStored(DescribedCodes.Replace("Low", "Lowest", StringComparison.Ordinal), server);
+    }
+
+    [Fact]
     public async Task ReplacingTheCodedValueList_KeepsUnknownPropertiesOfTheCodesThatStay()
     {
         var server = new FieldsServer("BigInteger", DescribedCodes);
