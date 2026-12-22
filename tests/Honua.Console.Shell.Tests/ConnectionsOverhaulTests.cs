@@ -84,6 +84,57 @@ public sealed class ConnectionsOverhaulTests
     }
 
     [Fact]
+    public async Task ConnectionOperation_RefusesAPasswordThatWouldReplaceASecretReference()
+    {
+        var handler = new ScriptedConnectionHandler(MauiConnectionId, credentialReference: "env:MAUI_DB");
+        using var client = CreateClient(handler);
+        var operation = new HonuaServerConsoleConnectionCreateOperation(client);
+
+        var refused = await operation.UpdateAsync(MauiConnectionId.ToString("D"), new ConsoleConnectionUpdateCommand
+        {
+            Host = "new-db.internal",
+            Password = "typed-password"
+        });
+
+        Assert.False(refused.Succeeded);
+        Assert.Contains("secret reference", refused.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain(handler.Requests, request => request.StartsWith("PUT", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("new-db.internal", 5432, true)]
+    [InlineData("db.internal", 6432, true)]
+    [InlineData("db.internal", 5432, false)]
+    public async Task ConnectionOperation_SaysTheSecretMustMatchAMovedEndpoint(string host, int port, bool warns)
+    {
+        var handler = new ScriptedConnectionHandler(MauiConnectionId, credentialReference: "env:MAUI_DB");
+        using var client = CreateClient(handler);
+        var operation = new HonuaServerConsoleConnectionCreateOperation(client);
+
+        var updated = await operation.UpdateAsync(
+            MauiConnectionId.ToString("D"),
+            new ConsoleConnectionUpdateCommand { Host = host, Port = port });
+
+        Assert.True(updated.Succeeded);
+        Assert.Equal(warns, updated.Detail!.Contains("in the secret too", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ConnectionOperation_SendsAPasswordForAManagedConnection()
+    {
+        var handler = new ScriptedConnectionHandler(MauiConnectionId);
+        using var client = CreateClient(handler);
+        var operation = new HonuaServerConsoleConnectionCreateOperation(client);
+
+        var updated = await operation.UpdateAsync(
+            MauiConnectionId.ToString("D"),
+            new ConsoleConnectionUpdateCommand { Host = "new-db.internal", Password = "typed-password" });
+
+        Assert.True(updated.Succeeded);
+        Assert.Equal("Connection settings saved.", updated.Detail);
+    }
+
+    [Fact]
     public void ConnectionsPage_ShowsSingleAddCtaAndInlineTestManageDeleteActions()
     {
         using var ctx = new BunitContext();
@@ -174,6 +225,28 @@ public sealed class ConnectionsOverhaulTests
         page.Find("[data-connection-delete-accept]").Click();
         Assert.Equal(connectionId, Assert.Single(connections.DeletedIds));
         Assert.EndsWith("/operate/connections", ctx.Services.GetRequiredService<BunitNavigationManager>().Uri, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("env:MAUI_DB")]
+    [InlineData(null)]
+    public void ConnectionDetailPage_ShowsTheSecretReferenceInsteadOfAPasswordField(string? credentialReference)
+    {
+        using var ctx = new BunitContext();
+        var connectionId = "33333333-0000-4000-8000-000000000003";
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(OverhaulOperateDataSource.WithConnection(connectionId));
+        ctx.Services.AddSingleton<IConsoleConnectionCreateOperation>(new OverhaulConnectionOperation
+        {
+            Detail = MauiDetail(connectionId) with { CredentialReference = credentialReference }
+        });
+        ctx.Services.AddSingleton<IServiceLayerPublishOperation>(OverhaulPublishOperation.WithTable("parcels", "MultiPolygon"));
+
+        var page = ctx.Render<OperateConnectionDetailPage>(p => p.Add(x => x.ConnectionId, connectionId));
+        page.Find("[data-connection-edit-toggle]").Click();
+
+        Assert.Equal(credentialReference is null, page.FindAll("[data-edit-password]").Count == 1);
+        Assert.Equal(credentialReference, page.FindAll("[data-edit-credential-reference] code").SingleOrDefault()?.TextContent);
     }
 
     private static HonuaAdminOperateHttpClient CreateClient(ScriptedConnectionHandler handler) =>

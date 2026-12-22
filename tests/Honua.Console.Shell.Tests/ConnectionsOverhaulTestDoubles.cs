@@ -6,7 +6,7 @@ using Honua.Console.Shell.Services;
 
 namespace Honua.Console.Shell.Tests;
 
-internal sealed class ScriptedConnectionHandler(Guid connectionId) : HttpMessageHandler
+internal sealed class ScriptedConnectionHandler(Guid connectionId, string? credentialReference = null) : HttpMessageHandler
 {
     public List<string> Requests { get; } = [];
 
@@ -48,6 +48,7 @@ internal sealed class ScriptedConnectionHandler(Guid connectionId) : HttpMessage
         provider = "postgis",
         sslRequired = ConsoleSslModes.Encrypts(sslMode),
         sslMode,
+        credentialReference,
         isActive = true
     };
 
