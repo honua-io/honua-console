@@ -301,24 +301,42 @@ public sealed class StudioReportPublicationDataSourceTests
     }
 
     [Fact]
-    public async Task ServerSource_UpdatePolicy_KeepsStoredEmbedSettings()
+    public async Task ServerSource_UpdatePolicy_TurningEmbeddingOff_KeepsStoredEmbedSettings()
     {
-        var stored = ReportDetail("pub-report-1", revision: 2, embeddable: true);
+        var request = await SwitchEmbeddingAsync(StoredEmbedPolicy with { AllowEmbedding = true });
+
+        Assert.False(request.Embed!.AllowEmbedding);
+        AssertStoredEmbedSettingsAreKept(request);
+    }
+
+    [Fact]
+    public async Task ServerSource_UpdatePolicy_TurningEmbeddingOn_KeepsStoredEmbedSettings()
+    {
+        var request = await SwitchEmbeddingAsync(StoredEmbedPolicy with { AllowEmbedding = false });
+
+        Assert.True(request.Embed!.AllowEmbedding);
+        AssertStoredEmbedSettingsAreKept(request);
+    }
+
+    private static readonly HonuaContentEmbedPolicy StoredEmbedPolicy = new()
+    {
+        AllowedOrigins = ["https://a.example"],
+        FrameAncestors = ["https://b.example"]
+    };
+
+    private static void AssertStoredEmbedSettingsAreKept(HonuaUpdatePublicationPolicyRequest request)
+    {
+        Assert.Equal(["https://a.example"], request.Embed!.AllowedOrigins);
+        Assert.Equal(["https://b.example"], request.Embed.FrameAncestors);
+        Assert.Equal("etag-read", request.ExpectedEtag);
+    }
+
+    private static async Task<HonuaUpdatePublicationPolicyRequest> SwitchEmbeddingAsync(HonuaContentEmbedPolicy storedEmbed)
+    {
+        var stored = ReportDetail("pub-report-1", revision: 2, embeddable: storedEmbed.AllowEmbedding);
         stored = stored with
         {
-            Route = stored.Route with
-            {
-                Etag = "etag-read",
-                Policy = stored.Route.Policy with
-                {
-                    Embed = new HonuaContentEmbedPolicy
-                    {
-                        AllowEmbedding = true,
-                        AllowedOrigins = ["https://a.example"],
-                        FrameAncestors = ["https://b.example"]
-                    }
-                }
-            }
+            Route = stored.Route with { Etag = "etag-read", Policy = stored.Route.Policy with { Embed = storedEmbed } }
         };
         var client = new FakePublicationClient
         {
@@ -327,13 +345,9 @@ public sealed class StudioReportPublicationDataSourceTests
             GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(stored)
         };
 
-        await new HonuaServerStudioReportPublicationDataSource(client).UpdatePolicyAsync("pub-report-1", "public", embeddable: false);
+        await new HonuaServerStudioReportPublicationDataSource(client).UpdatePolicyAsync("pub-report-1", "public", embeddable: !storedEmbed.AllowEmbedding);
 
-        var request = client.LastPolicyRequest!;
-        Assert.False(request.Embed!.AllowEmbedding);
-        Assert.Equal(["https://a.example"], request.Embed.AllowedOrigins);
-        Assert.Equal(["https://b.example"], request.Embed.FrameAncestors);
-        Assert.Equal("etag-read", request.ExpectedEtag);
+        return client.LastPolicyRequest!;
     }
 
     [Fact]
