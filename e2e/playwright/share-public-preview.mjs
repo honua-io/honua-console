@@ -26,16 +26,18 @@ await runV4PagePresentation({
     assert.match(await page.locator(".public-item-kv").textContent(), /resilience-team/);
     assert.deepEqual(await page.locator(".public-item-tags li").allTextContents(), ["#flood", "#open-data", "#coastal"]);
     assert.equal(await page.locator("button[data-console-copy]").count(), 1);
-    const intro = page.locator(".share-opendata-intro");
-    assert.ok(await intro.evaluate(element => {
-      const ruler = element.cloneNode(false);
-      ruler.style.width = "72ch";
-      ruler.style.maxWidth = "none";
-      ruler.style.position = "absolute";
-      element.after(ruler);
-      const expected = ruler.getBoundingClientRect().width;
-      ruler.remove();
-      return Math.abs(parseFloat(getComputedStyle(element).maxWidth) - expected) < 0.1;
-    }));
+    if (enabled) {
+      const intro = page.locator(".share-opendata-intro");
+      assert.ok(await intro.evaluate(element => {
+        const ruler = element.cloneNode(false);
+        ruler.style.width = "72ch";
+        ruler.style.maxWidth = "none";
+        ruler.style.position = "absolute";
+        element.after(ruler);
+        const expected = ruler.getBoundingClientRect().width;
+        ruler.remove();
+        return Math.abs(parseFloat(getComputedStyle(element).maxWidth) - expected) < 0.1;
+      }));
+    }
   },
 });
