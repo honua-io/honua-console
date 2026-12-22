@@ -136,13 +136,26 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(publicationId);
 
+        // The server replaces the whole embed policy, so the update starts from the stored one.
+        var current = await _client.GetAsync(publicationId, cancellationToken).ConfigureAwait(false);
+        if (current.Issue is { } readIssue)
+        {
+            return new StudioReportCommandResult(
+                false,
+                $"The current policy could not be read, so nothing was changed. {readIssue.Detail}",
+                Issue: ToCapabilityState(GetContract, readIssue));
+        }
+
+        var route = current.Data!.Route;
+        var etag = string.IsNullOrWhiteSpace(expectedEtag) ? route.Etag : expectedEtag;
+
         var result = await _client.UpdatePolicyAsync(
                 publicationId,
                 new HonuaUpdatePublicationPolicyRequest
                 {
                     Visibility = NormalizeVisibility(visibility),
-                    Embed = new HonuaContentEmbedPolicy { AllowEmbedding = embeddable },
-                    ExpectedEtag = string.IsNullOrWhiteSpace(expectedEtag) ? null : expectedEtag
+                    Embed = route.Policy.Embed with { AllowEmbedding = embeddable },
+                    ExpectedEtag = string.IsNullOrWhiteSpace(etag) ? null : etag
                 },
                 cancellationToken)
             .ConfigureAwait(false);
