@@ -91,6 +91,12 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             return ToCommandResult(PublishContract, publishResult, "Published report");
         }
 
+        return await RepublishAsync(state, payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<StudioReportCommandResult> RepublishAsync(
+        StudioReportEditorState state, string payload, CancellationToken cancellationToken)
+    {
         var current = await _client.GetAsync(state.PublicationId!, cancellationToken).ConfigureAwait(false);
         if (current.Issue is { } readIssue)
         {
@@ -102,16 +108,12 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
 
         if (current.Data?.Route is not { } storedRoute)
         {
-            return new StudioReportCommandResult(
-                false,
-                "The current policy could not be read, so nothing was republished.");
+            return new StudioReportCommandResult(false, "The current policy could not be read, so nothing was republished.");
         }
 
         if (PolicyDiffers(state, storedRoute.Policy))
         {
-            return new StudioReportCommandResult(
-                false,
-                "Visibility or embedding changed. Apply those changes with Update policy before republishing.");
+            return new StudioReportCommandResult(false, "Visibility or embedding changed. Apply those changes with Update policy before republishing.");
         }
 
         var republishResult = await _client.RepublishAsync(
@@ -124,7 +126,6 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
                 },
                 cancellationToken)
             .ConfigureAwait(false);
-
         return ToCommandResult(RepublishContract, republishResult, "Republished report");
     }
 
