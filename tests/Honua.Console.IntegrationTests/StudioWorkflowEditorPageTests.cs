@@ -29,10 +29,8 @@ public sealed partial class StudioWorkflowEditorPageTests
         Assert.Equal(WorkflowStepFailurePolicy.Skip, client.Draft.Nodes[0].FailurePolicy);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, 0)]
-    [InlineData(ConsolePresentationMode.V4, 1)]
-    public async Task Publish_AfterValidationFailedSave_DoesNotShipStalePriorVersion(ConsolePresentationMode presentation, int expectedV4Headings)
+    [Fact]
+    public async Task Publish_AfterValidationFailedSave_DoesNotShipStalePriorVersion()
     {
         var client = new RecordingWorkflowPackageClient();
         using var ctx = new Bunit.BunitContext();
@@ -41,7 +39,7 @@ public sealed partial class StudioWorkflowEditorPageTests
         // bUnit JSInterop to no-op those calls (the guard is exercised directly in UnsavedChangesGuardTests).
         ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IStudioWorkflowPackageClient>(client);
-        var registry = OpenWorkflowEditorContext(ctx, presentation);
+        var registry = OpenWorkflowEditorContext(ctx);
 
         var page = ctx.Render<StudioWorkflowEditorPage>(
             parameters => parameters.Add(p => p.DraftId, RecordingWorkflowPackageClient.PackageId));
@@ -51,19 +49,16 @@ public sealed partial class StudioWorkflowEditorPageTests
             () => Assert.NotEmpty(page.FindAll("section[aria-label='Workflow metadata'] input.console-input")),
             TimeSpan.FromSeconds(5));
 
-        Assert.Equal(expectedV4Headings, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Equal("#workflow-history",
             page.Find("nav[aria-label='Workflow editor sections'] a:nth-child(4)").GetAttribute("href"));
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? "SECTION" : "MAIN", page.Find(".workflow-main").TagName);
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            Assert.Equal("Workflow editor", Assert.Single(page.FindAll("h1")).TextContent);
-            CatalogAdminPreview.Capture("workflow-editor-seeded", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
-        }
+        Assert.Equal("SECTION", page.Find(".workflow-main").TagName);
+        Assert.Equal("Workflow editor", Assert.Single(page.FindAll("h1")).TextContent);
+        CatalogAdminPreview.Capture("workflow-editor-seeded", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
 
         // Edit the title so the draft diverges from the last saved version (now dirty).
         await TitleInput(page).InputAsync(new() { Value = "Parcel normalizer (edited)" });
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, registry.Current.Unsaved.ChangedFieldCount);
+        Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
 
         // Save: the server rejects the graph as invalid, so no version is created and the draft stays dirty.
         FindButton(page, "Save draft").Click();
@@ -87,7 +82,7 @@ public sealed partial class StudioWorkflowEditorPageTests
             "Save blocked: server validation requires attention",
             page.Markup,
             StringComparison.Ordinal);
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, registry.Current.Unsaved.ChangedFieldCount);
+        Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
         await ctx.DisposeComponentsAsync();
         Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
     }
@@ -177,14 +172,12 @@ public sealed partial class StudioWorkflowEditorPageTests
         Assert.NotEmpty(canvas.QuerySelectorAll(".workflow-canvas-edge"));
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task EarlierLoad_CannotReplaceCurrentDraft(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task EarlierLoad_CannotReplaceCurrentDraft()
     {
         var pending = new TaskCompletionSource<StudioWorkflowEditorContext>();
         var client = new RecordingWorkflowPackageClient { PendingLoad = pending.Task };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         page.Render(p => p.Add(x => x.DraftId, "current"));
         page.WaitForAssertion(() => Assert.Equal("current", TitleInput(page).GetAttribute("value")));
@@ -198,17 +191,14 @@ public sealed partial class StudioWorkflowEditorPageTests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "Save draft")]
-    [InlineData(ConsolePresentationMode.V4, "Save draft")]
-    [InlineData(ConsolePresentationMode.Legacy, "Run once")]
-    [InlineData(ConsolePresentationMode.V4, "Run once")]
-    [InlineData(ConsolePresentationMode.Legacy, "Publish")]
-    [InlineData(ConsolePresentationMode.V4, "Publish")]
-    public async Task EarlierSave_CannotClearCurrentEditsOrContinueCommand(ConsolePresentationMode presentation, string command)
+    [InlineData("Save draft")]
+    [InlineData("Run once")]
+    [InlineData("Publish")]
+    public async Task EarlierSave_CannotClearCurrentEditsOrContinueCommand(string command)
     {
         var pending = new TaskCompletionSource<StudioWorkflowSaveResult>();
         var client = new RecordingWorkflowPackageClient { PendingSave = pending.Task };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         page.WaitForAssertion(() => Assert.NotNull(TitleInput(page)));
         TitleInput(page).Input("Edited earlier workflow");
@@ -230,14 +220,12 @@ public sealed partial class StudioWorkflowEditorPageTests
         Assert.False(FindButton(page, "Save draft").HasAttribute("disabled"));
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task EarlierHistory_CannotReplaceCurrentHistory(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task EarlierHistory_CannotReplaceCurrentHistory()
     {
         var pending = new TaskCompletionSource<StudioWorkflowRunHistory>();
         var client = new RecordingWorkflowPackageClient { PendingHistory = pending.Task };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         page.WaitForAssertion(() => Assert.NotNull(TitleInput(page)));
         page.Render(p => p.Add(x => x.DraftId, "current"));
@@ -253,16 +241,14 @@ public sealed partial class StudioWorkflowEditorPageTests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "Run once")]
-    [InlineData(ConsolePresentationMode.V4, "Run once")]
-    [InlineData(ConsolePresentationMode.Legacy, "Publish")]
-    [InlineData(ConsolePresentationMode.V4, "Publish")]
-    public async Task EarlierCommand_CannotShowResultOrClearCurrentEdits(ConsolePresentationMode presentation, string command)
+    [InlineData("Run once")]
+    [InlineData("Publish")]
+    public async Task EarlierCommand_CannotShowResultOrClearCurrentEdits(string command)
     {
         var run = new TaskCompletionSource<StudioWorkflowDryRunResult>();
         var publish = new TaskCompletionSource<StudioWorkflowPublishResult>();
         var client = new RecordingWorkflowPackageClient { PendingRun = run.Task, PendingPublish = publish.Task };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         page.WaitForAssertion(() => Assert.NotNull(TitleInput(page)));
         var running = page.InvokeAsync(() => FindButton(page, command).ClickAsync(new()));
@@ -282,15 +268,11 @@ public sealed partial class StudioWorkflowEditorPageTests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "Save draft", "saved-version")]
-    [InlineData(ConsolePresentationMode.V4, "Save draft", "saved-version")]
-    [InlineData(ConsolePresentationMode.Legacy, "Save draft", null)]
-    [InlineData(ConsolePresentationMode.V4, "Save draft", null)]
-    [InlineData(ConsolePresentationMode.Legacy, "Run once", "saved-version")]
-    [InlineData(ConsolePresentationMode.V4, "Run once", "saved-version")]
-    [InlineData(ConsolePresentationMode.Legacy, "Publish", "saved-version")]
-    [InlineData(ConsolePresentationMode.V4, "Publish", "saved-version")]
-    public async Task PendingCommand_DisablesEditsUntilCompletion(ConsolePresentationMode presentation, string command, string? versionId)
+    [InlineData("Save draft", "saved-version")]
+    [InlineData("Save draft", null)]
+    [InlineData("Run once", "saved-version")]
+    [InlineData("Publish", "saved-version")]
+    public async Task PendingCommand_DisablesEditsUntilCompletion(string command, string? versionId)
     {
         var save = new TaskCompletionSource<StudioWorkflowSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var run = new TaskCompletionSource<StudioWorkflowDryRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -302,7 +284,7 @@ public sealed partial class StudioWorkflowEditorPageTests
             PendingPublish = publish.Task,
             NodeDefinitions = [new() { Type = "source", Label = "Source", Category = StudioWorkflowContractValues.NodeCategorySource }]
         };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "current"));
         TitleInput(page).Input("Edited before command");
         var running = FindButton(page, command).ClickAsync(new());
@@ -333,13 +315,10 @@ public sealed partial class StudioWorkflowEditorPageTests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "Save draft")]
-    [InlineData(ConsolePresentationMode.V4, "Save draft")]
-    [InlineData(ConsolePresentationMode.Legacy, "Run once")]
-    [InlineData(ConsolePresentationMode.V4, "Run once")]
-    [InlineData(ConsolePresentationMode.Legacy, "Publish")]
-    [InlineData(ConsolePresentationMode.V4, "Publish")]
-    public async Task NewDraftCommand_RemainsLockedWhenEarlierCommandCompletes(ConsolePresentationMode presentation, string command)
+    [InlineData("Save draft")]
+    [InlineData("Run once")]
+    [InlineData("Publish")]
+    public async Task NewDraftCommand_RemainsLockedWhenEarlierCommandCompletes(string command)
     {
         var earlier = new TaskCompletionSource<StudioWorkflowSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var currentSave = new TaskCompletionSource<StudioWorkflowSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -351,7 +330,7 @@ public sealed partial class StudioWorkflowEditorPageTests
             PendingRun = run.Task,
             PendingPublish = publish.Task
         };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         TitleInput(page).Input("Edited earlier workflow");
         var earlierCommand = FindButton(page, command).ClickAsync(new());
@@ -401,16 +380,14 @@ public sealed partial class StudioWorkflowEditorPageTests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "Run once")]
-    [InlineData(ConsolePresentationMode.V4, "Run once")]
-    [InlineData(ConsolePresentationMode.Legacy, "Publish")]
-    [InlineData(ConsolePresentationMode.V4, "Publish")]
-    public async Task EarlierRunHistoryCompletion_CannotUnlockCurrentSave(ConsolePresentationMode presentation, string command)
+    [InlineData("Run once")]
+    [InlineData("Publish")]
+    public async Task EarlierRunHistoryCompletion_CannotUnlockCurrentSave(string command)
     {
         var history = new TaskCompletionSource<StudioWorkflowRunHistory>(TaskCreationOptions.RunContinuationsAsynchronously);
         var save = new TaskCompletionSource<StudioWorkflowSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new RecordingWorkflowPackageClient { PendingSave = save.Task };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         client.HistoryHandler = id => id == "earlier" ? history.Task : Task.FromResult(StudioWorkflowRunHistory.Empty);
         var earlierCommand = FindButton(page, command).ClickAsync(new());
@@ -468,7 +445,7 @@ public sealed partial class StudioWorkflowEditorPageTests
                 new() { RunId = "pub-1", PublicationId = "pub-1", Status = StudioWorkflowRunStatus.Published, Trigger = "scheduled" },
             ])),
         };
-        using var ctx = EditorContext(client, ConsolePresentationMode.Legacy);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "current"));
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-publication-actions='pub-1']")));
@@ -484,21 +461,21 @@ public sealed partial class StudioWorkflowEditorPageTests
             client.PublicationChanges));
     }
 
-    private static BunitContext EditorContext(RecordingWorkflowPackageClient client, ConsolePresentationMode presentation)
+    private static BunitContext EditorContext(RecordingWorkflowPackageClient client)
     {
         var ctx = new BunitContext();
         ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IStudioWorkflowPackageClient>(client);
-        OpenWorkflowEditorContext(ctx, presentation);
+        OpenWorkflowEditorContext(ctx);
         return ctx;
     }
 
-    private static ConsoleAgentContextRegistry OpenWorkflowEditorContext(Bunit.BunitContext ctx, ConsolePresentationMode presentation)
+    private static ConsoleAgentContextRegistry OpenWorkflowEditorContext(Bunit.BunitContext ctx)
     {
         var registry = new ConsoleAgentContextRegistry();
         ctx.Services.AddSingleton(registry);
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         var navigation = ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
         navigation.NavigateTo("http://localhost/console/studio/workflows/pkg-1?view=graph");
         return registry;

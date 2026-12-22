@@ -1,4 +1,3 @@
-@inject IServiceProvider Services
 @inject NavigationManager ConsoleNavigation
 @page "/operate/catalogs/{Key}"
 @using Honua.Console.Shell.Models
@@ -16,20 +15,20 @@
 <section class="console-page catalogs-detail" data-catalogs-detail data-catalog-endpoint="@Key">
     @if (_loading)
     {
-        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" Kind="loading"
+        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" Kind="loading"
                           Kicker="Catalogs"
                           Title="Loading endpoint"
                           Message="Reading the catalog endpoint detail from honua-server." />
     }
     else if (_retiredEnvironmentLink)
     {
-        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" Kind="error"
+        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" Kind="error"
                           Title="This link is out of date"
                           Message="It names a workspace. Open Catalogs again and choose the environment. Nothing was changed." />
     }
     else if (_bindingState is not null)
     {
-        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" Kind="missing"
+        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" Kind="missing"
                           Kicker="@_bindingState.State"
                           Title="Catalog discovery endpoints are not bound"
                           Message="@_bindingState.Detail" />
@@ -61,50 +60,16 @@
                 <button class="console-button" type="button" disabled
                         title="Index rebuild is managed on honua-server; no rebuild action is exposed by the discovery-endpoints registry.">Rebuild index</button>
         </text>;
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="@endpoint.Title">
-                <ChildContent>
+        <ConsolePageHeading Title="@endpoint.Title">
+            <ChildContent>
                 <a href="@ConsoleNavigation.ToConsoleLinkHref(CatalogsListHref)">Catalogs</a>
 
                 <span class="@(endpoint.Enabled ? "console-status console-state-success" : "console-status console-state-neutral")" data-catalog-state="@(endpoint.Enabled ? "on" : "off")">@(endpoint.Enabled ? "ON" : "OFF")</span>
                 @if (endpoint.HasIssues) { <span class="console-status console-state-warning" data-catalog-issues="@endpoint.IssueCount">@endpoint.IssueCount issues</span> }
                 @if (!string.IsNullOrWhiteSpace(detail.LastRebuild)) { <p class="console-muted">Last rebuild @detail.LastRebuild</p> }
-                </ChildContent>
-                <Actions>@HeaderActions</Actions>
-            </ConsolePageHeading>
-        }
-        else
-        {
-        <div class="console-detail-heading">
-            <div>
-                <p class="console-kicker">
-                    <a href="@ConsoleNavigation.ToConsoleLinkHref(CatalogsListHref)">Catalogs</a> <span class="console-crumb-sep">/</span> @endpoint.Title
-                </p>
-                <h1>
-                    @endpoint.Title
-                    <span class="@(endpoint.Enabled ? "console-status console-state-success" : "console-status console-state-neutral")"
-                          data-catalog-state="@(endpoint.Enabled ? "on" : "off")">
-                        @(endpoint.Enabled ? "ON" : "OFF")
-                    </span>
-                    @if (endpoint.HasIssues)
-                    {
-                        <span class="console-status console-state-warning" data-catalog-issues="@endpoint.IssueCount">
-                            @endpoint.IssueCount issue@(endpoint.IssueCount > 1 ? "s" : string.Empty)
-                        </span>
-                    }
-                </h1>
-                <p class="console-muted">
-                    @(endpoint.Url ?? "—") · @endpoint.Entries items
-                    @if (!string.IsNullOrWhiteSpace(detail.LastRebuild))
-                    {
-                        <span> · last rebuild @detail.LastRebuild</span>
-                    }
-                </p>
-            </div>
-            <div class="console-detail-actions">@HeaderActions</div>
-        </div>
-        }
+            </ChildContent>
+            <Actions>@HeaderActions</Actions>
+        </ConsolePageHeading>
 
 
         <div class="catalogs-endpoint-bar" data-catalog-endpoint-url>
@@ -112,28 +77,12 @@
             <code class="catalogs-endpoint-url">@(endpoint.Url ?? "—")</code>
         </div>
 
-        @if (!V4Enabled)
-        {
-        <nav class="console-tab-row" aria-label="Catalog endpoint tabs" data-catalog-tabs>
-            <span class="console-button-active" data-catalog-tab="items">Items <small class="console-tab-count">@endpoint.Entries</small></span>
-            <span data-catalog-tab="settings">Settings</span>
-            <span data-catalog-tab="access">Access</span>
-            <span data-catalog-tab="activity">Activity</span>
-            <span data-catalog-tab="validation">
-                Validation
-                @if (endpoint.HasIssues)
-                {
-                    <small class="console-tab-count">@endpoint.IssueCount</small>
-                }
-            </span>
-        </nav>
-        }
-
-        RenderFragment ItemsContent = @<text>
+        <ConsolePanel Title="Items" HeadingId="catalog-endpoint-items-heading" Surface="ConsolePanelSurface.Quiet" Class="console-summary">
+            <ConsoleMetricTile Label="Entries" Value="@endpoint.Entries" />
 
         @if (detail.Items.Count == 0)
         {
-            <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="@(V4Enabled ? 3 : 1)" Kind="empty"
+            <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="3" Kind="empty"
                               Kicker="Items"
                               Title="No mirrored items"
                               Message="This endpoint has no published items yet." />
@@ -217,23 +166,12 @@
                 </p>
             }
         }
-            </text>;
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Items" HeadingId="catalog-endpoint-items-heading" Surface="ConsolePanelSurface.Quiet" Class="console-summary">
-                <ConsoleMetricTile Label="Entries" Value="@endpoint.Entries" />
-                @ItemsContent
-            </ConsolePanel>
-        }
-        else
-        {
-            @ItemsContent
-        }
+        </ConsolePanel>
 
     }
     else
     {
-        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" Kind="empty"
+        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" Kind="empty"
                           Kicker="Catalogs"
                           Title="Endpoint not found"
                           Message="The catalog discovery-endpoints registry returned no detail for this endpoint." />
@@ -241,8 +179,6 @@
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     [Parameter]
     public string Key { get; set; } = string.Empty;
 

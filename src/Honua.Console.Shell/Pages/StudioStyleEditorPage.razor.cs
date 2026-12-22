@@ -1,20 +1,10 @@
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
-using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Pages;
 
 public partial class StudioStyleEditorPage
 {
-    [Inject] private IServiceProvider ServiceProvider { get; set; } = default!;
-
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-
-    // v4 renders load and save callouts as notices inside the Style panel; legacy keeps them as nested panels.
-    private string CalloutClass => V4Enabled ? "console-state" : "console-panel";
-
-    // The catalog feeds the style picker and, under v4 without a style id, the Styles list.
     private bool _catalogLoaded;
 
     protected override async Task OnInitializedAsync()

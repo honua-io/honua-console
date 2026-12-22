@@ -1,21 +1,11 @@
 @page "/studio"
 @page "/studio/{*Path}"
 @inject NavigationManager Navigation
-@inject IServiceProvider WorkspaceServices
 
 <section class="console-page" data-studio-retired>
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Studio has been retired">
-            <p>The embedded Studio editor has been retired (ADR-0003). Use Console Content &amp; Publications to publish and manage layers, services, styles, forms, and hosted maps, and use Honua SDK Skills to build custom applications.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <p class="console-kicker">Studio retired</p>
-        <h1>Studio has been retired</h1>
+    <ConsolePageHeading Title="Studio has been retired">
         <p>The embedded Studio editor has been retired (ADR-0003). Use Console Content &amp; Publications to publish and manage layers, services, styles, forms, and hosted maps, and use Honua SDK Skills to build custom applications.</p>
-    }
+    </ConsolePageHeading>
     <div class="console-action-row">
         <a class="console-button-link" href="@Navigation.ToConsoleHref("/catalog")">Open Content &amp; Catalog</a>
         <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/publishing")">Open Publishing</a>
@@ -27,5 +17,4 @@
 
 @code {
     [Parameter] public string? Path { get; set; }
-    private bool V4Enabled => WorkspaceServices.GetService<ConsoleV4Options>()?.Enabled == true;
 }

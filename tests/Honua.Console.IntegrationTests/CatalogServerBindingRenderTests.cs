@@ -73,8 +73,8 @@ public sealed class CatalogServerBindingRenderTests
         // Type strip carries the per-type glyphs from the design.
         Assert.NotEmpty(page.FindAll("nav.console-type-strip .console-type-glyph"));
 
-        // Result-count toolbar is present.
-        Assert.NotEmpty(page.FindAll(".console-result-count"));
+        // Result-count summary tile is present.
+        Assert.NotEmpty(page.FindAll(".console-summary .console-metric-value"));
 
         // Status column projects a published badge for a shared item and draft for a private one.
         var statusBadges = page.FindAll(".console-content-table tbody .console-status.console-state-success");
@@ -122,12 +122,12 @@ public sealed class CatalogServerBindingRenderTests
             () => Assert.NotEmpty(page.FindAll(".console-detail-overview")),
             TimeSpan.FromSeconds(5));
 
-        // Two-column overview: a main column with cards plus a side rail.
-        Assert.NotEmpty(page.FindAll(".console-detail-overview-main .console-overview-card"));
-        Assert.NotEmpty(page.FindAll(".console-detail-overview-side .console-overview-card"));
+        // Two-column overview: a main column with sections plus a side rail.
+        Assert.NotEmpty(page.FindAll(".console-detail-overview-main .console-section"));
+        Assert.NotEmpty(page.FindAll(".console-detail-overview-side .console-section"));
 
-        // Header carries the type glyph and a status badge.
-        Assert.NotEmpty(page.FindAll(".console-detail-heading .console-type-glyph"));
+        // Header carries the page heading and a status badge.
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Contains("published", page.Markup, StringComparison.Ordinal);
 
         // Side rail surfaces Quick facts + Publication cards and the usage callout.

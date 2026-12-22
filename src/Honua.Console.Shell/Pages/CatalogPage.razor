@@ -1,4 +1,3 @@
-@inject IServiceProvider Services
 @page "/catalog"
 @inject IConsoleCatalogClient Catalog
 @inject IConsoleCatalogReadContextResolver ReadContexts
@@ -8,32 +7,15 @@
 
 <CatalogAvailabilityGate>
 <section class="console-page">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Catalog">
-            <ChildContent><p>Find and reuse accessible content.</p></ChildContent>
-            <Actions><a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/publishing")">Import…</a></Actions>
-        </ConsolePageHeading>
-    }
-    else
-    {
-    <div class="console-page-heading console-detail-heading">
-        <div>
-            <p class="console-kicker">Catalog</p>
-            <h1>Catalog</h1>
-            <p>Everything this server holds — data, maps, dashboards, forms, apps, workflows, analyses, GP services. Versioned, governed, reusable.</p>
-        </div>
-        <div class="console-detail-actions">
-            <a class="console-button-link console-button-secondary" href="@Navigation.ToConsoleHref("/operate/publishing")">Import…</a>
-        </div>
-    </div>
-    }
+    <ConsolePageHeading Title="Catalog">
+        <ChildContent><p>Find and reuse accessible content.</p></ChildContent>
+        <Actions><a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/publishing")">Import…</a></Actions>
+    </ConsolePageHeading>
 
-    @{
-        RenderFragment CatalogContent = @<text>
+    <section class="console-section" aria-label="Catalog content">
     @if (_accessResolved && !_requiresAuthentication)
     {
-        <form class="@(V4Enabled ? "console-filter-bar console-filter-bar-quiet" : "console-filter-bar")" method="get" action="@Navigation.ToConsoleHref("/catalog")" @onsubmit="ApplyFiltersAsync" @onsubmit:preventDefault="true" data-catalog-filter-form>
+        <form class="console-filter-bar console-filter-bar-quiet" method="get" action="@Navigation.ToConsoleHref("/catalog")" @onsubmit="ApplyFiltersAsync" @onsubmit:preventDefault="true" data-catalog-filter-form>
             <label>
                 <span>Search</span>
                 <input name="q" value="@_queryInput" @oninput="OnQueryInputAsync" placeholder="Search title, summary, or tag" data-catalog-filter="q" />
@@ -96,18 +78,9 @@
 
         @if (_result is null || _result.Succeeded)
         {
-            @if (V4Enabled)
-            {
-                <div class="console-summary" role="status">
-                    <ConsoleMetricTile Label="Items shown" Value="@(_result is { Succeeded: true } ? _result.Items.Count : (long?)null)" />
-                </div>
-            }
-            else
-            {
-                <div class="console-result-toolbar" role="status">
-                    <span class="console-result-count">@(_result?.Items.Count ?? 0) items shown</span>
-                </div>
-            }
+            <div class="console-summary" role="status">
+                <ConsoleMetricTile Label="Items shown" Value="@(_result is { Succeeded: true } ? _result.Items.Count : (long?)null)" />
+            </div>
 
             <nav class="console-type-strip" aria-label="Catalog content types">
                 <a class="@TypeStripClass(string.Empty)" href="@Navigation.ToConsoleLinkHref(BuildTypeHref(string.Empty))" @onclick="() => SelectTypeAsync(string.Empty)" @onclick:preventDefault="true">
@@ -129,7 +102,7 @@
 
     @if (!_accessResolved)
     {
-        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="loading" Kicker="Loading" Title="Checking catalog access" Message="Your session is being checked before catalog summaries load." />
+        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="loading" Kicker="Loading" Title="Checking catalog access" Message="Your session is being checked before catalog summaries load." />
     }
     else if (_requiresAuthentication)
     {
@@ -137,7 +110,7 @@
     }
     else if (_result is null)
     {
-        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="loading" Kicker="Loading" Title="Loading catalog" Message="Catalog summaries are loading." />
+        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="loading" Kicker="Loading" Title="Loading catalog" Message="Catalog summaries are loading." />
     }
     else if (!_result.Succeeded)
     {
@@ -193,13 +166,13 @@
         }
         else
         {
-            <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="empty" Kicker="Empty catalog" Title="No content matched" Message="Try a broader search or publish the first item." ActionHref="/operate/publishing" ActionLabel="Open Publishing" />
+            <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="empty" Kicker="Empty catalog" Title="No content matched" Message="Try a broader search or publish the first item." ActionHref="/operate/publishing" ActionLabel="Open Publishing" />
         }
     }
     else
     {
         <ConsoleTableRegion Class="console-table-wrap" Label="Catalog items">
-            <table class="console-content-table" style="@(V4Enabled ? "min-width: 54rem" : null)">
+            <table class="console-content-table" style="min-width: 54rem">
                 <thead>
                     <tr>
                         <th scope="col">Title</th>
@@ -255,23 +228,11 @@
             </table>
         </ConsoleTableRegion>
     }
-        </text>;
-    }
-    @if (V4Enabled)
-    {
-        <section class="console-section" aria-label="Catalog content">@CatalogContent</section>
-    }
-    else
-    {
-        @CatalogContent
-    }
+    </section>
 </section>
 </CatalogAvailabilityGate>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
-
     private CatalogSearchState _search = new();
     private string _queryInput = string.Empty;
     private string _typeInput = string.Empty;

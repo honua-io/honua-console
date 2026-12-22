@@ -9,14 +9,12 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed partial class StudioAutomationEditorPageTests
 {
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task DisposedEditor_SaveCompletionCannotNavigateBack(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task DisposedEditor_SaveCompletionCannotNavigateBack()
     {
         var completion = new TaskCompletionSource<CollectAutomationSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new RecordingAutomationClient { PendingSave = completion.Task };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var navigation = ctx.Services.GetRequiredService<NavigationManager>();
         var page = ctx.Render<StudioAutomationEditorPage>();
         var saving = SaveButton(page).ClickAsync(new());

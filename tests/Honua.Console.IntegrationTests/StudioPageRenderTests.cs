@@ -12,7 +12,6 @@ public sealed class StudioPageRenderTests
     public void StudioRoute_RendersRetirementNoticeAndLinksToConsoleCapabilities()
     {
         using var ctx = new BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/studio");
 
         var cut = ctx.Render<StudioPage>();
@@ -39,7 +38,6 @@ public sealed class StudioPageRenderTests
     public void RetiredSubpaths_RenderCatchAllRetirementNotice(string subpath)
     {
         using var ctx = new BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = false });
         ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/studio/{subpath}");
 
         var cut = ctx.Render<StudioPage>(p => p.Add(c => c.Path, subpath));

@@ -6,26 +6,16 @@
 <UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have unsaved form changes. Leave this page and discard them?" />
 
 <section class="console-page studio-form-builder @(_editor is not null ? "sfb-editor-mode" : "sfb-list-mode")">
-    @if (IsConsoleV4Enabled)
-    {
-        <ConsoleAgentContext Context="@AgentContext" />
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-builders-v4.css" />
-        <ConsolePageHeading Title="Form builder">
-            <p>Design field collection forms visually, bind layer schema domains, test live conditional logic, and publish to honua-server.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <h1>Form builder</h1>
-            <p>Design field collection forms visually — fields, sections, layer domains, validation, conditional visibility, attachments, and offline sync — then validate and publish to honua-server.</p>
-        </div>
-    }
+    <ConsoleAgentContext Context="@AgentContext" />
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-builders-v4.css" />
+    <ConsolePageHeading Title="Form builder">
+        <p>Design field collection forms visually, bind layer schema domains, test live conditional logic, and publish to honua-server.</p>
+    </ConsolePageHeading>
 
     @if (_loading)
     {
         <ConsoleStateView Kind="loading"
-                          HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
+                          HeadingLevel="2"
                           Kicker="Form builder"
                           Title="Loading forms"
                           Message="Reading form drafts and versions from honua-server." />
@@ -33,7 +23,7 @@
     else if (_bindingState is not null)
     {
         <ConsoleStateView Kind="error"
-                          HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
+                          HeadingLevel="2"
                           Kicker="@_bindingState.State"
                           Title="Form lifecycle is not bound"
                           Message="@_bindingState.Detail" />

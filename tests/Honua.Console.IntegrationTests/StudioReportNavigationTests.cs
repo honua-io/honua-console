@@ -10,12 +10,10 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class StudioReportNavigationTests
 {
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task ChangedQueryLoadsAnotherPublication(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task ChangedQueryLoadsAnotherPublication()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Complete("a");
         await view.Navigate("b");
         await view.Complete("b");
@@ -23,12 +21,10 @@ public sealed class StudioReportNavigationTests
         Assert.Equal(new[] { "a", "b" }, view.Data.Requests);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task PendingNavigationRemovesPreviousReport(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task PendingNavigationRemovesPreviousReport()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Complete("a");
         await view.Navigate("b");
         Assert.Empty(view.Page.FindAll("[data-report-publication]"));
@@ -36,24 +32,20 @@ public sealed class StudioReportNavigationTests
         await view.Complete("b");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task OldReadCannotReplaceNewPublication(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task OldReadCannotReplaceNewPublication()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Navigate("b");
         await view.Complete("b");
         await view.Complete("a");
         view.AssertPublication("b");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task OldReadCannotReleaseNewLoadingState(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task OldReadCannotReleaseNewLoadingState()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Navigate("b");
         await view.Complete("a");
         Assert.Contains("Loading report publication", view.Page.Markup, StringComparison.Ordinal);
@@ -62,12 +54,10 @@ public sealed class StudioReportNavigationTests
         view.AssertPublication("b");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task ClearingQueryInvalidatesPendingRead(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task ClearingQueryInvalidatesPendingRead()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Navigate(null);
         await view.Complete("a");
         Assert.Empty(view.Page.FindAll("[data-report-publication], [data-report-builder]"));
@@ -76,12 +66,10 @@ public sealed class StudioReportNavigationTests
         Assert.Equal(string.Empty, view.Page.Find("input[placeholder='pub-report-...']").GetAttribute("value") ?? string.Empty);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task ReturningToPublicationUsesNewVisit(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task ReturningToPublicationUsesNewVisit()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Navigate("b");
         await view.Navigate("a");
         await view.Complete("a", "Return visit", 1);
@@ -92,12 +80,10 @@ public sealed class StudioReportNavigationTests
         Assert.DoesNotContain("Original visit", view.Page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task OldMissingBindingCannotHideCurrentPublication(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task OldMissingBindingCannotHideCurrentPublication()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Navigate("b");
         await view.Complete("b");
         await view.CompleteMissing("a");
@@ -105,12 +91,10 @@ public sealed class StudioReportNavigationTests
         Assert.DoesNotContain("Report publication registry is not bound", view.Page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task QueryChangeRecoversAfterMissingBinding(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task QueryChangeRecoversAfterMissingBinding()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.CompleteMissing("a");
         Assert.Contains("Report publication registry is not bound", view.Page.Markup, StringComparison.Ordinal);
         await view.Navigate("b");
@@ -118,12 +102,10 @@ public sealed class StudioReportNavigationTests
         view.AssertPublication("b");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task SameQueryPreservesLocalDraft(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task SameQueryPreservesLocalDraft()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Complete("a");
         view.Button("New report").Click();
         view.Page.Find(".studio-report-name").Input("Local draft");
@@ -133,24 +115,20 @@ public sealed class StudioReportNavigationTests
         Assert.True(view.Page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task SameQueryDoesNotDuplicatePendingRead(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task SameQueryDoesNotDuplicatePendingRead()
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Navigate("a", "unrelated");
         Assert.Single(view.Data.Requests);
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, CommandOrder.CommandFirst)]
-    [InlineData(ConsolePresentationMode.Legacy, CommandOrder.ReadFirst)]
-    [InlineData(ConsolePresentationMode.V4, CommandOrder.CommandFirst)]
-    [InlineData(ConsolePresentationMode.V4, CommandOrder.ReadFirst)]
-    public async Task OldPolicyCommandCannotChangeNewVisit(ConsolePresentationMode presentation, CommandOrder order)
+    [InlineData(CommandOrder.CommandFirst)]
+    [InlineData(CommandOrder.ReadFirst)]
+    public async Task OldPolicyCommandCannotChangeNewVisit(CommandOrder order)
     {
-        using var view = new ReportView(presentation);
+        using var view = new ReportView();
         await view.Complete("a");
         view.Button("Edit / republish").Click();
         var command = view.Button("Update policy").ClickAsync(new MouseEventArgs());
@@ -188,10 +166,9 @@ public sealed class StudioReportNavigationTests
         public DelayedReportData Data { get; } = new();
         public IRenderedComponent<StudioReportBuilderPage> Page { get; }
 
-        public ReportView(ConsolePresentationMode presentation)
+        public ReportView()
         {
             _context.JSInterop.Mode = JSRuntimeMode.Loose;
-            _context.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
             _context.Services.AddSingleton<IStudioReportPublicationDataSource>(Data);
             NavigateCore("a", null);
             Page = _context.Render<StudioReportBuilderPage>();

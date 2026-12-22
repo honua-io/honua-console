@@ -4,23 +4,12 @@
 @inject NavigationManager Navigation
 @inject IServiceProvider Services
 
-<section class="console-page automation-page @(IsConsoleV4Enabled ? "console-automations-v4" : null)">
-    @if (IsConsoleV4Enabled)
-    {
-        <ConsoleAgentContext Context="@AgentContext" />
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-automations-v4.css" />
-        <ConsolePageHeading Title="Automations">
-            <p>Manage rules that run when form events occur.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Studio collect.automation</p>
-            <h1>Automations</h1>
-            <p>Compose, edit, and version the trigger-bound rules that drive Collect's shipped Data Events engine: sandboxed-expression conditions gating set/compute/validate/tag/notify actions with a deterministic cascade and loop guard.</p>
-        </div>
-    }
+<section class="console-page automation-page console-automations-v4">
+    <ConsoleAgentContext Context="@AgentContext" />
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-automations-v4.css" />
+    <ConsolePageHeading Title="Automations">
+        <p>Manage rules that run when form events occur.</p>
+    </ConsolePageHeading>
 
     @if (!_loading && _binding is null && !_loadFailed)
     {
@@ -32,7 +21,7 @@
     @if (_loading)
     {
         <ConsoleStateView Kind="loading"
-                          HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
+                          HeadingLevel="2"
                           Kicker="Automations"
                           Title="Loading automations"
                           Message="Reading the Collect automation projection." />
@@ -40,7 +29,7 @@
     else if (_binding is not null)
     {
         <ConsoleStateView Kind="error"
-                          HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
+                          HeadingLevel="2"
                           Kicker="@(_hasActiveServerProfile ? "Unavailable" : _binding.State)"
                           Title="Automation authoring is not bound"
                           Message="@(_hasActiveServerProfile ? "Automations are not enabled on this Console deployment." : _binding.Detail)" />
@@ -48,7 +37,7 @@
     else if (_loadFailed)
     {
         <ConsoleStateView Kind="error"
-                          HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
+                          HeadingLevel="2"
                           Kicker="Automations"
                           Title="Could not load automations"
                           Message="Automations could not be read. Return to this page to try again." />
@@ -56,14 +45,14 @@
     else if (_automations.Count == 0)
     {
         <ConsoleStateView Kind="empty"
-                          HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
+                          HeadingLevel="2"
                           Kicker="Automations"
                           Title="No automations yet"
                           Message="Create your first automation to bind rules to a form's Data Events."
                           ActionHref="/studio/automations/new"
                           ActionLabel="New automation" />
     }
-    else if (IsConsoleV4Enabled)
+    else
     {
         <ConsoleTableRegion Label="Automations" Class="console-table-wrap automation-table">
             <table class="console-content-table">
@@ -88,33 +77,6 @@
             </table>
         </ConsoleTableRegion>
     }
-    else
-    {
-        <div class="console-panel-grid automation-grid">
-            @foreach (var automation in _automations)
-            {
-                <a class="console-panel console-area-link automation-card" href="@Navigation.ToConsoleLinkHref(EditorHref(automation))">
-                    <div class="console-panel-heading">
-                        <div>
-                            <h2>@automation.Name</h2>
-                            <p class="console-muted">@(string.IsNullOrWhiteSpace(automation.FormId) ? "no form bound" : automation.FormId)</p>
-                        </div>
-                        <span class="console-status @(automation.Enabled ? string.Empty : "console-status-warning")">
-                            @(automation.Enabled ? "enabled" : "disabled")
-                        </span>
-                    </div>
-                    <dl class="console-definition-list">
-                        <dt>Rules</dt>
-                        <dd>@automation.RuleCount</dd>
-                        <dt>Version</dt>
-                        <dd>@(automation.VersionNumber > 0 ? $"v{automation.VersionNumber}" : "draft only")</dd>
-                        <dt>Updated</dt>
-                        <dd>@ConsoleTimestampFormatter.FormatDateTime(automation.UpdatedAt)</dd>
-                    </dl>
-                </a>
-            }
-        </div>
-    }
 </section>
 
 @code {
@@ -122,8 +84,6 @@
     {
         Route = new Uri(Navigation.Uri).AbsolutePath,
     };
-
-    private bool IsConsoleV4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
 
     private bool _loading = true;
     private bool _loadFailed;
