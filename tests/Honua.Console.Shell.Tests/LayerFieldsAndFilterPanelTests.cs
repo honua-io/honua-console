@@ -182,8 +182,8 @@ public sealed class LayerFieldsAndFilterPanelTests
         panel.WaitForAssertion(() => Assert.Single(fieldsOp.DomainUpdates));
         var authoring = fieldsOp.DomainUpdates[0];
         Assert.Equal(ConsoleDomainKind.Range, authoring.Kind);
-        Assert.Equal(0, authoring.RangeMin);
-        Assert.Equal(500, authoring.RangeMax);
+        Assert.Equal("0", authoring.RangeMin);
+        Assert.Equal("500", authoring.RangeMax);
         Assert.Equal("esriMPTSumValues", authoring.MergePolicy);
         Assert.Equal("esriSPTGeometryRatio", authoring.SplitPolicy);
         Assert.Contains("Range (0–500)", panel.Find("[data-field-domain-edit='area_sqm']").TextContent, StringComparison.Ordinal);

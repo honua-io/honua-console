@@ -697,7 +697,7 @@ public sealed record HonuaAdminLayerField
     public JsonElement? DefaultValue { get; init; }
 }
 
-public sealed record HonuaAdminFieldDomain
+public sealed partial record HonuaAdminFieldDomain
 {
     public string? Name { get; init; }
 
@@ -707,7 +707,7 @@ public sealed record HonuaAdminFieldDomain
     public IReadOnlyList<HonuaAdminCodedValue> CodedValues { get; init; } = [];
 
     // A two-element min and max, with min at most max, and null for a coded-value domain.
-    public IReadOnlyList<double>? Range { get; init; }
+    public IReadOnlyList<JsonElement>? Range { get; init; }
 
     // A GeoServices merge-policy token, and null leaves the server default.
     public string? MergePolicy { get; init; }
@@ -716,7 +716,7 @@ public sealed record HonuaAdminFieldDomain
     public string? SplitPolicy { get; init; }
 }
 
-public sealed record HonuaAdminCodedValue
+public sealed partial record HonuaAdminCodedValue
 {
     // Keeps the JSON type the field requires.
     public JsonElement Code { get; init; }

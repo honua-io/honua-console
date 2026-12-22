@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -71,11 +70,11 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
                         CodedValues = (field.Domain?.CodedValues ?? [])
                             .Select(cv => new ConsoleCodedValue(FormatCode(cv.Code), cv.Name ?? string.Empty))
                             .ToArray(),
-                        RangeMin = field.Domain?.Range is { Count: >= 1 } range ? range[0] : null,
-                        RangeMax = field.Domain?.Range is { Count: >= 2 } range2 ? range2[1] : null,
+                        RangeMin = FormatScalar(field.Domain?.Range?.ElementAtOrDefault(0)),
+                        RangeMax = FormatScalar(field.Domain?.Range?.ElementAtOrDefault(1)),
                         MergePolicy = field.Domain?.MergePolicy,
                         SplitPolicy = field.Domain?.SplitPolicy,
-                        DefaultValueText = FormatDefaultValue(field.DefaultValue),
+                        DefaultValueText = FormatScalar(field.DefaultValue),
                         Hidden = field.Hidden,
                     })
                     .ToArray(),
@@ -109,13 +108,9 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         // An empty coded-value list clears the domain (Domain = null); otherwise set a codedValue domain.
         HonuaAdminFieldDomain? domain = codedValues.Count == 0
             ? null
-            : new HonuaAdminFieldDomain
+            : WithCodedValues(current, codedValues) with
             {
                 Name = string.IsNullOrWhiteSpace(domainName) ? fieldName : domainName,
-                Type = "codedValue",
-                CodedValues = codedValues
-                    .Select(cv => new HonuaAdminCodedValue { Code = ParseCode(cv.Code, current.Type), Name = cv.Label })
-                    .ToArray(),
             };
 
         var request = new HonuaAdminLayerFieldsUpdate
@@ -175,45 +170,27 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             return Failure("Invalid", $"Every code for numeric field '{fieldName}' must be a JSON number.");
         }
 
-        HonuaAdminFieldDomain? domain = authoring.Kind switch
+        var (range, rangeFailure) = ParseRange(authoring);
+        if (rangeFailure is not null)
         {
-            // An empty coded-value list clears the domain (Domain = null) — mirrors SetCodedValueDomainAsync.
-            ConsoleDomainKind.CodedValue when authoring.CodedValues.Count > 0 => new HonuaAdminFieldDomain
-            {
-                Name = string.IsNullOrWhiteSpace(authoring.DomainName) ? fieldName : authoring.DomainName,
-                Type = "codedValue",
-                CodedValues = authoring.CodedValues
-                    .Select(cv => new HonuaAdminCodedValue { Code = ParseCode(cv.Code, current.Type), Name = cv.Label })
-                    .ToArray(),
-                MergePolicy = mergePolicy,
-                SplitPolicy = splitPolicy,
-            },
-            ConsoleDomainKind.Range when authoring.RangeMin is { } min && authoring.RangeMax is { } max =>
-                new HonuaAdminFieldDomain
-                {
-                    Name = string.IsNullOrWhiteSpace(authoring.DomainName) ? fieldName : authoring.DomainName,
-                    Type = "range",
-                    Range = [min, max],
-                    MergePolicy = mergePolicy,
-                    SplitPolicy = splitPolicy,
-                },
+            return rangeFailure;
+        }
+
+        HonuaAdminFieldDomain? edited = authoring.Kind switch
+        {
+            // An empty coded-value list clears the domain, as in SetCodedValueDomainAsync.
+            ConsoleDomainKind.CodedValue when authoring.CodedValues.Count > 0 => WithCodedValues(current, authoring.CodedValues),
+            ConsoleDomainKind.Range => (current.Domain ?? new()) with { Type = "range", Range = range, CodedValues = [] },
             _ => null,
         };
-
-        // Validate a range domain before issuing the PUT so the operator gets an honest local message rather
-        // than a server round-trip for an obviously invalid bound.
-        if (authoring.Kind == ConsoleDomainKind.Range)
-        {
-            if (authoring.RangeMin is not { } rmin || authoring.RangeMax is not { } rmax)
+        var domain = edited is null
+            ? null
+            : edited with
             {
-                return Failure("Invalid", $"Enter both a minimum and maximum for the range domain on '{fieldName}'.");
-            }
-
-            if (rmin > rmax)
-            {
-                return Failure("Invalid", $"The range minimum must be ≤ the maximum on '{fieldName}'.");
-            }
-        }
+                Name = string.IsNullOrWhiteSpace(authoring.DomainName) ? fieldName : authoring.DomainName,
+                MergePolicy = mergePolicy ?? current.Domain?.MergePolicy,
+                SplitPolicy = splitPolicy ?? current.Domain?.SplitPolicy,
+            };
 
         var update = new HonuaAdminLayerFieldUpdate
         {
@@ -614,6 +591,46 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             : (field, null);
     }
 
+    private static (JsonElement[]? Range, ConsoleSetDomainResult? Failure) ParseRange(ConsoleDomainAuthoring authoring)
+    {
+        if (authoring.Kind != ConsoleDomainKind.Range)
+        {
+            return (null, null);
+        }
+
+        if (JsonNumberText.Parse(authoring.RangeMin) is not { } minimum || JsonNumberText.Parse(authoring.RangeMax) is not { } maximum)
+        {
+            return (null, Failure("Invalid", $"Enter both a minimum and maximum for the range domain on '{authoring.FieldName}'."));
+        }
+
+        return JsonNumberText.AreInOrder(minimum, maximum)
+            ? ([minimum, maximum], null)
+            : (null, Failure("Invalid", $"The range minimum must be ≤ the maximum on '{authoring.FieldName}'."));
+    }
+
+    // Starts from the stored domain and coded values, so members the Console does not edit are sent back.
+    private static HonuaAdminFieldDomain WithCodedValues(HonuaAdminLayerField current, IReadOnlyList<ConsoleCodedValue> codedValues)
+    {
+        var stored = (current.Domain?.CodedValues ?? [])
+            .GroupBy(value => CodeKey(FormatCode(value.Code), current.Type), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        return (current.Domain ?? new()) with
+        {
+            Type = "codedValue",
+            Range = null,
+            CodedValues = codedValues
+                .Select(value => (stored.GetValueOrDefault(CodeKey(value.Code, current.Type)) ?? new()) with
+                {
+                    Code = ParseCode(value.Code, current.Type),
+                    Name = value.Label
+                })
+                .ToArray(),
+        };
+    }
+
+    private static string CodeKey(string code, string? fieldType) =>
+        IsNumericField(fieldType) && JsonNumberText.Parse(code) is { } number ? JsonNumberText.KeyOf(number) : code;
+
     private static string FormatCode(JsonElement code) => code.ValueKind switch
     {
         JsonValueKind.String => code.GetString() ?? string.Empty,
@@ -622,17 +639,12 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
     };
 
     private static bool CanParseCode(string code, string? fieldType) =>
-        !IsNumericField(fieldType) || ParseJsonScalar(code)?.ValueKind == JsonValueKind.Number;
+        !IsNumericField(fieldType) || JsonNumberText.Parse(code) is not null;
 
-    private static JsonElement ParseCode(string code, string? fieldType)
-    {
-        if (IsNumericField(fieldType))
-        {
-            return ParseJsonScalar(code)!.Value;
-        }
-
-        return ParseJsonScalar(JsonSerializer.Serialize(code))!.Value;
-    }
+    private static JsonElement ParseCode(string code, string? fieldType) =>
+        IsNumericField(fieldType) && JsonNumberText.Parse(code) is { } number
+            ? number
+            : JsonSerializer.SerializeToElement(code);
 
     // The admin fields endpoint reports honua-server's own type names; GeoServices names come from imported metadata.
     private static readonly string[] NumericFieldTypes =
@@ -671,9 +683,9 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             _ => ConsoleDomainKind.None,
         };
 
-    // Renders a persisted JSON scalar default value back to the text the editor binds. JSON strings are shown
+    // Renders a persisted JSON scalar back to the text the editor binds. JSON strings are shown
     // without quotes (the operator typed them unquoted); other scalars use their JSON text.
-    private static string? FormatDefaultValue(JsonElement? value)
+    private static string? FormatScalar(JsonElement? value)
     {
         if (value is not { } element || element.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         {
@@ -685,26 +697,12 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             : element.GetRawText();
     }
 
-    private static JsonElement? ParseJsonScalar(string json)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(json);
-            return document.RootElement.Clone();
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
     private static string DescribeAuthoring(string fieldName, ConsoleDomainAuthoring authoring, HonuaAdminFieldDomain? domain)
     {
         var parts = new List<string>();
         parts.Add(domain switch
         {
-            { Type: "range", Range: { } r } => string.Create(
-                CultureInfo.InvariantCulture, $"Set a range domain [{r[0]}, {r[1]}]"),
+            { Type: "range", Range: { } r } => $"Set a range domain [{r[0].GetRawText()}, {r[1].GetRawText()}]",
             { Type: "codedValue", CodedValues: { } cv } => $"Set a coded-value domain with {cv.Count} value(s)",
             null when authoring.Kind == ConsoleDomainKind.None => "Cleared the domain",
             _ => "Updated the domain",
@@ -712,7 +710,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
         if (!string.IsNullOrWhiteSpace(authoring.MergePolicy) || !string.IsNullOrWhiteSpace(authoring.SplitPolicy))
         {
-            parts.Add($"policies (merge={authoring.MergePolicy ?? "—"}, split={authoring.SplitPolicy ?? "—"})");
+            parts.Add($"policies (merge={domain?.MergePolicy ?? "—"}, split={domain?.SplitPolicy ?? "—"})");
         }
 
         parts.Add(authoring.DefaultValueIntent switch

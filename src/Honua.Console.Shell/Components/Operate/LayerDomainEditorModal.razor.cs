@@ -17,8 +17,8 @@ public partial class LayerDomainEditorModal
     private ConsoleDomainKind _domainKind = ConsoleDomainKind.None;
     private string _domainName = string.Empty;
     private List<CodedValueRow> _codedRows = [];
-    private double? _rangeMin;
-    private double? _rangeMax;
+    private string _rangeMin = string.Empty;
+    private string _rangeMax = string.Empty;
     private string _mergePolicy = string.Empty;
     private string _splitPolicy = string.Empty;
     private string _defaultValueText = string.Empty;
@@ -67,8 +67,8 @@ public partial class LayerDomainEditorModal
             _codedRows.Add(new CodedValueRow());
         }
 
-        _rangeMin = layerField.RangeMin;
-        _rangeMax = layerField.RangeMax;
+        _rangeMin = layerField.RangeMin ?? string.Empty;
+        _rangeMax = layerField.RangeMax ?? string.Empty;
         _mergePolicy = layerField.MergePolicy ?? string.Empty;
         _splitPolicy = layerField.SplitPolicy ?? string.Empty;
         _defaultValueText = _initialDefaultValueText = layerField.DefaultValueText ?? string.Empty;
@@ -162,8 +162,8 @@ public partial class LayerDomainEditorModal
         var count = 0;
         if (_domainKind != _seededField.DomainKind) count++;
         if (!string.Equals(_domainName, _seededField.DomainName ?? string.Empty, StringComparison.Ordinal)) count++;
-        if (_rangeMin != _seededField.RangeMin) count++;
-        if (_rangeMax != _seededField.RangeMax) count++;
+        if (!string.Equals(_rangeMin, _seededField.RangeMin ?? string.Empty, StringComparison.Ordinal)) count++;
+        if (!string.Equals(_rangeMax, _seededField.RangeMax ?? string.Empty, StringComparison.Ordinal)) count++;
         if (!string.Equals(_mergePolicy, _seededField.MergePolicy ?? string.Empty, StringComparison.Ordinal)) count++;
         if (!string.Equals(_splitPolicy, _seededField.SplitPolicy ?? string.Empty, StringComparison.Ordinal)) count++;
         if (!string.Equals(_defaultValueText, _initialDefaultValueText, StringComparison.Ordinal)) count++;
@@ -247,13 +247,13 @@ public partial class LayerDomainEditorModal
     private bool ValidateRangeBounds()
     {
         if (_domainKind != ConsoleDomainKind.Range) return true;
-        if (_rangeMin is null || _rangeMax is null)
+        if (JsonNumberText.Parse(_rangeMin) is not { } minimum || JsonNumberText.Parse(_rangeMax) is not { } maximum)
         {
             _validationError = "Enter both a minimum and maximum value for the range domain.";
             return false;
         }
 
-        if (_rangeMin > _rangeMax)
+        if (!JsonNumberText.AreInOrder(minimum, maximum))
         {
             _validationError = "Range minimum must be less than or equal to maximum.";
             return false;
