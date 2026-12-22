@@ -16,26 +16,18 @@ public sealed class OperateTimelineTests : ConsoleComponentTestBase
         string timestamp = "2026-07-07 09:00 UTC") =>
         new(kind, severity, message, timestamp, correlationId, EventId: eventId, DetailHref: $"/operate/events/{eventId}");
 
-    public sealed record RolloutCase(ConsoleV4Options Options, string[] Headings);
+    private static readonly string[] ExpectedHeadings = ["Time", "Action", "Severity", "What", "Reference"];
 
-    public static TheoryData<RolloutCase> RolloutCases => new()
+    [Fact]
+    public void PreservesEventDetailsAndLinks()
     {
-        new(new ConsoleV4Options { Enabled = false }, ["Time", "Kind", "Severity", "Message", "Correlation"]),
-        new(new ConsoleV4Options { Enabled = true }, ["Time", "Action", "Severity", "What", "Reference"])
-    };
-
-    [Theory]
-    [MemberData(nameof(RolloutCases))]
-    public void RolloutPreservesEventDetailsAndLinks(RolloutCase rollout)
-    {
-        Services.AddSingleton(rollout.Options);
         var entry = Entry("evt-1", message: "Published <map>");
         var cut = Render<OperateTimeline>(p => p.Add(c => c.Entries, new[] { entry, entry }));
 
-        Assert.Equal(rollout.Headings,
+        Assert.Equal(ExpectedHeadings,
             cut.FindAll("th").Select(th => th.TextContent));
         Assert.Single(cut.FindAll("[data-timeline-row]"));
-        Assert.Equal(rollout.Headings,
+        Assert.Equal(ExpectedHeadings,
             cut.FindAll("[data-timeline-row] td").Select(td => td.GetAttribute("data-label")));
         Assert.Equal("Published <map>", cut.Find("td a").TextContent);
         Assert.Equal("/operate/events/evt-1", cut.Find("td a").GetAttribute("href"));

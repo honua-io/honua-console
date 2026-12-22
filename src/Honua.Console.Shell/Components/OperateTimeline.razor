@@ -1,6 +1,5 @@
 @inject NavigationManager ConsoleNavigation
 @using Honua.Console.Shell.Models
-@inject IServiceProvider Services
 
 @* Shared operate event timeline (console#293): renders event kind, severity (shared status
    pill), timestamp, correlation id chip, and a drill-in link, with IDEMPOTENT APPEND keyed on
@@ -19,10 +18,10 @@
             <thead role="rowgroup">
                 <tr role="row">
                     <th scope="col" role="columnheader">Time</th>
-                    <th scope="col" role="columnheader">@KindLabel</th>
+                    <th scope="col" role="columnheader">Action</th>
                     <th scope="col" role="columnheader">Severity</th>
-                    <th scope="col" role="columnheader">@MessageLabel</th>
-                    <th scope="col" role="columnheader">@CorrelationLabel</th>
+                    <th scope="col" role="columnheader">What</th>
+                    <th scope="col" role="columnheader">Reference</th>
                 </tr>
             </thead>
             <tbody role="rowgroup">
@@ -31,9 +30,9 @@
                     <tr role="row" class="@(entry.DedupeKey == SelectedEntryKey ? "operate-selected-row" : null)"
                         data-timeline-row data-timeline-key="@entry.DedupeKey">
                         <td role="cell" data-label="Time">@entry.Timestamp</td>
-                        <td role="cell" data-label="@KindLabel">@entry.Kind</td>
+                        <td role="cell" data-label="Action">@entry.Kind</td>
                         <td role="cell" data-label="Severity"><OperateStatusPill Status="@entry.SeverityStatus" /></td>
-                        <td role="cell" data-label="@MessageLabel">
+                        <td role="cell" data-label="What">
                             @if (string.IsNullOrWhiteSpace(entry.DetailHref))
                             {
                                 @entry.Message
@@ -43,7 +42,7 @@
                                 <a href="@ConsoleNavigation.ToConsoleLinkHref(entry.DetailHref)">@entry.Message</a>
                             }
                         </td>
-                        <td role="cell" data-label="@CorrelationLabel">
+                        <td role="cell" data-label="Reference">
                             <CorrelationIdChip Value="@entry.CorrelationId" Kind="CorrelationIdKind.CorrelationId" />
                         </td>
                     </tr>
@@ -55,10 +54,6 @@
 
 @code {
     private IReadOnlyList<OperateTimelineEntry> _rendered = [];
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-    private string KindLabel => V4Enabled ? "Action" : "Kind";
-    private string MessageLabel => V4Enabled ? "What" : "Message";
-    private string CorrelationLabel => V4Enabled ? "Reference" : "Correlation";
 
     /// <summary>
     /// The events to render. May contain the same logical event more than once (at-least-once

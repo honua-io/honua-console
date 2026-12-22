@@ -38,7 +38,7 @@ public sealed class MapsMetadataAiV4Tests
         {
             Assert.Equal(expectedActions, page.FindAll(".console-detail-actions a.console-button-link").Select(node => node.TextContent));
             Assert.Equal("Map viewer", page.Find(".console-detail-heading .console-kicker").TextContent);
-            Assert.Equal("Map layers", page.Find("aside.console-map-panel").GetAttribute("aria-label"));
+            Assert.Equal("Layers", page.Find("section.console-panel.console-map-panel h2").TextContent);
             Assert.Null(page.Find(".console-map-surface").GetAttribute("role"));
             Assert.Equal("console-page console-viewer-page", page.Find("section").GetAttribute("class"));
         }
@@ -72,11 +72,10 @@ public sealed class MapsMetadataAiV4Tests
         page.WaitForAssertion(() => Assert.Contains("Unsaved draft", page.Find(".console-map-canvas").TextContent));
         Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
         Assert.Equal(enabled ? 0 : 1, page.FindAll(".console-kicker").Count);
-        Assert.Equal(enabled ? 0 : 1, page.FindAll("aside.console-map-panel[aria-label='Draft map layers']").Count);
+        Assert.Equal("Layers", page.Find("section.console-panel.console-map-panel h2").TextContent);
         Assert.NotEmpty(page.FindAll(".console-map-panel li"));
         if (enabled)
         {
-            Assert.Equal("Layers", page.Find("section.console-panel.console-map-panel h2").TextContent);
             CatalogAdminPreview.CaptureV4("map-draft-v4", page.Markup);
         }
     }

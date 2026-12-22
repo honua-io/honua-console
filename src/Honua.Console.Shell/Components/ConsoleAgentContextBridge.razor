@@ -14,7 +14,6 @@
 
     protected override void OnInitialized()
     {
-        if (Services.GetService<ConsoleV4Options>()?.Enabled != true) return;
         _registry = Services.GetRequiredService<ConsoleAgentContextRegistry>();
         _registry.Navigate(CurrentRoute());
         _registry.Changed += ContextChanged;
