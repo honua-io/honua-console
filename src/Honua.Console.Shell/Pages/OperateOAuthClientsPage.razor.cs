@@ -23,8 +23,10 @@ public partial class OperateOAuthClientsPage
     private IHonuaAdminOperateClient? _client;
     private ConsoleConfirmDialog? _confirm;
     private IReadOnlyList<AdminOAuthClientResponse> _clients = [];
+    private IReadOnlyList<AdminOAuthScopeResponse> _scopes = [];
     private AdminOAuthClientSecretResponse? _createdSecret;
     private HonuaAdminEndpointIssue? _readIssue;
+    private HonuaAdminEndpointIssue? _scopesIssue;
     private HonuaAdminEndpointIssue? _issue;
     private string? _statusMessage;
 
@@ -35,15 +37,15 @@ public partial class OperateOAuthClientsPage
     private string _clientType = "confidential";
     private string _expiryPreset = "never";
     private readonly HashSet<string> _selectedGrantTypes = new(StringComparer.OrdinalIgnoreCase) { "client_credentials" };
-    private readonly HashSet<string> _selectedScopes = new(StringComparer.OrdinalIgnoreCase) { "honua.mcp.discover", "honua.mcp.read" };
+    private readonly HashSet<string> _selectedScopes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _redirectUris = [];
     private string _redirectUriInput = string.Empty;
-    private string _customScopeInput = string.Empty;
 
-    private IReadOnlyList<string> CustomScopes => _selectedScopes
-        .Where(scope => !AdminOperatorScopeCatalog.SupportedScopes.Any(s => string.Equals(s.Scope, scope, StringComparison.OrdinalIgnoreCase)))
-        .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
-        .ToArray();
+    // The server applies a client's scopes only to client_credentials tokens. A signed-in user keeps their own access.
+    private bool UsesScopes => _selectedGrantTypes.Contains("client_credentials");
+
+    private bool IsDefined(string scope) =>
+        _scopes.Any(defined => string.Equals(defined.Scope, scope, StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
     {
@@ -60,12 +62,17 @@ public partial class OperateOAuthClientsPage
         }
 
         _loading = _busy = true;
-        _readIssue = _issue = null;
+        _readIssue = _scopesIssue = _issue = null;
         try
         {
             var result = await _client.ListOAuthClientsAsync();
             _readIssue = result.Issue;
             _clients = result.Data ?? [];
+
+            var scopes = await _client.ListOAuthScopesAsync();
+            _scopesIssue = scopes.Issue;
+            _scopes = scopes.Data ?? [];
+            _selectedScopes.RemoveWhere(scope => !IsDefined(scope));
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
@@ -89,29 +96,15 @@ public partial class OperateOAuthClientsPage
         else _selectedScopes.Remove(scope);
     }
 
-    private void SelectReadOnlyScopes()
-    {
-        _selectedScopes.Clear();
-        _selectedScopes.Add("honua.mcp.discover");
-        _selectedScopes.Add("honua.mcp.read");
-    }
-
     private void SelectAllScopes()
     {
-        foreach (var item in AdminOperatorScopeCatalog.SupportedScopes)
+        foreach (var item in _scopes)
         {
             _selectedScopes.Add(item.Scope);
         }
     }
 
     private void ClearScopes() => _selectedScopes.Clear();
-
-    private void AddCustomScope()
-    {
-        var value = _customScopeInput.Trim();
-        if (value.Length > 0) _selectedScopes.Add(value);
-        _customScopeInput = string.Empty;
-    }
 
     private void AddRedirectUri()
     {
@@ -146,7 +139,7 @@ public partial class OperateOAuthClientsPage
             {
                 _clients = [created.Client, .. _clients];
                 _createdSecret = created;
-                _name = _redirectUriInput = _customScopeInput = string.Empty;
+                _name = _redirectUriInput = string.Empty;
                 _redirectUris.Clear();
                 _statusMessage = $"Registered OAuth2 client '{created.Client.Name}'.";
             }
@@ -161,7 +154,7 @@ public partial class OperateOAuthClientsPage
     {
         if (string.IsNullOrWhiteSpace(_name)) return new("Invalid request", "OAuth2 clients", "Enter a client name.");
         if (_selectedGrantTypes.Count == 0) return new("Invalid request", "OAuth2 clients", "Select at least one allowed grant type.");
-        if (_selectedScopes.Count == 0) return new("Invalid request", "OAuth2 clients", "Select at least one allowed scope.");
+        if (UsesScopes && _selectedScopes.Count == 0) return new("Invalid request", "OAuth2 clients", "Select at least one allowed scope.");
         return null;
     }
 
@@ -180,7 +173,7 @@ public partial class OperateOAuthClientsPage
             ClientType = _clientType,
             AllowedGrantTypes = _selectedGrantTypes.ToArray(),
             RedirectUris = _redirectUris.ToArray(),
-            AllowedScopes = _selectedScopes.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray(),
+            AllowedScopes = UsesScopes ? _selectedScopes.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray() : [],
             ExpiresAt = expiresAt,
         };
     }

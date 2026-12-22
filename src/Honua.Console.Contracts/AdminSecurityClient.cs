@@ -54,6 +54,11 @@ public partial interface IHonuaAdminOperateClient
             HonuaAdminEndpointResult<AdminOAuthClientResponse[]>.FromIssue(
                 new("Unsupported", "OAuth2 clients", "OAuth2 client management is unavailable.")));
 
+    Task<HonuaAdminEndpointResult<AdminOAuthScopeResponse[]>> ListOAuthScopesAsync(
+        CancellationToken cancellationToken = default) => Task.FromResult(
+            HonuaAdminEndpointResult<AdminOAuthScopeResponse[]>.FromIssue(
+                new("Unsupported", "OAuth2 scopes", "The OAuth2 scope catalogue is unavailable.")));
+
     Task<HonuaAdminEndpointResult<AdminOAuthClientSecretResponse>> CreateOAuthClientAsync(
         CreateAdminOAuthClientRequest request,
         CancellationToken cancellationToken = default) => Task.FromResult(
@@ -112,6 +117,7 @@ public sealed partial class HonuaAdminOperateHttpClient
 {
     private const string OidcProvidersPath = "/api/v1/admin/oidc/providers";
     private const string OAuthClientsPath = "/api/v1/admin/oauth-clients";
+    private const string OAuthScopesPath = "/api/v1/admin/oauth-scopes";
     private const string RlsPoliciesPath = "/api/v1/admin/rls-policies";
     private const string FieldMaskPoliciesPath = "/api/v1/admin/field-mask-policies";
     private const string SecurityRolesPath = "/api/v1/admin/roles";
@@ -187,6 +193,13 @@ public sealed partial class HonuaAdminOperateHttpClient
         GetEnvelopeAsync<AdminOAuthClientResponse[]>(
             OAuthClientsPath,
             "GET /api/v1/admin/oauth-clients",
+            cancellationToken);
+
+    public Task<HonuaAdminEndpointResult<AdminOAuthScopeResponse[]>> ListOAuthScopesAsync(
+        CancellationToken cancellationToken = default) =>
+        GetEnvelopeAsync<AdminOAuthScopeResponse[]>(
+            OAuthScopesPath,
+            "GET /api/v1/admin/oauth-scopes",
             cancellationToken);
 
     public Task<HonuaAdminEndpointResult<AdminOAuthClientSecretResponse>> CreateOAuthClientAsync(

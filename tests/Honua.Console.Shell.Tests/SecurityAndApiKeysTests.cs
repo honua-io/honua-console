@@ -195,7 +195,7 @@ public sealed class SecurityAndApiKeysTests
     }
 
     [Fact]
-    public void OAuthClientsPage_RendersAll12McpScopesRegistersClientAndRevealsSecret()
+    public void OAuthClientsPage_OffersServerDefinedScopesRegistersClientAndRevealsSecret()
     {
         var clientId = Guid.Parse("22222222-3333-4444-5555-666666666666");
         var handler = new SecurityApiHandler(clientId);
@@ -206,28 +206,63 @@ public sealed class SecurityAndApiKeysTests
         ctx.Services.AddSingleton<IHonuaAdminOperateClient>(client);
 
         var page = ctx.Render<OperateOAuthClientsPage>();
-        page.WaitForAssertion(() => Assert.Equal(12, page.FindAll("[data-oauth-scope]").Count));
+        page.WaitForAssertion(() => Assert.Equal(
+            ["parcels:read", "parcels:write"],
+            page.FindAll("[data-oauth-scope]").Select(option => option.GetAttribute("data-oauth-scope"))));
 
-        page.Find("[data-oauth-name]").Change("MCP Automation");
-        page.Find("[data-oauth-scope='honua.mcp.publish']").Change(true);
-        page.Find("[data-oauth-custom-scope-input]").Input("custom.gis.sync");
-        page.Find("[data-oauth-custom-scope-add]").Click();
+        page.Find("[data-oauth-name]").Change("Parcel sync");
+        page.Find("[data-oauth-scope='parcels:read']").Change(true);
         page.Find("[data-oauth-form]").Submit();
 
         page.WaitForAssertion(() => Assert.Equal("oauth-secret-once", page.Find("[data-oauth-secret-value]").GetAttribute("value")));
         using (var body = JsonDocument.Parse(handler.LastRequestBody!))
         {
             var scopes = body.RootElement.GetProperty("allowedScopes").EnumerateArray().Select(e => e.GetString()).ToArray();
-            Assert.Contains("honua.mcp.discover", scopes);
-            Assert.Contains("honua.mcp.read", scopes);
-            Assert.Contains("honua.mcp.publish", scopes);
-            Assert.Contains("custom.gis.sync", scopes);
+            Assert.Equal(["parcels:read"], scopes);
         }
 
         // Delete registered client.
         page.Find($"[data-oauth-delete='{clientId}']").Click();
         page.Find("[data-console-confirm-accept]").Click();
         page.WaitForAssertion(() => Assert.Empty(page.FindAll("[data-oauth-row]")));
+    }
+
+    [Fact]
+    public void OAuthClientsPage_WithoutDefinedScopes_BlocksOnlyClientCredentialsAndFlagsIneffectiveClients()
+    {
+        var handler = new SecurityApiHandler(Guid.NewGuid())
+        {
+            DefinedScopes = [],
+            RegisteredClients =
+            [
+                new()
+                {
+                    Id = Guid.NewGuid(),
+                    ClientId = "honua_cli_old",
+                    ClientType = "confidential",
+                    Name = "Old client",
+                    AllowedScopes = ["honua.mcp.read"],
+                    Status = "active",
+                },
+            ],
+        };
+        using var ctx = new BunitContext();
+        ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
+        var baseUri = new Uri("https://honua.example/");
+        using var client = new HonuaAdminOperateHttpClient(new HttpClient(handler) { BaseAddress = baseUri }, new(baseUri));
+        ctx.Services.AddSingleton<IHonuaAdminOperateClient>(client);
+
+        var page = ctx.Render<OperateOAuthClientsPage>();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-oauth-scopes-empty]")));
+        Assert.True(page.Find("[data-oauth-create]").HasAttribute("disabled"));
+        Assert.Empty(page.FindAll("[data-oauth-scope]"));
+
+        page.Find("[data-oauth-grant='client_credentials']").Change(false);
+        page.Find("[data-oauth-grant='authorization_code']").Change(true);
+        Assert.False(page.Find("[data-oauth-create]").HasAttribute("disabled"));
+        Assert.Empty(page.FindAll("[data-oauth-scope-picker]"));
+        Assert.Contains("grants nothing", page.Find("[data-oauth-scope-undefined='honua.mcp.read']").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
