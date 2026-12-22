@@ -78,8 +78,10 @@ export function checkContractDrift(repoRoot, {
     }
     seenIds.add(entry.id);
 
-    if (typeof entry.sourceRepository !== "string" || entry.sourceRepository.length === 0) {
-      errors.push(`${label}: missing sourceRepository.`);
+    const hasSourceRepo = typeof entry.sourceRepository === "string" && entry.sourceRepository.length > 0;
+    const hasCanonicalUrl = typeof entry.canonicalUrl === "string" && entry.canonicalUrl.length > 0;
+    if (!hasSourceRepo && !hasCanonicalUrl) {
+      errors.push(`${label}: missing sourceRepository or canonicalUrl.`);
     }
     if (typeof entry.sourcePath !== "string" || entry.sourcePath.length === 0) {
       errors.push(`${label}: missing sourcePath.`);
@@ -134,8 +136,11 @@ export function checkContractDrift(repoRoot, {
         if (companion.sourcePath !== entry.sourcePath) {
           errors.push(`${label}: companion ${entry.provenanceFile} sourcePath does not match manifest.`);
         }
-        if (companion.sourceRepository !== entry.sourceRepository) {
+        if (entry.sourceRepository && companion.sourceRepository !== entry.sourceRepository) {
           errors.push(`${label}: companion ${entry.provenanceFile} sourceRepository does not match manifest.`);
+        }
+        if (entry.canonicalUrl && companion.canonicalUrl !== entry.canonicalUrl) {
+          errors.push(`${label}: companion ${entry.provenanceFile} canonicalUrl does not match manifest.`);
         }
       } catch (error) {
         errors.push(`${label}: ${error.message}`);

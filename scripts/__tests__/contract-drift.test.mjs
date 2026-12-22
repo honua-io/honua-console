@@ -109,6 +109,38 @@ test("drift checker fails closed when a vendored file or manifest is missing", a
     const traversal = checkContractDrift(tmp);
     assert.equal(traversal.ok, false);
     assert.match(traversal.errors.join("\n"), /unsafe or invalid localPath/i);
+
+    const schemaContent = '{"schema":"ok"}\n';
+    const schemaDigest = sha256(schemaContent);
+    await writeFile(join(tmp, "contracts/public.json"), schemaContent);
+    await writeFile(join(tmp, "contracts/public.provenance.json"), JSON.stringify({
+      canonicalUrl: "https://honua.io/schemas/public.json",
+      sourceCommit: "a".repeat(40),
+      sourcePath: "schemas/public.json",
+      sha256: schemaDigest,
+    }));
+    await writeFile(join(tmp, "contracts/provenance.v1.json"), JSON.stringify({
+      schema: "honua.contract-provenance-index.v1",
+      contracts: [{
+        id: "public-canonical",
+        canonicalUrl: "https://honua.io/schemas/public.json",
+        sourceCommit: "a".repeat(40),
+        sourcePath: "schemas/public.json",
+        localPath: "contracts/public.json",
+        provenanceFile: "contracts/public.provenance.json",
+        sha256: schemaDigest,
+        bytes: Buffer.byteLength(schemaContent),
+      }],
+    }));
+    assert.equal(checkContractDrift(tmp).ok, true);
+
+    await writeFile(join(tmp, "contracts/public.provenance.json"), JSON.stringify({
+      canonicalUrl: "https://honua.io/schemas/other.json",
+      sourceCommit: "a".repeat(40),
+      sourcePath: "schemas/public.json",
+      sha256: schemaDigest,
+    }));
+    assert.match(checkContractDrift(tmp).errors.join("\n"), /canonicalUrl does not match/);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }

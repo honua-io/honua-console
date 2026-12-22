@@ -5,7 +5,7 @@
     {
       "id": "diagnostic-bundle.v1",
       "group": "diagnostics",
-      "sourceRepository": "honua-io/honua-support",
+      "canonicalUrl": "https://honua.io/schemas/diagnostic-bundle.v1.json",
       "sourceCommit": "0c990fbe8f519a00a57e26dab21cbb8f80d559ea",
       "sourcePath": "schemas/diagnostic-bundle.v1.json",
       "localPath": "contracts/diagnostics/diagnostic-bundle.v1.json",
