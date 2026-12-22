@@ -89,6 +89,22 @@ public sealed class PublishingWorkspaceMapperTests
         Assert.False(versions[1].IsActive);
     }
 
+    [Theory]
+    [InlineData(HonuaContentPublicationKinds.App)]
+    [InlineData(HonuaContentPublicationKinds.LegacyGeneratedApp)]
+    public void ToReviewAndMatrix_ClassifyAppKindAsPublishedApp(string kind)
+    {
+        var baseDetail = PublicDetail(rollbackTarget: null, previousVersion: "ver-1");
+        var detail = baseDetail with { Route = baseDetail.Route with { Kind = kind } };
+
+        var review = PublishingWorkspaceMapper.ToReview(detail);
+        var row = PublishingWorkspaceMapper.ToMatrixRow(detail);
+
+        Assert.Equal(PublishingResourceKind.StudioArtifact, review.ResourceKind);
+        Assert.Equal("Published app", Assert.Single(review.GeneratedEndpoints).Protocol);
+        Assert.Equal("Published app route", Assert.Single(row.Targets).Format);
+    }
+
     private static HonuaContentPublicationDetail PublicDetail(string? rollbackTarget, string? previousVersion) =>
         new()
         {

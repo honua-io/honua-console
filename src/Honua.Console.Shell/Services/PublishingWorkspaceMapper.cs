@@ -73,7 +73,8 @@ public static class PublishingWorkspaceMapper
         HonuaContentPublicationKinds.Map => PublishingResourceKind.StudioArtifact,
         HonuaContentPublicationKinds.Dashboard => PublishingResourceKind.StudioArtifact,
         HonuaContentPublicationKinds.Report => PublishingResourceKind.StudioArtifact,
-        HonuaContentPublicationKinds.GeneratedApp => PublishingResourceKind.StudioArtifact,
+        HonuaContentPublicationKinds.App => PublishingResourceKind.StudioArtifact,
+        HonuaContentPublicationKinds.LegacyGeneratedApp => PublishingResourceKind.StudioArtifact,
         _ => PublishingResourceKind.CatalogEntry
     };
 
@@ -98,7 +99,8 @@ public static class PublishingWorkspaceMapper
             HonuaContentPublicationKinds.Map => "Published map",
             HonuaContentPublicationKinds.Dashboard => "Published dashboard",
             HonuaContentPublicationKinds.Report => "Published report",
-            HonuaContentPublicationKinds.GeneratedApp => "Generated app",
+            HonuaContentPublicationKinds.App => "Published app",
+            HonuaContentPublicationKinds.LegacyGeneratedApp => "Published app",
             _ => "Published route"
         };
 
@@ -245,7 +247,8 @@ public static class PublishingWorkspaceMapper
             HonuaContentPublicationKinds.Map => "Published map route",
             HonuaContentPublicationKinds.Dashboard => "Published dashboard route",
             HonuaContentPublicationKinds.Report => "Published report route",
-            HonuaContentPublicationKinds.GeneratedApp => "Generated app route",
+            HonuaContentPublicationKinds.App => "Published app route",
+            HonuaContentPublicationKinds.LegacyGeneratedApp => "Published app route",
             _ => "Published route"
         };
 

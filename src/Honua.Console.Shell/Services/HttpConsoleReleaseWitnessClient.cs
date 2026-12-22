@@ -57,7 +57,6 @@ public sealed partial class HttpConsoleReleaseWitnessClient : IConsoleReleaseWit
                     "GET /api/v1/admin/version data.sourceRevision must be a lowercase 40-character Git SHA.");
             }
 
-            var expectedKind = PublicationKindForFamily(request.Family);
             HonuaContentPublicationDetail? matchedPublication = null;
             string? cursor = null;
             for (var page = 0; page < 1000 && matchedPublication is null; page++)
@@ -75,7 +74,7 @@ public sealed partial class HttpConsoleReleaseWitnessClient : IConsoleReleaseWit
                     cancellationToken).ConfigureAwait(false);
                 if (!publications.IsAllowed) return Denied(publications.Message, publications.Detail, publications.Status);
                 matchedPublication = publications.Value?.Items.SingleOrDefault(candidate =>
-                    string.Equals(candidate.Route.Kind, expectedKind, StringComparison.Ordinal)
+                    MatchesPublicationKind(candidate.Route.Kind, request.Family)
                     && candidate.Versions.Any(versionRow =>
                         string.Equals(versionRow.SourceContentId, request.ItemId, StringComparison.Ordinal)));
                 cursor = publications.Value?.NextCursor?.Trim();
@@ -240,10 +239,11 @@ public sealed partial class HttpConsoleReleaseWitnessClient : IConsoleReleaseWit
     }
 
     private static bool IsFamily(string value) => value is "map" or "app" or "dashboard";
-    private static string PublicationKindForFamily(string family) => family switch
+    private static bool MatchesPublicationKind(string? routeKind, string family) => family switch
     {
-        "app" => "generated-app",
-        _ => family,
+        "app" => string.Equals(routeKind, HonuaContentPublicationKinds.App, StringComparison.Ordinal)
+            || string.Equals(routeKind, HonuaContentPublicationKinds.LegacyGeneratedApp, StringComparison.Ordinal),
+        _ => string.Equals(routeKind, family, StringComparison.Ordinal),
     };
     private static bool IsOnServer(Uri candidate, Uri server) =>
         string.Equals(candidate.Scheme, server.Scheme, StringComparison.OrdinalIgnoreCase)

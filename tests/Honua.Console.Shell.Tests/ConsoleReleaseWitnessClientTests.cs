@@ -106,18 +106,20 @@ public sealed class ConsoleReleaseWitnessClientTests
         Assert.Equal(2, handler.Requests.Count(request => request.RequestUri!.AbsolutePath == "/api/v1/console/publications"));
     }
 
-    [Fact]
-    public async Task ObserveMapsAppFamilyToGeneratedAppPublicationKind()
+    [Theory]
+    [InlineData("app")]
+    [InlineData("generated-app")]
+    public async Task ObserveMatchesCanonicalAndLegacyAppPublicationKind(string publicationKind)
     {
         var handler = new RecordingHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/v1/admin/version" => Json("{\"data\":{\"sourceRevision\":\"" + new string('a', 40) + "\"}}"),
-            "/api/v1/console/publications" => Json("""
-                {"items":[{"route":{"publicationId":"pub-app","kind":"generated-app","activeVersionId":"active-app","routePath":"/share/app-1"},
+            "/api/v1/console/publications" => Json($$"""
+                {"items":[{"route":{"publicationId":"pub-app","kind":"{{publicationKind}}","activeVersionId":"active-app","routePath":"/share/app-1"},
                  "versions":[{"versionId":"active-app","sourceContentId":"item-app","contentVersionId":"version-app","contentHash":"sha256-app"}]}]}
                 """),
-            "/api/v1/console/publications/pub-app" => Json("""
-                {"route":{"publicationId":"pub-app","kind":"generated-app","activeVersionId":"active-app","routePath":"/share/app-1"},
+            "/api/v1/console/publications/pub-app" => Json($$"""
+                {"route":{"publicationId":"pub-app","kind":"{{publicationKind}}","activeVersionId":"active-app","routePath":"/share/app-1"},
                  "versions":[{"versionId":"active-app","sourceContentId":"item-app","contentVersionId":"version-app","contentHash":"sha256-app"}]}
                 """),
             "/api/v1/admin/observability/audit" => Json("""
