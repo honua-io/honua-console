@@ -342,6 +342,135 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
         Assert.Equal("layerId", Assert.Single(Assert.Single(api.Packages).Graph.Edges).TargetPort);
     }
 
+    [Fact]
+    public async Task ReopenedDraft_TwoConnectionsBetweenTheSameSteps_RestoresTheReplacedOne()
+    {
+        var api = new FakeWorkflowApi();
+        api.Packages.Add(new WorkflowPackage
+        {
+            PackageId = "wired-twice",
+            Name = "Wired twice",
+            Graph = new WorkflowGraph
+            {
+                Nodes = [.. new[] { "a", "b" }.Select(id => new WorkflowNode { NodeId = id, NodeTypeId = "process:test.echo" })],
+                Edges =
+                [
+                    new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b" },
+                    new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b", TargetPort = "layerId" }
+                ]
+            }
+        });
+        var stored = api.Packages[0].Graph.Edges;
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = (await client.GetDraftAsync("wired-twice"))!;
+        draft.Nodes[1].Configuration["layerId"] = "12";
+        draft.Edges[1].InputTypedByHand = true;
+        await client.SaveVersionAsync(draft, "typed input");
+
+        var reopened = (await client.GetDraftAsync("wired-twice"))!;
+
+        Assert.Equal([false, true], reopened.Edges.Select(edge => edge.InputTypedByHand));
+        reopened.Nodes[1].Configuration.Remove("layerId");
+        reopened.Edges[1].InputTypedByHand = false;
+        await client.SaveVersionAsync(reopened, "wire again");
+        Assert.Equal(stored, Assert.Single(api.Packages).Graph.Edges);
+    }
+
+    [Fact]
+    public async Task ReopenedDraft_WithoutASavedOutput_GuessesNothingAndKeepsTheRecord()
+    {
+        const string olderRecord = """{"replacedWires":[{"fromNodeId":"a","toNodeId":"b","input":"layerId","note":"typed"}]}""";
+        var api = new FakeWorkflowApi();
+        api.Packages.Add(new WorkflowPackage
+        {
+            PackageId = "older-draft",
+            Name = "Older draft",
+            Graph = new WorkflowGraph
+            {
+                Nodes =
+                [
+                    new WorkflowNode { NodeId = "a", NodeTypeId = "process:test.echo" },
+                    new WorkflowNode { NodeId = "b", NodeTypeId = "process:test.echo", Parameters = new Dictionary<string, string> { ["layerId"] = "12" } }
+                ],
+                Edges = [.. new[] { "0", "1" }.Select(port => new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b", SourcePort = port })],
+                EditorMetadata = new Dictionary<string, string> { [ServerStudioWorkflowPackageClient.AuthoringStateKey] = olderRecord }
+            }
+        });
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = (await client.GetDraftAsync("older-draft"))!;
+        Assert.DoesNotContain(draft.Edges, edge => edge.InputTypedByHand);
+
+        await client.SaveVersionAsync(draft, "no edits");
+
+        using var state = JsonDocument.Parse(api.Packages[0].Graph.EditorMetadata[ServerStudioWorkflowPackageClient.AuthoringStateKey]);
+        var record = Assert.Single(state.RootElement.GetProperty("replacedWires").EnumerateArray());
+        Assert.Equal("layerId", record.GetProperty("input").GetString());
+        Assert.Equal("typed", record.GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public async Task SaveVersion_RestoredConnection_KeepsUnknownPropertiesOfItsRecord()
+    {
+        const string storedRecord = """{"replacedWires":[{"fromNodeId":"a","toNodeId":"b","input":"layerId","position":0,"note":"typed"}]}""";
+        var api = new FakeWorkflowApi();
+        api.Packages.Add(new WorkflowPackage
+        {
+            PackageId = "typed-input",
+            Name = "Typed input",
+            Graph = new WorkflowGraph
+            {
+                Nodes =
+                [
+                    new WorkflowNode { NodeId = "a", NodeTypeId = "process:test.echo" },
+                    new WorkflowNode { NodeId = "b", NodeTypeId = "process:test.echo", Parameters = new Dictionary<string, string> { ["layerId"] = "12" } }
+                ],
+                Edges = [new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b" }],
+                EditorMetadata = new Dictionary<string, string> { [ServerStudioWorkflowPackageClient.AuthoringStateKey] = storedRecord }
+            }
+        });
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = (await client.GetDraftAsync("typed-input"))!;
+        Assert.True(Assert.Single(draft.Edges).InputTypedByHand);
+
+        await client.SaveVersionAsync(draft, "no edits");
+
+        using var state = JsonDocument.Parse(api.Packages[0].Graph.EditorMetadata[ServerStudioWorkflowPackageClient.AuthoringStateKey]);
+        var record = Assert.Single(state.RootElement.GetProperty("replacedWires").EnumerateArray());
+        Assert.Equal("typed", record.GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public async Task ReopenedDraft_ConnectionsReorderedByAnotherTool_RestoresTheOneWithTheSavedOutput()
+    {
+        var api = new FakeWorkflowApi();
+        api.Packages.Add(new WorkflowPackage
+        {
+            PackageId = "two-outputs",
+            Name = "Two outputs",
+            Graph = new WorkflowGraph
+            {
+                Nodes = [.. new[] { "a", "b" }.Select(id => new WorkflowNode { NodeId = id, NodeTypeId = "process:test.echo" })],
+                Edges =
+                [
+                    new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b", SourcePort = "0", TargetPort = "layerId" },
+                    new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b", SourcePort = "1" }
+                ]
+            }
+        });
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = (await client.GetDraftAsync("two-outputs"))!;
+        draft.Nodes[1].Configuration["layerId"] = "12";
+        draft.Edges[0].InputTypedByHand = true;
+        await client.SaveVersionAsync(draft, "typed input");
+        var saved = api.Packages[0];
+        api.Packages[0] = saved with { Graph = saved.Graph with { Edges = [.. saved.Graph.Edges.Reverse()] } };
+
+        var reopened = (await client.GetDraftAsync("two-outputs"))!;
+
+        var restored = Assert.Single(reopened.Edges, edge => edge.InputTypedByHand);
+        Assert.Equal("0", restored.FromPort);
+    }
+
     [Theory]
     [InlineData("out", null)]
     [InlineData("features", "0")]

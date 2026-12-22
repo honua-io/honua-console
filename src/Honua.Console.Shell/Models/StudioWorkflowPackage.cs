@@ -54,6 +54,9 @@ public sealed class StudioWorkflowPackageDraft
     public IReadOnlyDictionary<string, string> EditorMetadata { get; set; } = new Dictionary<string, string>();
     public Dictionary<string, JsonElement>? UnknownAuthoringState { get; set; }
 
+    // Replaced connections that could not be told apart on opening. They stay recorded while the typed value does.
+    public IReadOnlyList<StudioWorkflowReplacedWire> UnrestoredWires { get; set; } = [];
+
     public string WorkspaceId { get; set; } = "workspace-honua-demo";
     public string Owner { get; set; } = "builder@honua.example";
     public List<StudioWorkflowNode> Nodes { get; set; } = [];
@@ -125,6 +128,18 @@ public sealed class StudioWorkflowNode
     public IReadOnlyDictionary<string, string> Metadata { get; set; } = new Dictionary<string, string>();
 }
 
+public sealed record StudioWorkflowReplacedWire(string FromNodeId, string ToNodeId, string Input)
+{
+    public int? Position { get; init; }
+    public string? SourcePort { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnknownProperties { get; init; }
+
+    public bool IsTyped(IEnumerable<StudioWorkflowNode> nodes) =>
+        nodes.Any(node => node.Id == ToNodeId && node.Configuration.ContainsKey(Input));
+}
+
 public sealed class StudioWorkflowEdge
 {
     // The editor shows these names for an end that names no server port.
@@ -137,6 +152,9 @@ public sealed class StudioWorkflowEdge
     // At run time the server puts the earlier step's result over any typed value, so an edge whose input was
     // typed by hand is sent as ordering only.
     public bool InputTypedByHand { get; set; }
+
+    // The record this edge was restored from, if any.
+    public StudioWorkflowReplacedWire? ReplacedWire { get; init; }
 
     public string Id { get; set; } = string.Empty;
     public string FromNodeId { get; set; } = string.Empty;
