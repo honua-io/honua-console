@@ -897,10 +897,8 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
             PublicationIntent = new StudioWorkflowPublicationIntent
             {
                 Mode = StudioWorkflowContractValues.PublicationModeScheduledJob,
-                Visibility = "org",
                 RouteSlug = "parcel-nightly-normalizer",
-                ExposeInvocationEndpoint = false,
-                RequiresApproval = true
+                ExposeInvocationEndpoint = false
             },
             OutputSchemas =
             [

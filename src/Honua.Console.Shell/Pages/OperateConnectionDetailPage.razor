@@ -193,11 +193,22 @@
                 <span>Username</span>
                 <input class="console-input" @bind="_editUsername" data-edit-username placeholder="honua_reader" />
             </label>
-            <label>
-                <span>Password</span>
-                <input class="console-input" type="password" @bind="_editPassword" data-edit-password placeholder="Leave blank to keep existing" />
-                <small class="console-muted">Required when changing host, port, database, username, or SSL mode on a managed connection.</small>
-            </label>
+            @if (_detail?.CredentialReference is { Length: > 0 } credentialReference)
+            {
+                <div data-edit-credential-reference>
+                    <span>Credential</span>
+                    <code class="console-inline-code">@credentialReference</code>
+                    <small class="console-muted">This connection reads its credential from a secret reference. Change the credential in the secret store. The secret has its own host and port: if you change them here, change them in the secret too.</small>
+                </div>
+            }
+            else
+            {
+                <label>
+                    <span>Password</span>
+                    <input class="console-input" type="password" @bind="_editPassword" data-edit-password placeholder="Leave blank to keep existing" />
+                    <small class="console-muted">Required when changing host, port, database, username, or SSL mode on a managed connection.</small>
+                </label>
+            }
             <label>
                 <span>SSL mode</span>
                 <select class="console-input" @bind="_editSslMode" data-edit-ssl-mode>

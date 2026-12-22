@@ -136,14 +136,16 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(publicationId);
 
+        var current = await _client.GetAsync(publicationId, cancellationToken).ConfigureAwait(false);
+        if (current.Issue is { } readIssue)
+        {
+            return PolicyReadFailed(readIssue);
+        }
+
+        var update = StartFromStoredPolicy(current.Data!.Route, expectedEtag) with { Visibility = NormalizeVisibility(visibility) };
         var result = await _client.UpdatePolicyAsync(
                 publicationId,
-                new HonuaUpdatePublicationPolicyRequest
-                {
-                    Visibility = NormalizeVisibility(visibility),
-                    Embed = new HonuaContentEmbedPolicy { AllowEmbedding = embeddable },
-                    ExpectedEtag = string.IsNullOrWhiteSpace(expectedEtag) ? null : expectedEtag
-                },
+                update with { Embed = update.Embed! with { AllowEmbedding = embeddable } },
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -164,6 +166,22 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             true,
             $"Updated visibility to {policy?.Visibility ?? HonuaContentPublicationVisibilities.Private} (embed {(policy?.Embed?.AllowEmbedding == true ? "on" : "off")}).",
             refreshed.Publication);
+    }
+
+    private static StudioReportCommandResult PolicyReadFailed(HonuaAdminEndpointIssue issue) => new(
+        false,
+        $"The current policy could not be read, so nothing was changed. {issue.Detail}",
+        Issue: ToCapabilityState(GetContract, issue));
+
+    // The server replaces the whole embed policy, so an update has to carry the stored one.
+    private static HonuaUpdatePublicationPolicyRequest StartFromStoredPolicy(HonuaContentPublicationRouteState stored, string? expectedEtag)
+    {
+        var etag = string.IsNullOrWhiteSpace(expectedEtag) ? stored.Etag : expectedEtag;
+        return new()
+        {
+            Embed = stored.Policy.Embed,
+            ExpectedEtag = string.IsNullOrWhiteSpace(etag) ? null : etag
+        };
     }
 
     private const string GenProvidersContract = "GET /api/v1/console/publications/generation/providers";

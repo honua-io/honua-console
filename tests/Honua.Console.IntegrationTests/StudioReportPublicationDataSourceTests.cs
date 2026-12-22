@@ -295,9 +295,61 @@ public sealed class StudioReportPublicationDataSourceTests
         Assert.True(result.Succeeded, result.Message);
         Assert.Equal("public", client.LastPolicyRequest!.Visibility);
         Assert.True(client.LastPolicyRequest.Embed!.AllowEmbedding);
-        Assert.Equal(1, client.GetCalls);
+        Assert.Equal(2, client.GetCalls);
         Assert.Equal("public", result.Publication!.Visibility);
         Assert.True(result.Publication.Embeddable);
+    }
+
+    [Fact]
+    public async Task ServerSource_UpdatePolicy_KeepsStoredEmbedSettings()
+    {
+        var stored = ReportDetail("pub-report-1", revision: 2, embeddable: true);
+        stored = stored with
+        {
+            Route = stored.Route with
+            {
+                Etag = "etag-read",
+                Policy = stored.Route.Policy with
+                {
+                    Embed = new HonuaContentEmbedPolicy
+                    {
+                        AllowEmbedding = true,
+                        AllowedOrigins = ["https://a.example"],
+                        FrameAncestors = ["https://b.example"]
+                    }
+                }
+            }
+        };
+        var client = new FakePublicationClient
+        {
+            PolicyResult = HonuaAdminEndpointResult<HonuaContentPublicationPolicyUpdateResponse>.FromData(
+                new HonuaContentPublicationPolicyUpdateResponse { Route = stored.Route }),
+            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(stored)
+        };
+
+        await new HonuaServerStudioReportPublicationDataSource(client).UpdatePolicyAsync("pub-report-1", "public", embeddable: false);
+
+        var request = client.LastPolicyRequest!;
+        Assert.False(request.Embed!.AllowEmbedding);
+        Assert.Equal(["https://a.example"], request.Embed.AllowedOrigins);
+        Assert.Equal(["https://b.example"], request.Embed.FrameAncestors);
+        Assert.Equal("etag-read", request.ExpectedEtag);
+    }
+
+    [Fact]
+    public async Task ServerSource_UpdatePolicy_ChangesNothingWhenTheStoredPolicyCannotBeRead()
+    {
+        var client = new FakePublicationClient
+        {
+            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromIssue(
+                new HonuaAdminEndpointIssue("Unavailable", "GET publication", "The server did not respond."))
+        };
+
+        var result = await new HonuaServerStudioReportPublicationDataSource(client)
+            .UpdatePolicyAsync("pub-report-1", "public", embeddable: true);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(client.LastPolicyRequest);
     }
 
     private static StudioReportEditorState AuthoredReport()

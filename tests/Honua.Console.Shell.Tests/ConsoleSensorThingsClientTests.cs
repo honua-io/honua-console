@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Bunit;
+using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 
@@ -122,6 +124,43 @@ public sealed class ConsoleSensorThingsClientTests
         Assert.Equal(17.25, series.Points[2].Result);
         Assert.Equal(15.0, series.Minimum);
         Assert.Equal(17.25, series.Maximum);
+    }
+
+    [Fact]
+    public async Task GetDatastreamTimeSeries_ReadsLatestObservationsAndSaysWhenOlderOnesAreLeftOut()
+    {
+        var handler = new RecordingHandler(request =>
+            request.RequestUri!.AbsolutePath == "/sta/v1.1/Datastreams(1)/Observations"
+                ? Json(
+                    """
+                    {
+                      "@iot.count": 12000,
+                      "value": [
+                        { "@iot.id": 12000, "@iot.selfLink": "s", "phenomenonTime": "2026-06-18T02:00:00Z", "result": 17.25 },
+                        { "@iot.id": 11999, "@iot.selfLink": "s", "phenomenonTime": "2026-06-18T01:00:00Z", "result": 16.5 }
+                      ]
+                    }
+                    """)
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        var client = CreateClient(handler);
+
+        var series = (await client.GetDatastreamTimeSeriesAsync(1)).Value!;
+
+        var query = Uri.UnescapeDataString(handler.Requests[^1].RequestUri!.Query);
+        Assert.Contains("$orderby=phenomenonTime desc", query, StringComparison.Ordinal);
+        Assert.Equal(16.5, series.Points[0].Result);
+
+        using var context = new BunitContext();
+        var chart = context.Render<SensorThingsTimeSeriesChart>(parameters => parameters.Add(chart => chart.Series, series));
+        Assert.Contains("Latest 2 of 12,000 observations", chart.Find("[data-timeseries-truncated]").TextContent, StringComparison.Ordinal);
+
+        var complete = context.Render<SensorThingsTimeSeriesChart>(parameters => parameters.Add(
+            chart => chart.Series, series with { TotalObservations = 2 }));
+        Assert.Empty(complete.FindAll("[data-timeseries-truncated]"));
+
+        var withoutNumbers = context.Render<SensorThingsTimeSeriesChart>(parameters => parameters.Add(
+            chart => chart.Series, series with { Points = [] }));
+        Assert.Contains("Latest 2 of 12,000 observations", withoutNumbers.Find("[data-timeseries-empty]").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]

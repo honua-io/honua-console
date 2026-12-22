@@ -115,6 +115,10 @@ public sealed record HonuaOpenDataPage
 
     public string? PublisherName { get; init; }
 
+    public string? ContactName { get; init; }
+
+    public string? ContactEmail { get; init; }
+
     public string? License { get; init; }
 
     public IReadOnlyList<string> Tags { get; init; } = [];

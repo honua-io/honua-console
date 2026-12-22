@@ -86,25 +86,13 @@ public sealed class UndoAdminSettingsChangeRequest
 
 // ── OAuth2 Clients & Scopes ──────────────────────────────────────────────────
 
-public sealed record AdminOperatorScopeDefinition(string Scope, string Label, string Description);
-
-public static class AdminOperatorScopeCatalog
+public sealed class AdminOAuthScopeResponse
 {
-    public static IReadOnlyList<AdminOperatorScopeDefinition> SupportedScopes { get; } =
-    [
-        new("honua.mcp.full", "Full MCP Access", "All discovery, read, write, execute, promote, publish, and rollback operations."),
-        new("honua.mcp.discover", "Discover", "List services, layers, connections, and server capabilities."),
-        new("honua.mcp.read", "Read", "Read layer schemas, metadata, and operational state (includes Discover)."),
-        new("honua.mcp.create", "Create", "Create resources, layers, or configuration entries."),
-        new("honua.mcp.update", "Update", "Modify existing resources, styles, fields, and metadata."),
-        new("honua.mcp.delete", "Delete", "Remove resources or configuration entries."),
-        new("honua.mcp.execute", "Execute", "Run read-only geoprocessing and analysis tools."),
-        new("honua.mcp.execute.mutating", "Execute (Mutating)", "Run geoprocessing tools that modify data or layers."),
-        new("honua.mcp.execute.customcode", "Execute (Custom Code)", "Run custom scripts or user-supplied execution steps."),
-        new("honua.mcp.promote", "Promote", "Promote staged changes across environments."),
-        new("honua.mcp.publish", "Publish", "Publish tables, files, or services to endpoints."),
-        new("honua.mcp.rollback", "Rollback", "Roll back releases or undo configuration revisions."),
-    ];
+    public required string Scope { get; init; }
+
+    public string Description { get; init; } = string.Empty;
+
+    public IReadOnlyList<string> Permissions { get; init; } = [];
 }
 
 public sealed class CreateAdminOAuthClientRequest

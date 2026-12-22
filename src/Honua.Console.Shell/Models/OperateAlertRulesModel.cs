@@ -46,7 +46,6 @@ public sealed record OperateAlertRuleCondition(
     string Subject,
     string Operator,
     string Threshold,
-    string Window,
     string? GeofenceZoneId = null,
     int? DwellMinutes = null);
 

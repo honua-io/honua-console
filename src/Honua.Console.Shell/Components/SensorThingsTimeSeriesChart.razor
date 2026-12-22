@@ -9,7 +9,14 @@
     @if (Series is null || !Series.HasPoints)
     {
         <figcaption class="console-muted" data-timeseries-empty>
-            No observations to chart for this datastream yet.
+            @if (Series?.OmitsOlderObservations == true)
+            {
+                <text>None of the latest observations has a numeric result to chart. @OlderObservationsNote</text>
+            }
+            else
+            {
+                <text>No observations to chart for this datastream yet.</text>
+            }
         </figcaption>
     }
     else
@@ -31,6 +38,11 @@
             {
                 <text> @Series.UnitSymbol</text>
             }
+            @if (Series.OmitsOlderObservations)
+            {
+                <text> · </text>
+                <span data-timeseries-truncated>@OlderObservationsNote</span>
+            }
         </figcaption>
     }
 </figure>
@@ -38,6 +50,10 @@
 @code {
     [Parameter]
     public SensorThingsTimeSeries? Series { get; set; }
+
+    private string OlderObservationsNote => string.Create(
+        CultureInfo.InvariantCulture,
+        $"Latest {Series!.LoadedObservations:N0} of {Series.TotalObservations:N0} observations. Older observations are not shown.");
 
     [Parameter]
     public int Width { get; set; } = 640;

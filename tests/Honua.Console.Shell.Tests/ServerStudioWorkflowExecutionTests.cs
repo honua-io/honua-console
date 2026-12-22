@@ -157,6 +157,203 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
     }
 
     [Fact]
+    public async Task SaveVersion_StoredPaletteMarkers_AreNotSentAsProcessParameters()
+    {
+        var api = new FakeWorkflowApi();
+        api.Packages.Add(new WorkflowPackage
+        {
+            PackageId = "palette-draft",
+            Name = "Palette draft",
+            Graph = new WorkflowGraph
+            {
+                Nodes =
+                [
+                    StepWith("marked", ("source", "console-palette"), ("status", "draft"), ("distance", "10")),
+                    StepWith("authored", ("source", "parcels"), ("status", "draft"))
+                ]
+            }
+        });
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = (await client.GetDraftAsync("palette-draft"))!;
+        draft.Nodes[0].Configuration["source"] = "https://data.example.org/dem.tif";
+
+        await client.SaveVersionAsync(draft, "palette step");
+
+        var nodes = Assert.Single(api.Packages).Graph.Nodes;
+        Assert.Equal(["distance", "source"], nodes[0].Parameters.Keys.Order());
+        Assert.Equal(["source", "status"], nodes[1].Parameters.Keys.Order());
+
+        static WorkflowNode StepWith(string id, params (string Name, string Value)[] parameters) => new()
+        {
+            NodeId = id,
+            NodeTypeId = "process:test.echo",
+            Parameters = parameters.ToDictionary(parameter => parameter.Name, parameter => parameter.Value)
+        };
+    }
+
+    [Fact]
+    public async Task SaveVersion_UneditedGraph_KeepsStoredEdgesAndDisabledSchedule()
+    {
+        var edges = new WorkflowEdge[]
+        {
+            new() { SourceNodeId = "a", TargetNodeId = "b", TargetPort = "features" },
+            new() { SourceNodeId = "b", TargetNodeId = "c", Kind = WorkflowEdgeKind.Control },
+            new() { SourceNodeId = "a", TargetNodeId = "c", SourcePort = "0", TargetPort = "mask" }
+        };
+        var schedule = new WorkflowSchedule { CronExpression = "0 3 * * *", TimeZone = "UTC", Enabled = false };
+        var api = new FakeWorkflowApi();
+        api.Packages.Add(new WorkflowPackage
+        {
+            PackageId = "authored-by-api",
+            Name = "Authored by API",
+            Graph = new WorkflowGraph
+            {
+                Nodes = [.. new[] { "a", "b", "c" }.Select(id => new WorkflowNode { NodeId = id, NodeTypeId = "process:test.echo" })],
+                Edges = edges,
+                Schedule = schedule
+            }
+        });
+        var client = new ServerStudioWorkflowPackageClient(api);
+
+        await client.SaveVersionAsync((await client.GetDraftAsync("authored-by-api"))!, "no edits");
+
+        var saved = Assert.Single(api.Packages).Graph;
+        Assert.Equal(edges, saved.Edges);
+        Assert.Equal(schedule, saved.Schedule);
+    }
+
+    [Fact]
+    public async Task SaveVersion_NewEdgeBetweenUnnamedPorts_NamesNoPort()
+    {
+        var api = new FakeWorkflowApi();
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = await NewDraftWithSinkAsync(client);
+        draft.Edges.Add(new StudioWorkflowEdge { FromNodeId = draft.Nodes[0].Id, ToNodeId = draft.Nodes[1].Id });
+
+        await client.SaveVersionAsync(draft, "new edge");
+
+        var edge = Assert.Single(Assert.Single(api.Packages).Graph.Edges);
+        Assert.Null(edge.SourcePort);
+        Assert.Null(edge.TargetPort);
+    }
+
+    [Fact]
+    public async Task SaveVersion_NewEdgeBetweenDeclaredPorts_SelectsTheResultByPosition()
+    {
+        var api = new FakeWorkflowApi();
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = await NewDraftWithSinkAsync(client);
+        draft.Nodes[0].OutputPorts = ["FeatureLayer", "Table"];
+        draft.Nodes[1].InputPorts = ["features"];
+        draft.Edges.Add(new StudioWorkflowEdge { FromNodeId = draft.Nodes[0].Id, ToNodeId = draft.Nodes[1].Id, FromPort = "Table", ToPort = "features" });
+
+        await client.SaveVersionAsync(draft, "new edge");
+
+        var edge = Assert.Single(Assert.Single(api.Packages).Graph.Edges);
+        Assert.Equal("1", edge.SourcePort);
+        Assert.Equal("features", edge.TargetPort);
+    }
+
+    [Fact]
+    public async Task SaveVersion_InputTypedByHand_IsNotOverwrittenByAnEarlierStep()
+    {
+        var api = new FakeWorkflowApi();
+        api.Packages.Add(new WorkflowPackage
+        {
+            PackageId = "wired",
+            Name = "Wired",
+            Graph = new WorkflowGraph
+            {
+                Nodes = [.. new[] { "a", "b" }.Select(id => new WorkflowNode { NodeId = id, NodeTypeId = "process:test.echo" })],
+                Edges = [new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b", TargetPort = "layerId" }]
+            }
+        });
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = (await client.GetDraftAsync("wired"))!;
+        draft.Nodes[1].Configuration["layerId"] = "12";
+        var wiredFingerprint = StudioWorkflowPackageDraftContent.CreateFingerprint(draft);
+        draft.Edges[0].InputTypedByHand = true;
+        Assert.NotEqual(wiredFingerprint, StudioWorkflowPackageDraftContent.CreateFingerprint(draft));
+
+        await client.SaveVersionAsync(draft, "typed input");
+
+        var graph = Assert.Single(api.Packages).Graph;
+        Assert.Null(Assert.Single(graph.Edges).TargetPort);
+        Assert.Equal("12", graph.Nodes[1].Parameters["layerId"]);
+
+        var reopened = (await client.GetDraftAsync("wired"))!;
+        var reopenedEdge = Assert.Single(reopened.Edges);
+        Assert.True(reopenedEdge.InputTypedByHand);
+        reopened.Nodes[1].Configuration.Remove("layerId");
+        reopenedEdge.InputTypedByHand = false;
+        await client.SaveVersionAsync(reopened, "wire again");
+        Assert.Equal("layerId", Assert.Single(Assert.Single(api.Packages).Graph.Edges).TargetPort);
+    }
+
+    [Theory]
+    [InlineData("out", null)]
+    [InlineData("features", "0")]
+    public async Task SaveVersion_StoredEditorPortNames_AreRepaired(string storedSource, string? repairedSource)
+    {
+        var api = new FakeWorkflowApi();
+        api.Packages.Add(new WorkflowPackage
+        {
+            PackageId = "saved-earlier",
+            Name = "Saved earlier",
+            Graph = new WorkflowGraph
+            {
+                Nodes =
+                [
+                    new WorkflowNode { NodeId = "a", NodeTypeId = "honua.source.feature-layer" },
+                    new WorkflowNode { NodeId = "b", NodeTypeId = "honua.transform.filter" }
+                ],
+                Edges = [new WorkflowEdge { SourceNodeId = "a", TargetNodeId = "b", SourcePort = storedSource, TargetPort = "in" }]
+            }
+        });
+        var client = new ServerStudioWorkflowPackageClient(api);
+
+        await client.SaveVersionAsync((await client.GetDraftAsync("saved-earlier"))!, "no edits");
+
+        var edge = Assert.Single(Assert.Single(api.Packages).Graph.Edges);
+        Assert.Equal(repairedSource, edge.SourcePort);
+        Assert.Null(edge.TargetPort);
+    }
+
+    [Fact]
+    public async Task Publish_DisabledSchedule_StaysDisabledAndStartsNoRun()
+    {
+        var api = new FakeWorkflowApi();
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = await NewDraftWithSinkAsync(client);
+        draft.PublicationIntent.Mode = StudioWorkflowContractValues.PublicationModeScheduledJob;
+        draft.Schedule = new StudioWorkflowSchedule { Mode = "cron", Cron = "0 3 * * *", Enabled = false };
+
+        var published = await client.PublishAsync(draft);
+
+        Assert.Equal("disabled", published.Status);
+        Assert.Equal(0, api.RunCount);
+        Assert.False(Assert.Single(api.Publications).Schedule!.Enabled);
+        Assert.Contains(published.ValidationIssues, issue => issue.Scope == "schedule" && issue.Severity == "warning");
+    }
+
+    [Fact]
+    public async Task SaveAndPublish_EventSchedule_IsRefusedInsteadOfSavingACronSchedule()
+    {
+        var api = new FakeWorkflowApi();
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = await NewDraftWithSinkAsync(client);
+        draft.Schedule = new StudioWorkflowSchedule { Mode = "event" };
+
+        var saved = await client.SaveVersionAsync(draft, "event schedule");
+        var published = await client.PublishAsync(draft);
+
+        Assert.Contains(saved.ValidationIssues, issue => issue.Scope == "schedule.mode");
+        Assert.Equal("blocked", published.Status);
+        Assert.Empty(api.Packages);
+        Assert.Empty(api.Publications);
+    }
+
+    [Fact]
     public async Task SaveVersion_FailFastWithoutFailureEdges_PreservesAuthoringChoiceOnReload()
     {
         var api = new FakeWorkflowApi();

@@ -69,10 +69,25 @@ public sealed class StudioWorkflowValidator : IFieldValidator<StudioWorkflowPack
         }
     }
 
+    public static bool IsSupportedScheduleMode(string? mode) =>
+        mode?.Trim().ToLowerInvariant() is StudioWorkflowSchedule.ManualMode or StudioWorkflowSchedule.CronMode;
+
+    public static string UnsupportedScheduleModeMessage(string? mode) =>
+        $"Schedule mode '{mode}' is not available. Choose manual, or choose cron and enter a schedule.";
+
     private static void EvaluateSchedule(StudioWorkflowSchedule schedule, List<ConsoleFieldError> errors)
     {
+        if (!IsSupportedScheduleMode(schedule.Mode))
+        {
+            errors.Add(Error(
+                StudioWorkflowFieldKeys.Cron,
+                "workflow.schedule.mode.unsupported",
+                UnsupportedScheduleModeMessage(schedule.Mode)));
+            return;
+        }
+
         // The cron expression only matters when the schedule runs on a cron.
-        if (!string.Equals(schedule.Mode?.Trim(), "cron", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(schedule.Mode.Trim(), StudioWorkflowSchedule.CronMode, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }

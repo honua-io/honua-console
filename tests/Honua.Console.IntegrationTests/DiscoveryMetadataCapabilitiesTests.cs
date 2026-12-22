@@ -227,6 +227,11 @@ public sealed class DiscoveryMetadataCapabilitiesTests
         var settingsTabs = page.FindAll("[role='tablist'][aria-label='Server settings sections'] > button[role='tab']");
         Assert.NotEmpty(settingsTabs);
         Assert.Equal(settingsTabs.Count, page.FindAll("button").Count);
+
+        var accessCards = page.Find("[data-settings-security-shortcuts]").TextContent;
+        Assert.DoesNotContain("reset password", accessCards, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Add local users", accessCards, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("clone roles", accessCards, StringComparison.OrdinalIgnoreCase);
     }
 
     private static IRenderedComponent<DiscoveryMetadataEditor> RenderServiceEditor(BunitContext context) =>

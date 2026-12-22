@@ -171,18 +171,57 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
         ArgumentNullException.ThrowIfNull(command);
 
+        var current = await GetDetailAsync(connectionId, cancellationToken).ConfigureAwait(false);
+        if (PasswordRefusal(current, command) is { } refusal)
+        {
+            return refusal;
+        }
+
         var result = await _client.UpdateConnectionAsync(connectionId, ToUpdateRequest(command), cancellationToken).ConfigureAwait(false);
         return result.Data is { } updated
             ? new ConsoleConnectionCreateResult
             {
                 Succeeded = true,
                 State = "Updated",
-                Detail = "Connection settings saved.",
+                Detail = MovesReferencedEndpoint(current, command)
+                    ? "Connection settings saved. The credential comes from a secret reference that has its own host and port. Change them in the secret too, then test the connection."
+                    : "Connection settings saved.",
                 ConnectionId = updated.ConnectionId == Guid.Empty ? connectionId : updated.ConnectionId.ToString("D"),
                 Name = updated.Name
             }
             : UpdateFailed(result.Issue);
     }
+
+    // The server drops a stored secret reference as soon as an update carries a password.
+    private static ConsoleConnectionCreateResult? PasswordRefusal(ConsoleConnectionDetail? current, ConsoleConnectionUpdateCommand command)
+    {
+        if (string.IsNullOrWhiteSpace(command.Password))
+        {
+            return null;
+        }
+
+        if (current is null)
+        {
+            return ConsoleConnectionCreateResult.Fail(
+                "Unavailable",
+                "Could not read how this connection stores its credential, so the password was not sent. Nothing was changed.");
+        }
+
+        return UsesSecretReference(current)
+            ? ConsoleConnectionCreateResult.Fail(
+                "Invalid request",
+                "This connection takes its credential from a secret reference, and a password would replace that reference. Leave the password blank and change the credential in the secret store. Nothing was changed.")
+            : null;
+    }
+
+    private static bool MovesReferencedEndpoint(ConsoleConnectionDetail? current, ConsoleConnectionUpdateCommand command) =>
+        current is not null
+        && UsesSecretReference(current)
+        && ((command.Host is { } host && !string.Equals(host, current.Host, StringComparison.OrdinalIgnoreCase))
+            || (command.Port is { } port && port != current.Port));
+
+    private static bool UsesSecretReference(ConsoleConnectionDetail connection) =>
+        !string.IsNullOrWhiteSpace(connection.CredentialReference);
 
     private static ConsoleConnectionCreateResult UpdateFailed(HonuaAdminEndpointIssue? issue) => IsUnsupportedStatus(issue)
         ? new ConsoleConnectionCreateResult

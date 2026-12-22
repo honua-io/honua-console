@@ -50,7 +50,6 @@ public static class OperateAlertRuleMapper
                 Threshold: threshold?.Value is { } value
                     ? value.ToString(CultureInfo.InvariantCulture)
                     : string.Empty,
-                Window: string.Empty,
                 GeofenceZoneId: null,
                 DwellMinutes: null);
         }
@@ -62,7 +61,6 @@ public static class OperateAlertRuleMapper
                 Subject: $"zone:{trigger}",
                 Operator: trigger,
                 Threshold: string.Empty,
-                Window: string.Empty,
                 GeofenceZoneId: zoneId,
                 DwellMinutes: SecondsToMinutes(dwell?.DwellSeconds));
         }
@@ -72,7 +70,6 @@ public static class OperateAlertRuleMapper
             Subject: $"zone:{trigger}",
             Operator: trigger,
             Threshold: string.Empty,
-            Window: string.Empty,
             GeofenceZoneId: zoneId,
             DwellMinutes: null);
     }
@@ -188,12 +185,18 @@ public static class OperateAlertRuleMapper
     }
 
 
+    // The server accepts comparison symbols and the trigger names enter, exit and dwell.
     private static string ResolveTriggerType(OperateAlertRuleCondition condition)
     {
         var op = NormalizeToken(condition.Operator);
         if (op is "enter" or "exit" or "dwell" or "threshold")
         {
             return op;
+        }
+
+        if (op is ">" or ">=" or "<" or "<=" or "==" or "!=")
+        {
+            return "threshold";
         }
 
         // A geofence subject + dwell minutes implies dwell; a zone alone with no

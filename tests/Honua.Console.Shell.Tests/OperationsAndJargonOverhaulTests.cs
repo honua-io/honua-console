@@ -131,7 +131,7 @@ public sealed class OperationsAndJargonOverhaulTests
     }
 
     [Fact]
-    public void OperateAlertRuleDetailPage_UsesDropdownsForOperatorAndWindowWithCustomFallback()
+    public void OperateAlertRuleDetailPage_OffersOnlyOperatorsAndSettingsTheServerStores()
     {
         var profiles = CreateActiveProfiles();
         var http = new HttpClient(new OperationsAlertRuleStubHandler());
@@ -148,12 +148,12 @@ public sealed class OperationsAndJargonOverhaulTests
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-alert-rule-editor]")));
 
         var opSelect = page.Find("[data-rule-operator]");
-        var winSelect = page.Find("[data-rule-window]");
         Assert.Equal("SELECT", opSelect.TagName);
-        Assert.Equal("SELECT", winSelect.TagName);
         Assert.Contains("custom_op (custom)", opSelect.TextContent, StringComparison.Ordinal);
-        Assert.Contains("gte", opSelect.InnerHtml, StringComparison.Ordinal);
-        Assert.Contains("5m", winSelect.InnerHtml, StringComparison.Ordinal);
+        Assert.Equal(
+            [">", ">=", "<", "<=", "==", "!=", "enter", "exit", "dwell", "custom_op"],
+            page.FindAll("[data-rule-operator] option").Select(option => option.GetAttribute("value")));
+        Assert.DoesNotContain("window", page.Find("[data-alert-rule-editor]").TextContent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("(contract:", page.Markup, StringComparison.Ordinal);
     }
 

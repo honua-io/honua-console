@@ -76,7 +76,7 @@ public sealed class InMemoryConsoleSensorThingsClient : IConsoleSensorThingsClie
         }
 
         return Task.FromResult(SensorThingsReadResult<StaEntitySet<StaObservation>>.Ok(
-            Page(ObservationsFor(datastreamId), top, skip)));
+            Page(LatestFirst(datastreamId), top, skip)));
     }
 
     public Task<SensorThingsReadResult<SensorThingsTimeSeries>> GetDatastreamTimeSeriesAsync(
@@ -92,11 +92,11 @@ public sealed class InMemoryConsoleSensorThingsClient : IConsoleSensorThingsClie
                 $"Datastream({datastreamId.ToString(CultureInfo.InvariantCulture)}) not found."));
         }
 
-        var points = ObservationsFor(datastreamId)
-            .Take(top)
+        var loaded = LatestFirst(datastreamId).Take(top).ToList();
+        var points = loaded
             .Where(o => o.NumericResult is not null)
             .Select(o => new SensorThingsTimeSeriesPoint(
-                DateTimeOffset.Parse(o.PhenomenonTime, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal),
+                PhenomenonTimeOf(o),
                 o.NumericResult!.Value))
             .OrderBy(p => p.PhenomenonTime)
             .ToList();
@@ -106,11 +106,24 @@ public sealed class InMemoryConsoleSensorThingsClient : IConsoleSensorThingsClie
                 datastreamId,
                 datastream.Name,
                 datastream.UnitOfMeasurement?.Symbol ?? string.Empty,
-                points)));
+                points)
+            {
+                LoadedObservations = loaded.Count,
+                TotalObservations = ObservationsFor(datastreamId).Count
+            }));
     }
 
     private IReadOnlyList<StaObservation> ObservationsFor(long datastreamId) =>
         _observations.TryGetValue(datastreamId, out var observations) ? observations : [];
+
+    private IReadOnlyList<StaObservation> LatestFirst(long datastreamId) =>
+        ObservationsFor(datastreamId).OrderByDescending(PhenomenonTimeOf).ToList();
+
+    private static DateTimeOffset PhenomenonTimeOf(StaObservation observation) =>
+        DateTimeOffset.Parse(
+            observation.PhenomenonTime,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 
     private static StaEntitySet<T> Page<T>(IReadOnlyList<T> source, int top, int skip)
     {

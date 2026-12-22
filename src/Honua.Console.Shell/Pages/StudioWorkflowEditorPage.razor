@@ -194,7 +194,16 @@
                             <FieldStateRow State="FieldState.System" Label="Type" Value="@SelectedNode.Type" />
                             <FieldStateRow State="FieldState.System" Label="Inputs" Value="@FormatPorts(SelectedNode.InputPorts)" Hint="from node type" />
                             <FieldStateRow State="FieldState.System" Label="Outputs" Value="@FormatPorts(SelectedNode.OutputPorts)" Hint="from node type" />
-                            @foreach (var entry in SelectedNode.Configuration)
+                            @foreach (var parameter in SelectedNodeParameters)
+                            {
+                                var node = SelectedNode;
+                                <FieldStateRow State="FieldState.Input" Label="@parameter.Name" Hint="@ParameterHint(node, parameter)" @key="(node.Id, parameter.Name)">
+                                    <input disabled="@_busy" class="console-input" aria-label="@parameter.Name" data-node-input="@parameter.Name"
+                                           value="@node.Configuration.GetValueOrDefault(parameter.Name)" placeholder="@parameter.DefaultValue"
+                                           @oninput="args => SetNodeInput(node, parameter.Name, args.Value?.ToString())" />
+                                </FieldStateRow>
+                            }
+                            @foreach (var entry in SelectedNode.Configuration.Where(entry => SelectedNodeParameters.All(parameter => parameter.Name != entry.Key)))
                             {
                                 <FieldStateRow State="FieldState.System" Label="@entry.Key" Value="@entry.Value" @key="entry" />
                             }
@@ -243,13 +252,16 @@
                             <p class="console-kicker">Runtime</p>
                             <h2>Schedule And Worker</h2>
                         </div>
+                        @if (!_draft.Schedule.Enabled)
+                        {
+                            <p class="console-status" data-workflow-schedule-disabled>This schedule is disabled. Saving and publishing keep it disabled.</p>
+                        }
                         <div class="workflow-form-grid workflow-form-grid-compact">
                             <label>
                                 <span>Schedule mode</span>
                                 <select disabled="@_busy" class="console-input" @bind="_draft.Schedule.Mode" @bind:after="OnEdit">
                                     <option value="manual">manual</option>
                                     <option value="cron">cron</option>
-                                    <option value="event">event</option>
                                 </select>
                             </label>
                             <label>
@@ -345,14 +357,6 @@
                             </select>
                         </label>
                         <label>
-                            <span>Visibility</span>
-                            <select disabled="@_busy" class="console-input" @bind="_draft.PublicationIntent.Visibility">
-                                <option value="private">private</option>
-                                <option value="org">org</option>
-                                <option value="group">group</option>
-                            </select>
-                        </label>
-                        <label>
                             <span>Route slug</span>
                             <input disabled="@_busy" class="console-input" @bind="_draft.PublicationIntent.RouteSlug" @bind:event="oninput" @bind:after="OnEdit" />
                             <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.RouteSlug" State="_validation" />
@@ -361,11 +365,8 @@
                             <input disabled="@_busy" type="checkbox" @bind="_draft.PublicationIntent.ExposeInvocationEndpoint" />
                             <span>Expose invocation endpoint</span>
                         </label>
-                        <label class="workflow-checkbox">
-                            <input disabled="@_busy" type="checkbox" @bind="_draft.PublicationIntent.RequiresApproval" />
-                            <span>Require approval before publish</span>
-                        </label>
                     </div>
+                    <p class="console-status" data-workflow-publish-effect>Publishing takes effect at once. Only server administrators can open or run a published workflow.</p>
                     <p class="console-status">@EndpointEligibilityText</p>
                     @if (_lastSave is not null)
                     {
@@ -689,6 +690,39 @@
             });
 
         _validation.SetServerErrors(StudioWorkflowServerErrorBinder.Map(failures));
+    }
+
+    private IReadOnlyList<WorkflowNodeParameterSchema> SelectedNodeParameters =>
+        _nodeDefinitions.FirstOrDefault(definition => definition.Type == SelectedNode?.Type)?.Parameters ?? [];
+
+    private IEnumerable<StudioWorkflowEdge> EdgesInto(StudioWorkflowNode node, string input) =>
+        _draft!.Edges.Where(edge => edge.ToNodeId == node.Id
+            && edge.ToPort.Trim() == input
+            && edge.Kind != StudioWorkflowContractValues.EdgeKindFailure
+            && (edge.ServerEdge?.Kind is null or WorkflowEdgeKind.Data));
+
+    private string ParameterHint(StudioWorkflowNode node, WorkflowNodeParameterSchema parameter) =>
+        EdgesInto(node, parameter.Name).Any()
+            ? "Leave empty to use the previous step's result"
+            : parameter.Required ? "Required" : "Optional; some settings of this step may need it";
+
+    private void SetNodeInput(StudioWorkflowNode node, string input, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            node.Configuration.Remove(input);
+        }
+        else
+        {
+            node.Configuration[input] = value;
+        }
+
+        foreach (var edge in EdgesInto(node, input))
+        {
+            edge.InputTypedByHand = !string.IsNullOrWhiteSpace(value);
+        }
+
+        OnEdit();
     }
 
     private StudioWorkflowNode? SelectedNode =>
@@ -1054,12 +1088,7 @@
             Column = _draft.Nodes.Count == 0 ? 1 : _draft.Nodes.Max(item => item.Column) + 1,
             Row = definition.Category == StudioWorkflowContractValues.NodeCategorySink ? 2 : 1,
             InputPorts = definition.InputPorts.ToList(),
-            OutputPorts = definition.OutputPorts.ToList(),
-            Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["source"] = "console-palette",
-                ["status"] = "draft"
-            }
+            OutputPorts = definition.OutputPorts.ToList()
         };
 
         var previous = _draft.Nodes.LastOrDefault(item => item.Category != StudioWorkflowContractValues.NodeCategorySink);

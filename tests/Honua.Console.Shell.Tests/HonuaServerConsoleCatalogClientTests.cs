@@ -385,6 +385,23 @@ public sealed class HonuaServerConsoleCatalogClientTests
     }
 
     [Fact]
+    public async Task GetOpenDataItem_CarriesLicenseAndContactForTheSharePage()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"success":true,"data":{"itemId":"svc-1","license":"CC BY 4.0","contactName":"GIS desk","contactEmail":"gis@example.com"}}""",
+                Encoding.UTF8,
+                "application/json")
+        });
+
+        var item = (await CreateCatalog(handler).GetOpenDataItemAsync("svc-1")).Item!;
+
+        Assert.Equal("CC BY 4.0", Assert.Single(item.Bindings, binding => binding.Name == "license").Target);
+        Assert.Equal("GIS desk · gis@example.com", Assert.Single(item.Bindings, binding => binding.Name == "contact").Target);
+    }
+
+    [Fact]
     public async Task GetOpenDataItem_ServerNotFound_IsMissing()
     {
         var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));

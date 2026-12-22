@@ -14,6 +14,14 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
 
     private bool _oidcCreated;
 
+    public IReadOnlyList<AdminOAuthScopeResponse> DefinedScopes { get; init; } =
+    [
+        new() { Scope = "parcels:read", Description = "Read parcels", Permissions = ["read:parcels"] },
+        new() { Scope = "parcels:write", Permissions = ["write:parcels"] },
+    ];
+
+    public IReadOnlyList<AdminOAuthClientResponse> RegisteredClients { get; init; } = [];
+
     public HttpMethod? LastRequestMethod { get; private set; }
 
     public string? LastRequestPath { get; private set; }
@@ -33,6 +41,7 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
             _ when path.StartsWith("/api/v1/admin/api-keys", StringComparison.Ordinal) => ApiKeys(path, method),
             _ when path.StartsWith("/api/v1/admin/oidc/providers", StringComparison.Ordinal) => OidcProviders(path, method),
             _ when path.StartsWith("/api/v1/admin/oauth-clients", StringComparison.Ordinal) => OAuthClients(method),
+            _ when path.StartsWith("/api/v1/admin/oauth-scopes", StringComparison.Ordinal) => Json(DefinedScopes),
             _ when path.StartsWith("/api/v1/admin/roles", StringComparison.Ordinal) => Roles(),
             _ when path.StartsWith("/api/v1/admin/rls-policies", StringComparison.Ordinal) => RlsPolicies(method),
             _ when path.StartsWith("/api/v1/admin/field-mask-policies", StringComparison.Ordinal) => FieldMaskPolicies(method),
@@ -113,7 +122,7 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
 
         if (method == HttpMethod.Get)
         {
-            return Json(Array.Empty<AdminOAuthClientResponse>());
+            return Json(RegisteredClients);
         }
 
         return Json(new AdminOAuthClientSecretResponse
@@ -123,9 +132,9 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
                 Id = fixedId,
                 ClientId = "honua_cli_abc",
                 ClientType = "confidential",
-                Name = "MCP Automation",
+                Name = "Parcel sync",
                 AllowedGrantTypes = ["client_credentials"],
-                AllowedScopes = ["honua.mcp.discover", "honua.mcp.read", "honua.mcp.publish", "custom.gis.sync"],
+                AllowedScopes = ["parcels:read"],
                 Status = "active",
             },
             ClientSecret = "oauth-secret-once",

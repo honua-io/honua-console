@@ -117,6 +117,16 @@ public sealed class StudioWorkflowValidatorTests
     }
 
     [Fact]
+    public void EventSchedule_IsReportedAsUnavailable()
+    {
+        var draft = Valid();
+        draft.Schedule.Mode = "event";
+
+        var error = Assert.Single(Evaluate(draft), e => e.FieldKey == StudioWorkflowFieldKeys.Cron);
+        Assert.Equal("workflow.schedule.mode.unsupported", error.Code);
+    }
+
+    [Fact]
     public void InvalidRouteSlug_ErrorsOnRouteSlug()
     {
         var draft = Valid();

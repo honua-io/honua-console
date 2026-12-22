@@ -232,15 +232,15 @@
              data-settings-tab-panel="security">
 
         <ConsolePanel Title="Security & Access Management" HeadingId="settings-security-heading">
-            <p class="console-muted">Manage operator accounts, granular GIS role permissions, scoped API keys, identity providers, and data-level access policies.</p>
+            <p class="console-muted">Review users and roles, and manage scoped API keys, identity providers, OAuth2 clients, and data-level access policies.</p>
             <div class="console-shortcut-grid" data-settings-security-shortcuts>
                 <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/access/members")">
                     <h3>Users</h3>
-                    <p>Add local users, assign roles, reset passwords, and inspect effective permissions.</p>
+                    <p>See who has access, which role they hold, and where each account comes from. People are added in your identity provider.</p>
                 </a>
                 <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/access")">
                     <h3>Roles &amp; Permissions</h3>
-                    <p>Create, edit, and clone roles with per-service and per-layer operation grants.</p>
+                    <p>Review the available roles and what each one permits.</p>
                 </a>
                 <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/settings/api-keys")">
                     <h3>API Keys</h3>
@@ -252,7 +252,7 @@
                 </a>
                 <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/settings/oauth")">
                     <h3>OAuth2 Clients</h3>
-                    <p>Register OAuth2 clients and manage operator and MCP scopes.</p>
+                    <p>Register OAuth2 clients with the scopes defined on this server.</p>
                 </a>
                 <a class="console-shortcut-card" href="@Navigation.ToConsoleHref("/operate/settings/data-security")">
                     <h3>Data Security</h3>

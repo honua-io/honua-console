@@ -35,6 +35,7 @@ internal static class OpenDataPageMapper
         Summary = ToSummary(page, itemType: null),
         Description = page.Description ?? string.Empty,
         License = page.License,
+        Bindings = [.. MetadataBindings(page)],
         Publications = [.. page.Distributions
             .Where(static distribution => IsWebUrl(distribution.AccessUrl))
             .Select(static distribution => new ConsoleContentPublication(distribution.AccessUrl, CatalogSharingTiers.Public, Embeddable: false, "published")
@@ -42,6 +43,23 @@ internal static class OpenDataPageMapper
                 Format = distribution.Format ?? distribution.MediaType
             })]
     };
+
+    // The Share page reads license and contact from named bindings.
+    private static IEnumerable<ConsoleContentBinding> MetadataBindings(HonuaOpenDataPage page)
+    {
+        if (!string.IsNullOrWhiteSpace(page.License))
+        {
+            yield return new ConsoleContentBinding("license", "metadata", page.License, "published");
+        }
+
+        var contact = string.Join(
+            " · ",
+            new[] { page.ContactName, page.ContactEmail }.Where(static part => !string.IsNullOrWhiteSpace(part)));
+        if (contact.Length > 0)
+        {
+            yield return new ConsoleContentBinding("contact", "metadata", contact, "published");
+        }
+    }
 
     // Distribution URLs are server data shown on a public page; only plain web links are rendered.
     private static bool IsWebUrl(string? value) =>
