@@ -266,6 +266,44 @@ public sealed class SecurityAndApiKeysTests
     }
 
     [Fact]
+    public void OAuthClientsPage_ClientCredentialsAndSignInGrants_CannotBeCombined()
+    {
+        var handler = new SecurityApiHandler(Guid.NewGuid());
+        using var ctx = new BunitContext();
+        ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
+        var baseUri = new Uri("https://honua.example/");
+        using var client = new HonuaAdminOperateHttpClient(new HttpClient(handler) { BaseAddress = baseUri }, new(baseUri));
+        ctx.Services.AddSingleton<IHonuaAdminOperateClient>(client);
+        var page = ctx.Render<OperateOAuthClientsPage>();
+        page.WaitForElement("[data-oauth-scope='parcels:read']").Change(true);
+
+        page.Find("[data-oauth-grant='authorization_code']").Change(true);
+        page.Find("[data-oauth-grant='refresh_token']").Change(true);
+        Assert.Equal(["authorization_code", "refresh_token"], CheckedGrants());
+        page.Find("[data-oauth-redirect-input]").Change("https://app.example.com/callback");
+        page.Find("[data-oauth-redirect-add]").Click();
+
+        page.Find("[data-oauth-grant='client_credentials']").Change(true);
+        Assert.Equal(["client_credentials"], CheckedGrants());
+        Assert.Contains("cannot do both", page.Find("[data-oauth-grant-help]").TextContent, StringComparison.Ordinal);
+        page.Find("[data-oauth-name]").Change("Parcel sync");
+        page.Find("[data-oauth-form]").Submit();
+
+        page.WaitForElement("[data-oauth-secret-value]");
+        using var body = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.Equal(["client_credentials"], Values("allowedGrantTypes"));
+        Assert.Empty(Values("redirectUris"));
+        Assert.Equal(["parcels:read"], Values("allowedScopes"));
+
+        IEnumerable<string?> CheckedGrants() => page.FindAll("[data-oauth-grant]")
+            .Where(grant => grant.HasAttribute("checked"))
+            .Select(grant => grant.GetAttribute("data-oauth-grant"));
+
+        string?[] Values(string property) =>
+            [.. body.RootElement.GetProperty(property).EnumerateArray().Select(value => value.GetString())];
+    }
+
+    [Fact]
     public void DataSecurityPage_ManagesRlsAndFieldMaskPoliciesWithCatalogDropdowns()
     {
         var policyId = Guid.Parse("33333333-4444-5555-6666-777777777777");

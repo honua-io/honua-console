@@ -52,6 +52,18 @@ public sealed class HonuaTemporalHttpClientTests
         Assert.Contains("limit=25", recorded.Uri.Query, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.UnprocessableEntity)]
+    public async Task ReadAsOf_RefusedAsInvalid_ShowsTheServerReason(HttpStatusCode statusCode)
+    {
+        var client = CreateClient(new RecordingHandler(_ => Json(statusCode, """{"message":"asOf must be in the past"}""")));
+
+        var result = await client.ReadAsOfAsync("parcels", 0, generation: 40, timestamp: null, limit: 25);
+
+        Assert.Equal("asOf must be in the past.", result.Issue!.Detail);
+    }
+
     [Fact]
     public async Task GetCapability_LayerNotSupported_MapsConflictToUnsupported()
     {

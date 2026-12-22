@@ -7,6 +7,9 @@ namespace Honua.Console.Shell.Tests;
 // A 409 or 400 stays Conflict or Rejected; mapping it to Unavailable would claim the server is down.
 public sealed class AdminEndpointIssueFactoryTests
 {
+    private const string GenericRejection =
+        "The Honua server rejected the admin request; resolve the reported issues before retrying.";
+
     [Theory]
     [InlineData(HttpStatusCode.Conflict, "Conflict")]
     [InlineData(HttpStatusCode.PreconditionFailed, "Conflict")]
@@ -111,6 +114,38 @@ public sealed class AdminEndpointIssueFactoryTests
         Assert.Equal("console-validation", issue.Receipt?.CorrelationId);
         var field = Assert.Single(issue.FieldErrors);
         Assert.Equal("layerId", field.FieldId);
+    }
+
+    [Theory]
+    [InlineData("""{"message":"Validation failed: name is required"}""", "Validation failed: name is required.")]
+    [InlineData("""{"title":"Validation failed.","errors":{"name":["Name is required."],"scope":["Name is required."]}}""", "Validation failed. Name is required.")]
+    [InlineData("""{"message":"Bad value\r\n\u0007 for\u202E name"}""", "Bad value for name.")]
+    [InlineData("""{"message":"Cannot connect with password=hunter2"}""", "Cannot connect with password=[redacted].")]
+    [InlineData("""{"message":"Bad body {\"password\":\"hunter2\"}"}""", "Bad body {\"password=[redacted]}.")]
+    [InlineData("""{"message":"Cannot open postgres://gis:hunter2@db/parcels"}""", "Cannot open postgres://[redacted]@db/parcels.")]
+    [InlineData("""{"title":"Validation failed.","errors":[{"FieldId":"name","Message":"Name is required."}]}""", "Validation failed. Name is required.")]
+    [InlineData("""{"message":" "}""", GenericRejection)]
+    [InlineData("<html>Bad Request</html>", GenericRejection)]
+    public async Task CreateIssueAsync_400_ShowsTheServerReason(string body, string expected)
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body) };
+
+        var issue = await AdminEndpointIssueFactory.CreateIssueAsync("test/contract", response);
+
+        Assert.Equal(expected, issue.Detail);
+    }
+
+    [Fact]
+    public async Task CreateIssueAsync_400_ShortensALongServerReason()
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = JsonContent.Create(new { message = new string('x', 5000) })
+        };
+
+        var issue = await AdminEndpointIssueFactory.CreateIssueAsync("test/contract", response);
+
+        Assert.Equal(new string('x', 499) + "…", issue.Detail);
     }
 
     [Fact]

@@ -396,7 +396,20 @@ public sealed partial class FileImportCoordinateSystemTests
         Assert.False(result.Succeeded);
         Assert.Null(result.AuthorityBinding);
         Assert.Null(result.CoordinateSystem);
-        Assert.Equal("Failed to preview file", result.Detail);
+        Assert.Equal("Failed to preview file.", result.Detail);
+    }
+
+    [Fact]
+    public async Task PreviewRejectionWithReasonsOnlyInTheFieldErrorsShowsThem()
+    {
+        const string problem = """{"title":"Validation failed.","errors":{"sourceLayer":["Unknown source layer."]}}""";
+        using var handler = new ImportHandler { Status = HttpStatusCode.BadRequest, RawResponse = problem };
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+
+        var result = await new HonuaServerConsoleFileImportOperation(client, new Authority()).PreviewAsync([1], "roads.gpkg");
+
+        Assert.Equal("Validation failed. Unknown source layer.", result.Detail);
     }
 
     [Fact]

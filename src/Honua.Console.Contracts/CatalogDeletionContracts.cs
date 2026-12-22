@@ -175,7 +175,7 @@ public sealed partial class HonuaAdminOperateHttpClient
 
             var issue = AdminEndpointIssueFactory.CreateIssue(contract, response, payload);
             return HonuaAdminEndpointResult<HonuaAdminCatalogDeletionOutcome>.FromIssue(
-                AdminFailureMappings.ParseServerMessage(payload) is { Length: > 0 } message ? issue with { Detail = message } : issue);
+                AdminFailureMappings.WithServerMessage(issue, payload));
         };
 
     private static IReadOnlyList<HonuaAdminCatalogReference>? ReadConflictReferences(string payload) =>

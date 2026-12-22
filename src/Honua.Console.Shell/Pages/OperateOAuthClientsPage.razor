@@ -149,6 +149,7 @@
 
                 <div class="apikey-builder-section">
                     <p class="console-label">Allowed grant types</p>
+                    <p class="console-muted" id="oauth-grant-help" data-oauth-grant-help>Client Credentials is for an app acting on its own, limited to the scopes you choose. Authorization Code and Refresh Token sign a person in with that person's own access. One client cannot do both, so choosing one kind clears the other. Register a second client if you need both.</p>
                     <div class="apikey-preset-row" data-oauth-grant-types>
                         @foreach (var grant in StandardGrantTypes)
                         {
@@ -158,6 +159,7 @@
                                        checked="@isChecked"
                                        disabled="@_busy"
                                        data-oauth-grant="@grant.Value"
+                                       aria-describedby="oauth-grant-help"
                                        @onchange="e => ToggleGrantType(grant.Value, e)" />
                                 <span>@grant.Label (<code>@grant.Value</code>)</span>
                             </label>
@@ -165,7 +167,7 @@
                     </div>
                 </div>
 
-                @if (_selectedGrantTypes.Contains("authorization_code"))
+                @if (UsesRedirectUris)
                 {
                     <div class="console-field">
                         <span class="console-label">Redirect URIs</span>

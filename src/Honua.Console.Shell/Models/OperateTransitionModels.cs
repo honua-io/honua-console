@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Honua.Console.Contracts;
 
 namespace Honua.Console.Shell.Models;
@@ -236,80 +235,3 @@ public sealed record OperateSettingsChange(
     bool RequiresRestart,
     string RestartRequirement,
     string PolicyState);
-
-public static partial class OperateSecretRedactor
-{
-    private const string RedactedValue = "[redacted]";
-
-    public static string Redact(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return value;
-        }
-
-        var redacted = RawConnectionStringPattern().Replace(value, RedactedValue);
-        redacted = NamedConnectionStringPattern().Replace(redacted, match => $"{match.Groups["name"].Value}={RedactedValue}");
-        redacted = AuthorizationBearerPattern().Replace(redacted, match => $"{match.Groups["prefix"].Value}Bearer {RedactedValue}");
-        redacted = BearerPattern().Replace(redacted, $"Bearer {RedactedValue}");
-        redacted = SecretReferencePattern().Replace(redacted, match =>
-        {
-            var scope = match.Groups["scope"].Value;
-            var identifier = match.Groups["identifier"].Value;
-            return $"secret://{scope}/{identifier}/{RedactedValue}";
-        });
-        redacted = SensitiveKeyValuePattern().Replace(redacted, match => $"{match.Groups["name"].Value}={RedactedValue}");
-
-        return redacted;
-    }
-
-    [GeneratedRegex(
-        @"(?ix)
-        \b
-        (?:
-            Server|Host|Data\ Source|Address|Addr|Network\ Address|Database|Initial\ Catalog
-        )\s*=\s*[^;\r\n]+
-        (?:
-            ;
-            [^;\r\n=]+\s*=\s*[^;\r\n]+
-        ){2,}
-        ;?",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex RawConnectionStringPattern();
-
-    [GeneratedRegex(
-        @"(?ix)
-        \b(?<name>connection(?:[_\s-]?string)?)\s*[:=]\s*
-        (?:""[^""]*""|'[^']*'|[^\r\n]+)",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex NamedConnectionStringPattern();
-
-    [GeneratedRegex(
-        @"(?i)(?<prefix>\bAuthorization\s*:\s*)Bearer\s+[A-Za-z0-9._~+/=-]+",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex AuthorizationBearerPattern();
-
-    [GeneratedRegex(
-        @"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex BearerPattern();
-
-    [GeneratedRegex(
-        @"secret://(?<scope>[A-Za-z0-9_.-]+)/(?<identifier>[A-Za-z0-9_.-]+)(?:/[A-Za-z0-9_.:/@+-]+)?",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex SecretReferencePattern();
-
-    [GeneratedRegex(
-        @"(?ix)
-        \b(?<name>
-            password|pwd|passcode|
-            api[_\s-]?key|
-            access[_\s-]?token|
-            refresh[_\s-]?token|
-            client[_\s-]?secret|
-            shared[_\s-]?secret
-        )\s*[:=]\s*
-        (?:""[^""]*""|'[^']*'|[^;,\s]+)",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex SensitiveKeyValuePattern();
-}

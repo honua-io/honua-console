@@ -28,6 +28,15 @@ public sealed partial class FileImportCoordinateSystemTests
         Assert.False(result.RequiresReconciliation);
     }
 
+    [Fact]
+    public async Task ImportProblemWithoutASummaryListsItsReasonOnce()
+    {
+        var result = await ImportAnswering(HttpStatusCode.UnprocessableEntity, """{"errors":{"name":["Name is required."]}}""");
+
+        Assert.DoesNotContain("Name is required.", result.Detail, StringComparison.Ordinal);
+        Assert.Contains("Name is required.", Assert.Single(result.ValidationErrors), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Conflict, "Conflict", "The target table is owned by another dataset.")]
     [InlineData(HttpStatusCode.RequestEntityTooLarge, "Rejected", "GeoJSON files are limited to 1,000 bytes.")]

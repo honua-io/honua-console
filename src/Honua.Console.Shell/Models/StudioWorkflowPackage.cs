@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Honua.Console.Contracts;
 
 namespace Honua.Console.Shell.Models;
@@ -44,6 +46,17 @@ public sealed class StudioWorkflowPackageDraft
     public string SchemaVersion { get; set; } = StudioWorkflowContractValues.SchemaVersion;
     public string Title { get; set; } = string.Empty;
     public string Summary { get; set; } = string.Empty;
+
+    // Stored values the editor does not show. The server replaces them on every save, so they are sent back.
+    public string? Namespace { get; set; } = "studio.workflow";
+    public IReadOnlyDictionary<string, string> Metadata { get; set; } =
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["console.origin"] = "studio-workflow-editor" };
+    public IReadOnlyDictionary<string, string> EditorMetadata { get; set; } = new Dictionary<string, string>();
+    public Dictionary<string, JsonElement>? UnknownAuthoringState { get; set; }
+
+    // Replaced connections that could not be told apart on opening. They stay recorded while the typed value does.
+    public IReadOnlyList<StudioWorkflowReplacedWire> UnrestoredWires { get; set; } = [];
+
     public string WorkspaceId { get; set; } = "workspace-honua-demo";
     public string Owner { get; set; } = "builder@honua.example";
     public List<StudioWorkflowNode> Nodes { get; set; } = [];
@@ -109,6 +122,22 @@ public sealed class StudioWorkflowNode
     public WorkflowStepCondition? Condition { get; set; }
     public WorkflowForEachSpec? ForEach { get; set; }
     public Dictionary<string, string> Configuration { get; set; } = new(StringComparer.Ordinal);
+
+    // Stored values the editor does not show. The server replaces them on every save, so they are sent back.
+    public string? WorkerProfile { get; set; }
+    public IReadOnlyDictionary<string, string> Metadata { get; set; } = new Dictionary<string, string>();
+}
+
+public sealed record StudioWorkflowReplacedWire(string FromNodeId, string ToNodeId, string Input)
+{
+    public int? Position { get; init; }
+    public string? SourcePort { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnknownProperties { get; init; }
+
+    public bool IsTyped(IEnumerable<StudioWorkflowNode> nodes) =>
+        nodes.Any(node => node.Id == ToNodeId && node.Configuration.ContainsKey(Input));
 }
 
 public sealed class StudioWorkflowEdge
@@ -124,6 +153,9 @@ public sealed class StudioWorkflowEdge
     // typed by hand is sent as ordering only.
     public bool InputTypedByHand { get; set; }
 
+    // The record this edge was restored from, if any.
+    public StudioWorkflowReplacedWire? ReplacedWire { get; init; }
+
     public string Id { get; set; } = string.Empty;
     public string FromNodeId { get; set; } = string.Empty;
     public string ToNodeId { get; set; } = string.Empty;
@@ -133,7 +165,14 @@ public sealed class StudioWorkflowEdge
     public string Label { get; set; } = string.Empty;
 }
 
-public sealed class StudioWorkflowParameter
+// Keeps properties this version does not know, so a save sends them back.
+public abstract class StudioWorkflowStoredValue
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnknownProperties { get; set; }
+}
+
+public sealed class StudioWorkflowParameter : StudioWorkflowStoredValue
 {
     public string Name { get; set; } = string.Empty;
     public string Type { get; set; } = "string";
@@ -153,7 +192,7 @@ public sealed class StudioWorkflowSchedule
     public bool Enabled { get; set; } = true;
 }
 
-public sealed class StudioWorkflowWorkerProfile
+public sealed class StudioWorkflowWorkerProfile : StudioWorkflowStoredValue
 {
     public string ProfileId { get; set; } = "standard-geospatial";
     public string Runtime { get; set; } = "dotnet-gdal";
@@ -179,21 +218,21 @@ public sealed class StudioWorkflowRetryPolicy
     public string FailureMode { get; set; } = StudioWorkflowContractValues.FailureModeRouteEdges;
 }
 
-public sealed class StudioWorkflowPublicationIntent
+public sealed class StudioWorkflowPublicationIntent : StudioWorkflowStoredValue
 {
     public string Mode { get; set; } = StudioWorkflowContractValues.PublicationModeBatchWorkflow;
     public string RouteSlug { get; set; } = "parcel-nightly-normalizer";
     public bool ExposeInvocationEndpoint { get; set; }
 }
 
-public sealed class StudioWorkflowOutputSchema
+public sealed class StudioWorkflowOutputSchema : StudioWorkflowStoredValue
 {
     public string Name { get; set; } = string.Empty;
     public string SinkNodeId { get; set; } = string.Empty;
     public List<StudioWorkflowOutputField> Fields { get; set; } = [];
 }
 
-public sealed class StudioWorkflowOutputField
+public sealed class StudioWorkflowOutputField : StudioWorkflowStoredValue
 {
     public string Name { get; set; } = string.Empty;
     public string Type { get; set; } = "string";

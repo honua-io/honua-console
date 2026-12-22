@@ -200,9 +200,11 @@ public static class ConsoleFailureReceiptParser
     }
 
     private static string? GetString(JsonElement? element, string name) =>
-        element is { ValueKind: JsonValueKind.Object } value &&
-        value.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.String
-            ? property.GetString()
+        element is { ValueKind: JsonValueKind.Object } value
+            ? value.EnumerateObject()
+                .Where(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) && property.Value.ValueKind == JsonValueKind.String)
+                .Select(property => property.Value.GetString())
+                .FirstOrDefault()
             : null;
 
     private static string? GetString(JsonElement element, string name) => GetString((JsonElement?)element, name);

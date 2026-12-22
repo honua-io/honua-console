@@ -11,6 +11,8 @@ namespace Honua.Console.Shell.Services;
 public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowPackageClient
 {
     internal const string Surface = "Studio workflow";
+    private const string ServerSchemaVersion = "workflow-package.v1";
+
     internal const string EditorStateKey = "console.editorState";
     internal const string AuthoringStateKey = "console.authoringState";
     internal const string NodeLabelKey = "console.label";
@@ -465,6 +467,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             CurrentVersionId = string.Empty,
             VersionNumber = 0,
             PackageType = StudioWorkflowContractValues.PackageType,
+            SchemaVersion = ServerSchemaVersion,
             Title = "Untitled workflow",
             Summary = "Author a GP/ETL workflow and save a version to create it on the server.",
             Nodes = [],
@@ -532,7 +535,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         var nodes = (package.Graph?.Nodes ?? [])
             .Select((node, index) => ToNode(node, index, definitionsByType))
             .ToList();
-        var edges = RestoreReplacedWires(package.Graph?.Edges ?? [], authoringState.ReplacedWires, nodes);
+        var (edges, unrestoredWires) = RestoreReplacedWires(package.Graph?.Edges ?? [], authoringState.ReplacedWires, nodes);
 
         if (authoringState.RetryPolicy is { } legacyRetry && (package.Graph?.Nodes ?? []).All(node => node.RetryPolicy is null))
         {
@@ -557,9 +560,14 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             CurrentVersionId = string.Empty,
             VersionNumber = package.LatestVersion ?? 0,
             PackageType = StudioWorkflowContractValues.PackageType,
-            SchemaVersion = package.Graph?.SchemaVersion ?? "workflow-package.v1",
+            SchemaVersion = package.Graph?.SchemaVersion ?? ServerSchemaVersion,
             Title = package.Name,
             Summary = package.Description ?? string.Empty,
+            Namespace = package.Namespace,
+            Metadata = package.Metadata ?? EmptyStringMap,
+            EditorMetadata = package.Graph?.EditorMetadata ?? EmptyStringMap,
+            UnknownAuthoringState = authoringState.UnknownProperties,
+            UnrestoredWires = unrestoredWires,
             Nodes = nodes,
             Edges = edges,
             Parameters = authoringState.Parameters,
@@ -606,35 +614,55 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             TimeoutSeconds = node.TimeoutSeconds,
             Condition = node.Condition,
             ForEach = node.ForEach,
-            Configuration = WithoutPaletteMarkers(parameters)
+            Configuration = WithoutPaletteMarkers(parameters),
+            WorkerProfile = node.WorkerProfile,
+            Metadata = metadata
         };
     }
 
     // A wire replaced by a typed value is stored as ordering only. Naming its input again lets the user clear
     // the value and return to the earlier step's result.
-    private static List<StudioWorkflowEdge> RestoreReplacedWires(
+    private static (List<StudioWorkflowEdge> Edges, List<StudioWorkflowReplacedWire> Unrestored) RestoreReplacedWires(
         IReadOnlyList<WorkflowEdge> storedEdges,
-        IReadOnlyList<ReplacedWire>? replacedWires,
+        IReadOnlyList<StudioWorkflowReplacedWire>? replacedWires,
         IReadOnlyList<StudioWorkflowNode> nodes)
     {
-        var edges = storedEdges.Select(ToEdge).ToList();
+        var edges = storedEdges.Select(edge => ToEdge(edge)).ToList();
+        var unrestored = new List<StudioWorkflowReplacedWire>();
         foreach (var wire in replacedWires ?? [])
         {
-            var isTyped = nodes.Any(node => node.Id == wire.ToNodeId && node.Configuration.ContainsKey(wire.Input));
-            var index = edges.FindIndex(edge => edge.FromNodeId == wire.FromNodeId
-                && edge.ToNodeId == wire.ToNodeId
-                && edge.ServerEdge is { Kind: WorkflowEdgeKind.Data, TargetPort: null });
-            if (isTyped && index >= 0)
+            var index = FindReplacedWire(edges, wire);
+            if (!wire.IsTyped(nodes) || index < 0)
             {
-                edges[index] = ToEdge(edges[index].ServerEdge! with { TargetPort = wire.Input });
-                edges[index].InputTypedByHand = true;
+                unrestored.Add(wire);
+                continue;
             }
+
+            edges[index] = ToEdge(edges[index].ServerEdge! with { TargetPort = wire.Input }, wire);
+            edges[index].InputTypedByHand = true;
         }
 
-        return edges;
+        return (edges, unrestored);
     }
 
-    private static StudioWorkflowEdge ToEdge(WorkflowEdge edge)
+    // The saved output and position tell apart connections between the same steps. Drafts saved without them are
+    // restored only when every candidate uses the same output, because a guess could connect the wrong result.
+    private static int FindReplacedWire(List<StudioWorkflowEdge> edges, StudioWorkflowReplacedWire wire)
+    {
+        var candidates = Enumerable.Range(0, edges.Count).Where(index => edges[index].FromNodeId == wire.FromNodeId
+            && edges[index].ToNodeId == wire.ToNodeId
+            && edges[index].ServerEdge is { Kind: WorkflowEdgeKind.Data, TargetPort: null }).ToList();
+
+        if (wire.Position is { } position)
+        {
+            candidates.RemoveAll(index => edges[index].ServerEdge!.SourcePort != wire.SourcePort);
+            return candidates.Contains(position) ? position : candidates.FirstOrDefault(-1);
+        }
+
+        return candidates.Select(index => edges[index].ServerEdge!.SourcePort).Distinct().Count() == 1 ? candidates[0] : -1;
+    }
+
+    private static StudioWorkflowEdge ToEdge(WorkflowEdge edge, StudioWorkflowReplacedWire? replacedWire = null)
     {
         var kind = edge.Kind == WorkflowEdgeKind.Failure
             ? StudioWorkflowContractValues.EdgeKindFailure
@@ -644,6 +672,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         {
             Id = $"edge-{edge.SourceNodeId}-{edge.TargetNodeId}-{edge.SourcePort ?? StudioWorkflowEdge.UnnamedOutputPort}",
             ServerEdge = edge,
+            ReplacedWire = replacedWire,
             FromNodeId = edge.SourceNodeId,
             ToNodeId = edge.TargetNodeId,
             FromPort = edge.SourcePort ?? StudioWorkflowEdge.UnnamedOutputPort,
@@ -658,19 +687,21 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         var nodes = draft.Nodes.Select(ToExecutableNode).ToList();
         var edges = draft.Edges.Select(edge => ToExecutableEdge(edge, draft.Nodes)).ToList();
 
-        var editorMetadata = new Dictionary<string, string>(StringComparer.Ordinal)
+        var editorMetadata = new Dictionary<string, string>(draft.EditorMetadata, StringComparer.Ordinal)
         {
             [AuthoringStateKey] = SerializeAuthoringState(draft)
         };
+        editorMetadata.Remove(EditorStateKey);
 
         return new SaveWorkflowPackageRequest
         {
             PackageId = string.IsNullOrWhiteSpace(draft.ContentItemId) ? null : draft.ContentItemId,
             Name = string.IsNullOrWhiteSpace(draft.Title) ? "Untitled workflow" : draft.Title,
             Description = string.IsNullOrWhiteSpace(draft.Summary) ? null : draft.Summary,
-            Namespace = "studio.workflow",
+            Namespace = draft.Namespace,
             Graph = new WorkflowGraph
             {
+                SchemaVersion = draft.SchemaVersion,
                 Nodes = nodes,
                 Edges = edges,
                 Schedule = ToSchedule(draft.Schedule),
@@ -679,10 +710,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
                     : draft.WorkerProfile.ProfileId,
                 EditorMetadata = editorMetadata
             },
-            Metadata = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["console.origin"] = "studio-workflow-editor"
-            }
+            Metadata = draft.Metadata
         };
     }
 
@@ -924,9 +952,17 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             OutputSchemas = draft.OutputSchemas,
             ScheduleMode = draft.Schedule.Mode,
             WorkerProfile = draft.WorkerProfile,
+            UnknownProperties = draft.UnknownAuthoringState,
             ReplacedWires = draft.Edges
-                .Where(edge => edge.InputTypedByHand)
-                .Select(edge => new ReplacedWire(edge.FromNodeId, edge.ToNodeId, edge.ToPort.Trim()))
+                .Select((edge, position) => (Edge: edge, Position: position))
+                .Where(wire => wire.Edge.InputTypedByHand)
+                .Select(wire => new StudioWorkflowReplacedWire(wire.Edge.FromNodeId, wire.Edge.ToNodeId, wire.Edge.ToPort.Trim())
+                {
+                    Position = wire.Position,
+                    SourcePort = ToExecutableEdge(wire.Edge, draft.Nodes).SourcePort,
+                    UnknownProperties = wire.Edge.ReplacedWire?.UnknownProperties
+                })
+                .Concat(draft.UnrestoredWires.Where(wire => wire.IsTyped(draft.Nodes)))
                 .ToList()
         };
 
@@ -995,7 +1031,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
 
     // Editor-only authoring fields the server graph does not model first-class. Persisted into the server's
     // opaque graph editor metadata so they round-trip without fabricating server-owned data.
-    private sealed class WorkflowAuthoringState
+    private sealed class WorkflowAuthoringState : StudioWorkflowStoredValue
     {
         public List<StudioWorkflowParameter> Parameters { get; set; } = [];
         public string? FailureMode { get; set; }
@@ -1006,8 +1042,6 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         public List<StudioWorkflowOutputSchema> OutputSchemas { get; set; } = [];
         public string ScheduleMode { get; set; } = "manual";
         public StudioWorkflowWorkerProfile WorkerProfile { get; set; } = new();
-        public List<ReplacedWire> ReplacedWires { get; set; } = [];
+        public List<StudioWorkflowReplacedWire> ReplacedWires { get; set; } = [];
     }
-
-    private sealed record ReplacedWire(string FromNodeId, string ToNodeId, string Input);
 }

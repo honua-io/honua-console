@@ -464,7 +464,15 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
                     new WorkflowEndpointIssue("Unsupported", "PUT", "missing", 404)));
             }
 
-            var updated = Packages[index] with { Graph = request.Graph, Name = request.Name, Description = request.Description, UpdatedAt = DateTimeOffset.UtcNow };
+            var updated = Packages[index] with
+            {
+                Graph = request.Graph,
+                Name = request.Name,
+                Description = request.Description,
+                Namespace = request.Namespace,
+                Metadata = request.Metadata,
+                UpdatedAt = DateTimeOffset.UtcNow
+            };
             Packages[index] = updated;
             return Task.FromResult(WorkflowEndpointResult<WorkflowPackage>.FromData(updated));
         }

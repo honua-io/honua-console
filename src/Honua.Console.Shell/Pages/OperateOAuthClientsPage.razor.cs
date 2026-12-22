@@ -11,10 +11,13 @@ public partial class OperateOAuthClientsPage
 {
     private sealed record GrantTypeOption(string Value, string Label);
 
+    private const string ClientCredentialsGrant = "client_credentials";
+    private const string AuthorizationCodeGrant = "authorization_code";
+
     private static readonly IReadOnlyList<GrantTypeOption> StandardGrantTypes =
     [
-        new("client_credentials", "Client Credentials"),
-        new("authorization_code", "Authorization Code"),
+        new(ClientCredentialsGrant, "Client Credentials"),
+        new(AuthorizationCodeGrant, "Authorization Code"),
         new("refresh_token", "Refresh Token"),
     ];
 
@@ -36,13 +39,15 @@ public partial class OperateOAuthClientsPage
     private string _name = string.Empty;
     private string _clientType = "confidential";
     private string _expiryPreset = "never";
-    private readonly HashSet<string> _selectedGrantTypes = new(StringComparer.OrdinalIgnoreCase) { "client_credentials" };
+    private readonly HashSet<string> _selectedGrantTypes = new(StringComparer.OrdinalIgnoreCase) { ClientCredentialsGrant };
     private readonly HashSet<string> _selectedScopes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _redirectUris = [];
     private string _redirectUriInput = string.Empty;
 
     // The server applies a client's scopes only to client_credentials tokens. A signed-in user keeps their own access.
-    private bool UsesScopes => _selectedGrantTypes.Contains("client_credentials");
+    private bool UsesScopes => _selectedGrantTypes.Contains(ClientCredentialsGrant);
+
+    private bool UsesRedirectUris => _selectedGrantTypes.Contains(AuthorizationCodeGrant);
 
     private bool IsDefined(string scope) =>
         _scopes.Any(defined => string.Equals(defined.Scope, scope, StringComparison.OrdinalIgnoreCase));
@@ -86,8 +91,15 @@ public partial class OperateOAuthClientsPage
 
     private void ToggleGrantType(string grant, ChangeEventArgs args)
     {
-        if (args.Value is bool enabled && enabled) _selectedGrantTypes.Add(grant);
-        else _selectedGrantTypes.Remove(grant);
+        if (args.Value is not true)
+        {
+            _selectedGrantTypes.Remove(grant);
+            return;
+        }
+
+        // The server refuses a client that has both scopes and a sign-in grant.
+        _selectedGrantTypes.RemoveWhere(selected => (selected == ClientCredentialsGrant) != (grant == ClientCredentialsGrant));
+        _selectedGrantTypes.Add(grant);
     }
 
     private void ToggleScope(string scope, ChangeEventArgs args)
@@ -172,7 +184,7 @@ public partial class OperateOAuthClientsPage
             Name = _name.Trim(),
             ClientType = _clientType,
             AllowedGrantTypes = _selectedGrantTypes.ToArray(),
-            RedirectUris = _redirectUris.ToArray(),
+            RedirectUris = UsesRedirectUris ? _redirectUris.ToArray() : [],
             AllowedScopes = UsesScopes ? _selectedScopes.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray() : [],
             ExpiresAt = expiresAt,
         };

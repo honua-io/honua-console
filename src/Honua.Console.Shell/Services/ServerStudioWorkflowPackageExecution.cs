@@ -51,7 +51,8 @@ public sealed partial class ServerStudioWorkflowPackageClient
         TimeoutSeconds = node.TimeoutSeconds,
         Condition = node.Condition,
         ForEach = node.ForEach,
-        Metadata = new Dictionary<string, string>(StringComparer.Ordinal)
+        WorkerProfile = node.WorkerProfile,
+        Metadata = new Dictionary<string, string>(node.Metadata, StringComparer.Ordinal)
         {
             [NodeLabelKey] = node.Label,
             [NodeColumnKey] = node.Column.ToString(CultureInfo.InvariantCulture),

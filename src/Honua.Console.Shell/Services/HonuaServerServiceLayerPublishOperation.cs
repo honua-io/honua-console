@@ -87,6 +87,7 @@ public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPubli
         State = issue?.State ?? "Unavailable",
         Detail = issue?.Detail ?? "The Honua server did not accept the layer-publish request.",
         FieldErrors = (issue?.FieldErrors ?? [])
+            .Where(error => error.Message.Length > 0)
             .Select(error => new ServiceLayerPublishFieldError(error.Code, error.Message, error.Path, error.FieldId, error.Severity))
             .ToArray()
     };
