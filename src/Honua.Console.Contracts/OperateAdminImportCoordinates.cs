@@ -85,15 +85,22 @@ public sealed partial class HonuaAdminOperateHttpClient
             (body, context) => ReportsImportOutcome(body, context)
                 ? HonuaAdminEndpointResult<HonuaAdminImportResult>.FromData(body.Deserialize<HonuaAdminImportResult>(JsonOptions)!)
                 : context.Unsupported<HonuaAdminImportResult>("The server did not confirm the import outcome."));
-        return SendImportAsync(new ImportSend<HonuaAdminImportResult>(HttpMethod.Post, "/api/v1/admin/import/upload", () =>
+        var send = new ImportSend<HonuaAdminImportResult>(
+            HttpMethod.Post, "/api/v1/admin/import/upload", () => BoundImportForm(request), readOutcome)
         {
-            var form = ImportUploadForm(new(request.FileContent, request.FileName, request.TableName, request.TargetSchema));
-            if (request.SourceSrid is { } source) form.Add(new StringContent(source.ToString(CultureInfo.InvariantCulture)), "SourceSrid");
-            if (request.TargetSrid is { } target) form.Add(new StringContent(target.ToString(CultureInfo.InvariantCulture)), "TargetSrid");
-            AddSourceLayer(form, request.SourceLayer);
-            AddLoadMode(form, request.LoadMode);
-            return form;
-        }, readOutcome), authorityBinding, cancellationToken);
+            MapFailure = AdminFailureMappings.ServerMessageBesideFieldErrors
+        };
+        return SendImportAsync(send, authorityBinding, cancellationToken);
+    }
+
+    private static MultipartFormDataContent BoundImportForm(HonuaAdminFileImportRequest request)
+    {
+        var form = ImportUploadForm(new(request.FileContent, request.FileName, request.TableName, request.TargetSchema));
+        if (request.SourceSrid is { } source) form.Add(new StringContent(source.ToString(CultureInfo.InvariantCulture)), "SourceSrid");
+        if (request.TargetSrid is { } target) form.Add(new StringContent(target.ToString(CultureInfo.InvariantCulture)), "TargetSrid");
+        AddSourceLayer(form, request.SourceLayer);
+        AddLoadMode(form, request.LoadMode);
+        return form;
     }
 
     private static bool ReportsImportOutcome(JsonElement body, AdminBodyContext context) =>
@@ -102,7 +109,10 @@ public sealed partial class HonuaAdminOperateHttpClient
             || (context.StatusCode == 202 && body.TryGetProperty("jobId", out var jobId) && jobId.ValueKind == JsonValueKind.String));
 
     private sealed record ImportSend<T>(HttpMethod Method, string Path, Func<HttpContent?> Content, AdminResponseReader<T>? ReadBody = null)
-        where T : class;
+        where T : class
+    {
+        public AdminFailureMapping MapFailure { get; init; } = AdminFailureMappings.ServerMessage;
+    }
 
     private Task<HonuaAdminEndpointResult<T>> SendImportAsync<T>(
         ImportSend<T> send, string authorityBinding, CancellationToken cancellationToken) where T : class
@@ -115,7 +125,7 @@ public sealed partial class HonuaAdminOperateHttpClient
             var message = Request(send.Method, send.Path, send.Content());
             message.Options.Set(ConsoleAuthorityRequestOptions.Expected, authorityBinding);
             return message;
-        }, $"{send.Method} {send.Path.Split('?')[0]}", new(AdminFailureMappings.AnyNonEmptyServerMessage,
+        }, $"{send.Method} {send.Path.Split('?')[0]}", new(send.MapFailure,
             send.ReadBody ?? AdminResponseBodies.Json<T, T>(BareBody(AdminBodyRead.Buffered, "import"),
                 (body, context) => body is null ? context.Unsupported<T>(MissingData) : HonuaAdminEndpointResult<T>.FromData(body)))), cancellationToken);
     }

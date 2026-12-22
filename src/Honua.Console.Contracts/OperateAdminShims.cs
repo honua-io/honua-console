@@ -230,7 +230,7 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
                     return message;
                 },
                 "POST /api/v1/admin/connections/{id}/layers",
-                new(AdminFailureMappings.ServerMessageAndFieldErrors, PublishOutcome())),
+                new(AdminFailureMappings.ServerMessageBesideFieldErrors, PublishOutcome())),
             cancellationToken);
     }
 

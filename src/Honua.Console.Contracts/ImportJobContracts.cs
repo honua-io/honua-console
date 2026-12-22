@@ -65,7 +65,7 @@ public sealed partial class HonuaAdminOperateHttpClient
                 return message;
             },
             "GET /api/v1/admin/import/jobs/{jobId}",
-            new(AdminFailureMappings.AnyNonEmptyServerMessage, AdminResponseBodies.Json<HonuaAdminImportJob, HonuaAdminImportJob>(
+            new(AdminFailureMappings.ServerMessage, AdminResponseBodies.Json<HonuaAdminImportJob, HonuaAdminImportJob>(
                 BareBody(AdminBodyRead.Buffered, "import job"),
                 (body, context) => body is null || string.IsNullOrEmpty(body.StatusName)
                     ? context.Unsupported<HonuaAdminImportJob>("The server did not report the import job's status.")

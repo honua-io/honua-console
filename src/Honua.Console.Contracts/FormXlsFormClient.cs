@@ -162,11 +162,7 @@ public sealed class HonuaFormXlsFormHttpClient : IHonuaFormXlsFormClient
             }
 
             var raw = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            var issue = AdminEndpointIssueFactory.CreateIssue(contract, response, raw);
-            if (AdminFailureMappings.ParseServerMessage(raw) is { Length: > 0 } message)
-            {
-                issue = issue with { Detail = message };
-            }
+            var issue = AdminFailureMappings.WithServerMessage(AdminEndpointIssueFactory.CreateIssue(contract, response, raw), raw);
 
             return new HonuaAdminEndpointResult<T>(wrap(ParseDiagnostics(raw)), issue);
         };

@@ -418,7 +418,6 @@ public sealed class HonuaTemporalHttpClient : IHonuaTemporalClient, IDisposable
             HttpStatusCode.Conflict => conflictIsAlreadyResolved
                 ? "The Honua server reports this conflict has already been resolved. Reload the conflict queue and retry against the current state."
                 : "The Honua server reports this layer does not support the requested temporal capability.",
-            HttpStatusCode.BadRequest => "The Honua server rejected the temporal request as invalid.",
             HttpStatusCode.ServiceUnavailable => "The Honua server temporal store is currently unavailable.",
             _ => string.Format(
                 CultureInfo.InvariantCulture,
@@ -441,6 +440,7 @@ public sealed class HonuaTemporalHttpClient : IHonuaTemporalClient, IDisposable
         var temporal = CreateIssue(contract, response.StatusCode);
         return temporal with
         {
+            Detail = AdminEndpointIssueFactory.IsRefusedAsInvalid(response.StatusCode) ? parsed.Detail : temporal.Detail,
             Receipt = parsed.Receipt,
             FieldErrors = parsed.FieldErrors
         };

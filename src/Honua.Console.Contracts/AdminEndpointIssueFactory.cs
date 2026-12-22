@@ -28,7 +28,22 @@ public static class AdminEndpointIssueFactory
     {
         ArgumentNullException.ThrowIfNull(response);
         var receipt = ConsoleFailureReceiptParser.Parse(response, body);
-        return CreateIssue(contract, response.StatusCode, receipt);
+        var issue = CreateIssue(contract, response.StatusCode, receipt);
+        return IsRefusedAsInvalid(response.StatusCode) && ReadRefusalReason(body, issue.FieldErrors) is { Length: > 0 } reason
+            ? issue with { Detail = reason }
+            : issue;
+    }
+
+    internal static bool IsRefusedAsInvalid(HttpStatusCode statusCode) =>
+        statusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity;
+
+    internal static string ReadRefusalReason(string? body, IReadOnlyList<HonuaFieldValidationError> fieldErrors)
+    {
+        var summary = AdminFailureMappings.ParseServerMessage(body) ?? string.Empty;
+        var fieldReasons = fieldErrors
+            .Select(error => error.Message)
+            .Where(message => !summary.Contains(message, StringComparison.Ordinal));
+        return ServerMessageText.JoinCleaned(fieldReasons.Prepend(summary));
     }
 
     public static async Task<HonuaAdminEndpointIssue> CreateIssueAsync(
@@ -65,7 +80,7 @@ public static class AdminEndpointIssueFactory
                 Severity = error.Severity,
                 Path = error.Path,
                 FieldId = error.FieldId,
-                Message = error.Message ?? string.Empty
+                Message = ServerMessageText.Clean(error.Message)
             }).ToArray()
         };
     }

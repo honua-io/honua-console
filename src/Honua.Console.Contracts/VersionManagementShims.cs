@@ -547,7 +547,7 @@ public sealed class HonuaVersionManagementHttpClient : IHonuaVersionManagementCl
             && error.ValueKind == JsonValueKind.Object
             && error.TryGetProperty("message", out var message)
             && message.ValueKind == JsonValueKind.String
-            && message.GetString() is { Length: > 0 } text
+            && ServerMessageText.Clean(message.GetString()) is { Length: > 0 } text
                 ? text
                 : null;
     }

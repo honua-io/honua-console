@@ -45,9 +45,15 @@ public sealed class HonuaAdminOperateHttpClientPipelineTests
 
     public static TheoryData<string> StatusDetailFailures => new(GetEnvelope, GetTableDiscovery, GetImportFormats);
 
-    public static TheoryData<string> ServerMessageFailures => new(
+    private static readonly string[] ServerMessageCalls =
+    [
         PostEnvelope, PostEnvelopeWithoutBody, PutEnvelope, PutAuthoringDocument,
-        PostImportUpload, PostExternalDiscovery, PostGeoservicesImport, GetGeoservicesImportJob);
+        PostImportUpload, PostExternalDiscovery, PostGeoservicesImport, GetGeoservicesImportJob
+    ];
+
+    public static TheoryData<string> ServerMessageFailures => new(ServerMessageCalls);
+
+    public static TheoryData<string> FailuresWithReasonsInTheText => new(ServerMessageCalls.Where(call => call != PostImportUpload));
 
     public static TheoryData<string> BareBodyServerMessageFailures => new(
         PostImportUpload, PostExternalDiscovery, PostGeoservicesImport, GetGeoservicesImportJob);
@@ -87,11 +93,20 @@ public sealed class HonuaAdminOperateHttpClientPipelineTests
 
     [Theory]
     [MemberData(nameof(StatusDetailFailures))]
-    public async Task ReadFailure_UsesStatusDetailAndIgnoresServerMessage(string call)
+    public async Task ReadFailure_400_ShowsTheServerReason(string call)
     {
         var outcome = await SendAsync(call, ScriptedHttpHandler.Returning(HttpStatusCode.BadRequest, """{"message":"server reason"}"""));
 
-        AssertIssue(outcome, new("Rejected", "The Honua server rejected the admin request; resolve the reported issues before retrying.", 400));
+        AssertIssue(outcome, new("Rejected", "server reason.", 400));
+    }
+
+    [Theory]
+    [MemberData(nameof(StatusDetailFailures))]
+    public async Task ReadFailure_500_IgnoresTheServerMessage(string call)
+    {
+        var outcome = await SendAsync(call, ScriptedHttpHandler.Returning(HttpStatusCode.InternalServerError, """{"message":"internal detail"}"""));
+
+        Assert.DoesNotContain("internal detail", outcome.Issue!.Detail, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -112,14 +127,46 @@ public sealed class HonuaAdminOperateHttpClientPipelineTests
         AssertIssue(outcome, new("Conflict", "Layer name already used", 409));
     }
 
+    [Theory]
+    [MemberData(nameof(ServerMessageFailures))]
+    public async Task WriteFailure_HidesCredentialsInTheServerMessage(string call)
+    {
+        var outcome = await SendAsync(call, ScriptedHttpHandler.Returning(HttpStatusCode.BadRequest, """{"message":"Cannot connect\nwith password=hunter2"}"""));
+
+        AssertIssue(outcome, new("Rejected", "Cannot connect with password=[redacted].", 400));
+    }
+
+    [Theory]
+    [MemberData(nameof(FailuresWithReasonsInTheText))]
+    public async Task WriteFailure_WithReasonsOnlyInTheFieldErrors_ShowsThem(string call)
+    {
+        var outcome = await SendAsync(call, ScriptedHttpHandler.Returning(
+            HttpStatusCode.BadRequest, """{"title":"Validation failed.","errors":{"name":["Name is required."]}}"""));
+
+        AssertIssue(outcome, new("Rejected", "Validation failed. Name is required.", 400));
+        Assert.Equal("name", Assert.Single(outcome.Issue!.FieldErrors).FieldId);
+    }
+
     [Fact]
-    public async Task ImportUploadFailure_KeepsAWhitespaceServerMessage()
+    public async Task PublishFailure_ListsAFieldReasonOnlyInTheFieldErrors()
+    {
+        using var client = CreateClient(ScriptedHttpHandler.Returning(
+            HttpStatusCode.BadRequest, """{"title":"Validation failed.","errors":{"name":["Name is required."]}}"""));
+
+        var result = await client.PublishLayerAsync("conn-1", new() { Schema = "public", Table = "roads", LayerName = "Roads" });
+
+        Assert.Equal("Validation failed.", result.Issue!.Detail);
+        Assert.Equal("Name is required.", Assert.Single(result.Issue.FieldErrors).Message);
+    }
+
+    [Fact]
+    public async Task ImportUploadFailure_SkipsABlankServerMessage()
     {
         var outcome = await SendAsync(
             PostImportUpload,
             ScriptedHttpHandler.Returning(HttpStatusCode.Conflict, """{"message":" ","detail":"detail"}"""));
 
-        AssertIssue(outcome, new("Conflict", " ", 409));
+        AssertIssue(outcome, new("Conflict", "detail", 409));
     }
 
     [Theory]
@@ -128,7 +175,7 @@ public sealed class HonuaAdminOperateHttpClientPipelineTests
     {
         var outcome = await SendAsync(call, ScriptedHttpHandler.Returning(HttpStatusCode.UnprocessableEntity, """{"title":"Invalid layer"}"""));
 
-        AssertIssue(outcome, new("Rejected", "Invalid layer", 422));
+        AssertIssue(outcome, new("Rejected", "Invalid layer.", 422));
     }
 
     [Theory]

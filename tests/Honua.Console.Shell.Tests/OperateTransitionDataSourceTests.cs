@@ -472,6 +472,31 @@ public sealed partial class OperateTransitionDataSourceTests
         Assert.Contains("secret://connections/prod-postgres/[redacted]", redacted, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("postgres://gis:hun@ter2@db/parcels")]
+    [InlineData("postgres://gis:hun#ter2@db/parcels")]
+    [InlineData("https://hunter2@files.example")]
+    [InlineData("{\"token\":\"hunter2\"}")]
+    [InlineData("db_password=hunter2")]
+    [InlineData("AccountKey=hunter2")]
+    [InlineData("aws_secret_access_key: hunter2")]
+    [InlineData("secret=hunter2")]
+    [InlineData("Authorization: Basic hunter2")]
+    [InlineData("{\"password\":\"hunter2\"}")]
+    public void RedactorRemovesOtherCredentialForms(string text)
+    {
+        var redacted = OperateSecretRedactor.Redact(text);
+
+        Assert.Contains("[redacted]", redacted, StringComparison.Ordinal);
+        Assert.DoesNotContain("ter2", redacted, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Could not open the connection: host is required.")]
+    [InlineData("The refresh_token grant needs a redirect address.")]
+    [InlineData("secret: a value is required")]
+    public void RedactorKeepsPlainExplanations(string text) => Assert.Equal(text, OperateSecretRedactor.Redact(text));
+
     [Fact]
     public async Task FailedConnectionDiagnosticIsStructuredActionableAndSafe()
     {

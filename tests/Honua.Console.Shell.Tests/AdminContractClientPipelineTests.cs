@@ -244,6 +244,18 @@ public sealed class AdminContractClientPipelineTests
             failure.Issue?.Detail);
     }
 
+    [Fact]
+    public async Task RbacReadRejection_ShowsTheServerReason()
+    {
+        const string body = """{"title":"Validation failed.","errors":{"workspaceId":["Workspace is unknown."]}}""";
+        using var client = new HonuaConsoleRbacHttpClient(
+            Http(ScriptedHttpHandler.Returning(HttpStatusCode.BadRequest, body)), new HonuaConsoleRbacClientOptions(BaseUri, "key"));
+
+        var overview = await client.GetOverviewAsync("ws-1");
+
+        Assert.Equal("Validation failed. Workspace is unknown.", overview.Issue?.Detail);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, "grants must contain unique, supported permission keys.")]
     [InlineData(HttpStatusCode.Conflict, "Role name 'Editors' is already in use. Role names must be unique across workspaces.")]
