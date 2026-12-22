@@ -1,6 +1,6 @@
 # Honua Console
 
-See the [Honua vocabulary](https://github.com/honua-io/honua-server/blob/trunk/docs/concepts/domain/README.md) for Dataset, Layer, Service, Folder, Environment, User, Role, and API key definitions. A Connection selects a database or file; an Environment selects the Honua server that Console manages. See the [Console transition guide](docs/migration/VOCABULARY.md) and [release notes](docs/migration/VOCABULARY_RELEASE_NOTES.md) for this presentation change.
+See the [Honua vocabulary](https://github.com/honua-io/honua-server/blob/trunk/docs/concepts/domain/README.md) for Dataset, Layer, Service, Folder, Environment, User, Role, and API key definitions. A Connection selects a database or file; an Environment selects the Honua server that Console manages. See the [Console transition guide](docs/migration/VOCABULARY.md) for this presentation change.
 
 [![CI](https://github.com/honua-io/honua-console/actions/workflows/ci.yml/badge.svg)](https://github.com/honua-io/honua-console/actions/workflows/ci.yml)
 [![Console E2E](https://github.com/honua-io/honua-console/actions/workflows/console-e2e.yml/badge.svg)](https://github.com/honua-io/honua-console/actions/workflows/console-e2e.yml)
@@ -248,7 +248,6 @@ checkout. It skips when neither is configured or Docker is unavailable.
 | Static browser authentication and deployment | [Static SPA deployment](docs/deployment/STATIC_SPA.md) |
 | Running locally, staging, real-server smoke | [Local and staging startup](docs/deployment/LOCAL_AND_STAGING.md) |
 | Deployable artifact contract | [Build artifact contract](docs/deployment/BUILD_ARTIFACT.md) |
-| Studio information model | [Studio Information Model and Workflows](docs/architecture/studio-information-model-and-workflows.md) |
 | Studio workspace composition and credential boundaries | [Unified agent workspace host](docs/agent-workspace.md) |
 | Operate observability model | [Operate Observability Information Model](docs/architecture/operate-observability-information-model.md) |
 | Adding a new route/feature slice | [Route Implementation Checklist](docs/reference/ROUTE_IMPLEMENTATION_CHECKLIST.md) |
@@ -280,7 +279,6 @@ The following app routes are relative to `/console/` (full detail in the
 | Repo | What it is |
 |---|---|
 | [honua-server](https://github.com/honua-io/honua-server) | Flagship multi-protocol geospatial server this console administers (GeoServices REST, OGC API, WMS/WFS/WMTS/WCS, STAC, vector tiles, MCP, gRPC) |
-| [honua-helm](https://github.com/honua-io/honua-helm) | Helm chart — the Kubernetes deploy path for server + console |
 | [honua-sdk-dotnet](https://github.com/honua-io/honua-sdk-dotnet) | .NET SDKs; the shared contract packages Console consumes |
 | [honua-sdk-js](https://github.com/honua-io/honua-sdk-js) | JavaScript/TypeScript SDKs + MCP server |
 | [honua-collect](https://github.com/honua-io/honua-collect) | Offline-first mobile field data collection app |
@@ -336,8 +334,7 @@ edits. The reference contains only `workspaceId`, `viewId`, `contextRevision` an
 returned target and use the copied revision exactly; stale context requires a new human reference rather
 than selecting another tab or silently refreshing the target.
 
-See [the interaction model](docs/design/unified-workspace-ux-implementation.md) and
-[ADR 0003](docs/adr/0003-retire-embedded-studio-workspace.md). Component/browser-layout checks do not
+See [ADR 0003](docs/adr/0003-retire-embedded-studio-workspace.md). Component/browser-layout checks do not
 establish a complete installed native/model/publication journey or evaluator usability testing.
 
 The experimental Catalogs list/overview can be exposed with

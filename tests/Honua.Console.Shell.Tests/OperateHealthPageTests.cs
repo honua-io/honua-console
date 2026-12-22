@@ -19,9 +19,9 @@ public sealed class OperateHealthPageTests
         const string json = """
             {"overallStatus":"Degraded","managedTargets":[
               {"targetId":"compose-local","available":true,"status":"Unhealthy",
-               "services":[{"name":"redis","status":"Unhealthy"}]},
+               "services":[{"name":"worker","status":"Unhealthy"}]},
               {"targetId":"unavailable","available":false,"status":"Unknown",
-               "services":[{"name":"redis","status":"Healthy"}]}]}
+               "services":[{"name":"worker","status":"Healthy"}]}]}
             """;
         var snapshot = System.Text.Json.JsonSerializer.Deserialize<OpsHealthSnapshotResponse>(json)!;
         var view = OpsHealthDataSource.Map(snapshot);
@@ -29,7 +29,7 @@ public sealed class OperateHealthPageTests
         Assert.False(view.ManagedTargets[1].Available);
         var html = await RenderAsync(new StubOpsHealthDataSource { Result = OperateSectionResult<OpsHealthView>.Allowed(view) });
         Assert.Contains("data-managed-target=\"compose-local\"", html, StringComparison.Ordinal);
-        Assert.Contains("data-managed-service=\"redis\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-managed-service=\"worker\"", html, StringComparison.Ordinal);
         Assert.Contains("Unhealthy", html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("unavailable", html, StringComparison.OrdinalIgnoreCase);
     }

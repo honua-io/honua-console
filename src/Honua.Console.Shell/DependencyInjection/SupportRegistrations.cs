@@ -19,7 +19,6 @@ internal static class SupportRegistrations
                 serviceProvider.GetRequiredService<IConsoleAccountSessionStore>(),
                 serviceProvider.GetRequiredService<IConsoleOperateObservabilityClient>()));
 
-        AddAssistantClient(services, options);
         services.TryAddSingleton<IConsoleSupportKnowledgeBase>(_ => FileConsoleSupportKnowledgeBase.Load(options.SupportKbPath));
         services.TryAddSingleton<IConsoleSupportDeflectionLog, ConsoleSupportDeflectionLog>();
     }
@@ -54,26 +53,5 @@ internal static class SupportRegistrations
                 supportBaseUri,
                 serviceProvider.GetRequiredService<IConsoleEnvironmentProfileStore>(),
                 serviceProvider.GetRequiredService<IConsoleAccountSessionStore>()));
-    }
-
-    // Without both an http(s) endpoint and a model id the /support page hides the assistant.
-    private static void AddAssistantClient(IServiceCollection services, HonuaConsoleShellOptions options)
-    {
-        if (string.IsNullOrWhiteSpace(options.LlmBaseUrl)
-            || string.IsNullOrWhiteSpace(options.LlmModel)
-            || !Uri.TryCreate(options.LlmBaseUrl.Trim(), UriKind.Absolute, out var llmBaseUri)
-            || (llmBaseUri.Scheme != Uri.UriSchemeHttp && llmBaseUri.Scheme != Uri.UriSchemeHttps))
-        {
-            services.TryAddSingleton<IConsoleSupportAssistantClient, UnsupportedConsoleSupportAssistantClient>();
-            return;
-        }
-
-        var model = options.LlmModel.Trim();
-        services.TryAddSingleton<IConsoleSupportAssistantClient>(_ =>
-            new HttpConsoleSupportAssistantClient(
-                ShellHttpClients.Standalone(ShellHttpClients.LongRequestTimeout),
-                llmBaseUri,
-                model,
-                options.LlmApiKey));
     }
 }

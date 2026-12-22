@@ -78,27 +78,18 @@ public sealed class ConsoleSupportKnowledgeBaseTests
     }
 
     [Fact]
-    public void SelfServiceContextRendersTranscriptAndViewedKb()
+    public void SelfServiceContextRendersViewedKb()
     {
         var context = new SupportSelfServiceContext
         {
-            Transcript =
-            [
-                new ChatCompletionMessage { Role = "user", Content = "overlay is empty" },
-                new ChatCompletionMessage { Role = "assistant", Content = "Reproject the layer." }
-            ],
             ViewedKb =
             [
                 new SupportKbRecord { Id = "kb-1", Title = "Crs Mismatch", FaultCode = "HONUA_GIS_CRS_MISMATCH" }
-            ],
-            AssistantTurns = 1
+            ]
         };
 
         Assert.True(context.HasActivity);
         var rendered = context.ToSymptomContext();
-        Assert.Contains("Assistant transcript:", rendered);
-        Assert.Contains("User: overlay is empty", rendered);
-        Assert.Contains("Assistant: Reproject the layer.", rendered);
         Assert.Contains("KB articles viewed (1):", rendered);
         Assert.Contains("Crs Mismatch [HONUA_GIS_CRS_MISMATCH]", rendered);
     }

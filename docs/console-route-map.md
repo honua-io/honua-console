@@ -64,7 +64,7 @@ routes. Path prefixes are frozen for downstream tickets:
 /operate/connections/:id       Detail
 /operate/connections/:id/diagnostics
 /operate/data                  Datasets — dataset and layer tree with preview; unpublished tables with Publish and Delete; Services and Layers also have dedicated lists
-/operate/data/new              Add data → publish flow host (?source=file|table|remoteservice|existingresource; console-ux-redesign §5.2/§5.4)
+/operate/data/new              Add data → publish flow host (?source=file|table|remoteservice|existingresource)
 /operate/data/imports/:id      Import report — rows read, stored, rejected and repaired, the rows with problems, rejected-rows download
 /operate/resources             REDIRECT → /operate/data (resources fold into the treeview)
 /operate/resources/new         REDIRECT → /operate/data/new (the five entry points fold into one flow)
@@ -691,8 +691,7 @@ versions, dry-runs, and publications/runs render from live
 Operate with job-scoped URLs. They do not move workflow authoring into the Operate
 information architecture. When no server base address is configured the editor
 renders the shared missing-binding surface instead of seeded workflow data; the
-in-memory seeded client (`AddHonuaConsoleDemoStudioWorkflowPackages`) is
-demo/test-only.
+in-memory seeded client is demo/test-only.
 
 ### 6.3 Catalog
 
@@ -1126,7 +1125,7 @@ until `honua-console#10` retires Portal.
 
 The primary rail follows Home (`/`), Datasets (`/operate/data`), realtime Maps & apps (`/studio`), Processes (`/studio/processes`), Approvals (`/inbox`) and Activity (`/operate/observability`). Realtime entries retain their embed capability gate. More tools preserves the existing area and operational destinations; URLs and deep links are unchanged. The view bar switches Console/Studio/Processes alongside one host-owned conversation.
 
-`/setup/local` is the local-evaluation handoff guide. It explains external local-agent Docker inspection/install and copies an authored request; it cannot start Docker from the browser. `/environments/new` connects an existing deployment. `/operate/data/new` uses contextual source controls with the shared conversation, and its connected-table action opens the canonical shared-draft form at `/operate/publishing/quick`. See [the interaction model](design/unified-workspace-ux-implementation.md).
+`/setup/local` is the local-evaluation handoff guide. It explains external local-agent Docker inspection/install and copies an authored request; it cannot start Docker from the browser. `/environments/new` connects an existing deployment. `/operate/data/new` uses contextual source controls with the shared conversation, and its connected-table action opens the canonical shared-draft form at `/operate/publishing/quick`.
 
 Legacy Studio standalone builder URLs now show direct guidance to `/studio` or `/studio/processes`. Real operations and automation routes remain available. The active editor dependency stays in `honua-studio` until a separately approved migration.
 

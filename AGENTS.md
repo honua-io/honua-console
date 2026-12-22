@@ -19,8 +19,7 @@ dotnet run --project src/Honua.Console.Web/Honua.Console.Web.csproj -- --urls ht
 - Commit `packages.lock.json` changes; CI fails when restore changes a lock file.
 - Live-server and Testcontainers lanes are opt-in and skip without Docker; their env vars are
   in `README.md` "Opt-in live-server test lanes". Full Docker e2e: `make e2e-live`.
-- Smoke output goes to the ignored `smoke-evidence/`; committed samples live in
-  `smoke/parity/sample-evidence/`.
+- Smoke output goes to the ignored `smoke-evidence/`.
 - Configure the static browser with `apiBaseUrl` in `src/Honua.Console.Web/wwwroot/config.json`
   (or deployed `/console/config.json`); sign in through Console. Keep credentials out of this
   public file. See README "Connect it to a honua-server" and `docs/deployment/STATIC_SPA.md`.
@@ -37,7 +36,7 @@ dotnet run --project src/Honua.Console.Web/Honua.Console.Web.csproj -- --urls ht
   real operations and separate human approval for consequential operations.
 - **Missing-binding is a first-class state.** With no server base URL, live routes render the
   explicit missing-binding surface, never mock or seeded data. In-memory/demo registrations
-  (`AddHonuaConsoleDemoStudioWorkflowPackages` and the other `AddHonuaConsoleDemo*` helpers) are
+  (`AddHonuaConsoleDemoCatalogContent` and `AddHonuaConsoleDemoCollectAutomations`) are
   opt-in for tests and demos only.
 - **Services** in `src/Honua.Console.Shell/Services` follow interface + `InMemory*` (demo/test) +
   `Server*`/`Http*` (live) + `Unsupported*`; live bindings activate only when a base URL is set.

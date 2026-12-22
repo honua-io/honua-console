@@ -57,7 +57,7 @@ export async function checkedBinding(path = process.env.HONUA_WORKSPACE_E2E_RUNT
     const head = await run('git', ['rev-parse', 'HEAD'], options);
     require(head.stdout.trim() === binding.release.commit, 'Private projector source differs from the installed evaluation binding.');
     const status = await run('git', ['status', '--porcelain', '--untracked-files=all', '--',
-        'tools', 'certification/agent-e2e', 'certification/hosted-pilot'], options);
+        'tools', 'certification/agent-e2e'], options);
     require(!status.stdout.trim(), 'Private projector source or original declarations have unreviewed changes.');
     const script = resolve(binding.release.root, 'tools/agent_e2e_execution_witness.py');
     require(lstatSync(script).isFile() && !lstatSync(script).isSymbolicLink(), 'The checked private projector is unavailable.');
