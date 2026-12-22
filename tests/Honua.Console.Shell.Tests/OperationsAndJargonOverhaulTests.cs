@@ -104,6 +104,31 @@ public sealed class OperationsAndJargonOverhaulTests
     public void SupportPage_TucksSreFieldsIntoCollapsedAdvancedDiagnostics()
     {
         using var ctx = new BunitContext();
+        var page = RenderSupportPage(ctx);
+
+        var advanced = page.Find("[data-support-advanced]");
+        Assert.Equal("DETAILS", advanced.TagName);
+        Assert.False(advanced.HasAttribute("open"));
+        Assert.Contains("Advanced diagnostics", advanced.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Urgency", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("Affected area or service", page.Markup, StringComparison.Ordinal);
+        Assert.Equal(2, page.FindAll("select").Count);
+        Assert.Equal(4, page.FindAll("input:not([type=checkbox])").Count);
+    }
+
+    [Fact]
+    public void SupportPage_MasksDiagnosticTelemetryKeyInput()
+    {
+        using var ctx = new BunitContext();
+        var page = RenderSupportPage(ctx);
+
+        var keyInput = page.Find("input[placeholder='Optional key for automated telemetry pull']");
+        Assert.Equal("password", keyInput.GetAttribute("type"));
+        Assert.Equal("off", keyInput.GetAttribute("autocomplete"));
+    }
+
+    private static IRenderedComponent<SupportPage> RenderSupportPage(BunitContext ctx)
+    {
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IConsoleSupportTicketClient>(new OperationsStubSupportClient());
@@ -119,15 +144,7 @@ public sealed class OperationsAndJargonOverhaulTests
 
         var page = ctx.Render<SupportPage>();
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-support-advanced]")));
-
-        var advanced = page.Find("[data-support-advanced]");
-        Assert.Equal("DETAILS", advanced.TagName);
-        Assert.False(advanced.HasAttribute("open"));
-        Assert.Contains("Advanced diagnostics", advanced.TextContent, StringComparison.Ordinal);
-        Assert.Contains("Urgency", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("Affected area or service", page.Markup, StringComparison.Ordinal);
-        Assert.Equal(2, page.FindAll("select").Count);
-        Assert.Equal(4, page.FindAll("input:not([type=checkbox])").Count);
+        return page;
     }
 
     [Fact]

@@ -209,9 +209,9 @@ public partial class StudioFormBuilderPage : IDisposable
     }
 
     private Task BackToList() =>
-        _discardPrompt!.RunAsync(EventCallback.Factory.Create(this, ReturnToListAsync));
+        _discardPrompt!.RunAsync(EventCallback.Factory.Create(this, LeaveEditorAsync));
 
-    private async Task ReturnToListAsync()
+    private async Task LeaveEditorAsync()
     {
         BeginVisit();
         await LoadWorkspaceAsync();

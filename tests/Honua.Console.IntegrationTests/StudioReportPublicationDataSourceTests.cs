@@ -218,8 +218,10 @@ public sealed class StudioReportPublicationDataSourceTests
     {
         var client = new FakePublicationClient
         {
+            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
+                ReportDetail("pub-report-1", revision: 2, visibility: HonuaContentPublicationVisibilities.Organization, embeddable: true)),
             RepublishResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
-                ReportDetail("pub-report-1", revision: 3))
+                ReportDetail("pub-report-1", revision: 3, visibility: HonuaContentPublicationVisibilities.Organization, embeddable: true))
         };
         var source = new HonuaServerStudioReportPublicationDataSource(client);
         var state = AuthoredReport();
@@ -246,6 +248,74 @@ public sealed class StudioReportPublicationDataSourceTests
         var result = await new HonuaServerStudioReportPublicationDataSource(client).PublishAsync(state);
 
         Assert.False(result.Succeeded);
+        Assert.Equal(0, client.RepublishCalls);
+    }
+
+    [Fact]
+    public async Task ServerSource_RepublishWhenVisibilityDiffers_RefusesWithoutRepublishing()
+    {
+        var client = new FakePublicationClient
+        {
+            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
+                ReportDetail("pub-report-1", revision: 2, visibility: HonuaContentPublicationVisibilities.Public, embeddable: true)),
+            RepublishResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
+                ReportDetail("pub-report-1", revision: 3, visibility: HonuaContentPublicationVisibilities.Public, embeddable: true))
+        };
+        var source = new HonuaServerStudioReportPublicationDataSource(client);
+        var state = AuthoredReport();
+        state.PublicationId = "pub-report-1";
+        state.ContentLoaded = true;
+        state.Visibility = StudioReportVisibilities.Private;
+
+        var result = await source.PublishAsync(state);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Update policy", result.Message, StringComparison.Ordinal);
+        Assert.Equal(0, client.RepublishCalls);
+    }
+
+    [Fact]
+    public async Task ServerSource_RepublishWhenEmbeddingDiffers_RefusesWithoutRepublishing()
+    {
+        var client = new FakePublicationClient
+        {
+            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
+                ReportDetail("pub-report-1", revision: 2, visibility: HonuaContentPublicationVisibilities.Organization, embeddable: true)),
+            RepublishResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
+                ReportDetail("pub-report-1", revision: 3, visibility: HonuaContentPublicationVisibilities.Organization, embeddable: true))
+        };
+        var source = new HonuaServerStudioReportPublicationDataSource(client);
+        var state = AuthoredReport();
+        state.PublicationId = "pub-report-1";
+        state.ContentLoaded = true;
+        state.Embeddable = false;
+
+        var result = await source.PublishAsync(state);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Update policy", result.Message, StringComparison.Ordinal);
+        Assert.Equal(0, client.RepublishCalls);
+    }
+
+    [Fact]
+    public async Task ServerSource_RepublishWhenStoredPolicyUnavailable_RefusesWithoutRepublishing()
+    {
+        var client = new FakePublicationClient
+        {
+            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromIssue(
+                new HonuaAdminEndpointIssue("Unavailable", "GET publication", "The server did not respond.")),
+            RepublishResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
+                ReportDetail("pub-report-1", revision: 3))
+        };
+        var source = new HonuaServerStudioReportPublicationDataSource(client);
+        var state = AuthoredReport();
+        state.PublicationId = "pub-report-1";
+        state.ContentLoaded = true;
+
+        var result = await source.PublishAsync(state);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("could not be read", result.Message, StringComparison.Ordinal);
         Assert.Equal(0, client.RepublishCalls);
     }
 
