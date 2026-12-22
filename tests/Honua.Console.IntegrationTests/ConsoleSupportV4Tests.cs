@@ -181,7 +181,6 @@ public sealed class ConsoleSupportV4Tests
         context.Services.AddSingleton(new HttpClient(new NoNetworkHandler()));
         context.Services.AddSingleton(provider => new ConsoleSupportContextBuilder(profiles, sessions,
             new HttpConsoleOperateObservabilityClient(provider.GetRequiredService<HttpClient>(), profiles, sessions)));
-        context.Services.AddSingleton<IConsoleSupportAssistantClient, UnsupportedConsoleSupportAssistantClient>();
         context.Services.AddSingleton<IConsoleSupportKnowledgeBase, EmptyKnowledgeBase>();
         context.Services.AddSingleton<IConsoleSupportDeflectionLog>(new ConsoleSupportDeflectionLog(NullLogger<ConsoleSupportDeflectionLog>.Instance));
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("/support");

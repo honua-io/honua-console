@@ -36,7 +36,6 @@ public partial class SupportPage
 
     private SupportDeflectionActivity DeflectionActivity => new()
     {
-        AssistantTurns = _selfService.AssistantTurns,
         KbItemsViewed = _selfService.ViewedKb.Count
     };
 
@@ -160,7 +159,7 @@ public partial class SupportPage
         _disposed = true;
         _lifetime.Cancel();
         _lifetime.Dispose();
-        if (!_ticketFiled && (_selfService.AssistantTurns > 0 || _selfService.ViewedKb.Count > 0))
+        if (!_ticketFiled && _selfService.ViewedKb.Count > 0)
         {
             DeflectionLog.Deflected(DeflectionActivity);
         }
