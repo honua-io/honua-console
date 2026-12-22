@@ -98,7 +98,7 @@ public sealed class ConsoleAlertRulesClientTests
             Name: "Trucks dwelling in depot",
             Enabled: false,
             Condition: new OperateAlertRuleCondition(
-                Subject: "zone:dwell", Operator: "dwell", Threshold: string.Empty, Window: string.Empty,
+                Subject: "zone:dwell", Operator: "dwell", Threshold: string.Empty,
                 GeofenceZoneId: "12", DwellMinutes: 10),
             DeliveryChannels: ["slack", "email"]);
 
@@ -140,7 +140,7 @@ public sealed class ConsoleAlertRulesClientTests
             Name: "Trucks dwelling in depot",
             Enabled: true,
             Condition: new OperateAlertRuleCondition(
-                Subject: "zone:dwell", Operator: "dwell", Threshold: string.Empty, Window: string.Empty,
+                Subject: "zone:dwell", Operator: "dwell", Threshold: string.Empty,
                 GeofenceZoneId: "12", DwellMinutes: 5),
             DeliveryChannels: ["slack"]);
 
@@ -153,6 +153,20 @@ public sealed class ConsoleAlertRulesClientTests
         // A draft that fails validation is never persisted.
         Assert.DoesNotContain(handler.Requests, r => r.Method == HttpMethod.Put);
         Assert.DoesNotContain(handler.Requests, r => r.Method == HttpMethod.Post && !IsRulesTest(r));
+    }
+
+    [Fact]
+    public void ComparisonOperator_StaysAThresholdRuleWhenDwellMinutesAreLeftOver()
+    {
+        var built = OperateAlertRuleMapper.TryBuildConditionsJson(
+            new OperateAlertRuleCondition("speed", ">=", "60", GeofenceZoneId: "12", DwellMinutes: 5),
+            out var triggerType,
+            out _,
+            out _,
+            out var error);
+
+        Assert.True(built, error);
+        Assert.Equal("threshold", triggerType);
     }
 
     [Fact]
@@ -170,7 +184,7 @@ public sealed class ConsoleAlertRulesClientTests
             Name: "Speeding",
             Enabled: true,
             Condition: new OperateAlertRuleCondition(
-                Subject: "speed", Operator: ">", Threshold: "fast", Window: string.Empty),
+                Subject: "speed", Operator: ">", Threshold: "fast"),
             DeliveryChannels: ["slack"]);
 
         var result = await data.SaveRuleAsync(edit);

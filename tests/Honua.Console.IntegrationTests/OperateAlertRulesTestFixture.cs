@@ -53,7 +53,7 @@ internal static class OperateAlertRulesTestFixture
     internal static readonly OperateAlertRuleDefinition SampleDefinition = new(
         "rule-1", "Speeding geofence", "geofence", Enabled: true,
         new OperateStatus("healthy", "Evaluated."), "Raise when a vehicle exceeds 60 in zone-9.",
-        new OperateAlertRuleCondition("speed", "gte", "60", "5m", GeofenceZoneId: "zone-9", DwellMinutes: null),
+        new OperateAlertRuleCondition("speed", ">=", "60", GeofenceZoneId: "zone-9", DwellMinutes: null),
         "Slack #ops", ["slack"], "2026-06-01T00:00:00Z",
         ActiveIncidentCount: 2, DeliveryFailureCount: 0, ValidationMessages: []);
 

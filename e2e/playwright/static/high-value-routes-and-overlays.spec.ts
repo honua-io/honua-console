@@ -173,7 +173,7 @@ test('alert rule create navigates to detail, validates test before enabling, and
     await page.locator('[data-rule-layer]').fill('1');
     await page.locator('[data-rule-name]').fill('High latency watch');
     await page.locator('[data-rule-subject]').fill('p95_ms');
-    await page.locator('[data-rule-operator]').fill('gt');
+    await page.locator('[data-rule-operator]').fill('>');
     await page.locator('[data-rule-threshold]').fill('250');
     await page.locator('[data-rule-channels]').fill('webhook');
     await page.locator('[data-rule-create-submit]').click();

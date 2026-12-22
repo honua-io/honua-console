@@ -96,7 +96,7 @@
 
     private OperateAlertRuleDraft Draft() => new(
         _serviceId, _layerId, _name, _triggerType,
-        new OperateAlertRuleCondition(_subject, _operator, _threshold, string.Empty,
+        new OperateAlertRuleCondition(_subject, _operator, _threshold,
             string.IsNullOrWhiteSpace(_zone) ? null : _zone, _dwell),
         _channels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 

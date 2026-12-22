@@ -113,19 +113,6 @@
                 <input class="console-input" @bind="_threshold" data-rule-threshold />
             </label>
             <label>
-                <span>Window</span>
-                <select class="console-input" @bind="_window" data-rule-window aria-label="Evaluation window">
-                    @foreach (var option in WindowOptions)
-                    {
-                        <option value="@option.Value">@option.Label</option>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(_window) && !WindowOptions.Any(o => string.Equals(o.Value, _window, StringComparison.Ordinal)))
-                    {
-                        <option value="@_window">@_window (custom)</option>
-                    }
-                </select>
-            </label>
-            <label>
                 <span>Geofence zone (geofence/dwell)</span>
                 <input class="console-input" @bind="_geofenceZoneId" data-rule-zone />
             </label>
@@ -196,26 +183,15 @@
 
     private static readonly SelectOption[] OperatorOptions =
     [
-        new("gt", "Greater than (>)"),
-        new("gte", "Greater than or equal (>=)"),
-        new("lt", "Less than (<)"),
-        new("lte", "Less than or equal (<=)"),
-        new("eq", "Equals (=)"),
-        new("neq", "Does not equal (!=)"),
-        new("enters", "Enters geofence"),
-        new("exits", "Exits geofence"),
-        new("dwells", "Dwells inside geofence")
-    ];
-
-    private static readonly SelectOption[] WindowOptions =
-    [
-        new("1m", "1 minute (1m)"),
-        new("5m", "5 minutes (5m)"),
-        new("15m", "15 minutes (15m)"),
-        new("30m", "30 minutes (30m)"),
-        new("1h", "1 hour (1h)"),
-        new("6h", "6 hours (6h)"),
-        new("24h", "24 hours (24h)")
+        new(">", "Greater than (>)"),
+        new(">=", "Greater than or equal (>=)"),
+        new("<", "Less than (<)"),
+        new("<=", "Less than or equal (<=)"),
+        new("==", "Equals (==)"),
+        new("!=", "Does not equal (!=)"),
+        new("enter", "Enters geofence"),
+        new("exit", "Exits geofence"),
+        new("dwell", "Dwells inside geofence")
     ];
 
     [Parameter]
@@ -239,7 +215,6 @@
     private string _subject = string.Empty;
     private string _operator = string.Empty;
     private string _threshold = string.Empty;
-    private string _window = string.Empty;
     private string _geofenceZoneId = string.Empty;
     private int? _dwellMinutes;
     private string _deliveryChannels = string.Empty;
@@ -280,7 +255,6 @@
         _subject = rule.Condition.Subject;
         _operator = rule.Condition.Operator;
         _threshold = rule.Condition.Threshold;
-        _window = rule.Condition.Window;
         _geofenceZoneId = rule.Condition.GeofenceZoneId ?? string.Empty;
         _dwellMinutes = rule.Condition.DwellMinutes;
         _deliveryChannels = string.Join(", ", rule.DeliveryChannels);
@@ -304,7 +278,7 @@
 
     private OperateAlertRuleEdit CurrentEdit() => new(
         RuleId, _name, _rule?.Enabled ?? false,
-        new OperateAlertRuleCondition(_subject, _operator, _threshold, _window,
+        new OperateAlertRuleCondition(_subject, _operator, _threshold,
             string.IsNullOrWhiteSpace(_geofenceZoneId) ? null : _geofenceZoneId, _dwellMinutes),
         _deliveryChannels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
