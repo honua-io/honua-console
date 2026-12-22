@@ -213,9 +213,17 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
             cancellationToken).ConfigureAwait(false);
 
         return fetch.Ok
-            ? OperateSectionResult<IReadOnlyList<OperateAlertRecord>>.Allowed(OperateObservabilityMapper.MapAlerts(fetch.Value!))
+            ? OperateSectionResult<IReadOnlyList<OperateAlertRecord>>.Allowed(
+                OperateObservabilityMapper.MapAlerts(fetch.Value!),
+                partialResult: HasNextPage(fetch.Value!.NextCursor),
+                message: NextPageMessage(fetch.Value!.NextCursor, "alerts"))
             : OperateSectionResult<IReadOnlyList<OperateAlertRecord>>.Denied(fetch.Status, fetch.Message);
     }
+
+    private static bool HasNextPage(string? nextCursor) => !string.IsNullOrEmpty(nextCursor);
+
+    private static string NextPageMessage(string? nextCursor, string items) =>
+        HasNextPage(nextCursor) ? $"Only the first {DefaultPageSize} {items} are shown. The server has more." : string.Empty;
 
     public async Task<OperateSectionResult<OperateRulesView>> GetRulesAsync(
         CancellationToken cancellationToken = default)
@@ -534,7 +542,9 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
 
         return fetch.Ok
             ? OperateSectionResult<IReadOnlyList<OperateInvestigation>>.Allowed(
-                await ResolveInvestigationDetailsAsync(fetch.Value!, cancellationToken).ConfigureAwait(false))
+                await ResolveInvestigationDetailsAsync(fetch.Value!, cancellationToken).ConfigureAwait(false),
+                partialResult: HasNextPage(fetch.Value!.NextCursor),
+                message: NextPageMessage(fetch.Value!.NextCursor, "investigations"))
             : OperateSectionResult<IReadOnlyList<OperateInvestigation>>.Denied(fetch.Status, fetch.Message);
     }
 

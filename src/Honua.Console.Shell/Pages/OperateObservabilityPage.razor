@@ -406,6 +406,10 @@
         }
         else
         {
+            @if (_alerts.PartialResult)
+            {
+                <p class="console-muted" data-observability-partial>@_alerts.Message</p>
+            }
             <div class="operate-detail-grid">
                 <div class="console-panel operate-table-panel">
                     <ConsoleTableRegion Class="operate-table-scroll" Label="Alerts">
@@ -733,6 +737,10 @@
         }
         else
         {
+            @if (_investigations.PartialResult)
+            {
+                <p class="console-muted" data-observability-partial>@_investigations.Message</p>
+            }
             <div class="console-panel-grid">
                 @foreach (var investigation in InvestigationRows)
                 {

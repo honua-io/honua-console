@@ -934,7 +934,10 @@ public sealed class HonuaServerTemporalCapabilityClient : ITemporalCapabilityCli
                 RestoreAllowed: false))
             .ToArray();
 
-        return new TemporalFeatureTimeline(featureId, sourceId, revisions);
+        return new TemporalFeatureTimeline(featureId, sourceId, revisions)
+        {
+            HasMoreRevisions = !string.IsNullOrEmpty(timeline.NextCursor)
+        };
     }
 
     private static TemporalRevisionOperation MapRevisionOperation(string operation) => operation.ToLowerInvariant() switch

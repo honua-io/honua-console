@@ -158,6 +158,7 @@ public sealed record RbacAuditLoad(
     IReadOnlyList<RbacAuditEntryView> Entries,
     IReadOnlyList<RbacCapabilityState> CapabilityStates)
 {
+    public bool HasMoreEntries { get; init; }
     public bool HasEntries => Entries.Count > 0;
     public RbacCapabilityState? FirstIssue => CapabilityStates.FirstOrDefault();
 }

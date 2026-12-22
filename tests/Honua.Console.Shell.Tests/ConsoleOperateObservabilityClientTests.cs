@@ -1345,6 +1345,26 @@ public sealed partial class ConsoleOperateObservabilityClientTests
         Assert.Empty(investigation.LinkedJobRunIds);
     }
 
+    [Theory]
+    [InlineData("next", true)]
+    [InlineData(null, false)]
+    public async Task AlertAndInvestigationListsSayWhenTheServerHasMore(string? nextCursor, bool incomplete)
+    {
+        var body = JsonSerializer.Serialize(new { items = Array.Empty<object>(), nextCursor });
+        var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json")
+        }));
+
+        var alerts = await client.GetAlertsAsync();
+        var investigations = await client.GetInvestigationsAsync();
+
+        Assert.Equal((OperateSectionStatus.Allowed, OperateSectionStatus.Allowed), (alerts.Status, investigations.Status));
+        Assert.Equal((incomplete, incomplete), (alerts.PartialResult, investigations.PartialResult));
+        Assert.Equal(incomplete, alerts.Message.Contains("server has more", StringComparison.Ordinal));
+        Assert.Equal(incomplete, investigations.Message.Contains("server has more", StringComparison.Ordinal));
+    }
+
     private static HttpResponseMessage ServicesResponse(params string[] names) => JsonResponse(
         new ConsoleApiEnvelope<HonuaAdminServicePage>
         {

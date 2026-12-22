@@ -373,6 +373,23 @@ public sealed class HonuaServerTemporalCapabilityClientTests
         Assert.Equal((ServiceId, 0, 101L, (int?)null), fake.LastTimelineCall);
     }
 
+    [Theory]
+    [InlineData("next", true)]
+    [InlineData(null, false)]
+    public async Task GetFeatureTimeline_SaysWhenTheServerHasMore(string? nextCursor, bool hasMore)
+    {
+        var fake = new FakeTemporalClient
+        {
+            CapabilityResult = CapabilityWith(timeline: true),
+            TimelineResult = HonuaAdminEndpointResult<HonuaTemporalTimelineResponse>.FromData(
+                new HonuaTemporalTimelineResponse { NextCursor = nextCursor })
+        };
+
+        var timeline = await CreateClient(fake).GetFeatureTimelineAsync(SourceId, "101");
+
+        Assert.Equal(hasMore, timeline.HasMoreRevisions);
+    }
+
     [Fact]
     public async Task GetFeatureTimeline_NonNumericFeatureId_IsRejected_WithoutProbing()
     {

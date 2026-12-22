@@ -39,6 +39,21 @@ public sealed class RbacAccessEnvironmentTests
         Assert.Empty(result.CapabilityStates);
     }
 
+    [Theory]
+    [InlineData("\"next\"", true)]
+    [InlineData("null", false)]
+    public async Task RoleAuditSaysWhenTheServerHasMore(string nextCursor, bool hasMore)
+    {
+        var payload = $$$"""{"success":true,"data":{"entries":[],"nextCursor":{{{nextCursor}}}}}""";
+        using var http = new HttpClient(new ResponseHandler(payload));
+        using var client = CreateClient(http);
+
+        var result = await new HonuaServerRbacAccessDataSource(client).LoadAuditAsync("env-west");
+
+        Assert.Empty(result.CapabilityStates);
+        Assert.Equal(hasMore, result.HasMoreEntries);
+    }
+
     [Fact]
     public async Task RetiredWorkspaceIdentityDoesNotSatisfyOverviewContract()
     {

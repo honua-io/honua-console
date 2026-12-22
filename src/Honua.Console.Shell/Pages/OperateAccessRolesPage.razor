@@ -73,6 +73,10 @@
             }
             else
             {
+                @if (_auditHasMore)
+                {
+                    <p class="console-muted" data-rbac-audit-partial>Only the first @_audit.Count role changes are shown. The server has more.</p>
+                }
                 <ConsoleTableRegion Label="Role change audit">
                     <table class="console-table" data-rbac-audit-table>
                         <thead><tr><th scope="col">When</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Role</th><th scope="col">Outcome</th></tr></thead>
