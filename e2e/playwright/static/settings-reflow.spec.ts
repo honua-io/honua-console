@@ -39,12 +39,11 @@ type SettingsContext = { port: number; v4Enabled: boolean; testInfo: TestInfo };
 async function checkSettingsRoute(page: Page, route: string, context: SettingsContext) {
   await page.goto(`http://127.0.0.1:${context.port}/console/operate/${route}`);
   await expect(page.getByRole('heading', { name: route.endsWith('api-keys') ? 'API keys' : 'Settings', exact: true })).toBeVisible();
-  if (route.endsWith('api-keys') && context.v4Enabled) await expect(page.locator('#api-key-name')).toBeVisible();
-  if (route.endsWith('api-keys') && !context.v4Enabled) await expect(page.locator('.console-state')).toContainText('Unsupported');
+  if (route.endsWith('api-keys')) await expect(page.locator('#api-key-name')).toBeVisible();
   for (const mode of textModes) {
     const style = await applyTextMode(page, mode);
     await checkContainment(page);
-    if (route.endsWith('api-keys') && context.v4Enabled) await checkTableKeyboardAccess(page);
+    if (route.endsWith('api-keys')) await checkTableKeyboardAccess(page);
     await context.testInfo.attach(`${route.replaceAll('/', '-')}-${mode}-v4-${context.v4Enabled}`, {
       body: await page.screenshot({ fullPage: true }), contentType: 'image/png',
     });
