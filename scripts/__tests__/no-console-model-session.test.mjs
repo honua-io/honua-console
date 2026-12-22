@@ -33,9 +33,9 @@ test("the shipped Console has no conversation entry page", () => {
   assert.deepEqual(pages, []);
 });
 
-test("only the release witness still reads a removed server Studio route", () => {
+test("no browser module or host route calls a removed server Studio route", () => {
   const callers = trackedFiles(/\.(?:m?js|cs|razor)$/u, "src", "tests/Honua.Console.LegacyHost")
     .filter((path) => !path.includes("/wwwroot/vendor/"))
     .filter((path) => read(path).includes("api/v1/studio/"));
-  assert.deepEqual(callers, ["src/Honua.Console.Shell/Services/HttpConsoleReleaseWitnessClient.cs"]);
+  assert.deepEqual(callers, []);
 });

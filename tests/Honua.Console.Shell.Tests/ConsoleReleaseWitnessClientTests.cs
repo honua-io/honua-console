@@ -14,11 +14,12 @@ public sealed class ConsoleReleaseWitnessClientTests
         var handler = new RecordingHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/v1/admin/version" => Json("{\"data\":{\"sourceRevision\":\"" + new string('a', 40) + "\"}}"),
-            "/api/v1/studio/content-items" => Json("""
-                {"items":[{"itemId":"item-1","publishedVersionId":"version-1","publication":{"publicationId":"pub-1"}}]}
+            "/api/v1/console/publications" => Json("""
+                {"items":[{"route":{"publicationId":"pub-1","kind":"map","activeVersionId":"active-1","routePath":"/share/map-1"},
+                 "versions":[{"versionId":"active-1","sourceContentId":"item-1","contentVersionId":"version-1","contentHash":"sha256-content"}]}]}
                 """),
             "/api/v1/console/publications/pub-1" => Json("""
-                {"route":{"publicationId":"pub-1","activeVersionId":"active-1","routePath":"/share/map-1"},
+                {"route":{"publicationId":"pub-1","kind":"map","activeVersionId":"active-1","routePath":"/share/map-1"},
                  "versions":[{"versionId":"active-1","sourceContentId":"item-1","contentVersionId":"version-1","contentHash":"sha256-content"}]}
                 """),
             "/api/v1/admin/observability/audit" => Json("""
@@ -49,11 +50,12 @@ public sealed class ConsoleReleaseWitnessClientTests
         var handler = new RecordingHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/v1/admin/version" => Json("{\"data\":{\"sourceRevision\":\"" + new string('a', 40) + "\"}}"),
-            "/api/v1/studio/content-items" => Json("""
-                {"items":[{"itemId":"item-1","publishedVersionId":"version-1","publication":{"publicationId":"pub-1"}}]}
+            "/api/v1/console/publications" => Json("""
+                {"items":[{"route":{"publicationId":"pub-1","kind":"map","activeVersionId":"active-1","routePath":"/share/map-1"},
+                 "versions":[{"versionId":"active-1","sourceContentId":"item-1","contentVersionId":"version-1","contentHash":"sha256-content"}]}]}
                 """),
             "/api/v1/console/publications/pub-1" => Json("""
-                {"route":{"publicationId":"pub-1","activeVersionId":"active-1","routePath":"/share/map-1"},
+                {"route":{"publicationId":"pub-1","kind":"map","activeVersionId":"active-1","routePath":"/share/map-1"},
                  "versions":[{"versionId":"active-1","sourceContentId":"item-1","contentVersionId":"version-1","contentHash":"sha256-content"}]}
                 """),
             "/api/v1/admin/observability/audit" => Json("""
@@ -71,19 +73,21 @@ public sealed class ConsoleReleaseWitnessClientTests
     }
 
     [Fact]
-    public async Task ObservePagesStudioItemsUntilTheBoundItemIsFound()
+    public async Task ObservePagesPublicationsUntilTheBoundItemIsFound()
     {
         var handler = new RecordingHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/v1/admin/version" => Json("{\"data\":{\"sourceRevision\":\"" + new string('a', 40) + "\"}}"),
-            "/api/v1/studio/content-items" when !request.RequestUri.Query.Contains("cursor=", StringComparison.Ordinal) => Json("""
-                {"items":[{"itemId":"item-other"}],"nextCursor":"page-2"}
+            "/api/v1/console/publications" when !request.RequestUri.Query.Contains("cursor=", StringComparison.Ordinal) => Json("""
+                {"items":[{"route":{"publicationId":"pub-other","kind":"map","activeVersionId":"other-1","routePath":"/share/other"},
+                 "versions":[{"versionId":"other-1","sourceContentId":"item-other","contentVersionId":"v-other","contentHash":"h"}]}],"nextCursor":"page-2"}
                 """),
-            "/api/v1/studio/content-items" when request.RequestUri.Query.Contains("cursor=page-2", StringComparison.Ordinal) => Json("""
-                {"items":[{"itemId":"item-1","publishedVersionId":"version-1","publication":{"publicationId":"pub-1"}}]}
+            "/api/v1/console/publications" when request.RequestUri.Query.Contains("cursor=page-2", StringComparison.Ordinal) => Json("""
+                {"items":[{"route":{"publicationId":"pub-1","kind":"map","activeVersionId":"active-1","routePath":"/share/map-1"},
+                 "versions":[{"versionId":"active-1","sourceContentId":"item-1","contentVersionId":"version-1","contentHash":"sha256-content"}]}]}
                 """),
             "/api/v1/console/publications/pub-1" => Json("""
-                {"route":{"publicationId":"pub-1","activeVersionId":"active-1","routePath":"/share/map-1"},
+                {"route":{"publicationId":"pub-1","kind":"map","activeVersionId":"active-1","routePath":"/share/map-1"},
                  "versions":[{"versionId":"active-1","sourceContentId":"item-1","contentVersionId":"version-1","contentHash":"sha256-content"}]}
                 """),
             "/api/v1/admin/observability/audit" => Json("""
@@ -99,7 +103,37 @@ public sealed class ConsoleReleaseWitnessClientTests
         var result = await client.ObserveAsync(new("map", "item-1", "version-1", "sha256-content", "proposal-1"));
 
         Assert.True(result.IsAllowed, result.Message + " " + result.Detail);
-        Assert.Equal(2, handler.Requests.Count(request => request.RequestUri!.AbsolutePath == "/api/v1/studio/content-items"));
+        Assert.Equal(2, handler.Requests.Count(request => request.RequestUri!.AbsolutePath == "/api/v1/console/publications"));
+    }
+
+    [Fact]
+    public async Task ObserveMapsAppFamilyToGeneratedAppPublicationKind()
+    {
+        var handler = new RecordingHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/admin/version" => Json("{\"data\":{\"sourceRevision\":\"" + new string('a', 40) + "\"}}"),
+            "/api/v1/console/publications" => Json("""
+                {"items":[{"route":{"publicationId":"pub-app","kind":"generated-app","activeVersionId":"active-app","routePath":"/share/app-1"},
+                 "versions":[{"versionId":"active-app","sourceContentId":"item-app","contentVersionId":"version-app","contentHash":"sha256-app"}]}]}
+                """),
+            "/api/v1/console/publications/pub-app" => Json("""
+                {"route":{"publicationId":"pub-app","kind":"generated-app","activeVersionId":"active-app","routePath":"/share/app-1"},
+                 "versions":[{"versionId":"active-app","sourceContentId":"item-app","contentVersionId":"version-app","contentHash":"sha256-app"}]}
+                """),
+            "/api/v1/admin/observability/audit" => Json("""
+                {"items":[{"auditId":9,"resourceType":"operation_proposal","resourceId":"proposal-app",
+                 "action":"operation.applied","outcome":"Success","correlationId":"corr-app",
+                 "details":"{\"executionOperationId\":\"operation-app\"}"}]}
+                """),
+            "/api/v1/admin/observability/audit/verify" => Json("""{"verified":true}"""),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        });
+        var client = CreateClient(handler);
+
+        var result = await client.ObserveAsync(new("app", "item-app", "version-app", "sha256-app", "proposal-app"));
+
+        Assert.True(result.IsAllowed, result.Message + " " + result.Detail);
+        Assert.Equal("pub-app", result.Value!.PublicationId);
     }
 
     [Theory]
@@ -110,8 +144,8 @@ public sealed class ConsoleReleaseWitnessClientTests
         var handler = new RecordingHandler(request => request.RequestUri!.AbsolutePath switch
         {
             "/api/v1/admin/version" => Json("{\"data\":{\"sourceRevision\":\"" + new string('a', 40) + "\"}}"),
-            "/api/v1/studio/content-items" when failure == "transport" => throw new HttpRequestException("TypeError: Failed to fetch"),
-            "/api/v1/studio/content-items" => Json("{\"items\":[{\"itemId\":"),
+            "/api/v1/console/publications" when failure == "transport" => throw new HttpRequestException("TypeError: Failed to fetch"),
+            "/api/v1/console/publications" => Json("{\"items\":[{\"route\":"),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         });
         var client = CreateClient(handler);
@@ -152,11 +186,12 @@ public sealed class ConsoleReleaseWitnessClientTests
     private static HttpResponseMessage WitnessReply(HttpRequestMessage request, string routePath) => request.RequestUri!.AbsolutePath switch
     {
         "/api/v1/admin/version" => Json("{\"data\":{\"sourceRevision\":\"" + new string('a', 40) + "\"}}"),
-        "/api/v1/studio/content-items" => Json("""
-            {"items":[{"itemId":"item-1","publishedVersionId":"version-1","publication":{"publicationId":"pub-1"}}]}
+        "/api/v1/console/publications" => Json("""
+            {"items":[{"route":{"publicationId":"pub-1","kind":"map","activeVersionId":"active-1","routePath":"/share/map-1"},
+             "versions":[{"versionId":"active-1","sourceContentId":"item-1","contentVersionId":"version-1","contentHash":"sha256-content"}]}]}
             """),
         "/api/v1/console/publications/pub-1" => Json(
-            "{\"route\":{\"publicationId\":\"pub-1\",\"activeVersionId\":\"active-1\",\"routePath\":"
+            "{\"route\":{\"publicationId\":\"pub-1\",\"kind\":\"map\",\"activeVersionId\":\"active-1\",\"routePath\":"
             + System.Text.Json.JsonSerializer.Serialize(routePath)
             + "},\"versions\":[{\"versionId\":\"active-1\",\"sourceContentId\":\"item-1\",\"contentVersionId\":\"version-1\",\"contentHash\":\"sha256-content\"}]}"),
         "/api/v1/admin/observability/audit" => Json("""

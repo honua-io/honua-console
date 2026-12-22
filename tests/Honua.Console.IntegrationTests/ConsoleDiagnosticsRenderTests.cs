@@ -14,7 +14,7 @@ public sealed class ConsoleDiagnosticsRenderTests
             .Add(p => p.Summary, "Maps can't be listed on this server version yet — create one from a prompt instead.")
             .Add(p => p.Detail, "honua-server exposes no saved-query list endpoint.")
             .Add(p => p.State, "Unsupported")
-            .Add(p => p.Contract, "GET /api/v1/studio/package-drafts (list)")
+            .Add(p => p.Contract, "GET /api/v1/console/content (list)")
             .Add(p => p.StatusCode, 405)
             .Add(p => p.IssueRef, "honua-server#1182"));
 
@@ -39,14 +39,14 @@ public sealed class ConsoleDiagnosticsRenderTests
             .Add(p => p.Summary, "This server version can't list saved queries yet.")
             .Add(p => p.Detail, "honua-server exposes no saved-query list endpoint.")
             .Add(p => p.State, "Unsupported")
-            .Add(p => p.Contract, "GET /api/v1/studio/package-drafts (list)")
+            .Add(p => p.Contract, "GET /api/v1/console/content (list)")
             .Add(p => p.StatusCode, 405)
             .Add(p => p.IssueRef, "honua-server#1182"));
 
         // Verbatim technical detail is preserved inside the disclosure.
         Assert.Contains("no saved-query list endpoint", cut.Find("[data-diagnostics-detail-text]").TextContent, StringComparison.Ordinal);
         Assert.Equal("Unsupported", cut.Find("[data-diagnostics-state]").TextContent);
-        Assert.Contains("GET /api/v1/studio/package-drafts (list)", cut.Find("[data-diagnostics-contract]").TextContent, StringComparison.Ordinal);
+        Assert.Contains("GET /api/v1/console/content (list)", cut.Find("[data-diagnostics-contract]").TextContent, StringComparison.Ordinal);
         Assert.Contains("HTTP 405", cut.Find("[data-diagnostics-status]").TextContent, StringComparison.Ordinal);
 
         // The tracking issue renders as a real, resolvable link.
