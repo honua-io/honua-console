@@ -9,9 +9,8 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/focused/specs/receipt-contract.spec.ts",
-        "e2e/playwright/live/specs/agent-reflection.live.spec.ts",
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ApprovalInboxPageRenderTests.cs",
+        "tests/Honua.Console.Shell.Tests/ProposalApprovalPanelReceiptTests.cs"
       ]
     },
     {
@@ -21,9 +20,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live-auth/specs/server-session-bff.live-auth.spec.ts",
-        "e2e/playwright/operator/credential-boundary.spec.ts",
-        "e2e/playwright/static/static-transport.spec.ts"
+        "tests/Honua.Console.IntegrationTests/BrowserSignInPageTests.cs",
+        "tests/Honua.Console.IntegrationTests/ConsoleSystemPagesV4Tests.cs",
+        "tests/Honua.Console.Shell.Tests/ServiceAccessAndSignInTests.cs"
       ]
     },
     {
@@ -34,9 +33,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/static/catalog-hidden-and-ia.spec.ts",
         "tests/Honua.Console.IntegrationTests/CatalogAdminAuthoringTests.cs",
-        "tests/Honua.Console.IntegrationTests/CatalogAdminOverviewTests.cs"
+        "tests/Honua.Console.IntegrationTests/CatalogAdminOverviewTests.cs",
+        "tests/Honua.Console.IntegrationTests/CatalogAdminPageTests.cs"
       ]
     },
     {
@@ -57,9 +56,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/a11y/accessibility.spec.ts",
-        "e2e/playwright/aws/specs/live-demo.aws.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts"
+        "tests/Honua.Console.IntegrationTests/CatalogBrowseV4Tests.cs",
+        "tests/Honua.Console.IntegrationTests/CatalogServerBindingRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/CatalogUsageTabRenderTests.cs"
       ]
     },
     {
@@ -91,9 +90,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/a11y/accessibility.spec.ts",
-        "e2e/playwright/aws/specs/live-demo.aws.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts"
+        "tests/Honua.Console.IntegrationTests/CatalogAvailabilityRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/CatalogBrowseV4Tests.cs",
+        "tests/Honua.Console.IntegrationTests/CatalogServerBindingIntegrationTests.cs"
       ]
     },
     {
@@ -126,9 +125,7 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts",
-        "e2e/playwright/static/catalog-hidden-and-ia.spec.ts"
+        "tests/Honua.Console.IntegrationTests/CatalogsDiscoveryPageRenderTests.cs"
       ]
     },
     {
@@ -138,9 +135,7 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts",
-        "e2e/playwright/static/catalog-hidden-and-ia.spec.ts"
+        "tests/Honua.Console.IntegrationTests/CatalogsDiscoveryPageRenderTests.cs"
       ]
     },
     {
@@ -162,7 +157,6 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/dataset-import-selection.spec.ts",
         "tests/Honua.Console.IntegrationTests/UploadFileEntryTests.cs"
       ]
     },
@@ -173,8 +167,6 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/conversation-drawer.spec.ts",
-        "e2e/playwright/specs/workspace-polling.spec.ts",
         "tests/Honua.Console.IntegrationTests/OverlayFocusAndEmbedA11yTests.cs"
       ]
     },
@@ -185,7 +177,6 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/workspace-layout.spec.ts",
         "tests/Honua.Console.IntegrationTests/ConsoleSystemPagesV4Tests.cs",
         "tests/Honua.Console.IntegrationTests/EnvironmentsV4Tests.cs"
       ]
@@ -197,9 +188,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/workspace-layout.spec.ts",
         "tests/Honua.Console.IntegrationTests/ConsoleSystemPagesV4Tests.cs",
-        "tests/Honua.Console.IntegrationTests/ConsoleVocabularyRenderTests.cs"
+        "tests/Honua.Console.IntegrationTests/ConsoleVocabularyRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/EnvironmentProfileNewPageRenderTests.cs"
       ]
     },
     {
@@ -209,9 +200,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/workspace-layout.spec.ts",
         "tests/Honua.Console.IntegrationTests/ConsoleSystemPagesV4Tests.cs",
-        "tests/Honua.Console.IntegrationTests/EnvironmentProfilesPageRenderTests.cs"
+        "tests/Honua.Console.IntegrationTests/EnvironmentProfilesPageRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/EnvironmentsV4Tests.cs"
       ]
     },
     {
@@ -265,9 +256,8 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/specs/missing-binding.spec.ts",
-        "tests/Honua.Console.IntegrationTests/EsriImportSurfaceRenderTests.cs"
+        "tests/Honua.Console.IntegrationTests/EsriImportSurfaceRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/EsriImportV4RenderTests.cs"
       ]
     },
     {
@@ -288,7 +278,6 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/workspace-layout.spec.ts",
         "tests/Honua.Console.IntegrationTests/ConsoleUtilityPagesV4Tests.cs"
       ]
     },
@@ -311,9 +300,8 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/conversation-drawer.spec.ts",
-        "e2e/playwright/static/operator-route-authorization.spec.ts",
-        "tests/Honua.Console.IntegrationTests/MapsMetadataAiV4Tests.cs"
+        "tests/Honua.Console.IntegrationTests/MapsMetadataAiV4Tests.cs",
+        "tests/Honua.Console.Shell.Tests/ConsoleCatalogClientTests.cs"
       ]
     },
     {
@@ -325,9 +313,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/static/catalog-hidden-and-ia.spec.ts",
         "tests/Honua.Console.IntegrationTests/MapsMetadataAiV4Tests.cs",
-        "tests/Honua.Console.IntegrationTests/MetadataPreviewBoundaryTests.cs"
+        "tests/Honua.Console.IntegrationTests/MetadataPreviewBoundaryTests.cs",
+        "tests/Honua.Console.IntegrationTests/MetadataPreviewEditingTests.cs"
       ]
     },
     {
@@ -347,7 +335,6 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/area-routes.spec.ts",
         "tests/Honua.Console.IntegrationTests/OperateAccessLifecycleTests.cs",
         "tests/Honua.Console.IntegrationTests/OperateAccessPageRenderTests.cs"
       ]
@@ -359,9 +346,8 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/live/specs/trust-feedback.live.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts"
+        "tests/Honua.Console.IntegrationTests/OperateAccessLifecycleTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateAccessPageRenderTests.cs"
       ]
     },
     {
@@ -381,9 +367,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/static/high-value-routes-and-overlays.spec.ts",
-        "tests/Honua.Console.IntegrationTests/OperateAlertRuleNavigationTests.cs"
+        "tests/Honua.Console.IntegrationTests/OperateAlertRuleNavigationTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateAlertRulesPageRenderTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperationsAndJargonOverhaulTests.cs"
       ]
     },
     {
@@ -393,9 +379,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/static/high-value-routes-and-overlays.spec.ts",
-        "tests/Honua.Console.IntegrationTests/ConsoleCapabilityGateRenderTests.cs"
+        "tests/Honua.Console.IntegrationTests/ConsoleCapabilityGateRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/ConsoleUxWalkthroughTests.cs",
+        "tests/Honua.Console.IntegrationTests/LiveManifestPageGateTests.cs"
       ]
     },
     {
@@ -405,9 +391,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/area-routes.spec.ts",
-        "e2e/playwright/static/v4-a11y.spec.ts",
-        "tests/Honua.Console.IntegrationTests/ApiKeySessionLifetimeTests.cs"
+        "tests/Honua.Console.IntegrationTests/ApiKeySessionLifetimeTests.cs",
+        "tests/Honua.Console.IntegrationTests/ConsoleSettingsV4Tests.cs",
+        "tests/Honua.Console.Shell.Tests/ApiKeyManagementTests.cs"
       ]
     },
     {
@@ -418,9 +404,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/focused/specs/receipt-contract.spec.ts",
-        "e2e/playwright/live-auth/specs/server-session-bff.live-auth.spec.ts",
-        "e2e/playwright/live/specs/agent-reflection.live.spec.ts"
+        "tests/Honua.Console.IntegrationTests/DetailReadFailureRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateConnectionV4RenderTests.cs",
+        "tests/Honua.Console.Shell.Tests/ConnectionsOverhaulTests.cs"
       ]
     },
     {
@@ -430,9 +416,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/connection-provider-inventory.live.spec.ts",
-        "e2e/playwright/live/specs/connections.live.spec.ts",
-        "tests/Honua.Console.IntegrationTests/ConnectionProviderCapabilityTests.cs"
+        "tests/Honua.Console.IntegrationTests/ConnectionProviderCapabilityTests.cs",
+        "tests/Honua.Console.IntegrationTests/ConnectionSslModeTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateConnectionPendingCreateTests.cs"
       ]
     },
     {
@@ -463,9 +449,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/focused/specs/receipt-contract.spec.ts",
-        "e2e/playwright/live-auth/specs/server-session-bff.live-auth.spec.ts",
-        "e2e/playwright/live/specs/agent-reflection.live.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ConsoleNavigationRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateConnectionV4RenderTests.cs",
+        "tests/Honua.Console.Shell.Tests/ConnectionsOverhaulTests.cs"
       ]
     },
     {
@@ -475,9 +461,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/agent-reflection.live.spec.ts",
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts"
+        "tests/Honua.Console.Shell.Tests/OperateCopilotPageQuietInstallTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperateCopilotPageTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperateCopilotPageV4Tests.cs"
       ]
     },
     {
@@ -487,9 +473,7 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/a11y/phase-zero.spec.ts",
-        "e2e/playwright/live/specs/data-flow-go-live.live.spec.ts",
-        "e2e/playwright/live/specs/file-import-coordinate-system.live.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ResourceFirstPublishFlowTests.cs"
       ]
     },
     {
@@ -499,9 +483,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/a11y/phase-zero.spec.ts",
-        "e2e/playwright/aws/specs/live-demo.aws.spec.ts",
-        "e2e/playwright/live/specs/data-flow-go-live.live.spec.ts"
+        "tests/Honua.Console.IntegrationTests/CatalogDeletionTests.cs",
+        "tests/Honua.Console.IntegrationTests/DatasetPageRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/ResourceFirstPublishFlowTests.cs"
       ]
     },
     {
@@ -513,9 +497,7 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/file-import-coordinate-system.live.spec.ts",
-        "e2e/playwright/live/specs/file-import.live.spec.ts",
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ResourceFirstPublishFlowTests.cs"
       ]
     },
     {
@@ -535,9 +517,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/focused/specs/focused-client.spec.ts",
-        "e2e/playwright/live/specs/agent-reflection.live.spec.ts",
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts"
+        "tests/Honua.Console.IntegrationTests/MissingBindingCompletenessCrossCuttingTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateDeployPageRenderTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperationsAndJargonOverhaulTests.cs"
       ]
     },
     {
@@ -558,9 +540,8 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/area-routes.spec.ts",
-        "e2e/playwright/static/high-value-routes-and-overlays.spec.ts",
-        "e2e/playwright/static/v4-overflow-matrix.spec.ts"
+        "tests/Honua.Console.Shell.Tests/ExportsDraftGuardTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperateExportsPageTests.cs"
       ]
     },
     {
@@ -582,9 +563,8 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/area-routes.spec.ts",
-        "e2e/playwright/static/high-value-routes-and-overlays.spec.ts",
-        "e2e/playwright/static/v4-overflow-matrix.spec.ts"
+        "tests/Honua.Console.Shell.Tests/ExportsDraftGuardTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperateExportsPageTests.cs"
       ]
     },
     {
@@ -605,9 +585,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/focused/specs/receipt-contract.spec.ts",
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts"
+        "tests/Honua.Console.IntegrationTests/OperatorWorkflowRouteAuthorizationTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperateGeoprocessingConfirmationTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperateGeoprocessingNavigationTests.cs"
       ]
     },
     {
@@ -617,9 +597,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/focused/specs/focused-client.spec.ts",
-        "e2e/playwright/live/specs/agent-reflection.live.spec.ts",
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts"
+        "tests/Honua.Console.Shell.Tests/ConsolePolishFixTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperateHealthPageTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperationsAndJargonOverhaulTests.cs"
       ]
     },
     {
@@ -639,9 +619,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/file-import-coordinate-system.live.spec.ts",
-        "e2e/playwright/live/specs/file-import.live.spec.ts",
-        "e2e/playwright/specs/dataset-import-selection.spec.ts"
+        "tests/Honua.Console.IntegrationTests/FileImportLifetimeTests.cs",
+        "tests/Honua.Console.IntegrationTests/ImportCoordinateSystemRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/ResourceFirstPublishFlowTests.cs"
       ]
     },
     {
@@ -661,9 +641,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/service-import.live.spec.ts",
-        "e2e/playwright/live/specs/service-types.live.spec.ts",
-        "e2e/playwright/static/high-value-routes-and-overlays.spec.ts"
+        "tests/Honua.Console.IntegrationTests/OperateImportDiscoveryLifetimeTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateImportReplacementConsentTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateImportReplacementHttpTests.cs"
       ]
     },
     {
@@ -673,9 +653,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/agent-reflection.live.spec.ts",
-        "e2e/playwright/live/specs/services-layers.live.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ConsolePublicationLayerRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/DiscoveryMetadataEditorTests.cs",
+        "tests/Honua.Console.IntegrationTests/LayerAddressingRenderTests.cs"
       ]
     },
     {
@@ -733,9 +713,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/agent-reflection.live.spec.ts",
-        "e2e/playwright/live/specs/services-layers.live.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts"
+        "tests/Honua.Console.IntegrationTests/OperateLayersPageTests.cs",
+        "tests/Honua.Console.IntegrationTests/ResourceFirstPublishFlowTests.cs",
+        "tests/Honua.Console.IntegrationTests/ServiceLayerPublishRoundTripTests.cs"
       ]
     },
     {
@@ -745,9 +725,8 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts",
-        "e2e/playwright/specs/no-external-requests.spec.ts"
+        "tests/Honua.Console.IntegrationTests/OperateMetricsPageRenderTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperationsAndJargonOverhaulTests.cs"
       ]
     },
     {
@@ -770,9 +749,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/focused/specs/focused-client.spec.ts",
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/specs/app-shell.spec.ts"
+        "tests/Honua.Console.IntegrationTests/LiveManifestPageGateTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateJobNavigationTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateObservabilityPageRenderTests.cs"
       ]
     },
     {
@@ -782,9 +761,8 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/a11y/accessibility.spec.ts",
-        "e2e/playwright/a11y/phase-zero.spec.ts",
-        "e2e/playwright/aws/specs/live-demo.aws.spec.ts"
+        "tests/Honua.Console.IntegrationTests/OperateOverviewPresentationTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperatePageTests.cs"
       ]
     },
     {
@@ -794,9 +772,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/publish-hydration.live.spec.ts",
-        "e2e/playwright/live/specs/services-layers.live.spec.ts",
-        "e2e/playwright/workspace/shared-workspace.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ImportPublishHandoffRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/PublishWizardWorkspaceRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/QuickPublishRequestRenderTests.cs"
       ]
     },
     {
@@ -806,9 +784,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/folder-management.live.spec.ts",
-        "e2e/playwright/live/specs/folder-tree.live.spec.ts",
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ConsoleEndToEndSmokeTests.cs",
+        "tests/Honua.Console.IntegrationTests/MissingBindingCompletenessCrossCuttingTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperatePublishingPageRenderTests.cs"
       ]
     },
     {
@@ -818,7 +796,6 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/console-receipt-producer.spec.ts",
         "tests/Honua.Console.IntegrationTests/OperateReleaseWitnessPageRenderTests.cs"
       ]
     },
@@ -830,9 +807,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
         "tests/Honua.Console.IntegrationTests/LiveManifestPageGateTests.cs",
-        "tests/Honua.Console.IntegrationTests/OperateDataRouteNavigationTests.cs"
+        "tests/Honua.Console.IntegrationTests/OperateDataRouteNavigationTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateReleaseNavigationTests.cs"
       ]
     },
     {
@@ -842,9 +819,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/file-import-coordinate-system.live.spec.ts",
-        "e2e/playwright/live/specs/file-import.live.spec.ts",
-        "e2e/playwright/specs/dataset-import-selection.spec.ts"
+        "tests/Honua.Console.IntegrationTests/DatasetDetailPageRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/DetailReadFailureRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/FeatureEditingNoticeRenderTests.cs"
       ]
     },
     {
@@ -855,9 +832,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/specs/no-external-requests.spec.ts",
-        "tests/Honua.Console.IntegrationTests/OperateDataRouteNavigationTests.cs"
+        "tests/Honua.Console.IntegrationTests/OperateDataRouteNavigationTests.cs",
+        "tests/Honua.Console.IntegrationTests/SceneIngestRequestRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/ScenesPageRenderTests.cs"
       ]
     },
     {
@@ -868,7 +845,6 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
         "tests/Honua.Console.IntegrationTests/OperateDataRouteNavigationTests.cs",
         "tests/Honua.Console.IntegrationTests/SensorThingsPageRenderTests.cs"
       ]
@@ -892,9 +868,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/focused/specs/receipt-contract.spec.ts",
-        "e2e/playwright/live/specs/agent-reflection.live.spec.ts",
-        "e2e/playwright/live/specs/folder-management.live.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ConsoleUxWalkthroughTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateServicesPageTests.cs",
+        "tests/Honua.Console.IntegrationTests/ResourceFirstPublishFlowTests.cs"
       ]
     },
     {
@@ -904,9 +880,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/shipping/anonymous-session.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ConsoleSettingsV4Tests.cs",
+        "tests/Honua.Console.IntegrationTests/DiscoveryMetadataCapabilitiesTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperateSettingsCorsTests.cs"
       ]
     },
     {
@@ -916,8 +892,6 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts",
         "tests/Honua.Console.IntegrationTests/OperateSupportAdvisoriesPageTests.cs"
       ]
     },
@@ -928,9 +902,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
         "tests/Honua.Console.IntegrationTests/ConsoleCapabilityGateRenderTests.cs",
-        "tests/Honua.Console.IntegrationTests/LiveManifestBindingTests.cs"
+        "tests/Honua.Console.IntegrationTests/LiveManifestBindingTests.cs",
+        "tests/Honua.Console.IntegrationTests/LiveManifestPageGateTests.cs"
       ]
     },
     {
@@ -940,9 +914,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
         "tests/Honua.Console.IntegrationTests/ConsoleCapabilityGateRenderTests.cs",
-        "tests/Honua.Console.IntegrationTests/LiveManifestBindingTests.cs"
+        "tests/Honua.Console.IntegrationTests/LiveManifestBindingTests.cs",
+        "tests/Honua.Console.IntegrationTests/LiveManifestPageGateTests.cs"
       ]
     },
     {
@@ -962,9 +936,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/live/specs/nav-no-ai.live.spec.ts",
-        "e2e/playwright/live/specs/trust-feedback.live.spec.ts",
-        "tests/Honua.Console.IntegrationTests/OperateVersionsPageRenderTests.cs"
+        "tests/Honua.Console.IntegrationTests/OperateVersionsPageRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/OperateVersionsPendingSaveTests.cs",
+        "tests/Honua.Console.IntegrationTests/VersionServiceNavigationTests.cs"
       ]
     },
     {
@@ -984,9 +958,7 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/a11y/accessibility.spec.ts",
-        "e2e/playwright/operator/credential-boundary.spec.ts",
-        "e2e/playwright/specs/area-routes.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ShareHomeRenderTests.cs"
       ]
     },
     {
@@ -996,9 +968,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/static/capability-authentication.spec.ts",
         "tests/Honua.Console.IntegrationTests/MissingBindingCompletenessCrossCuttingTests.cs",
-        "tests/Honua.Console.IntegrationTests/ShareManagePageRenderTests.cs"
+        "tests/Honua.Console.IntegrationTests/ShareManagePageRenderTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperationsAndJargonOverhaulTests.cs"
       ]
     },
     {
@@ -1009,9 +981,7 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/operator/credential-boundary.spec.ts",
-        "e2e/playwright/shipping/populated-service.spec.ts",
-        "e2e/playwright/specs/console-receipt-producer.spec.ts"
+        "tests/Honua.Console.IntegrationTests/PublicCatalogV4Tests.cs"
       ]
     },
     {
@@ -1035,9 +1005,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/static/operator-route-authorization.spec.ts",
         "tests/Honua.Console.IntegrationTests/OperatorWorkflowRouteAuthorizationTests.cs",
-        "tests/Honua.Console.IntegrationTests/StudioAutomationEditorLifetimeTests.cs"
+        "tests/Honua.Console.IntegrationTests/StudioAutomationEditorLifetimeTests.cs",
+        "tests/Honua.Console.IntegrationTests/StudioAutomationEditorPageTests.cs"
       ]
     },
     {
@@ -1059,9 +1029,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/static/operator-route-authorization.spec.ts",
         "tests/Honua.Console.IntegrationTests/OperatorWorkflowRouteAuthorizationTests.cs",
-        "tests/Honua.Console.IntegrationTests/StudioAutomationReadFailureTests.cs"
+        "tests/Honua.Console.IntegrationTests/StudioAutomationReadFailureTests.cs",
+        "tests/Honua.Console.IntegrationTests/StudioAutomationsPageTests.cs"
       ]
     },
     {
@@ -1084,9 +1054,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/a11y/accessibility.spec.ts",
-        "e2e/playwright/operator/credential-boundary.spec.ts",
-        "e2e/playwright/specs/app-shell.spec.ts"
+        "tests/Honua.Console.IntegrationTests/ConsoleEndToEndSmokeTests.cs",
+        "tests/Honua.Console.IntegrationTests/ConsoleNavigationRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/StudioPageRenderTests.cs"
       ]
     },
     {
@@ -1096,9 +1066,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/static/chart-bindings.spec.ts",
-        "e2e/playwright/static/narrow-layout.spec.ts",
-        "tests/Honua.Console.IntegrationTests/StudioReportBuilderIntegrationTests.cs"
+        "tests/Honua.Console.IntegrationTests/StudioReportBuilderIntegrationTests.cs",
+        "tests/Honua.Console.IntegrationTests/StudioReportBuilderRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/StudioReportNavigationTests.cs"
       ]
     },
     {
@@ -1109,9 +1079,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/specs/conversation-drawer.spec.ts",
         "tests/Honua.Console.IntegrationTests/SharedStyleEditorLifecycleTests.cs",
-        "tests/Honua.Console.IntegrationTests/SharedStyleEditorRenderTests.cs"
+        "tests/Honua.Console.IntegrationTests/SharedStyleEditorRenderTests.cs",
+        "tests/Honua.Console.IntegrationTests/SharedStyleNavigationTests.cs"
       ]
     },
     {
@@ -1133,9 +1103,9 @@
       ],
       "status": "covered",
       "tests": [
-        "e2e/playwright/focused/specs/focused-client.spec.ts",
         "tests/Honua.Console.IntegrationTests/ConsoleSupportV4Tests.cs",
-        "tests/Honua.Console.IntegrationTests/SupportSubmissionLifecycleTests.cs"
+        "tests/Honua.Console.IntegrationTests/SupportSubmissionLifecycleTests.cs",
+        "tests/Honua.Console.Shell.Tests/OperationsAndJargonOverhaulTests.cs"
       ]
     },
     {
