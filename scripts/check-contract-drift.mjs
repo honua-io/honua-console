@@ -1,21 +1,15 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { resolveWithinRoot } from "./lib/path-guard.mjs";
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const SHA1_RE = /^[0-9a-f]{40}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MS_PER_DAY = 86_400_000;
-
-function resolveWithinRoot(root, relativePath) {
-  if (typeof relativePath !== "string" || relativePath.length === 0 || relativePath.startsWith("/")) {
-    return null;
-  }
-  const resolved = resolve(root, relativePath);
-  return resolved.startsWith(`${root}${sep}`) ? resolved : null;
-}
 
 function readJson(filePath, label) {
   if (!existsSync(filePath)) {

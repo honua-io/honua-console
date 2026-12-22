@@ -83,6 +83,14 @@ jobs:
             e2e/playwright/playwright-report/
             e2e/playwright/test-results/
           if-no-files-found: ignore
+      - name: Write bundle rollback manifest
+        env:
+          HONUA_CONSOLE_ARTIFACT_DIR: artifacts/static-publish/wwwroot/console
+          HONUA_CONSOLE_BUNDLE_VERSION: ${{ steps.version.outputs.version }}
+          HONUA_CONSOLE_COMMIT_SHA: ${{ github.sha }}
+          HONUA_CONSOLE_REF: ${{ github.ref_name }}
+          HONUA_CONSOLE_INCLUDE_ASSET_HASHES: "1"
+        run: node scripts/write-build-metadata.mjs
       - name: Package static files
         env:
           BUNDLE_VERSION: ${{ steps.version.outputs.version }}

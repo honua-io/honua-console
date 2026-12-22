@@ -17,7 +17,8 @@ Every published bundle carries:
 
 - Companion archive receipt `honua-console-<version>.zip.json` (`asset`, `version`, `files`,
   `uncompressedBytes`, `zipBytes`, `sha256`).
-- Bundle metadata `version.json` emitted by `scripts/write-build-metadata.mjs`:
+- Bundle metadata `version.json` emitted inside the published bundle by
+  `scripts/write-build-metadata.mjs` (with `HONUA_CONSOLE_INCLUDE_ASSET_HASHES=1`):
 
 ```json
 {
@@ -29,7 +30,12 @@ Every published bundle carries:
   "ref": "<tag or branch>",
   "builtAt": "<ISO-8601 timestamp>",
   "contracts": { "admin": "v1" },
-  "schemas": { "diagnostic-bundle": "1.0" }
+  "schemas": { "diagnostic-bundle": "1.0" },
+  "assetHashes": {
+    "index.html": "<64-char sha256>",
+    "config.json": "<64-char sha256>",
+    "_framework/blazor.webassembly.js": "<64-char sha256>"
+  }
 }
 ```
 
@@ -61,7 +67,7 @@ already-published asset version.
 ## Verification
 
 ```bash
-node scripts/verify-bundle-rollback.mjs --bundle <dir> --manifest <version.json> [--receipt <asset>.json]
+node scripts/verify-bundle-rollback.mjs --bundle <dir> --manifest <version.json> [--receipt <asset>.json --archive <asset>.zip]
 node scripts/verify-bundle-rollback.mjs --check-compat --manifest <version.json> --server-version <url-or-file>
 node scripts/verify-bundle-rollback.mjs --check-origin <origin> --missing-asset /console/_framework/nonexistent.00000000.wasm
 ```

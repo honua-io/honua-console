@@ -183,6 +183,23 @@ public sealed class ConsoleReleaseWitnessClientTests
         Assert.Equal("https://server.example/share/map-1", result.Value!.PublicUrl);
     }
 
+    [Fact]
+    public async Task ObserveRefusesPublicationsPageMissingRequiredItems()
+    {
+        var handler = new RecordingHandler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/admin/version" => Json("{\"data\":{\"sourceRevision\":\"" + new string('a', 40) + "\"}}"),
+            "/api/v1/console/publications" => Json("{}"),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        });
+        var client = CreateClient(handler);
+
+        var result = await client.ObserveAsync(new("map", "item-1", "version-1", "sha256-content", "proposal-1"));
+
+        Assert.False(result.IsAllowed);
+        Assert.Equal("The candidate release evidence could not be read. Reload to try again.", result.Message);
+    }
+
     private static HttpResponseMessage WitnessReply(HttpRequestMessage request, string routePath) => request.RequestUri!.AbsolutePath switch
     {
         "/api/v1/admin/version" => Json("{\"data\":{\"sourceRevision\":\"" + new string('a', 40) + "\"}}"),

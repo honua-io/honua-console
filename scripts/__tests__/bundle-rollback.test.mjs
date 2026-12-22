@@ -65,6 +65,9 @@ function createBadCacheServer() {
     if (req.url === "/console/index.html") {
       res.writeHead(200, { "Cache-Control": "public, max-age=31536000, immutable", "Content-Type": "text/html" });
       res.end("<html></html>");
+    } else if (req.url === "/console/_framework/blazor.boot.json") {
+      res.writeHead(200, { "Cache-Control": "public, max-age=31536000, immutable", "Content-Type": "application/json" });
+      res.end("{}");
     } else if (req.url === "/console/config.json") {
       res.writeHead(200, { "Cache-Control": "no-store", "Content-Type": "application/json" });
       res.end("{}");
@@ -75,19 +78,33 @@ function createBadCacheServer() {
   });
 }
 
-test("write-build-metadata emits immutable rollback format and contract versions", async () => {
+test("write-build-metadata emits immutable rollback format, version override, and asset hashes", async () => {
   const out = await mkdtemp(join(tmpdir(), "console-rollback-meta-"));
   try {
+    await writeFile(join(out, "index.html"), '<base href="/console/">');
+    await writeFile(join(out, "config.json"), "{}");
+    await writeFile(join(out, "config.json.gz"), "ignored");
     execFileSync(process.execPath, [metadataScript], {
       cwd: root,
-      env: { ...process.env, HONUA_CONSOLE_ARTIFACT_DIR: out, HONUA_CONSOLE_COMMIT_SHA: "a".repeat(40) },
+      env: {
+        ...process.env,
+        HONUA_CONSOLE_ARTIFACT_DIR: out,
+        HONUA_CONSOLE_BUNDLE_VERSION: "0.2.0-rc.3",
+        HONUA_CONSOLE_COMMIT_SHA: "a".repeat(40),
+        HONUA_CONSOLE_INCLUDE_ASSET_HASHES: "1",
+      },
       stdio: ["ignore", "pipe", "pipe"],
     });
     const metadata = JSON.parse(await readFile(join(out, "version.json"), "utf8"));
     const componentVersions = JSON.parse(await readFile(join(root, "release/component-versions.json"), "utf8"));
     assert.equal(metadata.format, "honua.console-bundle-metadata/v1");
+    assert.equal(metadata.version, "0.2.0-rc.3");
     assert.deepEqual(metadata.contracts, componentVersions.contractVersions);
     assert.deepEqual(metadata.schemas, componentVersions.schemaVersions);
+    assert.equal(metadata.assetHashes["index.html"], sha256('<base href="/console/">'));
+    assert.equal(metadata.assetHashes["config.json"], sha256("{}"));
+    assert.equal("config.json.gz" in metadata.assetHashes, false);
+    assert.equal("version.json" in metadata.assetHashes, false);
   } finally {
     await rm(out, { recursive: true, force: true });
   }
@@ -132,6 +149,27 @@ test("bundle manifest verification fails closed on tampered, missing, and traver
     traversalManifest.assetHashes["../../etc/passwd"] = "d".repeat(64);
     await writeFile(manifestPath, JSON.stringify(traversalManifest));
     assert.match(verifyBundleManifest(bundleDir, manifestPath).errors.join("\n"), /Unsafe manifest asset path/);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("bundle manifest verification requires assetHashes and checks archive bytes against receipt", async () => {
+  const tmp = await mkdtemp(join(tmpdir(), "console-rollback-archive-"));
+  const bundleDir = join(tmp, "bundle");
+  const manifestPath = join(bundleDir, "version.json");
+  const archivePath = join(tmp, "honua-console-0.2.0.zip");
+  const receiptPath = join(tmp, "honua-console-0.2.0.zip.json");
+  try {
+    const manifest = await createBundleFixture(bundleDir, { version: "0.2.0", commit: "b".repeat(40), hashedAssetName: "dotnet.new12345.wasm" });
+    await writeFile(archivePath, "zip-bytes");
+    await writeFile(receiptPath, JSON.stringify({ asset: "honua-console-0.2.0.zip", version: "0.2.0", sha256: sha256("zip-bytes") }));
+    assert.equal(verifyBundleManifest(bundleDir, manifestPath, { receiptPath, archivePath }).ok, true);
+    await writeFile(archivePath, "tampered-zip");
+    assert.match(verifyBundleManifest(bundleDir, manifestPath, { receiptPath, archivePath }).errors.join("\n"), /Archive SHA-256 mismatch/);
+    delete manifest.assetHashes;
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    assert.match(verifyBundleManifest(bundleDir, manifestPath).errors.join("\n"), /non-empty 'assetHashes'/);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -187,6 +225,7 @@ test("cache policy check rejects immutable entrypoints and HTML fallback for mis
     const bad = await verifyOriginCachePolicy(`http://127.0.0.1:${badCacheServer.address().port}`);
     assert.equal(bad.ok, false);
     assert.match(bad.errors.join("\n"), /index\.html must use Cache-Control/);
+    assert.match(bad.errors.join("\n"), /blazor\.boot\.json must use Cache-Control/);
     assert.match(bad.errors.join("\n"), /returned HTTP 200; expected 404/);
     assert.match(bad.errors.join("\n"), /returned HTML fallback/);
   } finally {

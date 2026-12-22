@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { resolveWithinRoot } from "./lib/path-guard.mjs";
 
 const REQUIRED_ENTRYPOINTS = ["index.html", "config.json", "_framework/blazor.webassembly.js"];
 const BOOT_RESOURCE_SECTIONS = ["coreAssembly", "assembly", "jsModuleRuntime", "jsModuleNative", "wasmNative"];
@@ -14,15 +16,12 @@ const UNHASHED_ENTRYPOINTS = [
   "/console/index.html",
   "/console/config.json",
   "/console/version.json",
+  "/console/_framework/blazor.boot.json",
 ];
-
-function resolveWithinRoot(root, relativePath) {
-  if (typeof relativePath !== "string" || relativePath.length === 0 || relativePath.startsWith("/")) {
-    return null;
-  }
-  const resolved = resolve(root, relativePath);
-  return resolved.startsWith(`${root}${sep}`) ? resolved : null;
-}
+const OPTIONAL_ENTRYPOINTS = new Set([
+  "/console/version.json",
+  "/console/_framework/blazor.boot.json",
+]);
 
 function sha256File(filePath) {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
@@ -78,13 +77,16 @@ function verifySingleAssetHash(resolvedDir, relativePath, expectedHash) {
 }
 
 function verifyManifestAssets(resolvedDir, assetHashes) {
-  if (assetHashes === undefined) return [];
-  if (!assetHashes || typeof assetHashes !== "object") {
-    return ["Bundle manifest 'assetHashes' must be an object when present."];
+  if (!assetHashes || typeof assetHashes !== "object" || Array.isArray(assetHashes)) {
+    return ["Bundle manifest must include a non-empty 'assetHashes' object."];
   }
-  return Object.entries(assetHashes)
+  const errors = REQUIRED_ENTRYPOINTS
+    .filter(entrypoint => !Object.hasOwn(assetHashes, entrypoint))
+    .map(entrypoint => `Bundle manifest 'assetHashes' is missing required entrypoint '${entrypoint}'.`);
+  const hashErrors = Object.entries(assetHashes)
     .map(([relativePath, expectedHash]) => verifySingleAssetHash(resolvedDir, relativePath, expectedHash))
     .filter(Boolean);
+  return [...errors, ...hashErrors];
 }
 
 function verifyBootSection(frameworkDir, entries) {
@@ -113,7 +115,7 @@ function verifyBootManifest(resolvedDir) {
   }
 }
 
-function verifyReceipt(receiptPath, manifestVersion) {
+function verifyReceipt(receiptPath, manifestVersion, archivePath) {
   if (!receiptPath) return [];
   const errors = [];
   try {
@@ -123,6 +125,11 @@ function verifyReceipt(receiptPath, manifestVersion) {
     }
     if (typeof receipt.sha256 !== "string" || !SHA256_RE.test(receipt.sha256)) {
       errors.push("Receipt 'sha256' must be a 64-character lowercase hex digest.");
+    } else if (archivePath) {
+      const actualDigest = sha256File(resolve(archivePath));
+      if (actualDigest !== receipt.sha256) {
+        errors.push(`Archive SHA-256 mismatch: expected ${receipt.sha256}, got ${actualDigest}.`);
+      }
     }
     if (typeof receipt.asset !== "string" || receipt.asset.length === 0) {
       errors.push("Receipt is missing 'asset'.");
@@ -133,7 +140,7 @@ function verifyReceipt(receiptPath, manifestVersion) {
   return errors;
 }
 
-export function verifyBundleManifest(bundleDir, manifestPath, { receiptPath, expectedVersion } = {}) {
+export function verifyBundleManifest(bundleDir, manifestPath, { receiptPath, archivePath, expectedVersion } = {}) {
   const resolvedDir = resolve(bundleDir);
   if (!existsSync(resolvedDir)) {
     return { ok: false, errors: [`Bundle directory does not exist: ${resolvedDir}`] };
@@ -155,7 +162,7 @@ export function verifyBundleManifest(bundleDir, manifestPath, { receiptPath, exp
     ...missingEntrypoints,
     ...verifyManifestAssets(resolvedDir, manifest.assetHashes),
     ...verifyBootManifest(resolvedDir),
-    ...verifyReceipt(receiptPath, manifest.version),
+    ...verifyReceipt(receiptPath, manifest.version, archivePath),
   ];
 
   return { ok: errors.length === 0, version: manifest.version ?? null, errors };
@@ -216,7 +223,7 @@ export function isEntrypointCacheHeaderSafe(headerValue) {
 
 async function checkEntrypointCache(base, path, fetchImpl) {
   const response = await fetchImpl(`${base}${path}`);
-  if (response.status === HTTP_NOT_FOUND && path.endsWith("/version.json")) return null;
+  if (response.status === HTTP_NOT_FOUND && OPTIONAL_ENTRYPOINTS.has(path)) return null;
   if (!response.ok) return `Entrypoint ${path} returned HTTP ${response.status}.`;
   const cacheControl = response.headers.get("cache-control");
   if (!isEntrypointCacheHeaderSafe(cacheControl)) {
@@ -258,6 +265,7 @@ function parseArgs(argv) {
     "--bundle": "bundle",
     "--manifest": "manifest",
     "--receipt": "receipt",
+    "--archive": "archive",
     "--expected-version": "expectedVersion",
     "--server-version": "serverVersion",
     "--check-origin": "checkOrigin",
@@ -294,6 +302,7 @@ async function runCli(options) {
   if (options.bundle && options.manifest) {
     const result = verifyBundleManifest(options.bundle, options.manifest, {
       receiptPath: options.receipt,
+      archivePath: options.archive,
       expectedVersion: options.expectedVersion,
     });
     return { result, ok: result.ok };
