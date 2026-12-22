@@ -1,13 +1,16 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { scrollForMilestone } from '../studio-customer';
 // @ts-expect-error This shared driver is an ESM JavaScript module used by CI and Playwright.
 import { exerciseAgentPublication, exerciseAgentRecovery } from '../../../../scripts/agent-customer-journey.mjs';
 
 // @ts-expect-error Shared ESM evidence helper used by Playwright and CI.
 import { captureMilestone } from '../../../../scripts/journey-gallery.mjs';
+
+async function scrollForMilestone(subject: Locator) {
+  await expect(() => subject.scrollIntoViewIfNeeded()).toPass({ timeout: 15_000 });
+}
 
 async function approveReflectionProposal(page: Page, go: (path: string) => Promise<void>, proposal: { consoleProposalId: string }) {
   await go(`/inbox?proposalId=${encodeURIComponent(proposal.consoleProposalId)}`);

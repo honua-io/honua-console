@@ -52,17 +52,23 @@ public sealed class VersionContractDriftCrossCuttingTests
 
         string? consoleProjectedVersion = consoleVersion.Data?.Version ?? consoleCapabilities.Data?.ServerVersion;
 
-        // When BOTH read paths resolve a version, they must agree — a divergence means the console and the
-        // independent oracle are seeing different contracts (rule #2). When the console route 4xx'd while the
-        // independent read succeeded (or vice versa), that asymmetry is itself recorded in the evidence below.
-        if (contract.VersionRouteMounted && consoleVersion.Data?.Version is { Length: > 0 } projected)
+        // When the version contract route is mounted on the server, the console read path must resolve a
+        // non-empty version that agrees with the independent oracle (rule 2). A broken console route
+        // (404/500/empty) must fail rather than passing silently while the oracle succeeds.
+        if (contract.VersionRouteMounted)
         {
-            Assert.Equal(contract.Version, projected);
-        }
+            Assert.False(
+                string.IsNullOrWhiteSpace(consoleVersion.Data?.Version),
+                "The console client returned no version string even though /api/v1/admin/version is mounted.");
+            Assert.Equal(contract.Version, consoleVersion.Data!.Version);
 
-        if (contract.VersionRouteMounted && consoleVersion.Data?.MetadataApiVersion is { Length: > 0 } projectedApi)
-        {
-            Assert.Equal(contract.MetadataApiVersion, projectedApi);
+            if (!string.IsNullOrWhiteSpace(contract.MetadataApiVersion))
+            {
+                Assert.False(
+                    string.IsNullOrWhiteSpace(consoleVersion.Data.MetadataApiVersion),
+                    "The console client returned no metadataApiVersion even though the server reported one.");
+                Assert.Equal(contract.MetadataApiVersion, consoleVersion.Data.MetadataApiVersion);
+            }
         }
 
         // --- Evidence out: record the pinned contract so drift is visible in the nightly artifacts. ---

@@ -156,6 +156,9 @@ jobs:
           cd e2e/playwright
           npx playwright install --with-deps chromium
 
+      - name: Run agent-reflection Python unit tests
+        run: python3 -m unittest discover -s e2e/agent-reflection -p 'test_*.py' -v
+
       - name: Verify rendered catalog presentation
         run: node e2e/playwright/catalog-preview.mjs
 

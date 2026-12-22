@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect, type AdminApi } from '../admin-api';
 import type { Page } from '@playwright/test';
 
@@ -9,72 +10,80 @@ import type { Page } from '@playwright/test';
 //   3. The [data-console-toast-host] is mounted on every operate route.
 //   4. Clicking the backdrop also cancels the dialog.
 //
-// The publishing page (OperatePublishingPage) is the reference implementation and the most reliable
-// test target after a publication lookup loads prior revisions. Tests that require server-side
-// data (versions, custom roles) explicitly skip when that fixture is absent.
+// Publishing and custom-role fixtures are seeded via the admin API so rollback and delete-role
+// confirmation dialogs execute on every run rather than silently skipping.
 
-// A missing rollback fixture must expose the publication-list empty state. A generic error,
-// a loading placeholder, or a demand for hand-configured publication ids is not acceptable.
-async function expectPublicationsEmptyState(page: import('@playwright/test').Page) {
-  const empty = page.locator('article.console-panel')
-    .filter({ has: page.getByRole('heading', { name: 'No released content', exact: true }) });
-  await expect(empty).toBeVisible();
-  await expect(empty).toContainText('No released content are available in this Operate environment.');
-  await expect(page.getByText('Honua:Server:PublicationIds', { exact: true })).toHaveCount(0);
-}
-
-// Configured workspaces list reviews, but lifecycle controls appear only after lookup.
-// Confirm the server's version count before treating a publication as an insufficient fixture.
-async function loadRollbackFixture(page: Page, admin: AdminApi) {
-  await page.goto('/operate/publishing');
-  const review = page.locator('[data-publishing-review]').first();
-  const empty = page.locator('article.console-panel')
-    .filter({ has: page.getByRole('heading', { name: 'No released content', exact: true }) });
-  await expect(review.or(empty).first()).toBeVisible();
-  if ((await review.count()) === 0) {
-    await expectPublicationsEmptyState(page);
-    return null;
-  }
-
-  const publicationId = await review.getAttribute('data-publication-id');
+// Seed a two-revision publication so rollback confirmation tests always have a prior revision.
+async function ensureTwoRevisionPublication(page: Page, admin: AdminApi) {
+  const suffix = randomUUID().replaceAll('-', '').slice(0, 8);
+  const slug = `e2e-trust-rb-${suffix}`;
+  const title = `E2E Trust Rollback ${suffix}`;
+  const createRes = await admin.request.post('/api/v1/console/publications', {
+    data: {
+      kind: 'map',
+      routeSlug: slug,
+      title,
+      contentPayload: JSON.stringify({ map: `trust-v1-${suffix}` }),
+    },
+  });
+  expect(createRes.ok(), `seed publication v1 failed: ${createRes.status()} ${await createRes.text()}`).toBeTruthy();
+  const created = await createRes.json();
+  const publicationId: string = created.route.publicationId;
   expect(publicationId).toBeTruthy();
-  await page.goto(`/operate/publishing?publicationId=${encodeURIComponent(publicationId!)}`);
-  const lookup = page.locator('[data-publication-lookup]');
-  await expect(lookup.locator('[data-publishing-review]')).toHaveAttribute('data-publication-id', publicationId!);
-  await expect(lookup.getByRole('button', { name: 'Republish', exact: true })).toBeVisible();
-  const detail = await admin.getJson(`/api/v1/console/publications/${encodeURIComponent(publicationId!)}`);
+
+  const republishRes = await admin.request.post(`/api/v1/console/publications/${encodeURIComponent(publicationId)}/republish`, {
+    data: {
+      title: `${title} v2`,
+      contentPayload: JSON.stringify({ map: `trust-v2-${suffix}` }),
+    },
+  });
+  expect(republishRes.ok(), `seed publication v2 failed: ${republishRes.status()} ${await republishRes.text()}`).toBeTruthy();
+
+  const detail = await admin.getJson(`/api/v1/console/publications/${encodeURIComponent(publicationId)}`);
   expect(detail.route.publicationId).toBe(publicationId);
   expect(Array.isArray(detail.versions)).toBe(true);
-  expect(detail.versions.length).toBeGreaterThan(0);
+  expect(detail.versions.length, 'seeded publication must have at least 2 revisions').toBeGreaterThanOrEqual(2);
+
+  await page.goto(`/operate/publishing?publicationId=${encodeURIComponent(publicationId)}`);
+  const lookup = page.locator('[data-publication-lookup]');
+  await expect(lookup.locator('[data-publishing-review]')).toHaveAttribute('data-publication-id', publicationId);
+  await expect(lookup.getByRole('button', { name: 'Republish', exact: true })).toBeVisible();
   const rollback = lookup.getByRole('button', { name: /Roll back to rev/ }).first();
-  if (detail.versions.length === 1) {
-    await expect(rollback).toHaveCount(0);
-    return null;
-  }
   await expect(rollback).toBeVisible();
   return rollback;
 }
 
+async function createCustomRole(admin: AdminApi): Promise<{ workspaceId: string; roleId: string }> {
+  const workspaceId = 'default';
+  const name = `e2e-trust-role-${randomUUID().replaceAll('-', '').slice(0, 8)}`;
+  const res = await admin.request.post(`/api/v1/console/access/${encodeURIComponent(workspaceId)}/roles`, {
+    data: { name, description: 'Seeded by trust-feedback.live.spec.ts', grants: [] },
+  });
+  expect(res.ok(), `seed custom role failed: ${res.status()} ${await res.text()}`).toBeTruthy();
+  const body = await res.json();
+  const roleId: string = body.data?.id ?? body.data?.roleId;
+  expect(roleId, `seeded role response missing id: ${JSON.stringify(body)}`).toBeTruthy();
+  return { workspaceId, roleId };
+}
+
 test.describe('Trust & feedback · confirm dialog (live)', () => {
   test('toast host is mounted on every operate route', async ({ page }) => {
-    await page.goto('/operate');
-    // [data-console-toast-host] is rendered once in ConsoleLayout and must be present on every route.
-    await expect(page.locator('[data-console-toast-host]')).toBeVisible();
-    // No toasts on cold navigation.
-    await expect(page.locator('[data-console-toast]')).toHaveCount(0);
+    for (const route of ['/operate', '/operate/services', '/operate/publishing', '/operate/access', '/operate/versions']) {
+      await page.goto(route);
+      // [data-console-toast-host] is rendered once in ConsoleLayout and must be present on every route.
+      await expect(page.locator('[data-console-toast-host]'), route).toBeVisible();
+      // No toasts on cold navigation.
+      await expect(page.locator('[data-console-toast]'), route).toHaveCount(0);
+    }
   });
 
   test.describe('publishing page · rollback confirm (reference implementation)', () => {
-    test('publishing exposes revision actions or a verified missing revision fixture', async ({ page, admin }) => {
-      await loadRollbackFixture(page, admin);
+    test('publishing exposes revision actions for a seeded multi-revision publication', async ({ page, admin }) => {
+      await ensureTwoRevisionPublication(page, admin);
     });
 
     test('rollback button opens the confirm dialog', async ({ page, admin }) => {
-      const rollbackButton = await loadRollbackFixture(page, admin);
-      if (rollbackButton === null) {
-        test.skip(true, 'Publication state verified; no prior revision fixture is available for rollback confirmation.');
-        return;
-      }
+      const rollbackButton = await ensureTwoRevisionPublication(page, admin);
 
       // Confirm dialog must be absent before clicking.
       await expect(page.locator('[data-console-confirm]')).not.toBeVisible();
@@ -88,11 +97,7 @@ test.describe('Trust & feedback · confirm dialog (live)', () => {
     });
 
     test('Cancel closes the dialog without performing the rollback', async ({ page, admin }) => {
-      const rollbackButton = await loadRollbackFixture(page, admin);
-      if (rollbackButton === null) {
-        test.skip(true, 'Publication state verified; no prior revision fixture is available for rollback confirmation.');
-        return;
-      }
+      const rollbackButton = await ensureTwoRevisionPublication(page, admin);
 
       await rollbackButton.click();
       await expect(page.locator('[data-console-confirm]')).toBeVisible();
@@ -105,11 +110,7 @@ test.describe('Trust & feedback · confirm dialog (live)', () => {
     });
 
     test('backdrop click cancels the dialog', async ({ page, admin }) => {
-      const rollbackButton = await loadRollbackFixture(page, admin);
-      if (rollbackButton === null) {
-        test.skip(true, 'Publication state verified; no prior revision fixture is available for rollback confirmation.');
-        return;
-      }
+      const rollbackButton = await ensureTwoRevisionPublication(page, admin);
 
       await rollbackButton.click();
       await expect(page.locator('[data-console-confirm]')).toBeVisible();
@@ -128,10 +129,11 @@ test.describe('Trust & feedback · confirm dialog (live)', () => {
       // The confirm dialog must not be visible before any delete click.
       await expect(page.locator('[data-console-confirm]')).not.toBeVisible();
 
-      // If a service has been loaded and versions are visible, test the confirm flow.
+      // Branch versioning is Enterprise-gated and not provisioned on the base live testbed;
+      // keep this guard until a versioned service fixture exists in the live suite.
       const deleteButton = page.locator('[data-delete]').first();
       if ((await deleteButton.count()) === 0) {
-        test.skip(true, 'No versions loaded for delete confirmation; dialog wiring is covered in bUnit.');
+        test.skip(true, 'No Enterprise branch-versioned service loaded on this testbed; dialog wiring is covered in bUnit.');
         return;
       }
 
@@ -148,28 +150,28 @@ test.describe('Trust & feedback · confirm dialog (live)', () => {
   });
 
   test.describe('access roles page · delete role confirm', () => {
-    test('delete role button opens confirm dialog and Cancel aborts', async ({ page }) => {
-      await page.goto('/operate/access');
-      await expect(page.locator('[data-rbac-overview]')).toBeVisible();
+    test('delete role button opens confirm dialog and Cancel aborts', async ({ page, admin }) => {
+      const { workspaceId, roleId } = await createCustomRole(admin);
+      try {
+        await page.goto('/operate/access');
+        await expect(page.locator('[data-rbac-overview]')).toBeVisible();
 
-      // Only custom roles have a delete button.
-      const deleteRoleButton = page.locator('[data-rbac-delete-role]').first();
-      if ((await deleteRoleButton.count()) === 0) {
-        test.skip(true, 'No custom roles visible; create one first or seed via admin API');
-        return;
+        const deleteRoleButton = page.locator(`[data-rbac-delete-role="${roleId}"]`);
+        await expect(deleteRoleButton).toBeVisible();
+        await expect(page.locator('[data-console-confirm]')).not.toBeVisible();
+
+        await deleteRoleButton.click();
+        await expect(page.locator('[data-console-confirm]')).toBeVisible();
+
+        // The dialog body should mention the role name and warn about irreversibility.
+        await expect(page.locator('[data-console-confirm] .console-confirm-body')).toBeVisible();
+
+        // Cancel: no role is deleted.
+        await page.locator('[data-console-confirm]').getByRole('button', { name: 'Cancel' }).click();
+        await expect(page.locator('[data-console-confirm]')).not.toBeVisible();
+      } finally {
+        await admin.request.delete(`/api/v1/console/access/${encodeURIComponent(workspaceId)}/roles/${encodeURIComponent(roleId)}`);
       }
-
-      await expect(page.locator('[data-console-confirm]')).not.toBeVisible();
-
-      await deleteRoleButton.click();
-      await expect(page.locator('[data-console-confirm]')).toBeVisible();
-
-      // The dialog body should mention the role name and warn about irreversibility.
-      await expect(page.locator('[data-console-confirm] .console-confirm-body')).toBeVisible();
-
-      // Cancel: no role is deleted.
-      await page.locator('[data-console-confirm]').getByRole('button', { name: 'Cancel' }).click();
-      await expect(page.locator('[data-console-confirm]')).not.toBeVisible();
     });
   });
 });

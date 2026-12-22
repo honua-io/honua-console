@@ -35,16 +35,9 @@ public sealed class RbacEnforcementCrossCuttingTests
             HttpMethod.Post,
             $"/api/v1/admin/connections/{Uri.EscapeDataString(connectionId)}/layers/",
             jsonBody: "{}");
-        Skip.If(
-            anonStatus == 0,
-            "The honua-server admin layer-publish route could not be reached; the pinned image is not ready for the RBAC round-trip.");
-        Skip.If(
-            anonStatus == 404,
-            "The pinned honua-server image does not mount the admin layer-publish route (404); the RBAC enforcement "
-            + "round-trip needs a server build whose layer-publishing path is present.");
         Assert.True(
             anonStatus is 401 or 403,
-            $"An unauthenticated layer-publish mutation was not rejected with 401/403 (got HTTP {anonStatus}); the mutation is not gated server-side.");
+            $"An unauthenticated layer-publish mutation was not rejected with 401/403 (got HTTP {anonStatus}); the mutation is missing, unreachable, or not gated server-side.");
 
         // --- OPERATION under test through the UNAUTHENTICATED console client: a known-valid publish that
         //     would succeed with admin auth must be blocked by the server's authorization layer. ---
@@ -104,12 +97,9 @@ public sealed class RbacEnforcementCrossCuttingTests
             HttpMethod.Post,
             "/api/v1/console/publications",
             jsonBody: "{}");
-        Skip.If(
-            anonStatus is 0 or 404,
-            $"The honua-server content-publish route is not ready/mounted on the pinned image (HTTP {anonStatus}); the RBAC round-trip needs it present.");
         Assert.True(
             anonStatus is 401 or 403,
-            $"An unauthenticated content-publish mutation was not rejected with 401/403 (got HTTP {anonStatus}).");
+            $"An unauthenticated content-publish mutation was not rejected with 401/403 (got HTTP {anonStatus}); the mutation is missing, unreachable, or not gated server-side.");
 
         // The console publish OPERATION through an UNAUTHENTICATED client must be blocked, leaving no route.
         var unauthClient = new HonuaContentPublicationHttpClient(

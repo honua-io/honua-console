@@ -8,61 +8,11 @@ public sealed class ServiceConfigurationIntegrationCollection : ICollectionFixtu
     public const string Name = "ServiceConfigurationIntegration";
 }
 
-public sealed class ServiceConfigurationFixture : IAsyncLifetime
+public sealed class ServiceConfigurationFixture : HonuaServerFixtureBase
 {
-    private HonuaServerTestcontainer? _container;
-
-    public LiveServerIntegrationOptions Options { get; } = LiveServerIntegrationOptions.Load();
-
-    public string? SkipReason { get; private set; } = LiveServerIntegrationOptions.GetStudioSkipReason();
-
-    public Uri BaseAddress { get; private set; } = new("https://localhost");
-
-    public string? PostgresConnectionString { get; private set; }
-
-    public async Task InitializeAsync()
-    {
-        if (SkipReason is not null)
-        {
-            return;
-        }
-
-        if (Options.ExternalBaseUri is not null)
-        {
-            BaseAddress = Options.ExternalBaseUri;
-            SkipReason = "The service-configuration round-trips seed a PostGIS table directly and require the "
-                + "Testcontainers PostGIS; set HONUA_CONSOLE_SERVER_IMAGE instead of HONUA_CONSOLE_EXTERNAL_BASE_URL.";
-            return;
-        }
-
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            _container = await HonuaServerTestcontainer.StartAsync(Options, timeout.Token).ConfigureAwait(false);
-            BaseAddress = _container.BaseAddress;
-            PostgresConnectionString = _container.PostgresConnectionString;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            SkipReason = "The honua-server service-configuration integration container could not start "
-                + $"({ex.GetType().Name}: {ex.Message}). Ensure Docker is running and the configured server "
-                + "image is pullable.";
-            if (_container is not null)
-            {
-                await _container.DisposeAsync().ConfigureAwait(false);
-                _container = null;
-            }
-        }
-    }
-
-    public async Task DisposeAsync()
-    {
-        if (_container is not null)
-        {
-            await _container.DisposeAsync().ConfigureAwait(false);
-            _container = null;
-        }
-    }
+    protected override string? ExternalBaseUriSkipReason =>
+        "The service-configuration round-trips seed a PostGIS table directly and require the "
+        + "Testcontainers PostGIS; set HONUA_CONSOLE_SERVER_IMAGE instead of HONUA_CONSOLE_EXTERNAL_BASE_URL.";
 
     public IHonuaAdminOperateClient CreateOperateClient() =>
         new HonuaAdminOperateHttpClient(
@@ -72,15 +22,5 @@ public sealed class ServiceConfigurationFixture : IAsyncLifetime
     public ServerStateVerifier CreateVerifier() =>
         new(BaseAddress, Options.StudioAdminApiKey);
 
-    public HttpClient CreateHttpClient()
-    {
-        var handler = new HttpClientHandler();
-        if (string.Equals(BaseAddress.Scheme, "https", StringComparison.OrdinalIgnoreCase))
-        {
-            handler.ServerCertificateCustomValidationCallback =
-                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
-        }
-
-        return new HttpClient(handler) { BaseAddress = BaseAddress };
-    }
+    public HttpClient CreateHttpClient() => CreateLoopbackClient();
 }

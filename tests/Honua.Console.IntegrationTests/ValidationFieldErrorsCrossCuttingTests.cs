@@ -57,18 +57,16 @@ public sealed class ValidationFieldErrorsCrossCuttingTests
         Assert.Null(result.LayerId);
         Assert.False(string.IsNullOrWhiteSpace(result.Detail));
 
-        // The validation initiative returns field-addressable errors; when the server emits them, the console
-        // binds them onto the offending input. The rejection is keyed to the fields/primaryKey relationship,
-        // so a returned error must reference one of those (path or fieldId), never an empty/fabricated slot.
-        if (result.FieldErrors.Count > 0)
-        {
-            Assert.All(result.FieldErrors, error => Assert.False(string.IsNullOrWhiteSpace(error.Message)));
-            Assert.Contains(
-                result.FieldErrors,
-                error => Mentions(error.Path, "field", "primarykey", "pk", "id")
-                    || Mentions(error.FieldId, "field", "primarykey", "pk", "id")
-                    || Mentions(error.Code, "field", "primarykey", "pk"));
-        }
+        // The validation initiative returns field-addressable errors bound onto the offending input. The
+        // rejection is keyed to the fields/primaryKey relationship, so at least one returned error must be
+        // present and reference one of those (path, fieldId, or code), never an empty/fabricated slot.
+        Assert.NotEmpty(result.FieldErrors);
+        Assert.All(result.FieldErrors, error => Assert.False(string.IsNullOrWhiteSpace(error.Message)));
+        Assert.Contains(
+            result.FieldErrors,
+            error => Mentions(error.Path, "field", "primarykey", "pk", "id")
+                || Mentions(error.FieldId, "field", "primarykey", "pk", "id")
+                || Mentions(error.Code, "field", "primarykey", "pk"));
 
         // Independent proof NOTHING landed: the service exposes no FeatureServer layer 0/1.
         using var verifier = _fixture.CreateVerifier();

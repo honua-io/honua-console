@@ -6,7 +6,7 @@ using Testcontainers.PostgreSql;
 
 namespace Honua.Console.IntegrationTests;
 
-// StartAsync throws when Docker, the image or server readiness is unavailable; callers record the skip reason.
+// StartAsync throws when Docker, the image or server readiness is unavailable; fixtures fail loudly once opted in.
 internal sealed class HonuaServerTestcontainer : IAsyncDisposable
 {
     private INetwork? _network;

@@ -56,7 +56,8 @@ test.describe('Service types · external service import (live)', () => {
   // table import did not reach "Completed" within 180s across retries (~9 min). This is a real gap (auto-publish
   // from an external import is slow/unreliable here); when it is fixed, the body below verifies catalog + live
   // query and should be re-enabled. Until then it is a documented skip rather than a flaky 10-minute test.
-  test.fixme('import an ArcGIS FeatureServer with auto-publish, then verify the layer in the catalog and live', async ({ page, admin }) => {
+  // Auto-publish from an external import did not complete within 180s across retries; re-enable once reliable.
+  test.fixme('import an ArcGIS FeatureServer with auto-publish, then verify the layer in the catalog and live (honua-console#1331)', async ({ page, admin }) => {
     test.setTimeout(240_000);
     const base = admin.serverUrl;
 
@@ -108,8 +109,8 @@ test.describe('Service types · file import (live)', () => {
   // server-side streamed import of a supported file currently FAILS on this server (a known server bug — the
   // console surfaces "Import failed" cleanly), so a file-imported layer cannot yet be validated as functioning
   // or appearing in the catalog. Documented as a skip until the server import is fixed.
-  test.skip('import a GeoJSON file and verify the layer functions — blocked by the server-side import bug', () => {});
+  test.skip('import a GeoJSON file and verify the layer functions — blocked by server-side import bug (honua-console#1331)', () => {});
   for (const fmt of ['Shapefile (.zip)', 'GeoPackage (.gpkg)', 'CSV', 'KML', 'GML']) {
-    test.skip(`import a ${fmt} file — blocked by the server-side import bug (and no fixture yet)`, () => {});
+    test.skip(`import a ${fmt} file — blocked by server-side import bug and missing fixture (honua-console#1331)`, () => {});
   }
 });

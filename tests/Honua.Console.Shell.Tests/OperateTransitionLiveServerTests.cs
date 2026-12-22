@@ -53,14 +53,7 @@ public sealed class OperateTransitionLiveServerTests
             .WithPassword("honua_password")
             .Build();
 
-        try
-        {
-            await postgres.StartAsync();
-        }
-        catch (Exception ex) when (LooksLikeDockerUnavailable(ex))
-        {
-            Skip.If(true, $"Docker is unavailable for Testcontainers: {ex.Message}");
-        }
+        await postgres.StartAsync();
 
         await postgres.ExecScriptAsync("""
             CREATE EXTENSION IF NOT EXISTS postgis;
@@ -106,14 +99,10 @@ public sealed class OperateTransitionLiveServerTests
         // The settings slice always reflects live server metadata read from GET /api/v1/admin/version.
         Assert.Contains("Admin API version", settingsHtml, StringComparison.Ordinal);
 
-        // When the Metadata v2 graph projects the published service, the layers surface renders the
-        // live published layer; otherwise it renders the shared empty operate surface rather than
-        // fabricated rows. Branching on the live services count keeps the assertion deterministic
-        // against either projection outcome.
-        if (liveServiceCount > 0)
-        {
-            Assert.Contains("Console Live Fixture", layersHtml, StringComparison.Ordinal);
-        }
+        // A layer was just published into "default"; the live service count must reflect it and the layers
+        // surface must render it unconditionally.
+        Assert.True(liveServiceCount > 0, "Expected at least one live service after publishing the fixture layer.");
+        Assert.Contains("Console Live Fixture", layersHtml, StringComparison.Ordinal);
     }
 
     private static async Task<int> GetLiveServiceCountAsync(HttpClient client)
@@ -186,16 +175,6 @@ public sealed class OperateTransitionLiveServerTests
             var output = await renderer.RenderComponentAsync<TComponent>(ParameterView.Empty);
             return output.ToHtmlString();
         }).ConfigureAwait(false);
-    }
-
-    private static bool LooksLikeDockerUnavailable(Exception ex)
-    {
-        var text = ex.ToString();
-        return text.Contains("Docker", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("docker", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("daemon", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("NamedPipe", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("/var/run/docker.sock", StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class HonuaServerProcess : IDisposable

@@ -53,7 +53,7 @@ test('inspects every exact receipt identity and emits independent UI evidence', 
     generatedAt: new Date().toISOString(),
     terminalReceipt: { path: path.basename(receiptPath!), evidenceKey: receipt.evidenceKey, status: receipt.status },
     server: receipt.server ?? {}, inspected: [],
-    approval: { status: 'blocked', blockedBy: 'honua-server#3304' }, status: 'fail',
+    approval: { status: 'blocked', blockedBy: 'inspection-incomplete' }, status: 'fail',
   });
 
   // Stock Development login establishes the Console operator. The server BFF then exchanges
@@ -83,6 +83,10 @@ test('inspects every exact receipt identity and emits independent UI evidence', 
     await expect(page.locator('h1')).toBeVisible();
   }
 
+  const allInspectedPassed = inspected.length === identities.length
+    && inspected.every(item => item.status === 'pass');
+  // This read-only sweep does not exercise or verify a proposal approval/rejection decision,
+  // so keep approval blocked rather than emitting passing qualification evidence.
   const evidence: FocusedClientEvidence = {
     schema: FOCUSED_RECEIPT_SCHEMA,
     evidenceKey: 'console.focused-client',
@@ -90,8 +94,8 @@ test('inspects every exact receipt identity and emits independent UI evidence', 
     terminalReceipt: { path: path.basename(receiptPath!), evidenceKey: receipt.evidenceKey, status: receipt.status },
     server: receipt.server ?? {},
     inspected,
-    approval: { status: 'blocked', blockedBy: 'honua-server#3304' },
-    status: 'blocked',
+    approval: { status: 'blocked', blockedBy: 'approval-journey-not-exercised' },
+    status: allInspectedPassed ? 'blocked' : 'fail',
   };
   writeFocusedEvidence(outputPath, evidence);
 });

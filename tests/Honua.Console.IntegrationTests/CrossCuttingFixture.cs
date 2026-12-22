@@ -38,24 +38,10 @@ public sealed class CrossCuttingFixture : IAsyncLifetime
             return;
         }
 
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            _container = await HonuaServerTestcontainer.StartAsync(Options, timeout.Token).ConfigureAwait(false);
-            BaseAddress = _container.BaseAddress;
-            PostgresConnectionString = _container.PostgresConnectionString;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            SkipReason = "The honua-server cross-cutting integration container could not start "
-                + $"({ex.GetType().Name}: {ex.Message}). Ensure Docker is running and the configured server "
-                + "image is pullable, or set HONUA_CONSOLE_EXTERNAL_BASE_URL.";
-            if (_container is not null)
-            {
-                await _container.DisposeAsync().ConfigureAwait(false);
-                _container = null;
-            }
-        }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        _container = await HonuaServerTestcontainer.StartAsync(Options, timeout.Token).ConfigureAwait(false);
+        BaseAddress = _container.BaseAddress;
+        PostgresConnectionString = _container.PostgresConnectionString;
     }
 
     public async Task DisposeAsync()

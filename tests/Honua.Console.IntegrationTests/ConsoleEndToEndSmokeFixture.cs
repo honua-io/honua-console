@@ -10,8 +10,9 @@ public sealed class ConsoleEndToEndSmokeCollection : ICollectionFixture<ConsoleE
 
 // Boots one real honua-server (with PostgreSQL/PostGIS) via Testcontainers so the Console end-to-end
 // smoke drives the catalog, Studio host and operate/publishing chain against a single live server.
-// Off by default; skips cleanly when Docker, the configured server image, the opt-in flag
-// (HONUA_CONSOLE_INTEGRATION / HONUA_CONSOLE_RUN_LIVE_SERVER_TESTS) or the admin API key is unavailable.
+// Off by default; skips cleanly when the opt-in flag (HONUA_CONSOLE_INTEGRATION /
+// HONUA_CONSOLE_RUN_LIVE_SERVER_TESTS), server image or admin API key is absent, or Docker is unavailable.
+// Once opted in, container startup failures fail loudly instead of silently skipping.
 public sealed class ConsoleEndToEndSmokeFixture : IAsyncLifetime
 {
     private HonuaServerTestcontainer? _container;
@@ -38,26 +39,9 @@ public sealed class ConsoleEndToEndSmokeFixture : IAsyncLifetime
             return;
         }
 
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-            _container = await HonuaServerTestcontainer.StartAsync(Options, timeout.Token).ConfigureAwait(false);
-            BaseAddress = _container.BaseAddress;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // The lane is opt-in and must skip — never fail — when Docker/Testcontainers cannot boot the
-            // server. Record the reason so the SkippableFact body skips with it, and tear down anything that
-            // partially started.
-            SkipReason = "The Console end-to-end smoke container could not start "
-                + $"({ex.GetType().Name}: {ex.Message}). Ensure Docker is running and the configured server "
-                + "image is pullable, or set HONUA_CONSOLE_EXTERNAL_BASE_URL.";
-            if (_container is not null)
-            {
-                await _container.DisposeAsync().ConfigureAwait(false);
-                _container = null;
-            }
-        }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        _container = await HonuaServerTestcontainer.StartAsync(Options, timeout.Token).ConfigureAwait(false);
+        BaseAddress = _container.BaseAddress;
     }
 
     public async Task DisposeAsync()

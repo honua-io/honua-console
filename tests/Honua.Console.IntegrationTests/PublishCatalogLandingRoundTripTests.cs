@@ -161,8 +161,8 @@ public sealed class PublishCatalogLandingRoundTripTests
     // Status 0 means the lane never reached the server. A 5xx is a failed receipt, not a denial.
     private static void RequireAnonymousRoute(VerifiedAnonymousFetch fetch)
     {
-        Skip.If(
-            fetch.StatusCode == 0,
+        Assert.True(
+            fetch.StatusCode != 0,
             "The anonymous published-route surface could not be reached.");
         Assert.True(
             fetch.StatusCode < 500,
