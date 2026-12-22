@@ -11,11 +11,7 @@ public interface IConsoleSupportDeflectionLog
 
 public sealed record SupportDeflectionActivity
 {
-    public int AssistantTurns { get; init; }
-
     public int KbItemsViewed { get; init; }
-
-    public bool UsedAssistant => AssistantTurns > 0;
 
     public bool UsedKb => KbItemsViewed > 0;
 }
@@ -33,11 +29,9 @@ public sealed class ConsoleSupportDeflectionLog : IConsoleSupportDeflectionLog
     {
         ArgumentNullException.ThrowIfNull(activity);
         _logger.LogInformation(
-            "Support L0 session outcome {SupportDeflectionOutcome}: assistantTurns={AssistantTurns} kbItemsViewed={KbItemsViewed} usedAssistant={UsedAssistant} usedKb={UsedKb}",
+            "Support L0 session outcome {SupportDeflectionOutcome}: kbItemsViewed={KbItemsViewed} usedKb={UsedKb}",
             "deflected",
-            activity.AssistantTurns,
             activity.KbItemsViewed,
-            activity.UsedAssistant,
             activity.UsedKb);
     }
 
@@ -45,12 +39,10 @@ public sealed class ConsoleSupportDeflectionLog : IConsoleSupportDeflectionLog
     {
         ArgumentNullException.ThrowIfNull(activity);
         _logger.LogInformation(
-            "Support L0 session outcome {SupportDeflectionOutcome}: ticketId={TicketId} assistantTurns={AssistantTurns} kbItemsViewed={KbItemsViewed} usedAssistant={UsedAssistant} usedKb={UsedKb}",
+            "Support L0 session outcome {SupportDeflectionOutcome}: ticketId={TicketId} kbItemsViewed={KbItemsViewed} usedKb={UsedKb}",
             "ticket",
             ticketId ?? "(pending)",
-            activity.AssistantTurns,
             activity.KbItemsViewed,
-            activity.UsedAssistant,
             activity.UsedKb);
     }
 }

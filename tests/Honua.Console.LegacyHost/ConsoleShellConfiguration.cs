@@ -15,9 +15,6 @@ internal static class ConsoleShellConfiguration
         SupportBaseUrl = Read(configuration, "HonuaSupport:BaseUrl", "Honua:Support:BaseUrl", "HONUA_SUPPORT_BASE_URL"),
         SupportPortalBffBaseUrl = Read(configuration, "HonuaSupport:PortalBffBaseUrl", "HONUA_SUPPORT_PORTAL_BFF_BASE_URL"),
         SupportKbPath = Read(configuration, "Honua:Support:KbPath", "HONUA_SUPPORT_KB_PATH"),
-        LlmBaseUrl = Read(configuration, "Honua:Llm:BaseUrl", "HONUA_LLM_BASE_URL"),
-        LlmModel = Read(configuration, "Honua:Llm:Model", "HONUA_LLM_MODEL"),
-        LlmApiKey = Read(configuration, "Honua:Llm:ApiKey", "HONUA_LLM_API_KEY"),
         AdvertisedCapabilities = Read(configuration, "Honua:Console:Capabilities", "HONUA_CONSOLE_CAPABILITIES"),
         V4Enabled = !bool.TryParse(
             Read(configuration, "Honua:Console:V4:Enabled", "HONUA_CONSOLE_V4_ENABLED"),

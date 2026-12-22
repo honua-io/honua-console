@@ -115,7 +115,6 @@ public sealed class OperationsAndJargonOverhaulTests
             profiles,
             sessions,
             new HttpConsoleOperateObservabilityClient(provider.GetRequiredService<HttpClient>(), profiles, sessions)));
-        ctx.Services.AddSingleton<IConsoleSupportAssistantClient, UnsupportedConsoleSupportAssistantClient>();
         ctx.Services.AddSingleton<IConsoleSupportKnowledgeBase, OperationsEmptyKnowledgeBase>();
 
         var page = ctx.Render<SupportPage>();

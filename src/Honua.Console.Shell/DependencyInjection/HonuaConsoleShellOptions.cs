@@ -20,12 +20,6 @@ public sealed record HonuaConsoleShellOptions
 
     public string? SupportKbPath { get; init; }
 
-    public string? LlmBaseUrl { get; init; }
-
-    public string? LlmModel { get; init; }
-
-    public string? LlmApiKey { get; init; }
-
     // Narrows the live server capability manifest; it can never widen it.
     public string? AdvertisedCapabilities { get; init; }
 

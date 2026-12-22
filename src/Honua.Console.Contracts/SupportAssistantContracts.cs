@@ -2,49 +2,6 @@ using System.Text.Json.Serialization;
 
 namespace Honua.Console.Contracts;
 
-public sealed record ChatCompletionMessage
-{
-    [JsonPropertyName("role")]
-    public string Role { get; init; } = "user";
-
-    [JsonPropertyName("content")]
-    public string Content { get; init; } = string.Empty;
-}
-
-// Temperature stays at zero and this request does not force a submit_diagnosis tool.
-public sealed record ChatCompletionRequest
-{
-    [JsonPropertyName("model")]
-    public string Model { get; init; } = string.Empty;
-
-    [JsonPropertyName("messages")]
-    public IReadOnlyList<ChatCompletionMessage> Messages { get; init; } = [];
-
-    [JsonPropertyName("temperature")]
-    public double Temperature { get; init; }
-
-    [JsonPropertyName("stream")]
-    public bool Stream { get; init; }
-}
-
-public sealed record ChatCompletionChoice
-{
-    [JsonPropertyName("index")]
-    public int Index { get; init; }
-
-    [JsonPropertyName("message")]
-    public ChatCompletionMessage? Message { get; init; }
-
-    [JsonPropertyName("finish_reason")]
-    public string? FinishReason { get; init; }
-}
-
-public sealed record ChatCompletionResponse
-{
-    [JsonPropertyName("choices")]
-    public IReadOnlyList<ChatCompletionChoice> Choices { get; init; } = [];
-}
-
 public sealed record SupportKbSource
 {
     [JsonPropertyName("family")]
@@ -97,7 +54,5 @@ public sealed record SupportKbRecord
 [JsonSourceGenerationOptions(
     PropertyNameCaseInsensitive = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
-[JsonSerializable(typeof(ChatCompletionRequest))]
-[JsonSerializable(typeof(ChatCompletionResponse))]
 [JsonSerializable(typeof(SupportKbRecord))]
 public sealed partial class SupportAssistantJsonContext : JsonSerializerContext;
