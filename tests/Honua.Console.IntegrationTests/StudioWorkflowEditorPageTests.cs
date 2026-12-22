@@ -33,17 +33,33 @@ public sealed partial class StudioWorkflowEditorPageTests
     public void Editor_OffersOnlyScheduleAndPublishSettingsTheServerApplies()
     {
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
-        ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton<IStudioWorkflowPackageClient>(new RecordingWorkflowPackageClient());
-
-        var page = ctx.Render<StudioWorkflowEditorPage>(parameters => parameters.Add(p => p.DraftId, RecordingWorkflowPackageClient.PackageId));
+        var page = RenderEditor(ctx, new RecordingWorkflowPackageClient());
 
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-workflow-publish-effect]")), TimeSpan.FromSeconds(5));
         Assert.Equal(["manual", "cron"], page.FindAll("#workflow-schedule label:first-child option").Select(option => option.GetAttribute("value")));
         var labels = page.FindAll("label > span").Select(label => label.TextContent).ToArray();
         Assert.DoesNotContain("Require approval before publish", labels);
         Assert.DoesNotContain("Visibility", labels);
+    }
+
+    [Fact]
+    public void Editor_SaysWhenTheScheduleIsDisabled()
+    {
+        var client = new RecordingWorkflowPackageClient();
+        client.Draft.Schedule.Enabled = false;
+        using var ctx = new Bunit.BunitContext();
+
+        var page = RenderEditor(ctx, client);
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-workflow-schedule-disabled]")), TimeSpan.FromSeconds(5));
+    }
+
+    private static IRenderedComponent<StudioWorkflowEditorPage> RenderEditor(BunitContext ctx, RecordingWorkflowPackageClient client)
+    {
+        ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
+        ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton<IStudioWorkflowPackageClient>(client);
+        return ctx.Render<StudioWorkflowEditorPage>(parameters => parameters.Add(p => p.DraftId, RecordingWorkflowPackageClient.PackageId));
     }
 
     [Fact]
@@ -63,18 +79,12 @@ public sealed partial class StudioWorkflowEditorPageTests
         };
         client.Draft.Nodes.Add(new StudioWorkflowNode { Id = "cluster", Type = "cluster", InputPorts = ["layerId"] });
         client.Draft.Edges.Add(new StudioWorkflowEdge { FromNodeId = "source", ToNodeId = "cluster", ToPort = "layerId" });
-        client.Draft.Schedule.Enabled = false;
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
-        ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton<IStudioWorkflowPackageClient>(client);
-
-        var page = ctx.Render<StudioWorkflowEditorPage>(parameters => parameters.Add(p => p.DraftId, RecordingWorkflowPackageClient.PackageId));
+        var page = RenderEditor(ctx, client);
         page.WaitForAssertion(
             () => Assert.Equal(["layerId", "eps"], page.FindAll("[data-node-input]").Select(input => input.GetAttribute("data-node-input"))),
             TimeSpan.FromSeconds(5));
         Assert.Contains("previous step's result", page.Find("[aria-label='Node inspector']").TextContent, StringComparison.Ordinal);
-        Assert.NotEmpty(page.FindAll("[data-workflow-schedule-disabled]"));
 
         var edge = Assert.Single(client.Draft.Edges);
         page.Find("[data-node-input='layerId']").Input("12");

@@ -106,9 +106,11 @@ public sealed class InMemoryConsoleSensorThingsClient : IConsoleSensorThingsClie
                 datastreamId,
                 datastream.Name,
                 datastream.UnitOfMeasurement?.Symbol ?? string.Empty,
-                points,
-                loaded.Count,
-                ObservationsFor(datastreamId).Count)));
+                points)
+            {
+                LoadedObservations = loaded.Count,
+                TotalObservations = ObservationsFor(datastreamId).Count
+            }));
     }
 
     private IReadOnlyList<StaObservation> ObservationsFor(long datastreamId) =>

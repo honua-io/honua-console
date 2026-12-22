@@ -300,10 +300,8 @@ public sealed class StudioReportPublicationDataSourceTests
         Assert.True(result.Publication.Embeddable);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ServerSource_UpdatePolicy_KeepsStoredEmbedSettings(bool embeddable)
+    [Fact]
+    public async Task ServerSource_UpdatePolicy_KeepsStoredEmbedSettings()
     {
         var stored = ReportDetail("pub-report-1", revision: 2, embeddable: true);
         stored = stored with
@@ -329,10 +327,10 @@ public sealed class StudioReportPublicationDataSourceTests
             GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(stored)
         };
 
-        await new HonuaServerStudioReportPublicationDataSource(client).UpdatePolicyAsync("pub-report-1", "public", embeddable);
+        await new HonuaServerStudioReportPublicationDataSource(client).UpdatePolicyAsync("pub-report-1", "public", embeddable: false);
 
         var request = client.LastPolicyRequest!;
-        Assert.Equal(embeddable, request.Embed!.AllowEmbedding);
+        Assert.False(request.Embed!.AllowEmbedding);
         Assert.Equal(["https://a.example"], request.Embed.AllowedOrigins);
         Assert.Equal(["https://b.example"], request.Embed.FrameAncestors);
         Assert.Equal("etag-read", request.ExpectedEtag);

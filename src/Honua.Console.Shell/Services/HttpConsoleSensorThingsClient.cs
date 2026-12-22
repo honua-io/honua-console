@@ -110,9 +110,11 @@ public sealed class HttpConsoleSensorThingsClient : IConsoleSensorThingsClient
             DatastreamName: datastream?.Name
                 ?? $"Datastream {datastreamId.ToString(CultureInfo.InvariantCulture)}",
             UnitSymbol: datastream?.UnitOfMeasurement?.Symbol ?? string.Empty,
-            Points: points,
-            LoadedObservations: observationsFetch.Value.Value.Count,
-            TotalObservations: observationsFetch.Value.Count);
+            Points: points)
+        {
+            LoadedObservations = observationsFetch.Value.Value.Count,
+            TotalObservations = observationsFetch.Value.Count
+        };
 
         return SensorThingsReadResult<SensorThingsTimeSeries>.Ok(series);
     }

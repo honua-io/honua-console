@@ -136,27 +136,16 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(publicationId);
 
-        // The server replaces the whole embed policy, so the update starts from the stored one.
         var current = await _client.GetAsync(publicationId, cancellationToken).ConfigureAwait(false);
         if (current.Issue is { } readIssue)
         {
-            return new StudioReportCommandResult(
-                false,
-                $"The current policy could not be read, so nothing was changed. {readIssue.Detail}",
-                Issue: ToCapabilityState(GetContract, readIssue));
+            return PolicyReadFailed(readIssue);
         }
 
-        var route = current.Data!.Route;
-        var etag = string.IsNullOrWhiteSpace(expectedEtag) ? route.Etag : expectedEtag;
-
+        var update = StartFromStoredPolicy(current.Data!.Route, expectedEtag) with { Visibility = NormalizeVisibility(visibility) };
         var result = await _client.UpdatePolicyAsync(
                 publicationId,
-                new HonuaUpdatePublicationPolicyRequest
-                {
-                    Visibility = NormalizeVisibility(visibility),
-                    Embed = route.Policy.Embed with { AllowEmbedding = embeddable },
-                    ExpectedEtag = string.IsNullOrWhiteSpace(etag) ? null : etag
-                },
+                update with { Embed = update.Embed! with { AllowEmbedding = embeddable } },
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -177,6 +166,22 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             true,
             $"Updated visibility to {policy?.Visibility ?? HonuaContentPublicationVisibilities.Private} (embed {(policy?.Embed?.AllowEmbedding == true ? "on" : "off")}).",
             refreshed.Publication);
+    }
+
+    private static StudioReportCommandResult PolicyReadFailed(HonuaAdminEndpointIssue issue) => new(
+        false,
+        $"The current policy could not be read, so nothing was changed. {issue.Detail}",
+        Issue: ToCapabilityState(GetContract, issue));
+
+    // The server replaces the whole embed policy, so an update has to carry the stored one.
+    private static HonuaUpdatePublicationPolicyRequest StartFromStoredPolicy(HonuaContentPublicationRouteState stored, string? expectedEtag)
+    {
+        var etag = string.IsNullOrWhiteSpace(expectedEtag) ? stored.Etag : expectedEtag;
+        return new()
+        {
+            Embed = stored.Policy.Embed,
+            ExpectedEtag = string.IsNullOrWhiteSpace(etag) ? null : etag
+        };
     }
 
     private const string GenProvidersContract = "GET /api/v1/console/publications/generation/providers";
