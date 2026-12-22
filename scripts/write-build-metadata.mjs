@@ -14,6 +14,7 @@ const repoRoot = resolve(here, "..");
 const webProject = readFileSync(resolve(repoRoot, "src/Honua.Console.Web/Honua.Console.Web.csproj"), "utf8");
 const version = webProject.match(/<Version>([^<]+)<\/Version>/)?.[1]?.trim() ?? "unknown";
 const consoleAreas = JSON.parse(readFileSync(resolve(repoRoot, "config/console-areas.json"), "utf8"));
+const componentVersions = JSON.parse(readFileSync(resolve(repoRoot, "release/component-versions.json"), "utf8"));
 
 function readGit(args) {
   try {
@@ -29,12 +30,15 @@ const sha = process.env.HONUA_CONSOLE_COMMIT_SHA ?? readGit(["rev-parse", "HEAD"
 const ref = process.env.HONUA_CONSOLE_REF ?? readGit(["rev-parse", "--abbrev-ref", "HEAD"]);
 
 const metadata = {
+  format: "honua.console-bundle-metadata/v1",
   name: "honua-console",
   version,
   commit: sha,
   shortCommit: sha.slice(0, 12),
   ref,
   builtAt: process.env.HONUA_CONSOLE_BUILT_AT ?? new Date().toISOString(),
+  contracts: componentVersions.contractVersions ?? {},
+  schemas: componentVersions.schemaVersions ?? {},
   legacy: {
     portal: process.env.HONUA_CONSOLE_LEGACY_PORTAL_STATUS ?? "active",
     admin: process.env.HONUA_CONSOLE_LEGACY_ADMIN_STATUS ?? "active",
