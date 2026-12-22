@@ -80,7 +80,11 @@ internal sealed class LayerRelationshipDraftRow
     }
 
     public static string NormalizeRole(string? role) =>
-        string.Equals(role, "destination", StringComparison.OrdinalIgnoreCase) ? "destination" : "origin";
+        role?.Trim() is { } value
+        && (string.Equals(value, "destination", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "esriRelRoleDestination", StringComparison.OrdinalIgnoreCase))
+            ? "destination"
+            : "origin";
 
     public static string NormalizeCardinality(string? cardinality) =>
         cardinality?.ToLowerInvariant() switch

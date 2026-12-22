@@ -185,6 +185,37 @@ public sealed class LayerRelationshipsPanelTests
         Assert.Equal(firstIds, ReadRelationshipIds(savedBodies[1]));
     }
 
+    [Fact]
+    public void LayerRelationshipsPanel_SavingImportedDestinationRole_PreservesDestination()
+    {
+        const string storedJson = """
+            {"success":true,"data":{"storageLayerId":5,"relationships":[
+              {"id":"rel-imported-0","name":"owner_parcels","relatedStorageLayerId":6,"role":"esriRelRoleDestination",
+               "cardinality":"one-to-many","originField":"parcel_id","destinationField":"objectid","esriRelationshipId":0,"composite":false}]}}
+            """;
+        string? savedBody = null;
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new HonuaServerConsoleLayerRelationshipsOperation(
+            CreateOperateClient(request =>
+            {
+                if (request.Method != HttpMethod.Put) return JsonResponse(HttpStatusCode.OK, storedJson);
+                savedBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                return JsonResponse(HttpStatusCode.OK, storedJson);
+            }),
+            CreateHttpClient(BaseAddress, _ => JsonResponse(HttpStatusCode.NotFound, """{"title":"Not Found"}"""))));
+        var cut = RenderPanel(ctx, []);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-rel-role]")));
+
+        Assert.Equal("destination", cut.Find("[data-rel-role]").GetAttribute("value"));
+        cut.Find("[data-rel-save]").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(savedBody));
+
+        using var document = JsonDocument.Parse(savedBody!);
+        var savedRole = document.RootElement.GetProperty("relationships")[0].GetProperty("role").GetString();
+        Assert.Equal("destination", savedRole);
+    }
+
     private static string?[] ReadRelationshipIds(string body)
     {
         using var document = JsonDocument.Parse(body);
