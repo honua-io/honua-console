@@ -9,13 +9,11 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class StudioAutomationVersionLifetimeTests
 {
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task DisposedConfirmationCannotDispatchRestore(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task DisposedConfirmationCannotDispatchRestore()
     {
         var client = new DeferredVersionsClient();
-        using var context = CreateContext(client, presentation);
+        using var context = CreateContext(client);
         var confirmation = context.JSInterop.Setup<bool>("confirm", _ => true);
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "alpha"));
         var click = RestoreAsync(page);
@@ -29,13 +27,11 @@ public sealed class StudioAutomationVersionLifetimeTests
         Assert.Equal(0, context.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current.Unsaved.PendingOperationCount);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task ChangedDraftInvalidatesPendingConfirmation(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task ChangedDraftInvalidatesPendingConfirmation()
     {
         var client = new DeferredVersionsClient();
-        using var context = CreateContext(client, presentation);
+        using var context = CreateContext(client);
         var confirmation = context.JSInterop.Setup<bool>("confirm", _ => true);
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "alpha"));
         var click = RestoreAsync(page);
@@ -50,13 +46,11 @@ public sealed class StudioAutomationVersionLifetimeTests
         Assert.Empty(page.FindAll("button[disabled]"));
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task DisposedOpenDoesNotReadVersionHistory(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task DisposedOpenDoesNotReadVersionHistory()
     {
         var client = new DeferredVersionsClient { DelayOpen = true };
-        using var context = CreateContext(client, presentation);
+        using var context = CreateContext(client);
         context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "alpha"));
         Assert.Single(client.OpenTokens);
 
@@ -68,13 +62,11 @@ public sealed class StudioAutomationVersionLifetimeTests
         Assert.Empty(client.HistoryReads);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task DraftChangeCancelsOldHistoryAndKeepsCurrentRows(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task DraftChangeCancelsOldHistoryAndKeepsCurrentRows()
     {
         var client = new DeferredVersionsClient { DelayAlphaHistory = true };
-        using var context = CreateContext(client, presentation);
+        using var context = CreateContext(client);
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "alpha"));
         Assert.Single(client.HistoryReads);
 
@@ -90,13 +82,11 @@ public sealed class StudioAutomationVersionLifetimeTests
         });
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task DisposedPreviewCancelsReadAndDoesNotRepublishContext(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task DisposedPreviewCancelsReadAndDoesNotRepublishContext()
     {
         var client = new DeferredVersionsClient();
-        using var context = CreateContext(client, presentation);
+        using var context = CreateContext(client);
         var registry = context.Services.GetRequiredService<ConsoleAgentContextRegistry>();
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "alpha"));
         var click = page.FindAll("button").First(b => b.TextContent.Trim() == "View body")
@@ -112,13 +102,11 @@ public sealed class StudioAutomationVersionLifetimeTests
         Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task DraftChangeCancelsPreviewAndKeepsCurrentCommandsAvailable(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task DraftChangeCancelsPreviewAndKeepsCurrentCommandsAvailable()
     {
         var client = new DeferredVersionsClient();
-        using var context = CreateContext(client, presentation);
+        using var context = CreateContext(client);
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "alpha"));
         var preview = page.FindAll("button").First(b => b.TextContent.Trim() == "View body")
             .ClickAsync(new MouseEventArgs());
@@ -136,14 +124,12 @@ public sealed class StudioAutomationVersionLifetimeTests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, RestoreOutcome.Success)]
-    [InlineData(ConsolePresentationMode.V4, RestoreOutcome.Success)]
-    [InlineData(ConsolePresentationMode.Legacy, RestoreOutcome.Failure)]
-    [InlineData(ConsolePresentationMode.V4, RestoreOutcome.Failure)]
-    public async Task RetiredRestoreDoesNotUnlockOrReplaceCurrentRestore(ConsolePresentationMode presentation, RestoreOutcome oldRestoreOutcome)
+    [InlineData(RestoreOutcome.Success)]
+    [InlineData(RestoreOutcome.Failure)]
+    public async Task RetiredRestoreDoesNotUnlockOrReplaceCurrentRestore(RestoreOutcome oldRestoreOutcome)
     {
         var client = new DeferredVersionsClient();
-        using var context = CreateContext(client, presentation);
+        using var context = CreateContext(client);
         context.JSInterop.Setup<bool>("confirm", _ => true).SetResult(true);
         var registry = context.Services.GetRequiredService<ConsoleAgentContextRegistry>();
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "alpha"));
@@ -155,7 +141,7 @@ public sealed class StudioAutomationVersionLifetimeTests
         var beta = RestoreAsync(page);
         Assert.Equal(2, client.Restores.Count);
         Assert.All(page.FindAll("button"), button => Assert.True(button.HasAttribute("disabled")));
-        if (presentation == ConsolePresentationMode.V4) Assert.Equal(1, registry.Current.Unsaved.PendingOperationCount);
+        Assert.Equal(1, registry.Current.Unsaved.PendingOperationCount);
 
         client.CompleteRestore("alpha", oldRestoreOutcome);
         await alpha;
@@ -163,7 +149,7 @@ public sealed class StudioAutomationVersionLifetimeTests
         Assert.All(page.FindAll("button"), button => Assert.True(button.HasAttribute("disabled")));
         Assert.DoesNotContain("Restored v", page.Markup);
         Assert.Empty(page.FindAll("[data-automation-error]"));
-        if (presentation == ConsolePresentationMode.V4) Assert.Equal(1, registry.Current.Unsaved.PendingOperationCount);
+        Assert.Equal(1, registry.Current.Unsaved.PendingOperationCount);
         Assert.Equal(2, client.HistoryReads.Count);
 
         client.CompleteRestore("beta");
@@ -179,13 +165,11 @@ public sealed class StudioAutomationVersionLifetimeTests
         });
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task DisposedRestoreDoesNotReloadHistory(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task DisposedRestoreDoesNotReloadHistory()
     {
         var client = new DeferredVersionsClient();
-        using var context = CreateContext(client, presentation);
+        using var context = CreateContext(client);
         context.JSInterop.Setup<bool>("confirm", _ => true).SetResult(true);
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "alpha"));
         var click = RestoreAsync(page);
@@ -204,12 +188,12 @@ public sealed class StudioAutomationVersionLifetimeTests
     private static Task RestoreAsync(IRenderedComponent<StudioAutomationVersionsPage> page) =>
         page.FindAll("button").First(b => b.TextContent.Trim() == "Restore").ClickAsync(new MouseEventArgs());
 
-    private static BunitContext CreateContext(ICollectAutomationClient client, ConsolePresentationMode presentation)
+    private static BunitContext CreateContext(ICollectAutomationClient client)
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton(client);
-        context.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
+        context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         context.Services.AddSingleton<ConsoleAgentContextRegistry>();
         return context;
     }

@@ -1,4 +1,3 @@
-@inject IServiceProvider Services
 @page "/catalog/{IdOrSlug}"
 @inject IConsoleCatalogClient Catalog
 @inject IConsoleCatalogReadContextResolver ReadContexts
@@ -9,7 +8,7 @@
 <section class="console-page">
     @if (_result is null)
     {
-        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" Kind="loading" Kicker="Loading" Title="Loading item" Message="Catalog detail is loading." />
+        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" Kind="loading" Kicker="Loading" Title="Loading item" Message="Catalog detail is loading." />
     }
     else if (_result.Status != CatalogReadStatus.Allowed || _result.Item is null)
     {
@@ -40,39 +39,20 @@
             }
         </text>;
 
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="@summary.Title">
-                <ChildContent>
-                    <p>@summary.Summary</p>
-                    <span class="@StatusBadgeClass(summary)">@StatusLabel(summary)</span>
-                    @MetadataChips
-                </ChildContent>
-                <Actions>@ItemActions</Actions>
-            </ConsolePageHeading>
-        }
-        else
-        {
-            <div class="console-page-heading console-detail-heading">
-                <div>
-                    <p class="console-kicker">@CatalogContentTypes.LabelFor(summary.Type)</p>
-                    <h1>
-                        <span class="console-type-glyph" aria-hidden="true">@CatalogContentTypes.GlyphFor(summary.Type)</span>
-                        @summary.Title
-                        <span class="@StatusBadgeClass(summary)">@StatusLabel(summary)</span>
-                    </h1>
-                    <p>@summary.Summary</p>
-                    @MetadataChips
-                </div>
-                <div class="console-detail-actions">@ItemActions</div>
-            </div>
-        }
+        <ConsolePageHeading Title="@summary.Title">
+            <ChildContent>
+                <p>@summary.Summary</p>
+                <span class="@StatusBadgeClass(summary)">@StatusLabel(summary)</span>
+                @MetadataChips
+            </ChildContent>
+            <Actions>@ItemActions</Actions>
+        </ConsolePageHeading>
 
         <nav class="console-tab-row" aria-label="Catalog item detail tabs">
             @foreach (var tab in Tabs)
             {
                 var count = TabCount(item, tab.Id);
-                <a class="@TabClass(tab.Id)" href="@Navigation.ToConsoleLinkHref(BuildTabHref(tab.Id))" aria-current="@(V4Enabled && _tab == tab.Id ? "page" : null)">
+                <a class="@TabClass(tab.Id)" href="@Navigation.ToConsoleLinkHref(BuildTabHref(tab.Id))" aria-current="@(_tab == tab.Id ? "page" : null)">
                     @tab.Label
                     @if (count is { } value)
                     {
@@ -82,12 +62,11 @@
             }
         </nav>
 
-        RenderFragment DetailContent = @<text>
+        <ConsolePanel Title="@Tabs.First(tab => tab.Id == _tab).Label" HeadingId="catalog-detail-heading" Surface="ConsolePanelSurface.Quiet" Class="console-detail-panel">
 
             @switch (_tab)
             {
                 case "versions":
-                    @if (!V4Enabled) { <h2>Versions</h2> }
                     <ul class="console-event-list">
                         @foreach (var version in item.Versions)
                         {
@@ -100,7 +79,6 @@
                     </ul>
                     break;
                 case "lineage":
-                    @if (!V4Enabled) { <h2>Lineage</h2> }
                     <ul class="console-event-list">
                         @foreach (var link in item.Lineage)
                         {
@@ -113,7 +91,6 @@
                     </ul>
                     break;
                 case "bindings":
-                    @if (!V4Enabled) { <h2>Bindings</h2> }
                     <dl class="console-definition-list">
                         @foreach (var binding in item.Bindings)
                         {
@@ -123,7 +100,6 @@
                     </dl>
                     break;
                 case "publication":
-                    @if (!V4Enabled) { <h2>Publication And Share</h2> }
                     <dl class="console-definition-list">
                         <dt>Canonical share link</dt>
                         <dd>@ConsoleShareLinkBuilder.BuildRelativeShareLink(summary)</dd>
@@ -140,10 +116,9 @@
                     </div>
                     break;
                 case "permissions":
-                    @if (!V4Enabled) { <h2>Permissions</h2> }
                     @if (_result.AnonymousRead)
                     {
-                        <ConsoleStateView HeadingLevel="@(V4Enabled ? 3 : 1)" Kind="unavailable" Kicker="Unavailable" Title="Permissions are hidden" Message="@ConsoleAnonymousReadLabels.PermissionsHiddenMessage(summary)" />
+                        <ConsoleStateView HeadingLevel="3" Kind="unavailable" Kicker="Unavailable" Title="Permissions are hidden" Message="@ConsoleAnonymousReadLabels.PermissionsHiddenMessage(summary)" />
                     }
                     else
                     {
@@ -157,7 +132,6 @@
                     }
                     break;
                 case "activity":
-                    @if (!V4Enabled) { <h2>Activity</h2> }
                     <ul class="console-event-list">
                         @foreach (var activity in item.Activity)
                         {
@@ -170,7 +144,6 @@
                     </ul>
                     break;
                 case "usage":
-                    @if (!V4Enabled) { <h2>Usage And Risk</h2> }
                     @* Pre-retirement blast-radius / impact view (UI-011): what depends on this item before you
                        edit or retire it. The honua-server Console metadata v2 content API (honua-server#1162)
                        exposes no dependency/usage endpoint, so the server-bound read leaves UsageBound false and
@@ -179,14 +152,14 @@
                        lands, the catalog client sets UsageBound and the live closure renders below. *@
                     @if (!item.UsageBound)
                     {
-                        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="@(V4Enabled ? 3 : 1)" Kind="missing" Kicker="Missing binding" Title="Dependency usage is not bound"
+                        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="3" Kind="missing" Kicker="Missing binding" Title="Dependency usage is not bound"
                                           Message="This server version can't report which maps, apps, or workflows depend on this item. Console won't guess downstream consumers — review impact from Lineage instead." />
                         <ConsoleDiagnostics Detail="The connected honua-server exposes no dependency/usage (blast-radius) endpoint for catalog items; metadata v2 reports no usage."
                                             IssueRef="honua-server#1162" />
                     }
                     else if (item.Usage.Length == 0)
                     {
-                        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="@(V4Enabled ? 3 : 1)" Kind="empty" Kicker="No usage" Title="No downstream consumers" Message="No saved maps, apps, dashboards, reports, or workflows currently depend on this item." />
+                        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="3" Kind="empty" Kicker="No usage" Title="No downstream consumers" Message="No saved maps, apps, dashboards, reports, or workflows currently depend on this item." />
                     }
                     else
                     {
@@ -205,12 +178,8 @@
                 default:
                     <div class="console-detail-overview">
                         <div class="console-detail-overview-main">
-                            <article class="@(V4Enabled ? "console-section" : "console-overview-card")">
-                                @if (!V4Enabled)
-                                {
-                                    <header><h3>Overview</h3></header>
-                                }
-                                <div class="@(V4Enabled ? "console-section" : "console-overview-card-body")">
+                            <article class="console-section">
+                                <div class="console-section">
                                     <p>@item.Description</p>
                                     <dl class="console-definition-list">
                                         <dt>Item ID</dt>
@@ -225,14 +194,14 @@
                                 </div>
                             </article>
 
-                            <article class="@(V4Enabled ? "console-section" : "console-overview-card")">
+                            <article class="console-section">
                                 <header>
                                     <h3>Versions</h3>
                                     <span class="console-overview-card-note">@item.Versions.Length version@(item.Versions.Length == 1 ? string.Empty : "s")</span>
                                 </header>
                                 @if (item.Versions.Length == 0)
                                 {
-                                    <div class="@(V4Enabled ? "console-section" : "console-overview-card-body")">
+                                    <div class="console-section">
                                         <p class="console-overview-empty">No saved versions yet for this item.</p>
                                     </div>
                                 }
@@ -258,14 +227,14 @@
                                 }
                             </article>
 
-                            <article class="@(V4Enabled ? "console-section" : "console-overview-card")">
+                            <article class="console-section">
                                 <header>
                                     <h3>Lineage</h3>
                                     <span class="console-overview-card-note">upstream dependencies and downstream consumers</span>
                                 </header>
                                 @if (item.Lineage.Length == 0)
                                 {
-                                    <div class="@(V4Enabled ? "console-section" : "console-overview-card-body")">
+                                    <div class="console-section">
                                         <p class="console-overview-empty">No lineage relationships are recorded for this item.</p>
                                     </div>
                                 }
@@ -286,9 +255,9 @@
                         </div>
 
                         <aside class="console-detail-overview-side">
-                            <article class="@(V4Enabled ? "console-section" : "console-overview-card")">
+                            <article class="console-section">
                                 <header><h3>Quick facts</h3></header>
-                                <div class="@(V4Enabled ? "console-section" : "console-overview-card-body")">
+                                <div class="console-section">
                                     <dl class="console-definition-list">
                                         <dt>Type</dt>
                                         <dd>@CatalogContentTypes.LabelFor(summary.Type)</dd>
@@ -309,9 +278,9 @@
                                 </div>
                             </article>
 
-                            <article class="@(V4Enabled ? "console-section" : "console-overview-card")">
+                            <article class="console-section">
                                 <header><h3>Publication</h3></header>
-                                <div class="@(V4Enabled ? "console-section" : "console-overview-card-body")">
+                                <div class="console-section">
                                     <dl class="console-definition-list">
                                         <dt>Visibility</dt>
                                         <dd>@VisibilityLabel(summary.Access.Sharing)</dd>
@@ -333,24 +302,12 @@
                     </div>
                     break;
             }
-        </text>;
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="@Tabs.First(tab => tab.Id == _tab).Label" HeadingId="catalog-detail-heading" Surface="ConsolePanelSurface.Quiet" Class="console-detail-panel">
-                @DetailContent
-            </ConsolePanel>
-        }
-        else
-        {
-            <section class="console-panel console-detail-panel">@DetailContent</section>
-        }
+        </ConsolePanel>
     }
 </section>
 </CatalogAvailabilityGate>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     [Parameter]
     public string IdOrSlug { get; set; } = string.Empty;
 

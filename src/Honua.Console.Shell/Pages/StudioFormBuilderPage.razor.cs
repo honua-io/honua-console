@@ -26,8 +26,6 @@ public partial class StudioFormBuilderPage : IDisposable
     private ConsoleAgentPageContext AgentContext =>
         ConsoleAgentPageContext.EditorContext(Navigation.Uri, _dirty.IsDirty ? 1 : 0, _busy ? 1 : 0);
 
-    private bool IsConsoleV4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private IStudioFormXlsFormDataSource? XlsForm => Services.GetService<IStudioFormXlsFormDataSource>();
 
     private IConsoleLayerFieldsOperation? LayerFieldsOp => Services.GetService<IConsoleLayerFieldsOperation>();

@@ -10,13 +10,11 @@ namespace Honua.Console.IntegrationTests;
 public sealed class StudioAutomationReadFailureTests
 {
     [Theory]
-    [InlineData(false, "open")]
-    [InlineData(true, "open")]
-    [InlineData(false, "list")]
-    [InlineData(true, "list")]
-    public void ListReadFailureRendersUnavailableInsteadOfEmpty(bool v4, string failure)
+    [InlineData("open")]
+    [InlineData("list")]
+    public void ListReadFailureRendersUnavailableInsteadOfEmpty(string failure)
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = v4 }, new FailingReadClient(failure));
+        using var context = CreateContext(new FailingReadClient(failure));
         var page = context.Render<StudioAutomationsPage>();
 
         page.WaitForAssertion(() => Assert.Contains("Could not load automations", page.Markup));
@@ -24,15 +22,13 @@ public sealed class StudioAutomationReadFailureTests
         Assert.Empty(page.FindAll("section.console-state-empty"));
         Assert.Empty(page.FindAll("section.console-state-loading"));
         Assert.Empty(page.FindAll(".automation-card, .automation-table"));
-        CapturePreview($"list-{failure}", context.Services.GetRequiredService<ConsoleV4Options>(), page.Markup);
+        CapturePreview($"list-{failure}", page.Markup);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EditorReadFailureRendersUnavailableInsteadOfMissingDraft(bool v4)
+    [Fact]
+    public void EditorReadFailureRendersUnavailableInsteadOfMissingDraft()
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = v4 }, new FailingReadClient("open"));
+        using var context = CreateContext(new FailingReadClient("open"));
         var page = context.Render<StudioAutomationEditorPage>(p => p.Add(v => v.DraftId, "failed-draft"));
 
         page.WaitForAssertion(() => Assert.Contains("Could not load automation draft", page.Markup));
@@ -40,17 +36,15 @@ public sealed class StudioAutomationReadFailureTests
         Assert.Empty(page.FindAll("section.console-state-empty"));
         Assert.Empty(page.FindAll("section.console-state-loading"));
         Assert.Empty(page.FindAll(".automation-editor-header"));
-        CapturePreview("editor-open", context.Services.GetRequiredService<ConsoleV4Options>(), page.Markup);
+        CapturePreview("editor-open", page.Markup);
     }
 
     [Theory]
-    [InlineData(false, "open")]
-    [InlineData(true, "open")]
-    [InlineData(false, "history")]
-    [InlineData(true, "history")]
-    public void HistoryReadFailureRendersUnavailableInsteadOfNoVersions(bool v4, string failure)
+    [InlineData("open")]
+    [InlineData("history")]
+    public void HistoryReadFailureRendersUnavailableInsteadOfNoVersions(string failure)
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = v4 }, new FailingReadClient(failure));
+        using var context = CreateContext(new FailingReadClient(failure));
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "failed-draft"));
 
         page.WaitForAssertion(() => Assert.Contains("Could not load automation versions", page.Markup));
@@ -58,16 +52,14 @@ public sealed class StudioAutomationReadFailureTests
         Assert.Empty(page.FindAll("section.console-state-empty"));
         Assert.Empty(page.FindAll("section.console-state-loading"));
         Assert.Empty(page.FindAll(".automation-version-item"));
-        CapturePreview($"history-{failure}", context.Services.GetRequiredService<ConsoleV4Options>(), page.Markup);
+        CapturePreview($"history-{failure}", page.Markup);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EditorFailureFromPreviousDraftDoesNotReplaceNewDraft(bool v4)
+    [Fact]
+    public async Task EditorFailureFromPreviousDraftDoesNotReplaceNewDraft()
     {
         var client = new FailingReadClient("delayed-open");
-        using var context = CreateContext(new ConsoleV4Options { Enabled = v4 }, client);
+        using var context = CreateContext(client);
         var page = context.Render<StudioAutomationEditorPage>(p => p.Add(v => v.DraftId, "failed-draft"));
         await client.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -86,14 +78,12 @@ public sealed class StudioAutomationReadFailureTests
     }
 
     [Theory]
-    [InlineData(false, "delayed-open")]
-    [InlineData(true, "delayed-open")]
-    [InlineData(false, "delayed-history")]
-    [InlineData(true, "delayed-history")]
-    public async Task HistoryFailureFromPreviousDraftDoesNotReplaceNewHistory(bool v4, string failure)
+    [InlineData("delayed-open")]
+    [InlineData("delayed-history")]
+    public async Task HistoryFailureFromPreviousDraftDoesNotReplaceNewHistory(string failure)
     {
         var client = new FailingReadClient(failure);
-        using var context = CreateContext(new ConsoleV4Options { Enabled = v4 }, client);
+        using var context = CreateContext(client);
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "failed-draft"));
         await client.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -111,12 +101,10 @@ public sealed class StudioAutomationReadFailureTests
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void EditorCanOpenAnotherDraftAfterReadFailure(bool v4)
+    [Fact]
+    public void EditorCanOpenAnotherDraftAfterReadFailure()
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = v4 }, new FailingReadClient("open"));
+        using var context = CreateContext(new FailingReadClient("open"));
         var page = context.Render<StudioAutomationEditorPage>(p => p.Add(v => v.DraftId, "failed-draft"));
         page.WaitForState(() => page.FindAll("section.console-state-error").Count == 1);
 
@@ -129,12 +117,10 @@ public sealed class StudioAutomationReadFailureTests
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void HistoryCanOpenAnotherDraftAfterReadFailure(bool v4)
+    [Fact]
+    public void HistoryCanOpenAnotherDraftAfterReadFailure()
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = v4 }, new FailingReadClient("history"));
+        using var context = CreateContext(new FailingReadClient("history"));
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, "failed-draft"));
         page.WaitForState(() => page.FindAll("section.console-state-error").Count == 1);
 
@@ -147,15 +133,13 @@ public sealed class StudioAutomationReadFailureTests
         });
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SuccessfulRestoreRemainsCommittedWhenHistoryRefreshFails(bool v4)
+    [Fact]
+    public async Task SuccessfulRestoreRemainsCommittedWhenHistoryRefreshFails()
     {
         var client = new FailingReadClient("after-restore");
         var draft = (await client.OpenEditorAsync(InMemoryCollectAutomationClient.SeedDraftId)).Draft!;
         await client.SaveVersionAsync(draft, "Second version");
-        using var context = CreateContext(new ConsoleV4Options { Enabled = v4 }, client);
+        using var context = CreateContext(client);
         context.JSInterop.Setup<bool>("confirm", _ => true).SetResult(true);
         var page = context.Render<StudioAutomationVersionsPage>(p => p.Add(v => v.DraftId, InMemoryCollectAutomationClient.SeedDraftId));
         var restore = page.FindAll("button").First(b => b.TextContent.Trim() == "Restore");
@@ -171,15 +155,13 @@ public sealed class StudioAutomationReadFailureTests
         });
         Assert.Equal(1, client.RestoreCount);
         Assert.Equal(3, (await client.ReadSavedHistoryAsync(draft.ContentItemId)).Versions.Count);
-        CapturePreview("restore-refresh", context.Services.GetRequiredService<ConsoleV4Options>(), page.Markup);
+        CapturePreview("restore-refresh", page.Markup);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FailedDraftNavigationDiscardsPreviousDraftDirtyState(bool v4)
+    [Fact]
+    public void FailedDraftNavigationDiscardsPreviousDraftDirtyState()
     {
-        using var context = CreateContext(new ConsoleV4Options { Enabled = v4 }, new FailingReadClient("open"));
+        using var context = CreateContext(new FailingReadClient("open"));
         var page = context.Render<StudioAutomationEditorPage>(p => p.Add(v => v.DraftId, InMemoryCollectAutomationClient.SeedDraftId));
         page.Find("input[aria-label='Automation name']").Input("Edited previous draft");
         Assert.True(page.FindComponent<UnsavedChangesGuard>().Instance.IsDirty);
@@ -194,15 +176,14 @@ public sealed class StudioAutomationReadFailureTests
         });
     }
 
-    private static void CapturePreview(string name, ConsoleV4Options options, string markup) =>
-        CatalogAdminPreview.Capture($"automation-read-{name}-{(options.Enabled ? "v4" : "legacy")}",
-            $"<div class=\"console-shell\" data-console-v4=\"{options.Enabled.ToString().ToLowerInvariant()}\">{markup}</div>");
+    private static void CapturePreview(string name, string markup) =>
+        CatalogAdminPreview.Capture($"automation-read-{name}-v4",
+            $"<div class=\"console-shell\" data-console-v4=\"true\">{markup}</div>");
 
-    private static BunitContext CreateContext(ConsoleV4Options options, ICollectAutomationClient client)
+    private static BunitContext CreateContext(ICollectAutomationClient client)
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
-        context.Services.AddSingleton(options);
         context.Services.AddSingleton(client);
         return context;
     }

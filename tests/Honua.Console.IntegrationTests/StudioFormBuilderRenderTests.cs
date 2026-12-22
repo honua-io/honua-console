@@ -9,17 +9,14 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class StudioFormBuilderRenderTests
 {
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, 0)]
-    [InlineData(ConsolePresentationMode.V4, 1)]
-    public void FormBuilder_WhenBindingMissing_RendersNotBoundSurface(ConsolePresentationMode presentation, int expectedV4Headings)
+    [Fact]
+    public void FormBuilder_WhenBindingMissing_RendersNotBoundSurface()
     {
         var data = new FakeFormDataSource
         {
             Workspace = new StudioFormWorkspace([], [MissingBinding])
         };
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         // The page now hosts an UnsavedChangesGuard, which arms its beforeunload JS module on edit. Tolerate
         // those interop calls (the guard fails safe without JS); these tests assert page behaviour, not the guard.
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -32,18 +29,13 @@ public sealed class StudioFormBuilderRenderTests
             TimeSpan.FromSeconds(5));
         Assert.DoesNotContain("data-form-builder", page.Markup, StringComparison.Ordinal);
 
-        Assert.Equal(expectedV4Headings, page.FindAll(".console-page-heading-v4").Count);
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            Assert.Equal("Form builder", Assert.Single(page.FindAll("h1")).TextContent);
-            CatalogAdminPreview.Capture("form-builder-unbound", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
-        }
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Equal("Form builder", Assert.Single(page.FindAll("h1")).TextContent);
+        CatalogAdminPreview.Capture("form-builder-unbound", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, 0)]
-    [InlineData(ConsolePresentationMode.V4, 1)]
-    public void FormBuilder_OpenReadyForm_RendersFieldsAndEnablesPublish(ConsolePresentationMode presentation, int expectedV4Headings)
+    [Fact]
+    public void FormBuilder_OpenReadyForm_RendersFieldsAndEnablesPublish()
     {
         var data = new FakeFormDataSource
         {
@@ -53,7 +45,6 @@ public sealed class StudioFormBuilderRenderTests
             EditorLoad = new StudioFormEditorLoad(ReadyEditor(), [])
         };
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         // The page now hosts an UnsavedChangesGuard, which arms its beforeunload JS module on edit. Tolerate
         // those interop calls (the guard fails safe without JS); these tests assert page behaviour, not the guard.
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -70,12 +61,9 @@ public sealed class StudioFormBuilderRenderTests
         Assert.Contains("I reviewed the offline/sync policy", page.Markup, StringComparison.Ordinal);
         Assert.False(FindButton(page, "Publish").HasAttribute("disabled"));
 
-        Assert.Equal(expectedV4Headings, page.FindAll(".console-page-heading-v4").Count);
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            Assert.Equal("Form builder", Assert.Single(page.FindAll("h1")).TextContent);
-            CatalogAdminPreview.Capture("form-builder-ready", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
-        }
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Equal("Form builder", Assert.Single(page.FindAll("h1")).TextContent);
+        CatalogAdminPreview.Capture("form-builder-ready", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
     }
 
     [Fact]
@@ -137,10 +125,8 @@ public sealed class StudioFormBuilderRenderTests
         Assert.True(FindButton(page, "Publish").HasAttribute("disabled"));
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task FormBuilder_EditAfterValidation_ReGatesPublishAndValidate(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task FormBuilder_EditAfterValidation_ReGatesPublishAndValidate()
     {
         var data = new FakeFormDataSource
         {
@@ -155,7 +141,7 @@ public sealed class StudioFormBuilderRenderTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var registry = new ConsoleAgentContextRegistry();
         ctx.Services.AddSingleton(registry);
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.Services.AddSingleton<IStudioFormPackageDataSource>(data);
 
         var page = ctx.Render<StudioFormBuilderPage>();
@@ -172,7 +158,7 @@ public sealed class StudioFormBuilderRenderTests
         Assert.True(FindButton(page, "Publish").HasAttribute("disabled"));
         Assert.True(FindButton(page, "Validate").HasAttribute("disabled"));
         Assert.Contains("out of date", page.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, registry.Current.Unsaved.ChangedFieldCount);
+        Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
         Assert.Empty(registry.Current.Filters);
         await ctx.DisposeComponentsAsync();
         Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
@@ -254,15 +240,14 @@ public sealed class StudioFormBuilderRenderTests
     }
 
     public static IEnumerable<object[]> PendingCommands() =>
-        from presentation in new[] { ConsolePresentationMode.Legacy, ConsolePresentationMode.V4 }
         from command in new[] { "Save draft", "Validate", "Publish", "Reopen as draft" }
         from outcome in new[] { "success", "failure" }
-        select new object[] { presentation, command, outcome };
+        select new object[] { command, outcome };
 
     [Theory]
     [MemberData(nameof(PendingCommands))]
     public async Task FormBuilder_PendingCommand_LocksEditsUntilCompletion(
-        ConsolePresentationMode presentation, string command, string outcome)
+        string command, string outcome)
     {
         var editor = command == "Reopen as draft" ? PublishedEditor() : ReadyEditor();
         var completion = new TaskCompletionSource<StudioFormCommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -274,7 +259,6 @@ public sealed class StudioFormBuilderRenderTests
             PendingCommand = completion.Task
         };
         using var ctx = new BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IStudioFormPackageDataSource>(data);
         var page = ctx.Render<StudioFormBuilderPage>();
@@ -313,12 +297,10 @@ public sealed class StudioFormBuilderRenderTests
         });
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task FormBuilder_DeferredWorkspace_OpensRequestedFormWhileMounted(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task FormBuilder_DeferredWorkspace_OpensRequestedFormWhileMounted()
     {
-        var (ctx, data, completion) = DeferredWorkspaceContext(presentation);
+        var (ctx, data, completion) = DeferredWorkspaceContext();
         using var _ = ctx;
         var page = ctx.Render<StudioFormBuilderPage>();
         Assert.Equal(0, data.LoadCalls);
@@ -329,12 +311,10 @@ public sealed class StudioFormBuilderRenderTests
         Assert.NotEmpty(page.FindAll("[data-form-builder]"));
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task FormBuilder_DeferredWorkspace_IsIgnoredAfterLeavingThePage(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task FormBuilder_DeferredWorkspace_IsIgnoredAfterLeavingThePage()
     {
-        var (ctx, data, completion) = DeferredWorkspaceContext(presentation);
+        var (ctx, data, completion) = DeferredWorkspaceContext();
         using var _ = ctx;
         ctx.Render<StudioFormBuilderPage>();
         await ctx.DisposeComponentsAsync();
@@ -345,7 +325,7 @@ public sealed class StudioFormBuilderRenderTests
     }
 
     private static (BunitContext Context, FakeFormDataSource Data, TaskCompletionSource<StudioFormWorkspace> Completion)
-        DeferredWorkspaceContext(ConsolePresentationMode presentation)
+        DeferredWorkspaceContext()
     {
         var completion = new TaskCompletionSource<StudioFormWorkspace>();
         var data = new FakeFormDataSource
@@ -354,7 +334,6 @@ public sealed class StudioFormBuilderRenderTests
             EditorLoad = new StudioFormEditorLoad(ReadyEditor(), [])
         };
         var ctx = new BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IStudioFormPackageDataSource>(data);
         ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>()

@@ -10,78 +10,55 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class CatalogBrowseV4Tests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SearchKeepsFiltersTypesAndItemActions(bool enabled)
+    [Fact]
+    public void SearchKeepsFiltersTypesAndItemActions()
     {
-        using var context = AuthenticatedContext(new ConsoleV4Options { Enabled = enabled });
+        using var context = AuthenticatedContext();
         var page = context.Render<CatalogPage>();
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("tbody tr")));
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Equal(new[] { "q", "type", "tag", "owner", "visibility", "sort" },
             page.FindAll("form :is(input, select)").Select(field => field.GetAttribute("name")));
         Assert.NotEmpty(page.FindAll("nav.console-type-strip a"));
         Assert.NotEmpty(page.FindAll("tbody a[href^='/catalog/']"));
         Assert.Single(page.FindAll("a[href='/operate/publishing']"));
-        if (enabled)
-        {
-            Assert.Equal(page.FindAll("tbody tr").Count.ToString(), page.Find(".console-metric-value").TextContent);
-            Assert.Empty(page.FindAll(".console-panel"));
-            Assert.Single(page.FindAll("section[aria-label='Catalog content']"));
-            CatalogAdminPreview.CaptureV4("catalog-browse-v4", page.Markup);
-        }
-        else
-        {
-            Assert.Single(page.FindAll(".console-kicker"));
-            Assert.Single(page.FindAll(".console-result-count"));
-        }
+        Assert.Equal(page.FindAll("tbody tr").Count.ToString(), page.Find(".console-metric-value").TextContent);
+        Assert.Empty(page.FindAll(".console-panel"));
+        Assert.Single(page.FindAll("section[aria-label='Catalog content']"));
+        CatalogAdminPreview.CaptureV4("catalog-browse-v4", page.Markup);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnonymousSearchRequiresSignInWithoutLeakingContent(bool enabled)
+    [Fact]
+    public void AnonymousSearchRequiresSignInWithoutLeakingContent()
     {
-        using var context = AnonymousContext(new ConsoleV4Options { Enabled = enabled });
+        using var context = AnonymousContext();
         var page = context.Render<CatalogPage>();
         page.WaitForAssertion(() => Assert.Contains("Sign in to browse catalog", page.Markup));
         Assert.Empty(page.FindAll("form, table, .console-metric-tile"));
         Assert.Single(page.FindAll(".console-state-unauthenticated"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DetailKeepsOverviewAndNavigableTabs(bool enabled)
+    [Fact]
+    public void DetailKeepsOverviewAndNavigableTabs()
     {
-        using var context = AuthenticatedContext(new ConsoleV4Options { Enabled = enabled });
+        using var context = AuthenticatedContext();
         var page = context.Render<CatalogDetailPage>(p => p.Add(x => x.IdOrSlug, "map-storm-response"));
         page.WaitForAssertion(() => Assert.Contains("Storm Response Map", page.Find("h1").TextContent));
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Equal(8, page.FindAll("nav.console-tab-row a").Count);
         Assert.Contains("Item ID", page.Find(".console-detail-panel").TextContent);
         Assert.NotEmpty(page.FindAll("a.console-button-link"));
         Assert.Single(page.FindAll("h2, h3"), heading => heading.TextContent == "Overview");
-        if (enabled)
-        {
-            Assert.Single(page.FindAll("nav a[aria-current='page']"));
-            Assert.Empty(page.FindAll(".console-overview-card"));
-            Assert.Single(page.FindAll(".console-detail-panel.console-panel-quiet"));
-            CatalogAdminPreview.CaptureV4("catalog-item-overview-v4", page.Markup);
-        }
-        else
-        {
-            Assert.NotEmpty(page.FindAll(".console-overview-card"));
-        }
+        Assert.Single(page.FindAll("nav a[aria-current='page']"));
+        Assert.Empty(page.FindAll(".console-overview-card"));
+        Assert.Single(page.FindAll(".console-detail-panel.console-panel-quiet"));
+        CatalogAdminPreview.CaptureV4("catalog-item-overview-v4", page.Markup);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PublicLinkKeepsReadActionsAndTokenWhileHidingPermissions(bool enabled)
+    [Fact]
+    public void PublicLinkKeepsReadActionsAndTokenWhileHidingPermissions()
     {
-        using var context = AnonymousContext(new ConsoleV4Options { Enabled = enabled });
+        using var context = AnonymousContext();
         context.Services.GetRequiredService<NavigationManager>()
             .NavigateTo("catalog/map-storm-response?token=pl-storm-map&tab=permissions");
         var page = context.Render<CatalogDetailPage>(p => p.Add(x => x.IdOrSlug, "map-storm-response"));
@@ -90,21 +67,19 @@ public sealed class CatalogBrowseV4Tests
         var actions = page.FindAll(".console-detail-actions a, .console-page-heading-actions a");
         Assert.Equal(new[] { "Open Detail", "Open Map" }, actions.Select(action => action.TextContent));
         Assert.All(actions, action => Assert.Contains("token=pl-storm-map", action.GetAttribute("href")));
-        if (enabled) CatalogAdminPreview.CaptureV4("catalog-item-permissions-v4", page.Markup);
+        CatalogAdminPreview.CaptureV4("catalog-item-permissions-v4", page.Markup);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SearchAnnouncesResultCountAfterDelayedResponse(bool enabled)
+    [Fact]
+    public async Task SearchAnnouncesResultCountAfterDelayedResponse()
     {
-        using var context = AuthenticatedContext(new ConsoleV4Options { Enabled = enabled });
+        using var context = AuthenticatedContext();
         var pending = new TaskCompletionSource<CatalogSearchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         context.Services.AddSingleton<IConsoleCatalogClient>(new PendingSearchClient(pending.Task));
         var page = context.Render<CatalogPage>();
         page.WaitForAssertion(() => Assert.Contains("Loading catalog", page.Markup));
         Assert.Single(page.FindAll("[role='status']"));
-        if (enabled) Assert.Contains("Not available", page.Find("[role='status']").TextContent);
+        Assert.Contains("Not available", page.Find("[role='status']").TextContent);
 
         var result = await new InMemoryConsoleCatalogClient().SearchAsync(new CatalogListRequest(), CatalogReadContext.Authenticated);
         await page.InvokeAsync(() => pending.SetResult(result));
@@ -123,17 +98,16 @@ public sealed class CatalogBrowseV4Tests
         public Task<MapReadResult> AuthorizeEmbedAsync(string mapId, EmbedRouteOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private static BunitContext AuthenticatedContext(ConsoleV4Options options) =>
-        CreateContext(options, new AuthenticatedReadContextResolver());
+    private static BunitContext AuthenticatedContext() =>
+        CreateContext(new AuthenticatedReadContextResolver());
 
-    private static BunitContext AnonymousContext(ConsoleV4Options options) =>
-        CreateContext(options, new AnonymousReadContextResolver());
+    private static BunitContext AnonymousContext() =>
+        CreateContext(new AnonymousReadContextResolver());
 
-    private static BunitContext CreateContext(ConsoleV4Options options, IConsoleCatalogReadContextResolver resolver)
+    private static BunitContext CreateContext(IConsoleCatalogReadContextResolver resolver)
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
-        context.Services.AddSingleton(options);
         context.Services.AddSingleton<IConsoleCatalogClient>(new InMemoryConsoleCatalogClient());
         context.Services.AddSingleton(resolver);
         context.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());

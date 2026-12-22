@@ -10,13 +10,10 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed partial class StudioAutomationEditorPageTests
 {
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public void UnboundRuntime_RendersMissingBindingState(ConsolePresentationMode presentation)
+    [Fact]
+    public void UnboundRuntime_RendersMissingBindingState()
     {
         using var ctx = new BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<ICollectAutomationClient>(new UnsupportedCollectAutomationClient());
 
@@ -27,23 +24,18 @@ public sealed partial class StudioAutomationEditorPageTests
             () => Assert.NotEmpty(page.FindAll("section.console-state-error")),
             TimeSpan.FromSeconds(5));
         Assert.Contains("Automation authoring is not bound", page.Markup, StringComparison.Ordinal);
-        Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll(".console-page-heading-v4").Count == 1);
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            Assert.Single(page.FindAll("h1"));
-            CatalogAdminPreview.Capture("automation-editor-unbound", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
-        }
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Single(page.FindAll("h1"));
+        CatalogAdminPreview.Capture("automation-editor-unbound", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task Editor_RendersHeaderTabsAndRulesForBoundDraft(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task Editor_RendersHeaderTabsAndRulesForBoundDraft()
     {
         var registry = new ConsoleAgentContextRegistry();
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton(registry);
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<ICollectAutomationClient>(InMemoryCollectAutomationClient.CreateSeeded());
 
@@ -63,37 +55,26 @@ public sealed partial class StudioAutomationEditorPageTests
 
         // The Rules tab is active by default and renders the seeded rule cards.
         Assert.NotEmpty(page.FindAll("section.automation-rules article.automation-rule-card"));
-        Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll(".console-page-heading-v4").Count == 1);
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            Assert.Single(page.FindAll("h1"));
-            Assert.Equal(page.FindAll(".automation-rule-card").Count, page.FindAll(".automation-rule-card > h2").Count);
-            CatalogAdminPreview.Capture("automation-editor-seeded", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
-        }
-        if (presentation == ConsolePresentationMode.V4)
-        {
-            Assert.Equal("/studio/automations/seed", registry.Current.Route);
-            Assert.Empty(registry.Current.Entities);
-            Assert.Equal(InMemoryCollectAutomationClient.SeedDraftId, registry.Current.Filters["draftId"]);
-            await page.Find("input[aria-label='Automation name']").InputAsync(new() { Value = "Changed automation" });
-            Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
-            page.FindAll("nav.automation-tab-row button").Single(button => button.TextContent.Trim() == "Settings").Click();
-            Assert.Equal("settings", registry.Current.Filters["tab"]);
-        }
-        else Assert.Equal(0, registry.Current.Generation);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Single(page.FindAll("h1"));
+        Assert.Equal(page.FindAll(".automation-rule-card").Count, page.FindAll(".automation-rule-card > h2").Count);
+        CatalogAdminPreview.Capture("automation-editor-seeded", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
+        Assert.Equal("/studio/automations/seed", registry.Current.Route);
+        Assert.Empty(registry.Current.Entities);
+        Assert.Equal(InMemoryCollectAutomationClient.SeedDraftId, registry.Current.Filters["draftId"]);
+        await page.Find("input[aria-label='Automation name']").InputAsync(new() { Value = "Changed automation" });
+        Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
+        page.FindAll("nav.automation-tab-row button").Single(button => button.TextContent.Trim() == "Settings").Click();
+        Assert.Equal("settings", registry.Current.Filters["tab"]);
         await ctx.DisposeComponentsAsync();
         Assert.Empty(registry.Current.Filters);
         Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
-
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public void SaveButton_DisabledWhileClientValidationBlocks(ConsolePresentationMode presentation)
+    [Fact]
+    public void SaveButton_DisabledWhileClientValidationBlocks()
     {
         using var ctx = new BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<ICollectAutomationClient>(InMemoryCollectAutomationClient.CreateSeeded());
 
@@ -110,14 +91,11 @@ public sealed partial class StudioAutomationEditorPageTests
         Assert.Contains("Resolve these before saving a version", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public void Save_OfInvalidBody_CommitsNoVersionAndSurfacesIssues(ConsolePresentationMode presentation)
+    [Fact]
+    public void Save_OfInvalidBody_CommitsNoVersionAndSurfacesIssues()
     {
         var client = new RecordingAutomationClient();
         using var ctx = new BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<ICollectAutomationClient>(client);
 
@@ -139,14 +117,12 @@ public sealed partial class StudioAutomationEditorPageTests
         Assert.DoesNotContain("Saved version", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task EarlierDraftLoad_CannotOverwriteCurrentRoute(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task EarlierDraftLoad_CannotOverwriteCurrentRoute()
     {
         var earlierLoad = new TaskCompletionSource<CollectAutomationEditorContext>();
         var client = new RecordingAutomationClient { PendingLoad = earlierLoad.Task };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioAutomationEditorPage>(parameters => parameters.Add(p => p.DraftId, "earlier"));
 
         page.Render(parameters => parameters.Add(p => p.DraftId, "current"));
@@ -159,14 +135,12 @@ public sealed partial class StudioAutomationEditorPageTests
         Assert.Equal("current", page.Find("input[aria-label='Automation name']").GetAttribute("value"));
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task EarlierSave_CannotShowResultOnCurrentRoute(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task EarlierSave_CannotShowResultOnCurrentRoute()
     {
         var earlierSave = new TaskCompletionSource<CollectAutomationSaveResult>();
         var client = new RecordingAutomationClient { PendingSave = earlierSave.Task };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioAutomationEditorPage>(parameters => parameters.Add(p => p.DraftId, "earlier"));
         var saving = page.InvokeAsync(() => SaveButton(page).ClickAsync(new()));
         page.WaitForAssertion(() => Assert.Equal(1, client.SaveCalls));
@@ -190,15 +164,13 @@ public sealed partial class StudioAutomationEditorPageTests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "saved-version")]
-    [InlineData(ConsolePresentationMode.Legacy, null)]
-    [InlineData(ConsolePresentationMode.V4, "saved-version")]
-    [InlineData(ConsolePresentationMode.V4, null)]
-    public async Task PendingSave_DisablesEditsUntilCompletion(ConsolePresentationMode presentation, string? versionId)
+    [InlineData("saved-version")]
+    [InlineData(null)]
+    public async Task PendingSave_DisablesEditsUntilCompletion(string? versionId)
     {
         var completion = new TaskCompletionSource<CollectAutomationSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new RecordingAutomationClient { PendingSave = completion.Task };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioAutomationEditorPage>(p => p.Add(x => x.DraftId, "current"));
         var saving = SaveButton(page).ClickAsync(new());
         try
@@ -223,10 +195,8 @@ public sealed partial class StudioAutomationEditorPageTests
         page.WaitForAssertion(() => Assert.True(page.FindComponent<UnsavedChangesGuard>().Instance.IsDirty));
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task NewDraftSave_RemainsLockedWhenEarlierSaveCompletes(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task NewDraftSave_RemainsLockedWhenEarlierSaveCompletes()
     {
         var earlier = new TaskCompletionSource<CollectAutomationSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var current = new TaskCompletionSource<CollectAutomationSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -234,7 +204,7 @@ public sealed partial class StudioAutomationEditorPageTests
         {
             SaveHandler = draft => draft.DraftId == "earlier" ? earlier.Task : current.Task
         };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioAutomationEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         var earlierSave = SaveButton(page).ClickAsync(new());
         page.WaitForAssertion(() => Assert.Equal(1, client.SaveCalls));
@@ -277,10 +247,8 @@ public sealed partial class StudioAutomationEditorPageTests
         Assert.DoesNotContain("earlier-version", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task EarlierSaveFailure_CannotClearCurrentSaveLabelOrReportItsError(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task EarlierSaveFailure_CannotClearCurrentSaveLabelOrReportItsError()
     {
         var earlier = new TaskCompletionSource<CollectAutomationSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var current = new TaskCompletionSource<CollectAutomationSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -288,7 +256,7 @@ public sealed partial class StudioAutomationEditorPageTests
         {
             SaveHandler = draft => draft.DraftId == "earlier" ? earlier.Task : current.Task
         };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioAutomationEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         var earlierSave = SaveButton(page).ClickAsync(new());
         page.WaitForAssertion(() => Assert.Equal(1, client.SaveCalls));
@@ -322,10 +290,8 @@ public sealed partial class StudioAutomationEditorPageTests
         Assert.DoesNotContain("Earlier request disconnected", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task CurrentSaveValidation_RemainsVisibleAfterEarlierSaveCompletes(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task CurrentSaveValidation_RemainsVisibleAfterEarlierSaveCompletes()
     {
         var earlier = new TaskCompletionSource<CollectAutomationSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var current = new TaskCompletionSource<CollectAutomationSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -333,7 +299,7 @@ public sealed partial class StudioAutomationEditorPageTests
         {
             SaveHandler = draft => draft.DraftId == "earlier" ? earlier.Task : current.Task
         };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var page = ctx.Render<StudioAutomationEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         var earlierSave = SaveButton(page).ClickAsync(new());
         page.WaitForAssertion(() => Assert.Equal(1, client.SaveCalls));
@@ -377,10 +343,9 @@ public sealed partial class StudioAutomationEditorPageTests
         Assert.All(inputs, input => Assert.True(input.HasAttribute("disabled"), input.OuterHtml));
     }
 
-    private static BunitContext EditorContext(RecordingAutomationClient client, ConsolePresentationMode presentation)
+    private static BunitContext EditorContext(RecordingAutomationClient client)
     {
         var ctx = new BunitContext();
-        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<ICollectAutomationClient>(client);
         return ctx;

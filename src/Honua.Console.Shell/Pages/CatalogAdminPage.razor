@@ -1,4 +1,3 @@
-@inject IServiceProvider Services
 @inject NavigationManager ConsoleNavigation
 @page "/catalogs"
 @page "/catalogs/{CatalogId}"
@@ -17,30 +16,20 @@
 }
 
 <section class="console-page catalog-admin">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="@(_read?.Overview is { } heading && heading.CatalogId == CatalogId ? heading.Title : "Catalogs")">
-            <ChildContent>
-                @if (CatalogId is not null) { <a href="@ConsoleNavigation.ToConsoleHref("/catalogs")">Catalogs</a> }
-                <p>Present services, layers, datasets, maps and apps to the audiences that may read them.</p>
-            </ChildContent>
-        </ConsolePageHeading>
-    }
-    else
-    {
-    <header class="console-detail-heading">
-        <div>
+    <ConsolePageHeading Title="@(_read?.Overview is { } heading && heading.CatalogId == CatalogId ? heading.Title : "Catalogs")">
+        <ChildContent>
             @if (CatalogId is not null) { <a href="@ConsoleNavigation.ToConsoleHref("/catalogs")">Catalogs</a> }
-            <h1>@(_read?.Overview is { } heading && heading.CatalogId == CatalogId ? heading.Title : "Catalogs")</h1>
-            <p class="console-muted">Present services, layers, datasets, maps and apps to the audiences that may read them.</p>
-        </div>
-    </header>
-    }
-    @{
-        RenderFragment AdministrationContent = @<text>
+            <p>Present services, layers, datasets, maps and apps to the audiences that may read them.</p>
+        </ChildContent>
+    </ConsolePageHeading>
+    <ConsolePanel Title="Catalog administration" HeadingId="catalog-administration-heading" Surface="ConsolePanelSurface.Quiet" Heading="ConsolePanelHeading.VisuallyHidden" Class="console-summary">
+        @if (CatalogId is null && _read is { State: "fixture" or "success" })
+        {
+            <ConsoleMetricTile Label="Matching catalogs" Value="@FilteredCatalogs.Count" />
+        }
     @if (_loading)
     {
-        <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="loading" Title="Loading catalogs" Message="Reading catalog administration." />
+        <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="loading" Title="Loading catalogs" Message="Reading catalog administration." />
     }
     else if (_read is { State: "missing" or "unsupported" or "unavailable" or "forbidden" } unavailable)
     {
@@ -56,7 +45,7 @@
         </div>
         @if (CatalogId is null)
         {
-            <div class="@(V4Enabled ? "catalog-admin-filters console-filter-bar console-filter-bar-quiet" : "catalog-admin-filters")">
+            <div class="catalog-admin-filters console-filter-bar console-filter-bar-quiet">
                 <label for="catalog-query">Search catalogs
                     <input id="catalog-query" type="search" value="@_query" @oninput="SearchChanged" />
                 </label>
@@ -74,7 +63,7 @@
             </div>
             @if (FilteredCatalogs.Count == 0)
             {
-                <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="empty" Title="No matching catalogs" Message="Change the search or audience filter." />
+                <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="empty" Title="No matching catalogs" Message="Change the search or audience filter." />
             }
             else
             {
@@ -113,35 +102,35 @@
                 @if (read.Settings is { } settings && settings.CatalogId == CatalogId)
                 { <CatalogSettingsView Settings="settings" /> }
                 else
-                { <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="unsupported" Title="Catalog settings are unavailable" Message="The server has not reported settings for this catalog." /> }
+                { <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="unsupported" Title="Catalog settings are unavailable" Message="The server has not reported settings for this catalog." /> }
             }
             else if (Section == "categories")
             {
                 @if (read.Arrangement is { } arrangement && arrangement.CatalogId == CatalogId)
                 { <CatalogCategoriesView @key="arrangement" Arrangement="arrangement" /> }
                 else
-                { <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="unsupported" Title="Categories and featured are unavailable" Message="The server has not reported categories and featured items for this catalog." /> }
+                { <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="unsupported" Title="Categories and featured are unavailable" Message="The server has not reported categories and featured items for this catalog." /> }
             }
             else if (Section == "templates")
             {
                 @if (read.Templates is { } templates && templates.CatalogId == CatalogId)
                 { <CatalogTemplatesView @key="templates" Templates="templates" /> }
                 else
-                { <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="unsupported" Title="Templates are unavailable" Message="The server has not reported templates for this catalog." /> }
+                { <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="unsupported" Title="Templates are unavailable" Message="The server has not reported templates for this catalog." /> }
             }
             else if (Section == "template")
             {
                 @if (read.Template is { } template && template.CatalogId == CatalogId && template.TemplateId == TemplateId)
                 { <CatalogTemplateEditorView @key="template" Template="template" /> }
                 else
-                { <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="unsupported" Title="Template is unavailable" Message="The server has not reported this template." /> }
+                { <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="unsupported" Title="Template is unavailable" Message="The server has not reported this template." /> }
             }
             else if (Section == "listing")
             {
                 @if (read.Listing is { } listing && listing.CatalogId == CatalogId && listing.ItemId == ItemId)
                 { <CatalogListingView @key="listing" Listing="listing" /> }
                 else
-                { <ConsoleStateView Treatment="@(V4Enabled ? ConsoleStateTreatment.Informational : ConsoleStateTreatment.Standard)" HeadingLevel="2" Kind="unsupported" Title="Item listing is unavailable" Message="The server has not reported this item listing." /> }
+                { <ConsoleStateView Treatment="ConsoleStateTreatment.Informational" HeadingLevel="2" Kind="unsupported" Title="Item listing is unavailable" Message="The server has not reported this item listing." /> }
             }
             else
             {
@@ -174,7 +163,7 @@
             @if (overview.Attention.Count == 0) { <p>No attention items reported.</p> }
             else
             {
-                <div class="@(V4Enabled ? "catalog-admin-filters console-filter-bar console-filter-bar-quiet" : "catalog-admin-filters")">
+                <div class="catalog-admin-filters console-filter-bar console-filter-bar-quiet">
                     <label for="attention-query">Search attention items<input id="attention-query" type="search" value="@_attentionQuery" @oninput="AttentionSearchChanged" /></label>
                     <label for="attention-issue">Issue
                         <select id="attention-issue" value="@_attentionReason" @onchange="AttentionReasonChanged">
@@ -206,28 +195,11 @@
             <ConsoleStateView HeadingLevel="2" Kind="denied" Title="Catalog is unavailable" Message="This catalog could not be read." />
         }
     }
-        </text>;
-    }
-    @if (V4Enabled)
-    {
-        <ConsolePanel Title="Catalog administration" HeadingId="catalog-administration-heading" Surface="ConsolePanelSurface.Quiet" Heading="ConsolePanelHeading.VisuallyHidden" Class="console-summary">
-            @if (CatalogId is null && _read is { State: "fixture" or "success" })
-            {
-                <ConsoleMetricTile Label="Matching catalogs" Value="@FilteredCatalogs.Count" />
-            }
-            @AdministrationContent
-        </ConsolePanel>
-    }
-    else
-    {
-        @AdministrationContent
-    }
+    </ConsolePanel>
 
 </section>
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     [Parameter] public string? CatalogId { get; set; }
     [Parameter] public string? Section { get; set; }
     [Parameter] public string? TemplateId { get; set; }

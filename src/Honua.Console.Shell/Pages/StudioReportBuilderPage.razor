@@ -2,28 +2,16 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Validation
 @inject IStudioReportPublicationDataSource ReportData
-@inject IServiceProvider Services
 @inject NavigationManager Navigation
 
 <UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have unsaved report changes. Leave this page and discard them?" />
 
 <section class="console-page studio-report-builder">
-    @if (IsConsoleV4Enabled)
-    {
-        <ConsoleAgentContext Context="@AgentContext" />
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-builders-v4.css" />
-        <ConsolePageHeading Title="Report builder">
-            <p>Edit report content and review publication history.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Builder workflow</p>
-            <h1>Report builder</h1>
-            <p>Author a server-owned report — narrative, data bindings, Vega-Lite charts, map panels, tables, filters, version pinning, and responsive preview — then publish, share, and embed through the honua-server content publication registry. Open an existing report to inspect its server-owned route, manage visibility/embed, and pin (roll back) to an immutable version.</p>
-        </div>
-    }
+    <ConsoleAgentContext Context="@AgentContext" />
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-builders-v4.css" />
+    <ConsolePageHeading Title="Report builder">
+        <p>Edit report content and review publication history.</p>
+    </ConsolePageHeading>
 
     <div class="console-toolbar">
         <button class="console-button" type="button" disabled="@_busy" @onclick="NewReport">New report</button>
@@ -39,7 +27,7 @@
     @if (_loading)
     {
         <ConsoleStateView Kind="loading"
-                          HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
+                          HeadingLevel="2"
                           Kicker="Report builder"
                           Title="Loading report publication"
                           Message="Reading the content publication registry from honua-server." />
@@ -47,7 +35,7 @@
     else if (_bindingState is not null)
     {
         <ConsoleStateView Kind="error"
-                          HeadingLevel="@(IsConsoleV4Enabled ? 2 : 1)"
+                          HeadingLevel="2"
                           Kicker="@_bindingState.State"
                           Title="Report publication registry is not bound"
                           Message="@_bindingState.Detail" />
@@ -93,10 +81,7 @@
                    The mockup's Print preview / Export PDF affordances have no server contract yet, so the bar
                    carries only the real lifecycle actions (Close / Update policy / Publish) plus the live
                    responsive-preview breakpoint control. *@
-                @if (IsConsoleV4Enabled)
-                {
-                    <h2 class="console-visually-hidden">Report editor</h2>
-                }
+                <h2 class="console-visually-hidden">Report editor</h2>
                 <div class="studio-report-bar">
                     <span class="studio-report-bar-icon" aria-hidden="true">&#9249;</span>
                     <input class="console-input studio-report-name"
@@ -185,14 +170,7 @@
                     <div class="studio-report-page-scroll">
                         <article class="studio-report-page" data-report-page>
                             <p class="studio-report-section-eyebrow">@(editor.IsPublished ? $"{editor.PublicationId} · r{editor.ActiveRevision}" : "draft report")</p>
-                            @if (IsConsoleV4Enabled)
-                            {
-                                <h2 class="studio-report-page-title">@(string.IsNullOrWhiteSpace(editor.Title) ? "Untitled report" : editor.Title)</h2>
-                            }
-                            else
-                            {
-                            <h1 class="studio-report-page-title">@(string.IsNullOrWhiteSpace(editor.Title) ? "Untitled report" : editor.Title)</h1>
-                            }
+                            <h2 class="studio-report-page-title">@(string.IsNullOrWhiteSpace(editor.Title) ? "Untitled report" : editor.Title)</h2>
 
                             @if (!string.IsNullOrWhiteSpace(editor.Narrative))
                             {
@@ -507,8 +485,6 @@
 @code {
     private ConsoleAgentPageContext AgentContext =>
         ConsoleAgentPageContext.EditorContext(Navigation.Uri, _dirty.IsDirty ? 1 : 0, _busy ? 1 : 0);
-
-    private bool IsConsoleV4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
 
     private bool _loading;
     private bool _busy;

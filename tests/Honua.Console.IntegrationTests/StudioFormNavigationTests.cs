@@ -10,12 +10,10 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class StudioFormNavigationTests
 {
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task ChangedQueryOpensAnotherForm(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task ChangedQueryOpensAnotherForm()
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         await view.Complete("a");
         view.Navigate("b");
         await view.Complete("b");
@@ -23,36 +21,30 @@ public sealed class StudioFormNavigationTests
         Assert.Equal(new[] { "a", "b" }, view.Data.Requests);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task PendingQueryClearsPreviousEditor(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task PendingQueryClearsPreviousEditor()
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         await view.Complete("a");
         view.Navigate("b");
         view.Page.WaitForAssertion(() => Assert.Empty(view.Page.FindAll("[data-form-builder]")));
         await view.Complete("b");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task OldReadCannotReplaceCurrentForm(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task OldReadCannotReplaceCurrentForm()
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         view.Navigate("b");
         await view.Complete("b");
         await view.Complete("a");
         view.AssertEditor("b");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task OldReadCannotReleaseCurrentBusyState(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task OldReadCannotReleaseCurrentBusyState()
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         view.Navigate("b");
         await view.Complete("a");
         Assert.Empty(view.Page.FindAll("[data-form-builder]"));
@@ -61,24 +53,20 @@ public sealed class StudioFormNavigationTests
         view.AssertEditor("b");
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task ClearingQueryReturnsToListAndInvalidatesRead(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task ClearingQueryReturnsToListAndInvalidatesRead()
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         view.Navigate(null);
         await view.Complete("a");
         Assert.Empty(view.Page.FindAll("[data-form-builder]"));
         Assert.False(view.Button("New form").HasAttribute("disabled"));
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task ReturningToFormUsesNewVisit(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task ReturningToFormUsesNewVisit()
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         view.Navigate("b");
         view.Navigate("a");
         await view.Complete("a", "Return visit", 1);
@@ -87,12 +75,10 @@ public sealed class StudioFormNavigationTests
         Assert.Equal("Return visit", view.Title.GetAttribute("value"));
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task SameQueryPreservesDraft(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task SameQueryPreservesDraft()
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         await view.Complete("a");
         view.Title.Change("Local draft");
         view.ConfirmNavigation();
@@ -103,23 +89,19 @@ public sealed class StudioFormNavigationTests
         Assert.True(view.Page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public void SameQueryDoesNotDuplicatePendingRead(ConsolePresentationMode presentation)
+    [Fact]
+    public void SameQueryDoesNotDuplicatePendingRead()
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         view.Navigate("a", "unrelated");
         Assert.Single(view.Data.Requests);
         Assert.Equal(1, view.Data.WorkspaceReads);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task UnknownQueryFallsBackToList(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task UnknownQueryFallsBackToList()
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         await view.Complete("a");
         view.Navigate("unknown");
         Assert.Empty(view.Page.FindAll("[data-form-builder]"));
@@ -127,12 +109,10 @@ public sealed class StudioFormNavigationTests
         Assert.Single(view.Data.Requests);
     }
 
-    [Theory]
-    [InlineData(ConsolePresentationMode.Legacy)]
-    [InlineData(ConsolePresentationMode.V4)]
-    public async Task OldWorkspaceCannotOpenAFormOrReleaseNewLoading(ConsolePresentationMode presentation)
+    [Fact]
+    public async Task OldWorkspaceCannotOpenAFormOrReleaseNewLoading()
     {
-        using var view = new FormView(presentation, WorkspaceMode.Delayed);
+        using var view = new FormView(WorkspaceMode.Delayed);
         view.Navigate("b");
         await view.CompleteWorkspace(0);
         Assert.Contains("Loading forms", view.Page.Markup, StringComparison.Ordinal);
@@ -145,13 +125,11 @@ public sealed class StudioFormNavigationTests
     }
 
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, CommandOrder.CommandFirst)]
-    [InlineData(ConsolePresentationMode.Legacy, CommandOrder.ReadFirst)]
-    [InlineData(ConsolePresentationMode.V4, CommandOrder.CommandFirst)]
-    [InlineData(ConsolePresentationMode.V4, CommandOrder.ReadFirst)]
-    public async Task OldSaveCannotChangeCurrentVisit(ConsolePresentationMode presentation, CommandOrder order)
+    [InlineData(CommandOrder.CommandFirst)]
+    [InlineData(CommandOrder.ReadFirst)]
+    public async Task OldSaveCannotChangeCurrentVisit(CommandOrder order)
     {
-        using var view = new FormView(presentation);
+        using var view = new FormView();
         await view.Complete("a");
         var command = view.Button("Save draft").ClickAsync(new MouseEventArgs());
         Assert.Equal("a", view.Data.SaveTarget);
@@ -192,11 +170,10 @@ public sealed class StudioFormNavigationTests
         public void ConfirmNavigation() => _context.JSInterop.Setup<bool>("confirm", _ => true).SetResult(true);
         public AngleSharp.Dom.IElement Title => Page.Find("input[placeholder='Field inspection form']");
 
-        public FormView(ConsolePresentationMode presentation, WorkspaceMode mode = WorkspaceMode.Immediate)
+        public FormView(WorkspaceMode mode = WorkspaceMode.Immediate)
         {
             Data = new DelayedFormData(mode);
             _context.JSInterop.Mode = JSRuntimeMode.Loose;
-            _context.Services.AddSingleton(new ConsoleV4Options { Enabled = presentation == ConsolePresentationMode.V4 });
             _context.Services.AddSingleton<IStudioFormPackageDataSource>(Data);
             Navigate("a");
             Page = _context.Render<StudioFormBuilderPage>();

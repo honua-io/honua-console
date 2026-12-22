@@ -10,14 +10,10 @@ namespace Honua.Console.IntegrationTests;
 public sealed partial class StudioWorkflowEditorPageTests
 {
     [Theory]
-    [InlineData(ConsolePresentationMode.Legacy, "Save draft")]
-    [InlineData(ConsolePresentationMode.V4, "Save draft")]
-    [InlineData(ConsolePresentationMode.Legacy, "Run once")]
-    [InlineData(ConsolePresentationMode.V4, "Run once")]
-    [InlineData(ConsolePresentationMode.Legacy, "Publish")]
-    [InlineData(ConsolePresentationMode.V4, "Publish")]
-    public async Task DisposedEditor_SaveCompletionCannotNavigateOrDispatchDependentCommand(
-        ConsolePresentationMode presentation, string command)
+    [InlineData("Save draft")]
+    [InlineData("Run once")]
+    [InlineData("Publish")]
+    public async Task DisposedEditor_SaveCompletionCannotNavigateOrDispatchDependentCommand(string command)
     {
         var completion = new TaskCompletionSource<StudioWorkflowSaveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         StudioWorkflowPackageDraft? savingDraft = null;
@@ -29,7 +25,7 @@ public sealed partial class StudioWorkflowEditorPageTests
                 return completion.Task;
             }
         };
-        using var ctx = EditorContext(client, presentation);
+        using var ctx = EditorContext(client);
         var navigation = ctx.Services.GetRequiredService<NavigationManager>();
         var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "earlier"));
         TitleInput(page).Input("Unsaved changes before leaving");
