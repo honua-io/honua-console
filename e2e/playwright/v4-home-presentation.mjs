@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 export async function inspectV4HomePresentation(page, { name, width }, previews) {
   assert.equal(await page.locator("h1").count(), 1);
-  assert.equal(await page.locator("[data-home-awaiting-count] .console-metric-tile").count(), name.endsWith("true") ? 1 : 0);
+  assert.equal(await page.locator("[data-home-awaiting-count] .console-metric-tile").count(), 1);
   if (name.endsWith("true")) {
     assert.equal(await page.locator("h1").evaluate(element => getComputedStyle(element).fontSize), width === 390 ? "22px" : "28px");
     assert.equal(await page.locator("[data-home-awaiting-count] .console-metric-value").evaluate(element => getComputedStyle(element).fontSize), "32px");

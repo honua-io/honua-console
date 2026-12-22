@@ -89,7 +89,7 @@ try {
     await page.reload();
     await configure(page, "legacy");
     assert.equal(await theme(), "light");
-    assert.equal(await page.locator("[data-console-theme-toggle]").count(), 0);
+    assert.equal(await page.locator("[data-console-theme-toggle]").count(), 1);
     for (const name of contentPages) {
       await navigate(page, name);
       for (const mode of ["light", "dark"]) {

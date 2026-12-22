@@ -5,9 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 export async function inspectOperateSharedPresentation(page, { name, width }, previews) {
   assert.equal(await page.locator("h1").count(), 1);
   assert.equal(await page.locator("[data-timeline-row]").count(), 1);
-  assert.deepEqual(await page.locator("th").allTextContents(), name.endsWith("true")
-    ? ["Time", "Action", "Severity", "What", "Reference"]
-    : ["Time", "Kind", "Severity", "Message", "Correlation"]);
+  assert.deepEqual(await page.locator("th").allTextContents(), ["Time", "Action", "Severity", "What", "Reference"]);
   assert.ok(await page.getByRole("link", { name: "Published candidate map", exact: true }).isVisible());
   assert.ok(await page.locator("[data-proposal-approve]").isDisabled());
   if (name.endsWith("true")) {
