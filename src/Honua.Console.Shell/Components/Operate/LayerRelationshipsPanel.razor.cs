@@ -201,7 +201,7 @@ public partial class LayerRelationshipsPanel
 
     private Task AddRowAsync()
     {
-        _rows.Add(new LayerRelationshipDraftRow { EsriRelationshipId = NextEsriRelationshipId() });
+        _rows.Add(LayerRelationshipDraftRow.CreateNew(NextEsriRelationshipId()));
         return ReportCountsAsync();
     }
 

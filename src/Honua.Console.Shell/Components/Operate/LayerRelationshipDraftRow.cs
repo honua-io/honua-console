@@ -6,7 +6,7 @@ internal sealed record CatalogLayerChoice(int LayerId, string Name);
 
 internal sealed class LayerRelationshipDraftRow
 {
-    public string? Id { get; set; }
+    public string? Id { get; init; }
     public string? Name { get; set; }
     public int? RelatedLayerId { get; set; }
     public string Role { get; set; } = "origin";
@@ -35,8 +35,15 @@ internal sealed class LayerRelationshipDraftRow
         Composite = rel.Composite,
     };
 
+    public static LayerRelationshipDraftRow CreateNew(int esriRelationshipId) => new()
+    {
+        Id = NewRelationshipId(),
+        EsriRelationshipId = esriRelationshipId,
+    };
+
     public static LayerRelationshipDraftRow FromForeignKey(ConsoleLayerForeignKeySuggestion fk, int esriRelationshipId) => new()
     {
+        Id = NewRelationshipId(),
         Name = !string.IsNullOrWhiteSpace(fk.SuggestedName) ? fk.SuggestedName : BuildDefaultName(fk),
         RelatedLayerId = fk.EffectiveRelatedLayerId,
         Role = NormalizeRole(fk.SuggestedRole),
@@ -106,6 +113,9 @@ internal sealed class LayerRelationshipDraftRow
         + (row.OriginField == original.OriginField ? 0 : 1)
         + (row.DestinationField == original.DestinationField ? 0 : 1)
         + (row.EsriRelationshipId == original.EsriRelationshipId ? 0 : 1);
+
+    // The server takes the id from the caller and refuses a blank or repeated one.
+    private static string NewRelationshipId() => $"rel-{Guid.NewGuid():N}";
 
     private static string BuildDefaultName(ConsoleLayerForeignKeySuggestion fk) =>
         (fk.RelatedLayerName ?? fk.RelatedTableName ?? "related").Trim().ToLowerInvariant().Replace(' ', '_');
