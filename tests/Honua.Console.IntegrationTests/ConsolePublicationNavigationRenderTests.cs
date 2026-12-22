@@ -229,14 +229,14 @@ public sealed class ConsolePublicationNavigationRenderTests
     }
 
     [Fact]
-    public void DisabledFolderRouteDoesNotExposeV4ContextActions()
+    public void FolderRouteExposesContextActions()
     {
         using var context = Context();
         context.Services.AddSingleton(new CatalogAdminOptions());
         context.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/folders/public");
         var breadcrumb = context.Render<ConsoleBreadcrumbs>();
-        Assert.DoesNotContain("Folder home", breadcrumb.Markup);
-        Assert.DoesNotContain("Manage Folders", breadcrumb.Markup);
+        Assert.Contains("Folder home", breadcrumb.Markup);
+        Assert.Contains("Manage Folders", breadcrumb.Markup);
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public sealed class ConsolePublicationNavigationRenderTests
         var ancestors = layout.FindAll("nav[aria-label='Breadcrumb'] ol > li")
             .Select(item => item.QuerySelector("summary")?.TextContent ?? item.TextContent.Trim()).ToArray();
         Assert.Equal(["Public", "Parcels", "Bridges"], ancestors.TakeLast(3));
-        Assert.Equal("Home", ancestors[0]);
+        Assert.Equal("Services", ancestors[0]);
         Assert.Equal("/operate/services/internal%2Fparcels/settings",
             layout.Find("nav[aria-label='Breadcrumb'] a[href*='/services/']").GetAttribute("href"));
         navigation.NavigateTo("/operate/services/root-parcels/settings");
