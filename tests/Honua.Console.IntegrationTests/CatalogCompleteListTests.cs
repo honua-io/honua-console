@@ -43,6 +43,7 @@ public sealed class CatalogCompleteListTests
 
         Assert.Contains("first 2,000 of 2,300", view.Page.Find("[data-catalog-truncated]").TextContent, StringComparison.Ordinal);
         Assert.Equal("2000+", view.TypeCount("Datasets"));
+        Assert.Equal("Items found so far", view.Page.Find(".console-metric-tile dt").TextContent);
     }
 
     [Theory]
@@ -50,7 +51,7 @@ public sealed class CatalogCompleteListTests
     [InlineData("catalog?type=map&tag=absent")]
     public void AnIncompleteReadDoesNotClaimThatNothingMatches(string address)
     {
-        var items = Enumerable.Range(1, 2300).Select(id => Item(id, $"Item {id}", type: "map")).ToArray();
+        var items = Enumerable.Range(1, 2300).Select(id => Item(id, $"Item {id}") with { ItemType = "map" }).ToArray();
         using var view = new CatalogView(items, address: address);
 
         Assert.Contains("items that were read", view.Page.Find("[data-catalog-filtered-empty]").TextContent, StringComparison.Ordinal);
@@ -59,7 +60,7 @@ public sealed class CatalogCompleteListTests
     [Fact]
     public void AFailedLaterPageIsAFailedRead()
     {
-        using var view = new CatalogView(Items(450), failAfterFirstPage: true);
+        using var view = new CatalogView(new ContentServer(Items(450)) { FailingOffset = 200 });
 
         Assert.Contains("Catalog could not load", view.Page.Markup, StringComparison.Ordinal);
         Assert.Empty(view.Titles);
@@ -68,7 +69,7 @@ public sealed class CatalogCompleteListTests
     [Fact]
     public void TheTagFilterKeepsOnlyTaggedItems()
     {
-        using var view = new CatalogView([Item(1, "Roads", tags: ["transport"]), Item(2, "Parcels", tags: ["land"]), Item(3, "Bridges", tags: ["Transport", "land"])]);
+        using var view = new CatalogView([Item(1, "Roads") with { Tags = ["transport"] }, Item(2, "Parcels") with { Tags = ["land"] }, Item(3, "Bridges") with { Tags = ["Transport", "land"] }]);
 
         view.Page.Find("[data-catalog-filter='tag']").Input("transport");
 
@@ -82,7 +83,7 @@ public sealed class CatalogCompleteListTests
     [InlineData("modified-asc", "Delta,Bravo,Alpha,Charlie")]
     public void TheSortControlOrdersTheItems(string sort, string expected)
     {
-        using var view = new CatalogView([Item(2, "Bravo", day: 2), Item(4, "Delta", day: null), Item(3, "Charlie", day: 9), Item(1, "Alpha", day: 5)]);
+        using var view = new CatalogView([Item(2, "Bravo") with { UpdatedAt = MayDay(2) }, Item(4, "Delta") with { UpdatedAt = null }, Item(3, "Charlie") with { UpdatedAt = MayDay(9) }, Item(1, "Alpha") with { UpdatedAt = MayDay(5) }]);
 
         view.Page.Find("[data-catalog-filter='sort']").Change(sort);
 
@@ -92,7 +93,7 @@ public sealed class CatalogCompleteListTests
     [Fact]
     public void AnUndatedItemDoesNotShowTodaysDate()
     {
-        using var view = new CatalogView([Item(1, "Undated", day: null)]);
+        using var view = new CatalogView([Item(1, "Undated") with { UpdatedAt = null }]);
 
         Assert.Equal("—", view.Page.Find("tbody td[data-catalog-modified]").TextContent.Trim());
     }
@@ -130,7 +131,7 @@ public sealed class CatalogCompleteListTests
     [Fact]
     public void TypeCountsThatWereNotReadAreNotShownAsZero()
     {
-        using var view = new CatalogView([Item(1, "Roads"), Item(2, "Base map", type: "map")]);
+        using var view = new CatalogView([Item(1, "Roads"), Item(2, "Base map") with { ItemType = "map" }]);
         Assert.Equal("1", view.TypeCount("Maps"));
 
         view.Page.Find("[data-catalog-filter='type']").Change("dataset");
@@ -144,27 +145,34 @@ public sealed class CatalogCompleteListTests
     private static HonuaConsoleContentItem[] Items(int count) =>
         Enumerable.Range(1, count).Select(index => Item(index, $"Item {index:0000}")).ToArray();
 
-    private static HonuaConsoleContentItem Item(int id, string title, string type = "dataset", int? day = 1, string[]? tags = null) => new()
+    private static HonuaConsoleContentItem Item(int id, string title) => new()
     {
         Id = $"item-{id:0000}",
         Name = $"item-{id:0000}",
         Title = title,
-        ItemType = type,
+        ItemType = "dataset",
         Visibility = "organization",
         OwnerId = "owner-1",
         Actions = ["view"],
-        Tags = tags ?? [],
-        UpdatedAt = day is { } value ? new DateTimeOffset(2026, 5, value, 8, 0, 0, TimeSpan.Zero) : null,
+        Tags = [],
+        UpdatedAt = MayDay(1),
     };
+
+    private static DateTimeOffset MayDay(int day) => new(2026, 5, day, 8, 0, 0, TimeSpan.Zero);
 
     private sealed class CatalogView : IDisposable
     {
         private readonly BunitContext _context = new();
 
-        public CatalogView(IReadOnlyList<HonuaConsoleContentItem> items, bool failAfterFirstPage = false, string address = "catalog")
+        public CatalogView(IReadOnlyList<HonuaConsoleContentItem> items, string address = "catalog")
+            : this(new ContentServer(items), address)
+        {
+        }
+
+        public CatalogView(ContentServer server, string address = "catalog")
         {
             var baseUri = new Uri("https://honua.test");
-            var http = new HttpClient(new ContentServer(items, failAfterFirstPage)) { BaseAddress = baseUri };
+            var http = new HttpClient(server) { BaseAddress = baseUri };
             _context.JSInterop.Mode = JSRuntimeMode.Loose;
             _context.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
             _context.Services.AddSingleton<IConsoleCatalogClient>(new HonuaServerConsoleCatalogClient(
@@ -195,15 +203,17 @@ public sealed class CatalogCompleteListTests
             Task.FromResult(CatalogReadContext.Authenticated);
     }
 
-    private sealed class ContentServer(IReadOnlyList<HonuaConsoleContentItem> items, bool failAfterFirstPage) : HttpMessageHandler
+    private sealed class ContentServer(IReadOnlyList<HonuaConsoleContentItem> items) : HttpMessageHandler
     {
         private const int LargestPage = 200;
+
+        public int? FailingOffset { get; init; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var query = HttpUtility.ParseQueryString(request.RequestUri!.Query);
             var offset = int.Parse(query["cursor"] ?? "0", System.Globalization.CultureInfo.InvariantCulture);
-            if (failAfterFirstPage && offset > 0)
+            if (offset == FailingOffset)
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             }

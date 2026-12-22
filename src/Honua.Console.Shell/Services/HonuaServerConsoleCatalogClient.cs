@@ -55,6 +55,11 @@ public sealed class HonuaServerConsoleCatalogClient : IConsoleCatalogClient
             return ToSearchFailure(issue, request);
         }
 
+        return ToSearchResult(read, request, context);
+    }
+
+    private static CatalogSearchResult ToSearchResult(ContentRead read, CatalogListRequest request, CatalogReadContext context)
+    {
         var summaries = read.Items
             .Where(item => ConsoleContentMapper.IsVisibleToContext(item, context))
             .Select(ConsoleContentMapper.ToSummary)
@@ -82,7 +87,7 @@ public sealed class HonuaServerConsoleCatalogClient : IConsoleCatalogClient
                 .ConfigureAwait(false);
             if (result.Data is null)
             {
-                return new ContentRead([], 0, false, result.Issue ?? MissingContentBinding);
+                return new ContentRead { Issue = result.Issue ?? MissingContentBinding };
             }
 
             foreach (var item in result.Data.Items ?? [])
@@ -98,14 +103,21 @@ public sealed class HonuaServerConsoleCatalogClient : IConsoleCatalogClient
             }
         }
 
-        return new ContentRead([.. items.Values], total, !string.IsNullOrEmpty(cursor), null);
+        return new ContentRead { Items = [.. items.Values], Total = total, NextCursor = cursor };
     }
 
-    private sealed record ContentRead(
-        IReadOnlyList<HonuaConsoleContentItem> Items,
-        int Total,
-        bool HasMore,
-        HonuaAdminEndpointIssue? Issue);
+    private sealed record ContentRead
+    {
+        public IReadOnlyList<HonuaConsoleContentItem> Items { get; init; } = [];
+
+        public int Total { get; init; }
+
+        public string? NextCursor { get; init; }
+
+        public bool HasMore => !string.IsNullOrEmpty(NextCursor);
+
+        public HonuaAdminEndpointIssue? Issue { get; init; }
+    }
 
     public async Task<CatalogItemReadResult> GetCatalogItemAsync(
         string idOrSlug,

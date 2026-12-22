@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 
 namespace Honua.Console.Shell.Tests;
@@ -39,10 +40,15 @@ public sealed class RbacAccessEnvironmentTests
         Assert.Empty(result.CapabilityStates);
     }
 
-    [Theory]
-    [InlineData("\"next\"", true)]
-    [InlineData("null", false)]
-    public async Task RoleAuditSaysWhenTheServerHasMore(string nextCursor, bool hasMore)
+    [Fact]
+    public async Task RoleAuditSaysWhenTheServerHasMore() =>
+        Assert.True((await ReadRoleAuditEndingWith("\"next\"")).HasMoreEntries);
+
+    [Fact]
+    public async Task ACompleteRoleAuditHasNoMoreEntries() =>
+        Assert.False((await ReadRoleAuditEndingWith("null")).HasMoreEntries);
+
+    private static async Task<RbacAuditLoad> ReadRoleAuditEndingWith(string nextCursor)
     {
         var payload = $$$"""{"success":true,"data":{"entries":[],"nextCursor":{{{nextCursor}}}}}""";
         using var http = new HttpClient(new ResponseHandler(payload));
@@ -51,7 +57,7 @@ public sealed class RbacAccessEnvironmentTests
         var result = await new HonuaServerRbacAccessDataSource(client).LoadAuditAsync("env-west");
 
         Assert.Empty(result.CapabilityStates);
-        Assert.Equal(hasMore, result.HasMoreEntries);
+        return result;
     }
 
     [Fact]

@@ -44,7 +44,7 @@ public sealed class StudioReportEditorState
 
     // Republishing keeps the stored access settings; only a policy update changes them.
     public bool HasPendingAccessChange =>
-        IsPublished && StoredAccess is { } stored && stored != new StudioReportAccess(Visibility, Embeddable);
+        IsPublished && StoredAccess is { } stored && stored != new StudioReportAccess { Visibility = Visibility, Embeddable = Embeddable };
 
     internal JsonObject? StoredMembers { get; set; }
 
@@ -59,11 +59,16 @@ public sealed class StudioReportEditorState
         ETag = publication.Etag;
         Visibility = publication.Visibility;
         Embeddable = publication.Embeddable;
-        StoredAccess = new StudioReportAccess(publication.Visibility, publication.Embeddable);
+        StoredAccess = new StudioReportAccess { Visibility = publication.Visibility, Embeddable = publication.Embeddable };
     }
 }
 
-public sealed record StudioReportAccess(string Visibility, bool Embeddable);
+public sealed record StudioReportAccess
+{
+    public required string Visibility { get; init; }
+
+    public bool Embeddable { get; init; }
+}
 
 public sealed class StudioReportBindingEditor
 {
@@ -206,20 +211,21 @@ public static class StudioReportPublishEvaluator
             unmet.Add("Give every data binding an alias and a content reference.");
         }
 
-        foreach (var panel in state.Panels)
-        {
-            if (string.IsNullOrWhiteSpace(panel.BindingAlias) || !aliases.Contains(panel.BindingAlias))
-            {
-                unmet.Add($"Bind panel \"{PanelLabel(panel)}\" to a declared data binding.");
-            }
+        unmet.AddRange(state.Panels.SelectMany(panel => UnmetFor(panel, aliases)));
+        return new StudioReportPublishReadiness(unmet.Count == 0, unmet);
+    }
 
-            if (panel.IsChart && !StudioReportChartSpec.DeclaresVegaLiteSchema(panel.VegaLiteSpec))
-            {
-                unmet.Add($"Chart panel \"{PanelLabel(panel)}\" must declare a Vega-Lite spec.");
-            }
+    private static IEnumerable<string> UnmetFor(StudioReportPanelEditor panel, IReadOnlySet<string> aliases)
+    {
+        if (string.IsNullOrWhiteSpace(panel.BindingAlias) || !aliases.Contains(panel.BindingAlias))
+        {
+            yield return $"Bind panel \"{PanelLabel(panel)}\" to a declared data binding.";
         }
 
-        return new StudioReportPublishReadiness(unmet.Count == 0, unmet);
+        if (panel.IsChart && !StudioReportChartSpec.DeclaresVegaLiteSchema(panel.VegaLiteSpec))
+        {
+            yield return $"Chart panel \"{PanelLabel(panel)}\" must declare a Vega-Lite spec.";
+        }
     }
 
     private static string PanelLabel(StudioReportPanelEditor panel) =>

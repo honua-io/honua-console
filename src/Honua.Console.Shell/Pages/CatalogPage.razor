@@ -81,7 +81,7 @@
         @if (_result is null || _result.Succeeded)
         {
             <div class="console-summary" role="status">
-                <ConsoleMetricTile Label="Items found" Value="@(_result is { Succeeded: true } ? _result.Items.Count : (long?)null)" />
+                <ConsoleMetricTile Label="@(_result is { HasMoreItems: true } ? "Items found so far" : "Items found")" Value="@(_result is { Succeeded: true } ? _result.Items.Count : (long?)null)" />
             </div>
 
             <nav class="console-type-strip" aria-label="Catalog content types">

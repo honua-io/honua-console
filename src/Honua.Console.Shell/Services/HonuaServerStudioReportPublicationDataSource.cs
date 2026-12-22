@@ -168,7 +168,7 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
     }
 
     // The server drops every one of these that a republish leaves out. ContentVersionId is left out on
-    // purpose: it names the stored content the document was published from, which an edit no longer matches.
+    // purpose: it names the stored content behind the loaded version, which an edited document differs from.
     private static HonuaRepublishContentRequest StartFromStoredVersion(StudioReportEditorState state) => new()
     {
         ExpectedEtag = NullIfBlank(state.ETag),

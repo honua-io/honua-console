@@ -4,7 +4,7 @@
 @using Honua.Console.Shell.Components.Studio
 
 <UnsavedChangesGuard IsDirty="HasUnsavedChanges" Message="You have unsaved report changes. Leave this page and discard them?" />
-<DiscardChangesPrompt @ref="_discardPrompt" IsDirty="HasUnsavedChanges" Subject="report" />
+<DiscardChangesPrompt @key="_viewGeneration" @ref="_discardPrompt" IsDirty="HasUnsavedChanges" Subject="report" />
 
 <section class="console-page studio-report-builder">
     <ConsoleAgentContext Context="@AgentContext" />

@@ -7,7 +7,7 @@ namespace Honua.Console.Contracts;
 
 public sealed record HonuaContentPublicationClientOptions(Uri BaseUri, string? ApiKey = null);
 
-public interface IHonuaContentPublicationClient
+public partial interface IHonuaContentPublicationClient
 {
     Uri BaseUri { get; }
 
@@ -25,12 +25,6 @@ public interface IHonuaContentPublicationClient
     Task<HonuaAdminEndpointResult<HonuaContentPublicationVersion>> GetVersionAsync(
         string publicationId,
         string versionSelector,
-        CancellationToken cancellationToken = default);
-
-    // The management reads leave the document out; only the published route returns it.
-    Task<HonuaAdminEndpointResult<HonuaPublishedContent>> GetPublishedContentAsync(
-        string routeSlug,
-        string versionId,
         CancellationToken cancellationToken = default);
 
     Task<HonuaAdminEndpointResult<HonuaContentPublicationDetail>> PublishAsync(
@@ -57,10 +51,9 @@ public interface IHonuaContentPublicationClient
 
 }
 
-public sealed class HonuaContentPublicationHttpClient : IHonuaContentPublicationClient, IDisposable
+public sealed partial class HonuaContentPublicationHttpClient : IHonuaContentPublicationClient, IDisposable
 {
     private const string Base = "/api/v1/console/publications";
-    private const string PublishedBase = "/api/v1/published";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -141,21 +134,6 @@ public sealed class HonuaContentPublicationHttpClient : IHonuaContentPublication
         return SendAsync<HonuaContentPublicationVersion>(
             () => new HttpRequestMessage(HttpMethod.Get, $"{Base}/{Uri.EscapeDataString(publicationId)}/versions/{Uri.EscapeDataString(versionSelector)}"),
             "GET /api/v1/console/publications/{publicationId}/versions/{versionSelector}",
-            cancellationToken);
-    }
-
-    public Task<HonuaAdminEndpointResult<HonuaPublishedContent>> GetPublishedContentAsync(
-        string routeSlug,
-        string versionId,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(routeSlug);
-        ArgumentException.ThrowIfNullOrWhiteSpace(versionId);
-
-        var route = string.Join('/', routeSlug.Split('/').Select(Uri.EscapeDataString));
-        return SendAsync<HonuaPublishedContent>(
-            () => new HttpRequestMessage(HttpMethod.Get, $"{PublishedBase}/{route}?version={Uri.EscapeDataString(versionId)}"),
-            "GET /api/v1/published/{routeSlug}",
             cancellationToken);
     }
 
@@ -354,7 +332,7 @@ public sealed record HonuaContentPublicationPolicy
     public HonuaContentServicePolicy Service { get; init; } = new();
 }
 
-public sealed record HonuaContentPublicationVersion
+public sealed partial record HonuaContentPublicationVersion
 {
     [JsonPropertyName("publicationId")]
     public string PublicationId { get; init; } = string.Empty;
@@ -388,12 +366,6 @@ public sealed record HonuaContentPublicationVersion
 
     [JsonPropertyName("contentVersionId")]
     public string? ContentVersionId { get; init; }
-
-    [JsonPropertyName("sourceMetadataRevision")]
-    public long? SourceMetadataRevision { get; init; }
-
-    [JsonPropertyName("sourceMetadataEtag")]
-    public string? SourceMetadataEtag { get; init; }
 
     [JsonPropertyName("defaultViewBbox")]
     public HonuaContentPublicationBbox? DefaultViewBbox { get; init; }
@@ -471,18 +443,6 @@ public sealed record HonuaContentPublicationDetail
     public HonuaContentPublicationVersion[] Versions { get; init; } = [];
 }
 
-public sealed record HonuaPublishedContent
-{
-    [JsonPropertyName("publicationId")]
-    public string PublicationId { get; init; } = string.Empty;
-
-    [JsonPropertyName("versionId")]
-    public string VersionId { get; init; } = string.Empty;
-
-    [JsonPropertyName("contentPayload")]
-    public string? ContentPayload { get; init; }
-}
-
 public sealed record HonuaContentPublicationListPage
 {
     [JsonRequired]
@@ -535,7 +495,7 @@ public sealed record HonuaPublishContentRequest
     public HonuaContentPublicationProvenanceRef[]? Provenance { get; init; }
 }
 
-public sealed record HonuaRepublishContentRequest
+public sealed partial record HonuaRepublishContentRequest
 {
     [JsonPropertyName("title")]
     public string? Title { get; init; }
@@ -554,12 +514,6 @@ public sealed record HonuaRepublishContentRequest
 
     [JsonPropertyName("contentVersionId")]
     public string? ContentVersionId { get; init; }
-
-    [JsonPropertyName("sourceMetadataRevision")]
-    public long? SourceMetadataRevision { get; init; }
-
-    [JsonPropertyName("sourceMetadataEtag")]
-    public string? SourceMetadataEtag { get; init; }
 
     [JsonPropertyName("defaultViewBbox")]
     public HonuaContentPublicationBbox? DefaultViewBbox { get; init; }

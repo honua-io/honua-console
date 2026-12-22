@@ -116,6 +116,24 @@ public sealed class StudioReportNavigationTests
     }
 
     [Fact]
+    public async Task ADiscardQuestionDoesNotOutliveItsReport()
+    {
+        using var view = new ReportView();
+        await view.Complete("a");
+        view.Button("New report").Click();
+        view.Page.Find(".studio-report-name").Input("Local draft");
+        view.Button("New report").Click();
+        Assert.Single(view.Page.FindAll("[data-console-confirm]"));
+
+        view.ConfirmNavigation();
+        await view.Navigate("b");
+        await view.Complete("b");
+
+        view.AssertPublication("b");
+        Assert.Empty(view.Page.FindAll("[data-console-confirm]"));
+    }
+
+    [Fact]
     public async Task SameQueryDoesNotDuplicatePendingRead()
     {
         using var view = new ReportView();
@@ -173,6 +191,8 @@ public sealed class StudioReportNavigationTests
             NavigateCore("a", null);
             Page = _context.Render<StudioReportBuilderPage>();
         }
+
+        public void ConfirmNavigation() => _context.JSInterop.Setup<bool>("confirm", _ => true).SetResult(true);
 
         public Task Navigate(string? id, string? marker = null) =>
             Page.InvokeAsync(() => NavigateCore(id, marker));

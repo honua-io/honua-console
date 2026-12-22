@@ -373,10 +373,15 @@ public sealed class HonuaServerTemporalCapabilityClientTests
         Assert.Equal((ServiceId, 0, 101L, (int?)null), fake.LastTimelineCall);
     }
 
-    [Theory]
-    [InlineData("next", true)]
-    [InlineData(null, false)]
-    public async Task GetFeatureTimeline_SaysWhenTheServerHasMore(string? nextCursor, bool hasMore)
+    [Fact]
+    public async Task GetFeatureTimeline_SaysWhenTheServerHasMore() =>
+        Assert.True((await ReadTimelineEndingWith("next")).HasMoreRevisions);
+
+    [Fact]
+    public async Task GetFeatureTimeline_ACompleteTimelineHasNoMoreRevisions() =>
+        Assert.False((await ReadTimelineEndingWith(null)).HasMoreRevisions);
+
+    private static async Task<TemporalFeatureTimeline> ReadTimelineEndingWith(string? nextCursor)
     {
         var fake = new FakeTemporalClient
         {
@@ -385,9 +390,7 @@ public sealed class HonuaServerTemporalCapabilityClientTests
                 new HonuaTemporalTimelineResponse { NextCursor = nextCursor })
         };
 
-        var timeline = await CreateClient(fake).GetFeatureTimelineAsync(SourceId, "101");
-
-        Assert.Equal(hasMore, timeline.HasMoreRevisions);
+        return await CreateClient(fake).GetFeatureTimelineAsync(SourceId, "101");
     }
 
     [Fact]
