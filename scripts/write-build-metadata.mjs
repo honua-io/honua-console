@@ -29,11 +29,12 @@ function readGit(args) {
   }
 }
 
-function collectAssetHashes(dir, baseDir = dir, hashes = {}) {
+function collectAssetHashes(dir, baseDir = dir) {
+  const hashes = {};
   for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const fullPath = resolve(dir, entry.name);
     if (entry.isDirectory()) {
-      collectAssetHashes(fullPath, baseDir, hashes);
+      Object.assign(hashes, collectAssetHashes(fullPath, baseDir));
       continue;
     }
     if (!entry.isFile()) continue;
