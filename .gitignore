@@ -8,7 +8,7 @@ TestResults/
 .env
 .env.local
 
-# Smoke evidence output (committed samples live under smoke/parity/sample-evidence/).
+# Smoke evidence output.
 smoke-evidence/
 .claude/
 

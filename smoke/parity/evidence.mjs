@@ -125,8 +125,6 @@ export function formatTextSummary(report) {
 
 /**
  * Resolve the default output path used by `npm run smoke:parity`.
- * Committed sample output lives under `smoke/parity/sample-evidence/` so
- * reviewers can read the format without running the command.
  */
 export function defaultEvidencePath(repoRoot) {
   return resolve(repoRoot, "smoke-evidence/console-parity.json");
