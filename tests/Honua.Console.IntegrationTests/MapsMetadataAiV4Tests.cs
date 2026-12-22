@@ -22,25 +22,17 @@ public sealed class MapsMetadataAiV4Tests
         var expectedActions = MapViewerPage.ResolveViewerActions(package.Map!.Summary, isAuthenticated: true)
             .Select(action => action.Label).ToArray();
         Assert.NotEmpty(expectedActions);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Equal(new[] { "Honua Streets", "Public link" }, page.FindAll(".console-chip-row span").Select(node => node.TextContent).Take(2));
         Assert.NotEmpty(page.FindAll(".console-map-panel li"));
+        Assert.Equal(expectedActions, page.FindAll(".console-page-heading-actions a.console-button-link").Select(node => node.TextContent));
+        Assert.Equal("Layers", page.Find("section.console-panel.console-map-panel h2").TextContent);
+        Assert.Equal("region", page.Find(".console-map-surface").GetAttribute("role"));
+        Assert.Empty(page.FindAll(".console-kicker"));
+        Assert.Empty(page.FindAll("aside"));
         if (enabled)
         {
-            Assert.Equal(expectedActions, page.FindAll(".console-page-heading-actions a.console-button-link").Select(node => node.TextContent));
-            Assert.Equal("Layers", page.Find("section.console-panel.console-map-panel h2").TextContent);
-            Assert.Equal("region", page.Find(".console-map-surface").GetAttribute("role"));
-            Assert.Empty(page.FindAll(".console-kicker"));
-            Assert.Empty(page.FindAll("aside"));
             CatalogAdminPreview.CaptureV4("map-viewer-v4", page.Markup);
-        }
-        else
-        {
-            Assert.Equal(expectedActions, page.FindAll(".console-detail-actions a.console-button-link").Select(node => node.TextContent));
-            Assert.Equal("Map viewer", page.Find(".console-detail-heading .console-kicker").TextContent);
-            Assert.Equal("Layers", page.Find("section.console-panel.console-map-panel h2").TextContent);
-            Assert.Null(page.Find(".console-map-surface").GetAttribute("role"));
-            Assert.Equal("console-page console-viewer-page", page.Find("section").GetAttribute("class"));
         }
     }
 
@@ -70,8 +62,8 @@ public sealed class MapsMetadataAiV4Tests
         var page = context.Render<MapDraftPage>();
 
         page.WaitForAssertion(() => Assert.Contains("Unsaved draft", page.Find(".console-map-canvas").TextContent));
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(enabled ? 0 : 1, page.FindAll(".console-kicker").Count);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Empty(page.FindAll(".console-kicker"));
         Assert.Equal("Layers", page.Find("section.console-panel.console-map-panel h2").TextContent);
         Assert.NotEmpty(page.FindAll(".console-map-panel li"));
         if (enabled)
@@ -90,7 +82,7 @@ public sealed class MapsMetadataAiV4Tests
         var page = context.Render<MetadataPreviewPage>(p => p.Add(x => x.DatasetId, "flood"));
 
         Assert.Equal("Dataset metadata", page.Find("h1").TextContent);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Single(page.FindAll("a[href='/catalogs']"));
         Assert.NotEmpty(page.FindAll(".metadata-preview-nav a"));
         Assert.NotEmpty(page.FindAll("[data-override='frequency']"));

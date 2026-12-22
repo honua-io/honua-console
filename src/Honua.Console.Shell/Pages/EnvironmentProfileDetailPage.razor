@@ -15,32 +15,16 @@
 }
 else
 {
-    <section class="console-page @(V4Enabled ? "console-environments-v4" : null)">
-        @if (V4Enabled)
-        {
-            <link rel="stylesheet" href="_content/Honua.Console.Shell/css/environments-v4.css" />
-            <ConsolePageHeading Title="@_profile.DisplayName">
-                <ChildContent>
-                    <p>Diagnostics for the @_profile.EnvironmentKind environment at <span class="console-environment-server">@_profile.ServerBaseUri</span></p>
-                </ChildContent>
-                <Actions>
-                    <EnvironmentTrustBadge State="_state" />
-                </Actions>
-            </ConsolePageHeading>
-        }
-        else
-        {
-            <div class="console-detail-heading">
-                <div class="console-page-heading">
-                    <p class="console-kicker">@_profile.EnvironmentKind · environment diagnostics</p>
-                    <h1>@_profile.DisplayName</h1>
-                    <p>@_profile.ServerBaseUri</p>
-                </div>
-                <div class="console-detail-actions">
-                    <EnvironmentTrustBadge State="_state" />
-                </div>
-            </div>
-        }
+    <section class="console-page console-environments-v4">
+        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/environments-v4.css" />
+        <ConsolePageHeading Title="@_profile.DisplayName">
+            <ChildContent>
+                <p>Diagnostics for the @_profile.EnvironmentKind environment at <span class="console-environment-server">@_profile.ServerBaseUri</span></p>
+            </ChildContent>
+            <Actions>
+                <EnvironmentTrustBadge State="_state" />
+            </Actions>
+        </ConsolePageHeading>
 
         @if (_state?.TrustBlocked == true)
         {
@@ -104,8 +88,6 @@ else
 }
 
 @code {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     [Parameter]
     public string ProfileId { get; set; } = string.Empty;
 

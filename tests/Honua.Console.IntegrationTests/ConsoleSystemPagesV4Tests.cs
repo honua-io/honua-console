@@ -46,7 +46,7 @@ public sealed class ConsoleSystemPagesV4Tests
             builder.CloseComponent();
         });
         Assert.Equal(title, page.Find("h1").TextContent);
-        Assert.Equal(enabled && name != "signin" ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
+        Assert.Equal(name != "signin" ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
         switch (name)
         {
             case "environments":

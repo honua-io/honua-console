@@ -14,7 +14,7 @@ await runV4PagePresentation({
   prepareMarkup: markup => markup,
   inspect: async (page, name) => {
     if (name.includes("signin")) assert.equal(await page.locator(".console-signin-card h1").count(), 1);
-    else assert.equal(await page.locator(".console-page-heading-v4").count(), name.endsWith("-v4") ? 1 : 0);
+    else assert.equal(await page.locator(".console-page-heading-v4").count(), 1);
     if (name.includes("environment-new")) {
       assert.ok(await page.getByRole("button", { name: "Connect and continue" }).isDisabled());
       assert.ok(await page.getByRole("alert").isVisible());

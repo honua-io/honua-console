@@ -55,13 +55,10 @@ public sealed class ShareHomeRenderTests
         Assert.Contains("href=\"/share/public/items/svc-parcels\"", page.Markup, StringComparison.Ordinal);
         // Visibility column is unambiguous for the public open-data items.
         Assert.Contains("data-share-visibility", page.Markup, StringComparison.Ordinal);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-metric-value").Count);
-        if (enabled)
-        {
-            Assert.Equal("2", page.Find(".console-metric-value").TextContent.Trim());
-            Assert.Equal(2, page.FindAll(".console-share-summary-details > div").Count);
-        }
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Single(page.FindAll(".console-metric-value"));
+        Assert.Equal("2", page.Find(".console-metric-value").TextContent.Trim());
+        Assert.Equal(2, page.FindAll(".console-share-summary-details > div").Count);
         Assert.Equal(["/api/v1/open-data/datasets"], paths.Distinct().ToArray());
         CatalogAdminPreview.Capture($"share-home-{(enabled ? "v4" : "legacy")}",
             $"<div class=\"console-shell\" {(enabled ? "data-console-v4=\"true\"" : string.Empty)}>{page.Markup}</div>");

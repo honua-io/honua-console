@@ -99,7 +99,7 @@ public sealed class EnvironmentsV4Tests
         Assert.Contains(BlockedMessage, page.Find("[role='alert']").TextContent);
         Assert.Equal(["Environment access blocked", "Transports", "Trust state", "Session"], page.FindAll("h2").Select(heading => heading.TextContent));
         Assert.Contains("/settings/prod", page.Markup);
-        Assert.Equal("Trust blocked", page.Find(presentation == ConsolePresentationMode.V4 ? ".console-page-heading-actions .console-status" : ".console-detail-actions .console-status").TextContent);
+        Assert.Equal("Trust blocked", page.Find(".console-page-heading-actions .console-status").TextContent);
         Assert.Single(page.FindAll("a[href$='/environments']"));
         AssertPresentation(page, presentation);
         if (presentation == ConsolePresentationMode.V4)
@@ -124,10 +124,10 @@ public sealed class EnvironmentsV4Tests
     private static void AssertPresentation<TPage>(IRenderedComponent<TPage> page, ConsolePresentationMode presentation)
         where TPage : Microsoft.AspNetCore.Components.IComponent
     {
-        var enabled = presentation == ConsolePresentationMode.V4;
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-page-heading-v4").Count);
-        Assert.Equal(enabled ? 0 : 1, page.FindAll(".console-page-heading:not(.console-page-heading-v4)").Count);
-        Assert.Equal(enabled ? 1 : 0, page.FindAll(".console-environments-v4 > link[rel='stylesheet'][href$='css/environments-v4.css']").Count);
+        _ = presentation;
+        Assert.Single(page.FindAll(".console-page-heading-v4"));
+        Assert.Empty(page.FindAll(".console-page-heading:not(.console-page-heading-v4)"));
+        Assert.Single(page.FindAll(".console-environments-v4 > link[rel='stylesheet'][href$='css/environments-v4.css']"));
     }
 
     private static InMemoryConsoleEnvironmentProfileStore Store() => new(

@@ -42,10 +42,10 @@ public sealed class ConsolePublicationSearchV4Tests
     [Fact]
     public void SearchAcceptsTheTrimmedLengthBoundaryWithoutChangingTheLiteralQuery()
     {
-        var source = new PublicationNavigationSource();
+        var source = HoldingSecondPage(new PublicationNavigationSource());
         using var context = PublicationLayoutContext(source);
         var tree = context.Render<ConsolePublicationNavigation>();
-        tree.WaitForAssertion(() => Assert.Equal(1, source.ServiceReads));
+        tree.WaitForAssertion(() => Assert.Equal(101, tree.FindAll("[role='treeitem']").Count));
         var query = string.Concat(Enumerable.Repeat("é.*[", 50));
         tree.Find("input").Input(" " + query + " ");
         tree.WaitForAssertion(() => Assert.Equal(query, source.LastQuery.NameQuery));

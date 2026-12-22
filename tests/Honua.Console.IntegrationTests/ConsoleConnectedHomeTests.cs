@@ -51,7 +51,7 @@ public sealed class ConsoleConnectedHomeTests
             Assert.Contains("Couldn't read the approval queue from", home.Find("[data-home-inbox-error-title]").TextContent);
             Assert.False(home.Find("[data-home-inbox-retry]").HasAttribute("disabled"));
             Assert.Empty(home.FindAll("[data-home-awaiting-count], [data-home-total-count]"));
-            Assert.Equal(enabled ? 1 : 0, home.FindAll(".console-page-heading-copy").Count);
+            Assert.Single(home.FindAll(".console-page-heading-copy"));
         });
     }
 

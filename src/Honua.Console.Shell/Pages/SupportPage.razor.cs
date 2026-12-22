@@ -7,8 +7,6 @@ namespace Honua.Console.Shell.Pages;
 
 public partial class SupportPage
 {
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private const string SupportDescription = "Open a support ticket without copying log dumps. The Console auto-attaches who you are, the connected " +
         "environment, the running Console build, your current route, and the server's recent errors so support gets " +
         "context, not a paste of logs. You can review and edit everything before you submit.";

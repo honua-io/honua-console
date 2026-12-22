@@ -129,11 +129,11 @@ await runV4PagePresentation({
   title: "Console setup and missing-route presentation",
   stylesheet: "v4-shell.css",
   prepareMarkup: markup => markup,
-  heading: name => name.includes("setup") ? "Start Honua with your local agent" : name.endsWith("-v4") ? "Page not found" : "Page Not Found",
+  heading: name => name.includes("setup") ? "Start Honua with your local agent" : "Page not found",
   scope: "main",
   controls: "main :is(a[href], button):visible",
   inspect: async (page, name) => {
-    assert.equal(await page.locator(".console-page-heading-v4").count(), name.endsWith("-v4") ? 1 : 0);
+    assert.equal(await page.locator(".console-page-heading-v4").count(), 1);
     if (name.includes("setup")) {
       assert.equal(await page.getByRole("button", { name: "Copy request for my local agent" }).count(), 1);
       assert.equal(await page.locator("a[href='/environments/new']").count(), 1);

@@ -49,12 +49,6 @@ public sealed partial class ApprovalInboxPageRenderTests
         var page = ctx.Render<ApprovalInboxPage>();
 
         page.WaitForAssertion(() => page.Find("[data-proposal-approve]"));
-        if (presentation == ConsolePresentationMode.Legacy)
-        {
-            Assert.Empty(page.FindAll(LinkedIntro));
-            return;
-        }
-
         Assert.Equal("Claude Desktop is asking you to approve a change", page.Find($"{LinkedIntro} h2").TextContent);
         Assert.Contains("checks approval permissions", page.Find(LinkedIntro).TextContent, StringComparison.Ordinal);
         Assert.Equal("kai@example.org", page.Find("[data-proposal-requested-by]").TextContent);

@@ -17,7 +17,7 @@
                 @for (var index = 0; index < folders.Count; index++)
                 {
                     var folder = folders[index];
-                    <ConsoleSearchResultRow @key="folder.Key" Key="@folder.Key" Href="@(folder.Href!)" Icon="folder" Label="@View.Label(folder)"
+                    <ConsoleSearchResultRow @key="folder.Key" Key="@folder.Key" Href="@(folder.Href!)" Icon="folder" Label="@ConsolePublicationTreeContext.Label(folder)"
                                             Path="@FolderPath(folder)" Position="index + 1" SetSize="folders.Count" />
                 }
             </ul>
@@ -107,7 +107,7 @@
 
 
     private string FolderPath(ConsolePublicationNode folder) =>
-        folder.PublicName is { } name && name != View.Label(folder) ? $"Folder · {name}" : "Folder";
+        folder.PublicName is { } name && name != ConsolePublicationTreeContext.Label(folder) ? $"Folder · {name}" : "Folder";
 
     private string ServicePath(ConsolePublicationNode service)
     {

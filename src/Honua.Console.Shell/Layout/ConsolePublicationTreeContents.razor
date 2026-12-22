@@ -21,7 +21,7 @@ else
         }
     </div>
 }
-<p class="@(View.V4Enabled ? "console-tree-coverage console-visually-hidden" : "console-tree-coverage")" role="status">
+<p class="console-tree-coverage console-visually-hidden" role="status">
     @if (Searching)
     {
         <text>Searching Folders, services and layers in the active scope. Open a result to show it in the tree.</text>
@@ -34,5 +34,5 @@ else
 
 @code {
     [CascadingParameter] public ConsolePublicationTreeContext View { get; set; } = default!;
-    private bool Searching => View.V4Enabled && !string.IsNullOrWhiteSpace(View.Tree.Filter);
+    private bool Searching => !string.IsNullOrWhiteSpace(View.Tree.Filter);
 }

@@ -9,7 +9,7 @@
 @inject IServiceProvider Services
 
 <CatalogAvailabilityGate>
-@if (V4Enabled && !OperatorView)
+@if (!OperatorView)
 {
     @if (!HasPendingOrErrorState)
     {
@@ -36,20 +36,9 @@
 else
 {
 <section class="console-page share-home">
-    @if (V4Enabled)
-    {
-        <ConsolePageHeading Title="Share">
-            <p>Public links, embeds, open-data pages, and downloads.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading">
-            <p class="console-kicker">Share workflow</p>
-            <h1>Share</h1>
-            <p>Everything this server publishes to the outside world — public links, embeds, open-data pages, and exports.</p>
-        </div>
-    }
+    <ConsolePageHeading Title="Share">
+        <p>Public links, embeds, open-data pages, and downloads.</p>
+    </ConsolePageHeading>
 
     @if (_hasMoreItems)
     {
@@ -66,40 +55,17 @@ else
     }
     else
     {
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Public sharing" HeadingId="share-summary-heading" Class="console-share-summary console-summary">
-                <div data-share-kpis>
-                    <div data-share-kpi="shared-items">
-                        <ConsoleMetricTile Label="Shared items" Value="@_items.Count">Published as open data</ConsoleMetricTile>
-                    </div>
-                    <dl class="console-share-summary-details console-summary-details">
-                        <div data-share-kpi="open-data-pages"><dt>Open-data pages</dt><dd>@_openDataCount</dd></div>
-                        <div data-share-kpi="formats"><dt>Download formats</dt><dd>@_formatCount</dd></div>
-                    </dl>
+        <ConsolePanel Title="Public sharing" HeadingId="share-summary-heading" Class="console-share-summary console-summary">
+            <div data-share-kpis>
+                <div data-share-kpi="shared-items">
+                    <ConsoleMetricTile Label="Shared items" Value="@_items.Count">Published as open data</ConsoleMetricTile>
                 </div>
-            </ConsolePanel>
-        }
-        else
-        {
-            <div class="console-kpi-strip" data-share-kpis>
-                <div class="console-kpi" data-share-kpi="shared-items">
-                    <span class="console-kpi-label">Shared items</span>
-                    <span class="console-kpi-value">@_items.Count</span>
-                    <span class="console-kpi-sub">open-data published</span>
-                </div>
-                <div class="console-kpi" data-share-kpi="open-data-pages">
-                    <span class="console-kpi-label">Open-data pages</span>
-                    <span class="console-kpi-value">@_openDataCount</span>
-                    <span class="console-kpi-sub">public landing</span>
-                </div>
-                <div class="console-kpi" data-share-kpi="formats">
-                    <span class="console-kpi-label">Download formats</span>
-                    <span class="console-kpi-value">@_formatCount</span>
-                    <span class="console-kpi-sub">across all items</span>
-                </div>
+                <dl class="console-share-summary-details console-summary-details">
+                    <div data-share-kpi="open-data-pages"><dt>Open-data pages</dt><dd>@_openDataCount</dd></div>
+                    <div data-share-kpi="formats"><dt>Download formats</dt><dd>@_formatCount</dd></div>
+                </dl>
             </div>
-        }
+        </ConsolePanel>
 
         <div class="console-toolbar console-toolbar-spread" data-share-toolbar>
             <span class="console-muted">@_items.Count shared items</span>
@@ -162,7 +128,6 @@ else
 
     [Parameter] public bool OperatorView { get; set; }
 
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private bool HasPendingOrErrorState => _missingBinding || _items is null || _failureMessage is not null;
 
     private RenderFragment RenderCatalogState(int headingLevel) => @<text>

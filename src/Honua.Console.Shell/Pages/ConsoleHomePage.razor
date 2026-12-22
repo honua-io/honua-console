@@ -16,33 +16,13 @@
     }
     else if (_profile is { } profile)
     {
-        @if (V4Enabled)
-        {
-            <ConsolePageHeading Title="Welcome">
-                @EnvironmentDescription(profile)
-            </ConsolePageHeading>
-        }
-        else
-        {
-            <div class="console-page-heading">
-                <h1>Welcome</h1>
-                @EnvironmentDescription(profile)
-            </div>
-        }
+        <ConsolePageHeading Title="Welcome">
+            @EnvironmentDescription(profile)
+        </ConsolePageHeading>
         @Operations
-        @if (V4Enabled)
-        {
-            <ConsolePanel Title="Administration" HeadingId="home-admin-heading" Class="console-home-administration">
-                @Administration
-            </ConsolePanel>
-        }
-        else
-        {
-            <section class="console-panel console-home-administration" aria-labelledby="home-admin-heading">
-                <h2 id="home-admin-heading">Administration</h2>
-                @Administration
-            </section>
-        }
+        <ConsolePanel Title="Administration" HeadingId="home-admin-heading" Class="console-home-administration">
+            @Administration
+        </ConsolePanel>
         <details class="console-home-setup"><summary>Set up another deployment</summary><ConsoleHomeSetup /></details>
     }
     else
@@ -90,7 +70,6 @@
     private bool _loaded;
     private bool _disposed;
 
-    private bool V4Enabled => Services.GetService<ConsoleV4Options>()?.Enabled == true;
     private bool ConversationEnabled => Services.GetService<ConsoleConversationOptions>()?.Enabled ?? true;
 
     private static RenderFragment EnvironmentDescription(ConsoleEnvironmentProfile profile) => @<text>
@@ -104,7 +83,7 @@
     </text>;
 
     private RenderFragment Operations => @<div class="console-home-workload" @key="_displayGeneration">
-        @if (V4Enabled && _profile is not null)
+        @if (_profile is not null)
         {
             <ConsoleHomeInventory LoadBudget="LoadBudget" />
         }

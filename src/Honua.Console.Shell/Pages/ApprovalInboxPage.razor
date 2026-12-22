@@ -14,32 +14,17 @@
    the queue, with manual refresh available when streaming is unavailable. Unsupported,
    forbidden, and unavailable reads render the shared status surface. *@
 
-<section class="console-page console-operate-page approval-inbox-page @(V4Enabled ? "approval-inbox-v4" : null)">
-    @if (V4Enabled)
-    {
-        <ConsoleAgentContext Context="@AgentContext" />
-        <link rel="stylesheet" href="_content/Honua.Console.Shell/css/approval-inbox-v4.css" />
-        <ConsolePageHeading Title="Approvals">
-            <p data-approval-intro>@IntroLead Review proposed changes before they run. Approval permissions and checks are enforced by the connected Honua server.</p>
-        </ConsolePageHeading>
-    }
-    else
-    {
-        <div class="console-page-heading operate-heading">
-            <p class="console-kicker">Human-in-the-loop</p>
-            <h1 tabindex="-1" @ref="_inboxHeading" data-approval-inbox-heading>Approval inbox</h1>
-            <p>
-                The work queue for agent-proposed operations. Agents and APIs do the writing; you
-                review the plan, diff, dry-run, and risk here and authorize the outcome. Approve or
-                reject through the server's governed, audited approval endpoints.
-            </p>
-        </div>
-    }
+<section class="console-page console-operate-page approval-inbox-page approval-inbox-v4">
+    <ConsoleAgentContext Context="@AgentContext" />
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/approval-inbox-v4.css" />
+    <ConsolePageHeading Title="Approvals">
+        <p data-approval-intro>@IntroLead Review proposed changes before they run. Approval permissions and checks are enforced by the connected Honua server.</p>
+    </ConsolePageHeading>
 
     @* Keep the connection state and last successful read visible when live updates pause. *@
     <div class="approval-inbox-toolbar" role="group" aria-label="Inbox controls"
          data-freshness-state="@(Realtime.IsConnected ? "live" : "paused")">
-        @if (V4Enabled && _loaded && _result.IsAllowed)
+        @if (_loaded && _result.IsAllowed)
         {
             <span class="approval-inbox-results" data-approval-results>@ApprovalInboxPresentation.Results(VisibleItems.Count, (_result.Value ?? ApprovalInboxSnapshot.Empty).TotalCount)</span>
         }
@@ -48,7 +33,7 @@
             <span class="approval-inbox-live is-live" role="status" aria-live="polite" data-live-state="live"
                   data-fallback-engaged="@Realtime.IsFallbackEngaged">
                 @(_managerOnlyUpdates ? "Serving live — refresh for manager updates" : "Live")
-                @if (V4Enabled && _lastSuccessfulRefreshUtc is not null)
+                @if (_lastSuccessfulRefreshUtc is not null)
                 {
                     <span class="console-muted" data-inbox-updated> · updated @ConsoleFreshness.LastRefreshedShort(_lastSuccessfulRefreshUtc)</span>
                 }
@@ -159,9 +144,7 @@
                 }
                 else
                 {
-                    @if (V4Enabled)
-                    {
-                        <ConsoleTableRegion Class="approval-inbox-table-scroll" Label="Proposals in the approval queue">
+                    <ConsoleTableRegion Class="approval-inbox-table-scroll" Label="Proposals in the approval queue">
                             <table class="approval-inbox-table">
                                 <thead>
                                     <tr>
@@ -223,55 +206,13 @@
                                 </tbody>
                             </table>
                         </ConsoleTableRegion>
-                    }
-                    else
-                    {
-                        <ul class="approval-inbox-list" aria-label="Pending agent-proposed operations">
-                            @{ var keyRows = RowIdsAreUnique; }
-                            @foreach (var item in VisibleItems)
-                            {
-                                <li @key="(keyRows ? item.ProposalId : null)" class="approval-inbox-row @(IsSelected(item) ? "is-selected" : null)">
-                                    <button type="button"
-                                            class="approval-inbox-select"
-                                            aria-pressed="@(IsSelected(item) ? "true" : "false")"
-                                            @ref="_rowButtons[item.ProposalId]"
-                                            data-proposal-id="@item.ProposalId"
-                                            data-proposal-source="@item.Source"
-                                            @onclick="() => Select(item)">
-                                        <span class="approval-inbox-row-head">
-                                            <span class="console-chip approval-inbox-ticket" data-ticket-type="@item.TicketType">
-                                                @ApprovalTicketPresentation.Label(item.TicketType)
-                                            </span>
-                                            @if (multiSource)
-                                            {
-                                                <span class="console-chip approval-inbox-source" data-proposal-source-chip="@item.Source">
-                                                    @ConsoleProposalPresentation.SourceLabel(item.Source)
-                                                </span>
-                                            }
-                                            <OperateStatusPill Status="@ConsoleProposalPresentation.ToStatus(item.Proposal.Status)" />
-                                            <OperateStatusPill Label="@ConsoleProposalPresentation.RiskLabel(item.Proposal.RiskLevel)"
-                                                CssClass="@ConsoleProposalPresentation.RiskClass(item.Proposal.RiskLevel)" />
-                                        </span>
-                                        <span class="approval-inbox-row-summary">@item.Proposal.Summary</span>
-                                        <span class="console-muted approval-inbox-row-sub">
-                                            <span class="console-mono">@item.ProposalId</span>
-                                            @if (ApprovalInboxPresentation.DisplayName(item.Proposal.RequestedByName, item.Proposal.RequestedBy) is { } requestedBy)
-                                            {
-                                                <text> &middot; @requestedBy</text>
-                                            }
-                                        </span>
-                                    </button>
-                                </li>
-                            }
-                        </ul>
-                    }
                 }
             </div>;
     }
 
     @if (queue is not null || _selectedProposalId is not null)
     {
-        var linkedMode = V4Enabled && _linkedRequestId is not null;
+        var linkedMode = _linkedRequestId is not null;
         var linked = LinkedRequest;
         @if (linked is not null)
         {
@@ -291,14 +232,11 @@
             @if (_selectedProposalId is { Length: > 0 } || VisibleItems.Count > 0)
             {
             <div class="approval-inbox-detail" data-approval-review>
-                @if (V4Enabled)
-                {
-                    <h2 tabindex="-1" @ref="_reviewHeading" data-approval-review-heading>Review proposal</h2>
-                }
+                <h2 tabindex="-1" @ref="_reviewHeading" data-approval-review-heading>Review proposal</h2>
                 @if (_selectedProposalId is { Length: > 0 } proposalId)
                 {
                     var approvalInstance = _approvalInstance;
-                    <button type="button" class="console-button console-button-secondary" @ref="_closeReviewButton" disabled="@ReviewDecisionPending" @onclick="ClearSelection">Close review</button>
+                    <button type="button" class="console-button console-button-secondary" disabled="@ReviewDecisionPending" @onclick="ClearSelection">Close review</button>
                     <ProposalApprovalPanel @key="approvalInstance" ProposalId="@proposalId"
                         ReloadToken="_detailReloadToken"
                         DecisionPending="@(IsDecisionPending(proposalId))"
@@ -326,10 +264,7 @@
         </div>
     }
 
-    @if (V4Enabled)
-    {
-        <OperationsAlertsPanel />
-    }
+    <OperationsAlertsPanel />
 </section>
 
 @code {
@@ -349,8 +284,6 @@
     private IReadOnlyList<ConsoleAgentEntity> SelectedEntities => _selectedProposalId is { Length: > 0 } id
         ? [new() { Kind = ConsoleAgentEntityKind.Approval, Id = id }]
         : [];
-
-    private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
 
     private TimeProvider Clock => ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
 
@@ -417,8 +350,6 @@
 
     private readonly Dictionary<string, ElementReference> _rowButtons = new(StringComparer.Ordinal);
     private ElementReference _reviewHeading;
-    private ElementReference _inboxHeading;
-    private ElementReference _closeReviewButton;
     private bool _focusReviewPending;
     private string? _focusRowPendingId;
 
@@ -496,7 +427,7 @@
             _focusReviewPending = false;
             if (_selectedProposalId is not null)
             {
-                await TryFocusAsync(V4Enabled ? _reviewHeading : _closeReviewButton);
+                await TryFocusAsync(_reviewHeading);
             }
         }
         else if (_focusRowPendingId is { } rowId)
@@ -511,7 +442,7 @@
             }
             else
             {
-                await TryFocusAsync(V4Enabled ? _reviewHeading : _inboxHeading);
+                await TryFocusAsync(_reviewHeading);
             }
         }
     }
@@ -650,7 +581,7 @@
     private bool IsSelected(ApprovalInboxItem item) =>
         string.Equals(item.ProposalId, _selectedProposalId, StringComparison.Ordinal);
 
-    private ConsoleProposalSummary? LinkedRequest => V4Enabled && _linkedRequestId is not null
+    private ConsoleProposalSummary? LinkedRequest => _linkedRequestId is not null
         ? _selectedDetail?.ToSummary()
         : null;
 
@@ -686,7 +617,7 @@
         _approvalInstance = new object();
     }
 
-    private bool ReviewDecisionPending => V4Enabled && _selectedProposalId is { } id && IsDecisionPending(id);
+    private bool ReviewDecisionPending => _selectedProposalId is { } id && IsDecisionPending(id);
 
     private bool IsDecisionPending(string proposalId) =>
         _approvalStates.Values.Any(state => state.ProposalId == proposalId && state.Summary.PendingOperationCount > 0);
@@ -708,14 +639,11 @@
 
     private void SyncSelectionQuery()
     {
-        if (V4Enabled)
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
-            Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
-            {
-                ["proposalId"] = _selectedProposalId,
-                ["source"] = _selectionIsServing ? "serving" : null,
-            }), replace: true);
-        }
+            ["proposalId"] = _selectedProposalId,
+            ["source"] = _selectionIsServing ? "serving" : null,
+        }), replace: true);
     }
 
     private async Task PollSelectedDetailAsync(CancellationToken cancellationToken)
