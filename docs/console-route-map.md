@@ -691,8 +691,7 @@ versions, dry-runs, and publications/runs render from live
 Operate with job-scoped URLs. They do not move workflow authoring into the Operate
 information architecture. When no server base address is configured the editor
 renders the shared missing-binding surface instead of seeded workflow data; the
-in-memory seeded client (`AddHonuaConsoleDemoStudioWorkflowPackages`) is
-demo/test-only.
+in-memory seeded client is demo/test-only.
 
 ### 6.3 Catalog
 

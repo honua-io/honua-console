@@ -280,7 +280,6 @@ The following app routes are relative to `/console/` (full detail in the
 | Repo | What it is |
 |---|---|
 | [honua-server](https://github.com/honua-io/honua-server) | Flagship multi-protocol geospatial server this console administers (GeoServices REST, OGC API, WMS/WFS/WMTS/WCS, STAC, vector tiles, MCP, gRPC) |
-| [honua-helm](https://github.com/honua-io/honua-helm) | Helm chart — the Kubernetes deploy path for server + console |
 | [honua-sdk-dotnet](https://github.com/honua-io/honua-sdk-dotnet) | .NET SDKs; the shared contract packages Console consumes |
 | [honua-sdk-js](https://github.com/honua-io/honua-sdk-js) | JavaScript/TypeScript SDKs + MCP server |
 | [honua-collect](https://github.com/honua-io/honua-collect) | Offline-first mobile field data collection app |

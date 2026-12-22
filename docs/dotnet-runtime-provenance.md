@@ -31,12 +31,10 @@ they must not be updated by replacing version strings or inventing package hashe
 
 ## Published runtime comparison
 
-Use the same `scripts/measure-runtime.sh` and
-`e2e/playwright/measure-startup.mjs` harness on each revision, copying the harness
-into the baseline checkout when necessary. Run
-`bash scripts/measure-runtime.sh LABEL` through the build-host `remote-run` shim. It restores locked dependencies, publishes a trimmed
-Release bundle, and records `artifacts/runtime-LABEL.json` with seven fresh
-Chromium-context sign-in samples. The same fixture API, viewport, browser and
+Run `e2e/playwright/measure-startup.mjs` against a published trimmed Release
+bundle to record `artifacts/runtime-LABEL.json` with seven fresh
+Chromium-context sign-in samples (the one-off `scripts/measure-runtime.sh`
+wrapper was removed). The same fixture API, viewport, browser and
 uncompressed localhost server must be used for both revisions. The clock runs
 from navigation start to the first visible password input; this is a local
 startup comparison rather than a production network benchmark.

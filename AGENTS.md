@@ -37,7 +37,7 @@ dotnet run --project src/Honua.Console.Web/Honua.Console.Web.csproj -- --urls ht
   real operations and separate human approval for consequential operations.
 - **Missing-binding is a first-class state.** With no server base URL, live routes render the
   explicit missing-binding surface, never mock or seeded data. In-memory/demo registrations
-  (`AddHonuaConsoleDemoStudioWorkflowPackages` and the other `AddHonuaConsoleDemo*` helpers) are
+  (`AddHonuaConsoleDemoCatalogContent` and `AddHonuaConsoleDemoCollectAutomations`) are
   opt-in for tests and demos only.
 - **Services** in `src/Honua.Console.Shell/Services` follow interface + `InMemory*` (demo/test) +
   `Server*`/`Http*` (live) + `Unsupported*`; live bindings activate only when a base URL is set.

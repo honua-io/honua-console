@@ -32,24 +32,10 @@ public static class HonuaConsoleShellServiceCollectionExtensions
         return services;
     }
 
-    public static IServiceCollection AddHonuaConsoleDemoOperateTransitionData(this IServiceCollection services)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        services.Replace(ServiceDescriptor.Singleton<IOperateTransitionDataSource>(_ => InMemoryOperateTransitionDataSource.CreateSeeded()));
-        return services;
-    }
-
     public static IServiceCollection AddHonuaConsoleDemoCatalogContent(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.Replace(ServiceDescriptor.Singleton<IConsoleCatalogClient, InMemoryConsoleCatalogClient>());
-        return services;
-    }
-
-    public static IServiceCollection AddHonuaConsoleDemoStudioWorkflowPackages(this IServiceCollection services)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        services.Replace(ServiceDescriptor.Singleton<IStudioWorkflowPackageClient>(_ => InMemoryStudioWorkflowPackageClient.CreateSeeded()));
         return services;
     }
 
