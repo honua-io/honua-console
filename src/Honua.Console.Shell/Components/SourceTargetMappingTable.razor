@@ -1,6 +1,5 @@
 @namespace Honua.Console.Shell.Components
 @using Honua.Console.Shell.Models
-@inject IServiceProvider ServiceProvider
 
 @* Source-to-target mappings show conversion fidelity and data-binding blockers before content is created. *@
 @if (V4Panel)
@@ -19,10 +18,9 @@ else
 @code {
     private const string PanelHeadingId = "esri-mapping-heading";
 
-    // Level 2 marks the mapping as a page section: in v4 it becomes its own panel. Legacy pages keep h3 until the v4 flip.
     [Parameter] public int HeadingLevel { get; set; } = 3;
 
-    private bool V4Panel => HeadingLevel == 2 && ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
+    private bool V4Panel => HeadingLevel == 2;
 
     private RenderFragment Body => @<text>
     <div class="esri-mapping__head @(V4Panel ? "console-panel-heading" : null)">

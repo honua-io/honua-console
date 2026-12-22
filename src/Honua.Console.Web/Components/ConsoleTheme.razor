@@ -1,11 +1,9 @@
 @using System.Security.Cryptography
 @using System.Text
 @using Microsoft.AspNetCore.Components.Authorization
-@using Honua.Console.Shell.Models
 @using Honua.Console.Web.Runtime
 @implements IDisposable
 @inject AuthenticationStateProvider Authentication
-@inject ConsoleV4Options V4
 @inject ConsoleApiClient Api
 @inject IJSRuntime JavaScript
 @inject NavigationManager Navigation
@@ -28,7 +26,7 @@
         {
             return;
         }
-        if (!V4.Enabled || ConsoleEmbedRoutes.IsEmbed(Navigation))
+        if (ConsoleEmbedRoutes.IsEmbed(Navigation))
         {
             await JavaScript.InvokeVoidAsync("honuaConsoleTheme.disable");
             return;

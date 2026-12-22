@@ -47,7 +47,7 @@ public sealed class ConsoleHomePageRenderTests
         page.WaitForAssertion(
             () =>
             {
-                Assert.Equal("0", page.Find("[data-home-awaiting-count] strong").TextContent.Trim());
+                Assert.Equal("0", page.Find("[data-home-awaiting-count] dd").TextContent.Trim());
                 Assert.Equal("/inbox", page.Find("[data-open-inbox]").GetAttribute("href"));
             },
             TimeSpan.FromSeconds(5));

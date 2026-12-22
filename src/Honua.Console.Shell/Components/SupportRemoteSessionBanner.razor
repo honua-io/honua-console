@@ -170,7 +170,7 @@
         get
         {
             var mode = string.IsNullOrWhiteSpace(AccessMode) ? "read-only" : AccessMode;
-            return Services.GetService<ConsoleV4Options>()?.Enabled == true ? SupportTicketLabels.Display(mode)! : mode;
+            return SupportTicketLabels.Display(mode)!;
         }
     }
 

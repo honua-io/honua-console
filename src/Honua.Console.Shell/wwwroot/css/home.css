@@ -5,7 +5,7 @@
 .console-home-page .console-home-inbox-metrics strong { font-variant-numeric: tabular-nums; }
 .console-home-page .console-panel { min-width: 0; }
 .console-home-page .console-home-inbox-metrics strong, .console-home-page .ops-summary-tile strong { font-size: var(--text-md); }
-.console-home-page [data-home-awaiting-count] strong { font-size: var(--text-2xl); }
+.console-home-page [data-home-awaiting-count] .console-metric-value { font-size: var(--text-2xl); }
 .console-home-administration, .console-home-recent { padding: 0; overflow: hidden; }
 .console-home-administration > h2, .console-home-recent > h2 {
     margin: 0; padding: var(--space-3) var(--space-4); font-size: var(--text-lg);

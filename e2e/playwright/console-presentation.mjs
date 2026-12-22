@@ -50,10 +50,10 @@ export async function inspectSharedPresentation(page, { name, width }, previews)
 }
 
 async function inspectHome(page) {
-  const lead = page.locator("[data-home-awaiting-count] strong");
+  const lead = page.locator("[data-home-awaiting-count] .console-metric-value");
   assert.equal(await lead.count(), 1);
   const leadSize = await lead.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
-  const others = await page.locator("[data-home-total-count] strong, [data-summary-value]").evaluateAll(elements =>
+  const others = await page.locator("[data-home-total-count], [data-summary-value]").evaluateAll(elements =>
     elements.map(element => parseFloat(getComputedStyle(element).fontSize)));
   assert.ok(others.length >= 4);
   assert.ok(leadSize > Math.max(...others), "Awaiting approval must be the only large home count");

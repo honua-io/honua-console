@@ -28,9 +28,8 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const configure = (target, name) => target.evaluate(name => name === "legacy"
-    ? window.honuaConsoleTheme.disable()
-    : window.honuaConsoleTheme.enable(name === "anonymous" ? null : `honua-theme:${name}`), name);
+  const configure = (target, name) => target.evaluate(name =>
+    window.honuaConsoleTheme.enable(name === "anonymous" ? null : `honua-theme:${name}`), name);
   const navigate = async (target, name) => {
     await target.goto(`${origin}/${name}`);
     await configure(target, name);
@@ -88,8 +87,10 @@ try {
     await page.evaluate(() => localStorage.setItem("honua-theme:legacy", "dark"));
     await page.reload();
     await configure(page, "legacy");
+    assert.equal(await theme(), "dark");
+    assert.equal(await page.locator("[data-console-theme-toggle]").count(), 1);
+    await page.getByRole("button", { name: "Switch to light mode" }).click();
     assert.equal(await theme(), "light");
-    assert.equal(await page.locator("[data-console-theme-toggle]").count(), 0);
     for (const name of contentPages) {
       await navigate(page, name);
       for (const mode of ["light", "dark"]) {

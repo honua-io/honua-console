@@ -1,17 +1,9 @@
 @namespace Honua.Console.Shell.Components
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Validation
-@inject IServiceProvider ServiceProvider
 
 @* Shared source-content intake. Connected reads require a live server binding; local JSON intake is parsed in Console. *@
-@if (ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true)
-{
-    <ConsolePanel Title="@($"Source {Noun}")" HeadingId="esri-intake-heading">@Body</ConsolePanel>
-}
-else
-{
-    @Body
-}
+<ConsolePanel Title="@($"Source {Noun}")" HeadingId="esri-intake-heading">@Body</ConsolePanel>
 
 @code {
     private RenderFragment Body => @<div class="esri-intake" data-esri-intake>
