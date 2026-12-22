@@ -118,6 +118,16 @@ public sealed class FieldDomainServerContractTests
     }
 
     [Fact]
+    public async Task ACodeWrittenAnotherWay_KeepsItsUnknownProperties()
+    {
+        var server = new FieldsServer("BigInteger", DescribedCodes);
+
+        await EditDomainAsync(server, modal => modal.Find("[data-coded-code]").Change("9007199254740993.0"));
+
+        AssertStored(DescribedCodes.Replace("9007199254740993", "9007199254740993.0", StringComparison.Ordinal), server);
+    }
+
+    [Fact]
     public async Task ReplacingTheCodedValueList_KeepsUnknownPropertiesOfTheCodesThatStay()
     {
         var server = new FieldsServer("BigInteger", DescribedCodes);
@@ -137,14 +147,41 @@ public sealed class FieldDomainServerContractTests
         AssertStored(LargeRange, server);
     }
 
-    [Fact]
-    public async Task LargeRangeBoundsInTheWrongOrder_AreRefused()
+    [Theory]
+    [InlineData("9007199254740993", "9007199254740993.0", true)]
+    [InlineData("0.1", "1e-1", true)]
+    [InlineData("-0", "0", true)]
+    [InlineData("-2", "-1.5", true)]
+    [InlineData("99", "100", true)]
+    [InlineData("-1.5", "-2", false)]
+    [InlineData("1e400", "1e399", false)]
+    [InlineData("0.01", "0.001", false)]
+    public async Task RangeBounds_AreComparedByExactValue(string minimum, string maximum, bool accepted)
+    {
+        var server = new FieldsServer("Double", domain: null);
+
+        var result = await Operation(server).SetDomainAsync(7, new ConsoleDomainAuthoring
+        {
+            FieldName = "score",
+            Kind = ConsoleDomainKind.Range,
+            RangeMin = minimum,
+            RangeMax = maximum
+        });
+
+        Assert.Equal(accepted, result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("9007199254740993", "9007199254740992")]
+    [InlineData("1000000000000000000000000000001", "1000000000000000000000000000000")]
+    public async Task LargeRangeBoundsInTheWrongOrder_AreRefused(string minimum, string maximum)
     {
         var server = new FieldsServer("BigInteger", LargeRange);
 
         await EditDomainAsync(server, modal =>
         {
-            modal.Find("[data-domain-range-max]").Change("9007199254740992");
+            modal.Find("[data-domain-range-min]").Change(minimum);
+            modal.Find("[data-domain-range-max]").Change(maximum);
             modal.Find("[data-domain-save]").Click();
             Assert.Contains("less than or equal", modal.Find("[data-domain-validation-error]").TextContent, StringComparison.Ordinal);
         });
@@ -156,6 +193,9 @@ public sealed class FieldDomainServerContractTests
     [InlineData(".5", "0.5")]
     [InlineData("-.5", "-0.5")]
     [InlineData("1e3", "1e3")]
+    [InlineData("0012", "12")]
+    [InlineData("-00.5", "-0.5")]
+    [InlineData("0", "0")]
     public async Task ABoundTheBrowserAccepts_IsSentAsAJsonNumber(string typed, string sent)
     {
         var server = new FieldsServer("Double", """{"name":"score_range","type":"range","range":[-10,5000]}""");

@@ -612,21 +612,25 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
     private static HonuaAdminFieldDomain WithCodedValues(HonuaAdminLayerField current, IReadOnlyList<ConsoleCodedValue> codedValues)
     {
         var stored = (current.Domain?.CodedValues ?? [])
-            .GroupBy(value => FormatCode(value.Code), StringComparer.Ordinal)
+            .GroupBy(value => CodeKey(value.Code), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         return (current.Domain ?? new()) with
         {
             Type = "codedValue",
             Range = null,
             CodedValues = codedValues
-                .Select(value => (stored.GetValueOrDefault(value.Code) ?? new()) with
+                .Select(value => (Code: ParseCode(value.Code, current.Type), value.Label))
+                .Select(value => (stored.GetValueOrDefault(CodeKey(value.Code)) ?? new()) with
                 {
-                    Code = ParseCode(value.Code, current.Type),
+                    Code = value.Code,
                     Name = value.Label
                 })
                 .ToArray(),
         };
     }
+
+    private static string CodeKey(JsonElement code) =>
+        code.ValueKind == JsonValueKind.Number ? JsonNumberText.KeyOf(code) : FormatCode(code);
 
     private static string FormatCode(JsonElement code) => code.ValueKind switch
     {
