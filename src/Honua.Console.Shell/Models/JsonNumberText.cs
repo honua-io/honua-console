@@ -8,20 +8,17 @@ namespace Honua.Console.Shell.Models;
 // Carries a number as the text the operator or the server wrote, because a double rounds integers above 2^53.
 internal static partial class JsonNumberText
 {
-    public static bool TryParse(string? text, out JsonElement number)
+    public static JsonElement? Parse(string? text)
     {
-        number = default;
         try
         {
             using var document = JsonDocument.Parse(ToJsonSpelling((text ?? string.Empty).Trim()));
-            number = document.RootElement.Clone();
+            return document.RootElement.ValueKind == JsonValueKind.Number ? document.RootElement.Clone() : null;
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
-
-        return number.ValueKind == JsonValueKind.Number;
     }
 
     public static bool AreInOrder(JsonElement minimum, JsonElement maximum) =>

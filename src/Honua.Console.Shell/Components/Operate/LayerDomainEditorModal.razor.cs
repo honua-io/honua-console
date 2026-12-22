@@ -247,7 +247,7 @@ public partial class LayerDomainEditorModal
     private bool ValidateRangeBounds()
     {
         if (_domainKind != ConsoleDomainKind.Range) return true;
-        if (!JsonNumberText.TryParse(_rangeMin, out var minimum) || !JsonNumberText.TryParse(_rangeMax, out var maximum))
+        if (JsonNumberText.Parse(_rangeMin) is not { } minimum || JsonNumberText.Parse(_rangeMax) is not { } maximum)
         {
             _validationError = "Enter both a minimum and maximum value for the range domain.";
             return false;

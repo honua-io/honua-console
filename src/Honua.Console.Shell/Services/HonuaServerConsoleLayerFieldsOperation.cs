@@ -598,7 +598,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             return (null, null);
         }
 
-        if (!JsonNumberText.TryParse(authoring.RangeMin, out var minimum) || !JsonNumberText.TryParse(authoring.RangeMax, out var maximum))
+        if (JsonNumberText.Parse(authoring.RangeMin) is not { } minimum || JsonNumberText.Parse(authoring.RangeMax) is not { } maximum)
         {
             return (null, Failure("Invalid", $"Enter both a minimum and maximum for the range domain on '{authoring.FieldName}'."));
         }
@@ -629,7 +629,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
     }
 
     private static string CodeKey(string code, string? fieldType) =>
-        IsNumericField(fieldType) && JsonNumberText.TryParse(code, out var number) ? JsonNumberText.KeyOf(number) : code;
+        IsNumericField(fieldType) && JsonNumberText.Parse(code) is { } number ? JsonNumberText.KeyOf(number) : code;
 
     private static string FormatCode(JsonElement code) => code.ValueKind switch
     {
@@ -639,10 +639,10 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
     };
 
     private static bool CanParseCode(string code, string? fieldType) =>
-        !IsNumericField(fieldType) || JsonNumberText.TryParse(code, out _);
+        !IsNumericField(fieldType) || JsonNumberText.Parse(code) is not null;
 
     private static JsonElement ParseCode(string code, string? fieldType) =>
-        IsNumericField(fieldType) && JsonNumberText.TryParse(code, out var number)
+        IsNumericField(fieldType) && JsonNumberText.Parse(code) is { } number
             ? number
             : JsonSerializer.SerializeToElement(code);
 

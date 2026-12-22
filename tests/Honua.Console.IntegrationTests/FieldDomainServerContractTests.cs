@@ -158,28 +158,29 @@ public sealed class FieldDomainServerContractTests
     }
 
     [Theory]
-    [InlineData("9007199254740993", "9007199254740993.0", true)]
-    [InlineData("0.1", "1e-1", true)]
-    [InlineData("-0", "0", true)]
-    [InlineData("-2", "-1.5", true)]
-    [InlineData("99", "100", true)]
-    [InlineData("-1.5", "-2", false)]
-    [InlineData("1e400", "1e399", false)]
-    [InlineData("0.01", "0.001", false)]
-    public async Task RangeBounds_AreComparedByExactValue(string minimum, string maximum, bool accepted)
-    {
-        var server = new FieldsServer("Double", domain: null);
+    [InlineData("9007199254740993", "9007199254740993.0")]
+    [InlineData("0.1", "1e-1")]
+    [InlineData("-0", "0")]
+    [InlineData("-2", "-1.5")]
+    [InlineData("99", "100")]
+    public async Task RangeBoundsInOrderByExactValue_AreAccepted(string minimum, string maximum) =>
+        Assert.True((await SetRangeAsync(minimum, maximum)).Succeeded);
 
-        var result = await Operation(server).SetDomainAsync(7, new ConsoleDomainAuthoring
+    [Theory]
+    [InlineData("-1.5", "-2")]
+    [InlineData("1e400", "1e399")]
+    [InlineData("0.01", "0.001")]
+    public async Task RangeBoundsOutOfOrderByExactValue_AreRefused(string minimum, string maximum) =>
+        Assert.False((await SetRangeAsync(minimum, maximum)).Succeeded);
+
+    private static Task<ConsoleSetDomainResult> SetRangeAsync(string minimum, string maximum) =>
+        Operation(new FieldsServer("Double", domain: null)).SetDomainAsync(7, new ConsoleDomainAuthoring
         {
             FieldName = "score",
             Kind = ConsoleDomainKind.Range,
             RangeMin = minimum,
             RangeMax = maximum
         });
-
-        Assert.Equal(accepted, result.Succeeded);
-    }
 
     [Theory]
     [InlineData("9007199254740993", "9007199254740992")]
