@@ -27,9 +27,9 @@ public sealed record ConsoleLayerField
 
     public IReadOnlyList<ConsoleCodedValue> CodedValues { get; init; } = [];
 
-    public double? RangeMin { get; init; }
+    public string? RangeMin { get; init; }
 
-    public double? RangeMax { get; init; }
+    public string? RangeMax { get; init; }
 
     public string? MergePolicy { get; init; }
 
@@ -71,9 +71,9 @@ public sealed record ConsoleDomainAuthoring
 
     public IReadOnlyList<ConsoleCodedValue> CodedValues { get; init; } = [];
 
-    public double? RangeMin { get; init; }
+    public string? RangeMin { get; init; }
 
-    public double? RangeMax { get; init; }
+    public string? RangeMax { get; init; }
 
     public string? MergePolicy { get; init; }
 

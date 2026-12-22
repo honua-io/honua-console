@@ -150,8 +150,8 @@ public sealed class StudioFormBuilderOverhaulTests
             Alias = "Static Pressure (PSI)",
             Type = "esriFieldTypeDouble",
             DomainKind = ConsoleDomainKind.Range,
-            RangeMin = 0,
-            RangeMax = 250
+            RangeMin = "0",
+            RangeMax = "250"
         }
     ];
 }

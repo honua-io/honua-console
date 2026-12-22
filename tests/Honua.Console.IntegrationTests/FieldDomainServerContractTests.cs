@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Bunit;
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 
@@ -48,8 +50,8 @@ public sealed class FieldDomainServerContractTests
         {
             FieldName = "score",
             Kind = ConsoleDomainKind.Range,
-            RangeMin = 0,
-            RangeMax = 100
+            RangeMin = "0",
+            RangeMax = "100"
         });
 
         Assert.False(result.Succeeded);
@@ -70,6 +72,128 @@ public sealed class FieldDomainServerContractTests
         Assert.Contains("range domain", result.Detail, StringComparison.Ordinal);
         Assert.Contains("not saved", result.Detail, StringComparison.Ordinal);
     }
+
+    private const string LargeRange =
+        """{"name":"score_range","type":"range","range":[9007199254740993,9007199254740995],"mergePolicy":"esriMPTSumValues","source":"survey"}""";
+
+    private const string DescribedCodes =
+        """{"name":"score_codes","type":"codedValue","source":"survey","codedValues":[{"code":9007199254740993,"name":"Low","color":"red"},{"code":2,"name":"High"}]}""";
+
+    [Theory]
+    [InlineData(LargeRange)]
+    [InlineData(DescribedCodes)]
+    public async Task AnAliasChange_SendsTheStoredDomainBackUnchanged(string stored)
+    {
+        var server = new FieldsServer("BigInteger", stored);
+
+        var result = await Operation(server).SetFieldConfigurationAsync(
+            7, new ConsoleFieldConfigurationChange { FieldName = "score", Alias = "Score" });
+
+        Assert.True(result.Succeeded, result.Detail);
+        AssertStored(stored, server);
+    }
+
+    [Fact]
+    public async Task EditingOneRangeBound_KeepsLargeIntegersPolicyAndUnknownProperties()
+    {
+        var server = new FieldsServer("BigInteger", LargeRange);
+
+        await EditDomainAsync(server, modal =>
+        {
+            Assert.Equal("9007199254740993", modal.Find("[data-domain-range-min]").GetAttribute("value"));
+            modal.Find("[data-domain-range-max]").Change("9007199254740997");
+        });
+
+        AssertStored(LargeRange.Replace("9007199254740995", "9007199254740997", StringComparison.Ordinal), server);
+    }
+
+    [Fact]
+    public async Task EditingOneCodedValueLabel_KeepsLargeCodesAndUnknownProperties()
+    {
+        var server = new FieldsServer("BigInteger", DescribedCodes);
+
+        await EditDomainAsync(server, modal => modal.Find("[data-coded-label]").Change("Lowest"));
+
+        AssertStored(DescribedCodes.Replace("Low", "Lowest", StringComparison.Ordinal), server);
+    }
+
+    [Fact]
+    public async Task ReplacingTheCodedValueList_KeepsUnknownPropertiesOfTheCodesThatStay()
+    {
+        var server = new FieldsServer("BigInteger", DescribedCodes);
+
+        await Operation(server).SetCodedValueDomainAsync(7, ScoreCodes([new("9007199254740993", "Low"), new("3", "Top")]));
+
+        AssertStored(DescribedCodes.Replace("""{"code":2,"name":"High"}""", """{"code":3,"name":"Top"}""", StringComparison.Ordinal), server);
+    }
+
+    [Fact]
+    public async Task APolicyLeftUnchanged_KeepsTheStoredPolicy()
+    {
+        var server = new FieldsServer("BigInteger", LargeRange);
+
+        await EditDomainAsync(server, modal => modal.Find("[data-domain-merge-policy]").Change(string.Empty));
+
+        AssertStored(LargeRange, server);
+    }
+
+    [Fact]
+    public async Task LargeRangeBoundsInTheWrongOrder_AreRefused()
+    {
+        var server = new FieldsServer("BigInteger", LargeRange);
+
+        await EditDomainAsync(server, modal =>
+        {
+            modal.Find("[data-domain-range-max]").Change("9007199254740992");
+            modal.Find("[data-domain-save]").Click();
+            Assert.Contains("less than or equal", modal.Find("[data-domain-validation-error]").TextContent, StringComparison.Ordinal);
+        });
+
+        Assert.Null(server.UpdateBody);
+    }
+
+    [Theory]
+    [InlineData(".5", "0.5")]
+    [InlineData("-.5", "-0.5")]
+    [InlineData("1e3", "1e3")]
+    public async Task ABoundTheBrowserAccepts_IsSentAsAJsonNumber(string typed, string sent)
+    {
+        var server = new FieldsServer("Double", """{"name":"score_range","type":"range","range":[-10,5000]}""");
+
+        await EditDomainAsync(server, modal => modal.Find("[data-domain-range-min]").Change(typed));
+
+        Assert.Equal(sent, SentDomain(server).GetProperty("range")[0].GetRawText());
+    }
+
+    private static async Task EditDomainAsync(FieldsServer server, Action<IRenderedComponent<LayerDomainEditorModal>> edit)
+    {
+        var operation = Operation(server);
+        var field = Assert.Single((await operation.GetFieldsAsync(7)).Fields);
+        using var context = new BunitContext();
+        var modal = context.Render<LayerDomainEditorModal>(parameters => parameters
+            .Add(component => component.Field, field)
+            .Add(component => component.OnSave, authoring => operation.SetDomainAsync(7, authoring)));
+        edit(modal);
+        await modal.Find("[data-domain-save]").ClickAsync(new());
+    }
+
+    private static JsonElement SentDomain(FieldsServer server) =>
+        JsonDocument.Parse(server.UpdateBody!).RootElement.GetProperty("fields")[0].GetProperty("domain");
+
+    private static void AssertStored(string expected, FieldsServer server) =>
+        Assert.Equal(Canonical(JsonDocument.Parse(expected).RootElement), Canonical(SentDomain(server)));
+
+    // Raw number text, properties in name order, without members that are null or an empty list.
+    private static string Canonical(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => "{" + string.Join(",", element.EnumerateObject()
+            .Where(member => member.Value.ValueKind != JsonValueKind.Null
+                && !(member.Value.ValueKind == JsonValueKind.Array && member.Value.GetArrayLength() == 0))
+            .OrderBy(member => member.Name, StringComparer.Ordinal)
+            .Select(member => $"{member.Name}:{Canonical(member.Value)}")) + "}",
+        JsonValueKind.Array => "[" + string.Join(",", element.EnumerateArray().Select(Canonical)) + "]",
+        _ => element.GetRawText()
+    };
 
     private static HonuaServerConsoleLayerFieldsOperation Operation(FieldsServer server) =>
         new(new HonuaAdminOperateHttpClient(new HttpClient(server), new HonuaAdminOperateClientOptions(new Uri("https://server.example/"))));

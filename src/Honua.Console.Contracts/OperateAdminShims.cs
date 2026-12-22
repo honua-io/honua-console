@@ -706,14 +706,18 @@ public sealed record HonuaAdminFieldDomain
 
     public IReadOnlyList<HonuaAdminCodedValue> CodedValues { get; init; } = [];
 
-    // A two-element min and max, with min at most max, and null for a coded-value domain.
-    public IReadOnlyList<double>? Range { get; init; }
+    // A two-element min and max, with min at most max, and null for a coded-value domain. Kept as JSON
+    // because a double cannot hold every integer above 2^53.
+    public IReadOnlyList<JsonElement>? Range { get; init; }
 
     // A GeoServices merge-policy token, and null leaves the server default.
     public string? MergePolicy { get; init; }
 
     // A GeoServices split-policy token, and null leaves the server default.
     public string? SplitPolicy { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? OtherMembers { get; init; }
 }
 
 public sealed record HonuaAdminCodedValue
@@ -722,6 +726,9 @@ public sealed record HonuaAdminCodedValue
     public JsonElement Code { get; init; }
 
     public string? Name { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? OtherMembers { get; init; }
 }
 
 public sealed record HonuaAdminLayerFieldsUpdate

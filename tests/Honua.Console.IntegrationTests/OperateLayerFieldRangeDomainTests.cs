@@ -129,8 +129,8 @@ public sealed class OperateLayerFieldRangeDomainTests
         Assert.Equal("elevation", authoring.FieldName);
         Assert.Equal(ConsoleDomainKind.Range, authoring.Kind);
         Assert.Equal("elevation_range", authoring.DomainName);
-        Assert.Equal(0, authoring.RangeMin);
-        Assert.Equal(8848, authoring.RangeMax);
+        Assert.Equal("0", authoring.RangeMin);
+        Assert.Equal("8848", authoring.RangeMax);
         Assert.Equal("esriMPTDefaultValue", authoring.MergePolicy);
         Assert.Equal("esriSPTDuplicate", authoring.SplitPolicy);
         Assert.Equal(ConsoleDefaultValueIntent.Set, authoring.DefaultValueIntent);
@@ -148,8 +148,8 @@ public sealed class OperateLayerFieldRangeDomainTests
             FieldName = "elevation",
             DomainName = "elevation_range",
             Kind = ConsoleDomainKind.Range,
-            RangeMin = 0,
-            RangeMax = 8848,
+            RangeMin = "0",
+            RangeMax = "8848",
             MergePolicy = "esriMPTDefaultValue",
             SplitPolicy = "esriSPTDuplicate",
             DefaultValueIntent = ConsoleDefaultValueIntent.Set,
@@ -225,8 +225,8 @@ public sealed class OperateLayerFieldRangeDomainTests
         {
             FieldName = "elevation",
             Kind = ConsoleDomainKind.Range,
-            RangeMin = 100,
-            RangeMax = 10,
+            RangeMin = "100",
+            RangeMax = "10",
         });
 
         Assert.False(result.Succeeded);

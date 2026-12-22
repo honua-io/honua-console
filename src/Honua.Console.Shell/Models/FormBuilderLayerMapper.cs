@@ -1,4 +1,3 @@
-using System.Globalization;
 
 namespace Honua.Console.Shell.Models;
 
@@ -49,8 +48,8 @@ public static class FormBuilderLayerMapper
             && (column.RangeMin is not null || column.RangeMax is not null))
         {
             field.DomainKind = "range";
-            field.RangeMin = column.RangeMin?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-            field.RangeMax = column.RangeMax?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            field.RangeMin = column.RangeMin ?? string.Empty;
+            field.RangeMax = column.RangeMax ?? string.Empty;
         }
     }
 
