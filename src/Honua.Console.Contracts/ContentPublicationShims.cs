@@ -219,7 +219,6 @@ public static class HonuaContentPublicationKinds
     public const string Dashboard = "dashboard";
     public const string Report = "report";
     public const string App = "app";
-    public const string LegacyGeneratedApp = "generated-app";
 }
 
 public static class HonuaContentPublicationVisibilities

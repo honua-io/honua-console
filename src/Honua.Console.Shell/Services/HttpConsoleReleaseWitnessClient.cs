@@ -242,7 +242,7 @@ public sealed partial class HttpConsoleReleaseWitnessClient : IConsoleReleaseWit
     private static bool MatchesPublicationKind(string? routeKind, string family) => family switch
     {
         "app" => string.Equals(routeKind, HonuaContentPublicationKinds.App, StringComparison.Ordinal)
-            || string.Equals(routeKind, HonuaContentPublicationKinds.LegacyGeneratedApp, StringComparison.Ordinal),
+            || string.Equals(routeKind, PublishingWorkspaceMapper.LegacyGeneratedAppKind, StringComparison.Ordinal),
         _ => string.Equals(routeKind, family, StringComparison.Ordinal),
     };
     private static bool IsOnServer(Uri candidate, Uri server) =>

@@ -307,22 +307,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             }
 
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                return MapPutFailure(response.StatusCode, body);
-            }
-
-            if (command.DisplayRequested && !HasDisplayConfirmation(body))
-            {
-                return new ConsoleSetLayerMetadataResult
-                {
-                    Succeeded = false,
-                    State = "Unsupported",
-                    Detail = "The Honua server did not confirm display settings (scale range and display field). Save again once the server update completes.",
-                };
-            }
-
-            return new ConsoleSetLayerMetadataResult { Succeeded = true, State = "Updated", Detail = command.SuccessDetail };
+            return MapPutResponse(command, response.StatusCode, body);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException
             || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
@@ -334,6 +319,29 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
                 Detail = "The Honua server could not be reached. Check that the server is running and try again.",
             };
         }
+    }
+
+    private static ConsoleSetLayerMetadataResult MapPutResponse(
+        LayerPutCommand command,
+        HttpStatusCode statusCode,
+        string body)
+    {
+        if ((int)statusCode is < 200 or > 299)
+        {
+            return MapPutFailure(statusCode, body);
+        }
+
+        if (command.DisplayRequested && !HasDisplayConfirmation(body))
+        {
+            return new ConsoleSetLayerMetadataResult
+            {
+                Succeeded = false,
+                State = "Unsupported",
+                Detail = "The Honua server did not confirm display settings (scale range and display field). Save again once the server update completes.",
+            };
+        }
+
+        return new ConsoleSetLayerMetadataResult { Succeeded = true, State = "Updated", Detail = command.SuccessDetail };
     }
 
     private static ConsoleSetLayerMetadataResult MapPutFailure(HttpStatusCode statusCode, string body)

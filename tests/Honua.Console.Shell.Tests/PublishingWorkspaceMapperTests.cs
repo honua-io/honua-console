@@ -91,7 +91,7 @@ public sealed class PublishingWorkspaceMapperTests
 
     [Theory]
     [InlineData(HonuaContentPublicationKinds.App)]
-    [InlineData(HonuaContentPublicationKinds.LegacyGeneratedApp)]
+    [InlineData(PublishingWorkspaceMapper.LegacyGeneratedAppKind)]
     public void ToReviewAndMatrix_ClassifyAppKindAsPublishedApp(string kind)
     {
         var baseDetail = PublicDetail(rollbackTarget: null, previousVersion: "ver-1");

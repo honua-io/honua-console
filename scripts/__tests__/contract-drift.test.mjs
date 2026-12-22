@@ -84,6 +84,22 @@ test("upstream drift check flags freshly synced drift and skips age failure for 
     });
     assert.equal(unavailable.ok, false);
     assert.match(unavailable.errors.join("\n"), /HTTP 500/);
+
+    const fetched = [];
+    await writeContractFixture(tmp, {
+      sourceRepository: undefined,
+      canonicalUrl: "https://honua.io/schemas/sample.json",
+      provenanceFile: undefined,
+    });
+    const canonical = await checkContractDriftAsync(tmp, {
+      checkUpstream: true,
+      fetchImpl: async (url) => {
+        fetched.push(url);
+        return new Response('{"version":"1.0"}\n', { status: 200 });
+      },
+    });
+    assert.equal(canonical.ok, true, canonical.errors.join("\n"));
+    assert.deepEqual(fetched, ["https://honua.io/schemas/sample.json"]);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }

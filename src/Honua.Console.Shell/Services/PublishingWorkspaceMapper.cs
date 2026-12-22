@@ -6,6 +6,8 @@ namespace Honua.Console.Shell.Services;
 
 public static class PublishingWorkspaceMapper
 {
+    internal const string LegacyGeneratedAppKind = "generated-app";
+
     public static PublishingReview ToReview(HonuaContentPublicationDetail detail)
     {
         ArgumentNullException.ThrowIfNull(detail);
@@ -74,7 +76,7 @@ public static class PublishingWorkspaceMapper
         HonuaContentPublicationKinds.Dashboard => PublishingResourceKind.StudioArtifact,
         HonuaContentPublicationKinds.Report => PublishingResourceKind.StudioArtifact,
         HonuaContentPublicationKinds.App => PublishingResourceKind.StudioArtifact,
-        HonuaContentPublicationKinds.LegacyGeneratedApp => PublishingResourceKind.StudioArtifact,
+        LegacyGeneratedAppKind => PublishingResourceKind.StudioArtifact,
         _ => PublishingResourceKind.CatalogEntry
     };
 
@@ -100,7 +102,7 @@ public static class PublishingWorkspaceMapper
             HonuaContentPublicationKinds.Dashboard => "Published dashboard",
             HonuaContentPublicationKinds.Report => "Published report",
             HonuaContentPublicationKinds.App => "Published app",
-            HonuaContentPublicationKinds.LegacyGeneratedApp => "Published app",
+            LegacyGeneratedAppKind => "Published app",
             _ => "Published route"
         };
 
@@ -248,7 +250,7 @@ public static class PublishingWorkspaceMapper
             HonuaContentPublicationKinds.Dashboard => "Published dashboard route",
             HonuaContentPublicationKinds.Report => "Published report route",
             HonuaContentPublicationKinds.App => "Published app route",
-            HonuaContentPublicationKinds.LegacyGeneratedApp => "Published app route",
+            LegacyGeneratedAppKind => "Published app route",
             _ => "Published route"
         };
 

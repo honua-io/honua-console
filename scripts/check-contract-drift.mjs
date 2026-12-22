@@ -10,6 +10,7 @@ const SHA256_RE = /^[0-9a-f]{64}$/;
 const SHA1_RE = /^[0-9a-f]{40}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const ISO_DATE_LENGTH = 10;
 const MS_PER_DAY = 86_400_000;
 
 function readJson(filePath, label) {
@@ -121,32 +122,39 @@ function verifyLocalContractEntry(root, entry, context) {
 }
 
 function buildUpstreamUrl(entry, upstreamRef) {
-  if (!REPO_RE.test(entry.sourceRepository)) return null;
-  if (typeof entry.sourcePath !== "string" || entry.sourcePath.length === 0 || entry.sourcePath.split("/").includes("..")) {
-    return null;
+  if (entry.sourceRepository) {
+    if (!REPO_RE.test(entry.sourceRepository)) return null;
+    if (typeof entry.sourcePath !== "string" || entry.sourcePath.length === 0 || entry.sourcePath.split("/").includes("..")) {
+      return null;
+    }
+    return `https://raw.githubusercontent.com/${entry.sourceRepository}/${encodeURIComponent(upstreamRef)}/${entry.sourcePath}`;
   }
-  return `https://raw.githubusercontent.com/${entry.sourceRepository}/${encodeURIComponent(upstreamRef)}/${entry.sourcePath}`;
+  if (typeof entry.canonicalUrl === "string" && entry.canonicalUrl.startsWith("https://")) {
+    return entry.canonicalUrl;
+  }
+  return null;
 }
 
-async function checkEntryUpstream(entry, actualSha256, context) {
-  const label = entry?.id ?? entry?.localPath ?? "<unnamed>";
-  if (!context.checkUpstream || !entry.sourceRepository || !actualSha256) return { verified: false, errors: [] };
-  const url = buildUpstreamUrl(entry, context.upstreamRef);
+async function compareUpstreamDigest(target, response) {
+  if (!response.ok) {
+    return { verified: false, errors: [`${target.label}: unable to verify upstream ${target.url} (HTTP ${response.status}).`] };
+  }
+  const upstreamSha256 = createHash("sha256").update(Buffer.from(await response.arrayBuffer())).digest("hex");
+  if (upstreamSha256 === target.actualSha256) return { verified: true, errors: [] };
+  return {
+    verified: false,
+    errors: [`${target.label}: upstream drift in ${target.localPath} (local ${target.actualSha256}, upstream ${upstreamSha256} at ${target.url}).`],
+  };
+}
+
+async function checkEntryUpstream(record, context) {
+  if (!context.checkUpstream || !record.actualSha256) return { verified: false, errors: [] };
+  const label = record.entry.id ?? record.entry.localPath ?? "<unnamed>";
+  const url = buildUpstreamUrl(record.entry, context.upstreamRef);
   if (!url) return { verified: false, errors: [`${label}: invalid upstream source coordinates.`] };
   try {
     const response = await context.fetchImpl(url);
-    if (!response.ok) {
-      return { verified: false, errors: [`${label}: unable to verify upstream ${url} (HTTP ${response.status}).`] };
-    }
-    const upstreamBytes = Buffer.from(await response.arrayBuffer());
-    const upstreamSha256 = createHash("sha256").update(upstreamBytes).digest("hex");
-    if (upstreamSha256 !== actualSha256) {
-      return {
-        verified: false,
-        errors: [`${label}: upstream drift in ${entry.localPath} (local ${actualSha256}, upstream ${upstreamSha256} at ${entry.sourceRepository}@${context.upstreamRef}:${entry.sourcePath}).`],
-      };
-    }
-    return { verified: true, errors: [] };
+    return await compareUpstreamDigest({ label, localPath: record.entry.localPath, actualSha256: record.actualSha256, url }, response);
   } catch (error) {
     return { verified: false, errors: [`${label}: failed to fetch upstream ${url}: ${error.message}`] };
   }
@@ -185,37 +193,36 @@ function collectUniqueEntries(contracts) {
   return { entries, errors };
 }
 
-function verifyAllEntries(root, contracts, context) {
-  const { entries, errors } = collectUniqueEntries(contracts);
-  const stale = [];
-  for (const entry of entries) {
-    const outcome = verifyLocalContractEntry(root, entry, context);
-    errors.push(...outcome.errors);
-    if (outcome.staleItem) stale.push(outcome.staleItem);
+function runLocalChecks(repoRoot, options) {
+  try {
+    const { root, manifest, headerErrors, context } = prepareCheck(repoRoot, options);
+    if (!Array.isArray(manifest.contracts) || manifest.contracts.length === 0) {
+      return { checked: 0, records: [], errors: headerErrors, context };
+    }
+    const { entries, errors } = collectUniqueEntries(manifest.contracts);
+    const records = entries.map((entry) => {
+      const outcome = verifyLocalContractEntry(root, entry, context);
+      errors.push(...outcome.errors);
+      return { entry, ...outcome };
+    });
+    return { checked: manifest.contracts.length, records, errors: [...headerErrors, ...errors], context };
+  } catch (error) {
+    return { checked: 0, records: [], errors: [error.message], context: null };
   }
-  errors.push(...formatStaleErrors(stale));
-  return { stale, errors };
 }
 
-async function verifyAllEntriesAsync(root, contracts, context) {
-  const { entries, errors } = collectUniqueEntries(contracts);
-  const stale = [];
-  for (const entry of entries) {
-    const outcome = verifyLocalContractEntry(root, entry, context);
-    errors.push(...outcome.errors);
-    const upstream = await checkEntryUpstream(entry, outcome.actualSha256, context);
-    errors.push(...upstream.errors);
-    // An entry verified byte-identical to upstream has not drifted regardless of syncedAt age.
-    if (outcome.staleItem && !upstream.verified) stale.push(outcome.staleItem);
-  }
-  errors.push(...formatStaleErrors(stale));
-  return { stale, errors };
+function finalizeResult(state, upstreamErrors = [], verifiedIds = new Set()) {
+  const stale = state.records
+    .filter((record) => record.staleItem && !verifiedIds.has(record.entry.id))
+    .map((record) => record.staleItem);
+  const errors = [...state.errors, ...upstreamErrors, ...formatStaleErrors(stale)];
+  return { ok: errors.length === 0, checked: state.checked, stale, errors };
 }
 
 function prepareCheck(repoRoot, options) {
   const manifestRelativePath = options.manifestRelativePath ?? "contracts/provenance.v1.json";
   const checkStaleness = options.checkStaleness ?? false;
-  const asOfDate = options.asOfDate ?? new Date().toISOString().slice(0, 10);
+  const asOfDate = options.asOfDate ?? new Date().toISOString().slice(0, ISO_DATE_LENGTH);
   const root = resolve(repoRoot);
   const asOfMs = checkStaleness ? parseUtcDate(asOfDate, "asOf") : 0;
   const { manifest, errors: headerErrors } = loadManifest(root, manifestRelativePath);
@@ -231,31 +238,20 @@ function prepareCheck(repoRoot, options) {
 }
 
 export function checkContractDrift(repoRoot, options = {}) {
-  try {
-    const { root, manifest, headerErrors, context } = prepareCheck(repoRoot, options);
-    if (!Array.isArray(manifest.contracts) || manifest.contracts.length === 0) {
-      return { ok: false, checked: 0, stale: [], errors: headerErrors };
-    }
-    const { stale, errors: entryErrors } = verifyAllEntries(root, manifest.contracts, context);
-    const errors = [...headerErrors, ...entryErrors];
-    return { ok: errors.length === 0, checked: manifest.contracts.length, stale, errors };
-  } catch (error) {
-    return { ok: false, checked: 0, stale: [], errors: [error.message] };
-  }
+  return finalizeResult(runLocalChecks(repoRoot, options));
 }
 
 export async function checkContractDriftAsync(repoRoot, options = {}) {
-  try {
-    const { root, manifest, headerErrors, context } = prepareCheck(repoRoot, options);
-    if (!Array.isArray(manifest.contracts) || manifest.contracts.length === 0) {
-      return { ok: false, checked: 0, stale: [], errors: headerErrors };
-    }
-    const { stale, errors: entryErrors } = await verifyAllEntriesAsync(root, manifest.contracts, context);
-    const errors = [...headerErrors, ...entryErrors];
-    return { ok: errors.length === 0, checked: manifest.contracts.length, stale, errors };
-  } catch (error) {
-    return { ok: false, checked: 0, stale: [], errors: [error.message] };
+  const state = runLocalChecks(repoRoot, options);
+  if (!state.context) return finalizeResult(state);
+  const upstreamErrors = [];
+  const verifiedIds = new Set();
+  for (const record of state.records) {
+    const upstream = await checkEntryUpstream(record, state.context);
+    upstreamErrors.push(...upstream.errors);
+    if (upstream.verified) verifiedIds.add(record.entry.id);
   }
+  return finalizeResult(state, upstreamErrors, verifiedIds);
 }
 
 function parseArgs(argv) {
