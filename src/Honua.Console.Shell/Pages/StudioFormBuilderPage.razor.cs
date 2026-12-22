@@ -1,4 +1,5 @@
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Honua.Console.Shell.Validation;
@@ -48,6 +49,7 @@ public partial class StudioFormBuilderPage : IDisposable
     private bool _statusFailed;
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
+    private ConsoleConfirmDialog? _discardConfirm;
 
     private FormBuilderSelection _selection = FormBuilderSelection.ForForm();
     private FormBuilderPaletteTab _paletteTab = FormBuilderPaletteTab.FieldTypes;
@@ -208,8 +210,25 @@ public partial class StudioFormBuilderPage : IDisposable
 
     private async Task BackToList()
     {
+        if (_dirty.IsDirty && _discardConfirm is not null)
+        {
+            _discardConfirm.Open(
+                "Discard unsaved form changes?",
+                LeaveEditorAsync,
+                body: "You have unsaved form changes. Going back to forms will discard them.",
+                confirmLabel: "Discard changes",
+                cancelLabel: "Keep editing");
+            return;
+        }
+
+        await LeaveEditorAsync();
+    }
+
+    private async Task LeaveEditorAsync()
+    {
         BeginVisit();
         await LoadWorkspaceAsync();
+        StateHasChanged();
     }
 
     private void ToggleImport() => _importOpen = !_importOpen && !_importBusy;
