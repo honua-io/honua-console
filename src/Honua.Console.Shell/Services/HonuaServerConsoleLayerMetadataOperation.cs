@@ -211,7 +211,10 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             Display = change.HasDisplayChanges ? BuildDisplayPatch(change) : null,
             TimeInfo = change.HasTimeChanges ? BuildTimePatch(change) : null,
         };
-        return new LayerPutCommand(path, payload, $"Saved layer settings for service '{change.ServiceName}' on honua-server.");
+        return new LayerPutCommand(path, payload, $"Saved layer settings for service '{change.ServiceName}' on honua-server.")
+        {
+            DisplayRequested = change.HasDisplayChanges,
+        };
     }
 
     private static LayerPutCommand BuildStorageDisplayPutCommand(ConsoleLayerEditingChange change)
@@ -304,9 +307,22 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             }
 
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return response.IsSuccessStatusCode
-                ? new ConsoleSetLayerMetadataResult { Succeeded = true, State = "Updated", Detail = command.SuccessDetail }
-                : MapPutFailure(response.StatusCode, body);
+            if (!response.IsSuccessStatusCode)
+            {
+                return MapPutFailure(response.StatusCode, body);
+            }
+
+            if (command.DisplayRequested && !HasDisplayConfirmation(body))
+            {
+                return new ConsoleSetLayerMetadataResult
+                {
+                    Succeeded = false,
+                    State = "Unsupported",
+                    Detail = "The Honua server did not confirm display settings (scale range and display field). Save again once the server update completes.",
+                };
+            }
+
+            return new ConsoleSetLayerMetadataResult { Succeeded = true, State = "Updated", Detail = command.SuccessDetail };
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException
             || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
@@ -383,7 +399,24 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
         return null;
     }
 
-    private sealed record LayerPutCommand(string Path, object Payload, string SuccessDetail);
+    private static bool HasDisplayConfirmation(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return false;
+        try
+        {
+            using var doc = UnwrapJsonDocument(body);
+            return doc is not null && FindObjectProperty(doc.RootElement, "display") is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private sealed record LayerPutCommand(string Path, object Payload, string SuccessDetail)
+    {
+        public bool DisplayRequested { get; init; }
+    }
 
     private sealed class SettingsSnapshotBuilder(ConsoleLayerSettingsAddress address)
     {
