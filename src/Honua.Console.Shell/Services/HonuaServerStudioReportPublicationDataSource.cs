@@ -91,6 +91,31 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             return ToCommandResult(PublishContract, publishResult, "Published report");
         }
 
+        return await RepublishAsync(state, payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<StudioReportCommandResult> RepublishAsync(
+        StudioReportEditorState state, string payload, CancellationToken cancellationToken)
+    {
+        var current = await _client.GetAsync(state.PublicationId!, cancellationToken).ConfigureAwait(false);
+        if (current.Issue is { } readIssue)
+        {
+            return new StudioReportCommandResult(
+                false,
+                $"The current policy could not be read, so nothing was republished. {readIssue.Detail}",
+                Issue: ToCapabilityState(GetContract, readIssue));
+        }
+
+        if (current.Data?.Route is not { } storedRoute)
+        {
+            return new StudioReportCommandResult(false, "The current policy could not be read, so nothing was republished.");
+        }
+
+        if (PolicyDiffers(state, storedRoute.Policy))
+        {
+            return new StudioReportCommandResult(false, "Visibility or embedding changed. Apply those changes with Update policy before republishing.");
+        }
+
         var republishResult = await _client.RepublishAsync(
                 state.PublicationId!,
                 new HonuaRepublishContentRequest
@@ -101,7 +126,6 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
                 },
                 cancellationToken)
             .ConfigureAwait(false);
-
         return ToCommandResult(RepublishContract, republishResult, "Republished report");
     }
 
@@ -193,6 +217,13 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             Visibility = NormalizeVisibility(visibility),
             Embed = new HonuaContentEmbedPolicy { AllowEmbedding = embeddable }
         };
+
+    private static bool PolicyDiffers(StudioReportEditorState state, HonuaContentPublicationPolicy? stored) =>
+        !string.Equals(
+            NormalizeVisibility(state.Visibility),
+            NormalizeVisibility(stored?.Visibility),
+            StringComparison.Ordinal)
+        || state.Embeddable != (stored?.Embed?.AllowEmbedding ?? false);
 
     private static string NormalizeVisibility(string? visibility) =>
         string.IsNullOrWhiteSpace(visibility)

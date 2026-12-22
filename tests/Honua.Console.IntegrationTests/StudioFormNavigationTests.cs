@@ -90,6 +90,23 @@ public sealed class StudioFormNavigationTests
     }
 
     [Fact]
+    public async Task BackToFormsWithUnsavedEditsPromptsBeforeDiscarding()
+    {
+        using var view = new FormView();
+        await view.Complete("a");
+        view.Title.Change("Local draft");
+
+        view.Button("Back to forms").Click();
+
+        Assert.Single(view.Page.FindAll("[data-console-confirm]"));
+        Assert.Equal("Local draft", view.Title.GetAttribute("value"));
+
+        view.Page.Find("[data-console-confirm-accept]").Click();
+
+        view.Page.WaitForAssertion(() => Assert.Empty(view.Page.FindAll("[data-form-builder]")));
+    }
+
+    [Fact]
     public void SameQueryDoesNotDuplicatePendingRead()
     {
         using var view = new FormView();
