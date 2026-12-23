@@ -24,11 +24,15 @@ public partial class OperatePublishLayerPage
         (InitialConnectionId, ImportedSchema, ImportedTable);
 
     // Recorded before the connection load yields, so a query change during that load is still seen as a change.
-    protected override void OnInitialized() => _importSelection = QueryImportSelection;
+    protected override void OnInitialized()
+    {
+        _importSelection = QueryImportSelection;
+        _serviceRequest = RequestedService;
+    }
 
     protected override Task OnParametersSetAsync()
     {
-        SelectRequestedService();
+        ApplyServiceRequestChange();
         var selection = QueryImportSelection;
         if (_importSelectionApplied && _importSelection == selection) return Task.CompletedTask;
         var queryChanged = _importSelection != selection;

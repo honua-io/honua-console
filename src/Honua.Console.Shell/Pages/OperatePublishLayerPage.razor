@@ -283,16 +283,18 @@
             try
             {
                 var servicesView = await OperateData.GetServicesViewAsync();
+                _servicesRead = OperateCapabilityStateFilters.ForSurface(servicesView.CapabilityStates, "Services").Count == 0;
                 _existingServices = servicesView.Services
                     .OrderBy(service => service.DisplayName, StringComparer.OrdinalIgnoreCase)
                     .ToArray();
             }
             catch
             {
+                _servicesRead = false;
                 _existingServices = Array.Empty<OperateServiceDetail>();
             }
 
-            _servicesRead = true;
+            _servicesRequested = true;
             SelectRequestedService();
         }
         finally
@@ -303,7 +305,11 @@
         await ApplyInitialConnectionSelectionAsync();
     }
 
-    private void OnServiceSelectionChanged(ChangeEventArgs e) => ChooseService(e.Value?.ToString() ?? NewServiceSentinel);
+    private void OnServiceSelectionChanged(ChangeEventArgs e)
+    {
+        _serviceRequestSettled = true;
+        ChooseService(e.Value?.ToString() ?? NewServiceSentinel);
+    }
 
     private async Task OnConnectionChanged()
     {

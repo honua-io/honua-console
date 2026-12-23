@@ -182,6 +182,23 @@ public sealed class QuickPublishRequestRenderTests
     }
 
     [Fact]
+    public void OpeningTheFormFromAServiceSelectsItOnceTheServicesCanBeRead()
+    {
+        using var ctx = new BunitContext();
+        var server = new UnreadableUntilRetry();
+        Register(ctx, enabled: false, server);
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/publishing/quick?service=hydro");
+        var page = ctx.Render<OperatePublishLayerPage>();
+        page.WaitForAssertion(() => Assert.Contains("could not be read", page.Find("[data-publish-service-notice]").TextContent, StringComparison.Ordinal));
+
+        server.Readable = true;
+        page.FindAll("button").Single(button => button.TextContent.Trim() == "Try again").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("hydro", page.Find("[data-publish-service-select]").GetAttribute("value")));
+        Assert.Empty(page.FindAll("[data-publish-service-notice]"));
+    }
+
+    [Fact]
     public void OpeningTheFormAgainWithoutAServiceStartsANewOne()
     {
         using var ctx = new BunitContext();
@@ -257,6 +274,20 @@ public sealed class QuickPublishRequestRenderTests
         public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
         public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult<OperateResourceEditPreview?>(null);
         public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => Task.FromResult<OperateServiceDetail?>(null);
+    }
+
+    private sealed class UnreadableUntilRetry : IOperateTransitionDataSource
+    {
+        private readonly ExistingServicesConnections _readable = new();
+        public bool Readable { get; set; }
+        public Task<OperateServicesView> GetServicesViewAsync(CancellationToken cancellationToken = default) =>
+            Readable ? _readable.GetServicesViewAsync(cancellationToken) : Task.FromResult(new OperateServicesView([], [Unavailable("Services")]));
+        public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) =>
+            Readable ? _readable.GetWorkspaceAsync(cancellationToken) : Task.FromResult(new OperateTransitionWorkspace([], [], [], [], [Unavailable("Connections")]));
+        public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
+        public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult<OperateResourceEditPreview?>(null);
+        public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => Task.FromResult<OperateServiceDetail?>(null);
+        private static OperateCapabilityState Unavailable(string surface) => new(surface, "Unavailable", "GET", "Try again.");
     }
 
     private sealed class ExistingServicesConnections : IOperateTransitionDataSource
