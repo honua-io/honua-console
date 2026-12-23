@@ -28,6 +28,12 @@ public sealed class StudioFormEditorState
     // Optional section descriptions keyed by section label (merged onto HonuaFormSectionDefinition.Description).
     public Dictionary<string, string> SectionDescriptions { get; } = new(StringComparer.Ordinal);
 
+    // New names of saved sections, keyed by section id.
+    public Dictionary<string, string> RenamedSections { get; } = new(StringComparer.Ordinal);
+
+    // Ids of loaded sections that the next save leaves out.
+    public HashSet<string> RemovedSectionIds { get; } = new(StringComparer.Ordinal);
+
     public bool AllowCreate { get; set; } = true;
 
     public bool AllowUpdate { get; set; }

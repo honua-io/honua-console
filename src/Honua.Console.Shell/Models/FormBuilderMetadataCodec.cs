@@ -166,7 +166,7 @@ internal static class FormBuilderMetadataCodec
         field.PhotoNamingPattern = ui.PhotoNamingPattern ?? string.Empty;
     }
 
-    private static string? ResolveSectionLabel(HonuaFormSectionDefinition section) =>
+    public static string? ResolveSectionLabel(HonuaFormSectionDefinition section) =>
         NullIfBlank(section.Label) ?? NullIfBlank(section.SectionId);
 
     private static string? NullIfBlank(string? value) =>

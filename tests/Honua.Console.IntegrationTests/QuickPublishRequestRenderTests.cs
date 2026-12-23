@@ -147,6 +147,73 @@ public sealed class QuickPublishRequestRenderTests
         Assert.Equal("hydro", Assert.Single(publish.Commands).ServiceName);
     }
 
+    [Fact]
+    public async Task OpeningTheFormFromAServicePublishesIntoThatService()
+    {
+        using var ctx = new BunitContext();
+        var (authority, publish) = Register(ctx, enabled: false, new ExistingServicesConnections());
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/publishing/quick?service=hydro");
+        var page = ctx.Render<OperatePublishLayerPage>();
+
+        page.WaitForAssertion(() => Assert.Equal("hydro", page.Find("[data-publish-service-select]").GetAttribute("value")));
+        Assert.Empty(page.FindAll("[data-workspace-field='serviceName']"));
+        page.Find("[data-workspace-field='connectionId']").Change("conn-a");
+        page.Find("[data-workspace-field='table']").Change("hydro.streams");
+        var pending = page.InvokeAsync(() => page.Find("[data-workspace-publish]").ClickAsync(new MouseEventArgs()));
+        page.WaitForAssertion(() => Assert.Equal(1, authority.Captures));
+        authority.Completion.SetResult("reviewed-environment");
+        await pending;
+
+        Assert.Equal("hydro", Assert.Single(publish.Commands).ServiceName);
+    }
+
+    [Fact]
+    public void OpeningTheFormFromAServiceThatIsNotListedSaysSo()
+    {
+        using var ctx = new BunitContext();
+        Register(ctx, enabled: false, new ExistingServicesConnections());
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/publishing/quick?service=removed");
+        var page = ctx.Render<OperatePublishLayerPage>();
+
+        page.WaitForAssertion(() => Assert.Contains("removed", page.Find("[data-publish-service-notice]").TextContent, StringComparison.Ordinal));
+        page.Find("[data-publish-service-select]").Change("hydro");
+
+        Assert.Empty(page.FindAll("[data-publish-service-notice]"));
+    }
+
+    [Fact]
+    public void OpeningTheFormFromAServiceSelectsItOnceTheServicesCanBeRead()
+    {
+        using var ctx = new BunitContext();
+        var server = new UnreadableUntilRetry();
+        Register(ctx, enabled: false, server);
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/publishing/quick?service=hydro");
+        var page = ctx.Render<OperatePublishLayerPage>();
+        page.WaitForAssertion(() => Assert.Contains("could not be read", page.Find("[data-publish-service-notice]").TextContent, StringComparison.Ordinal));
+
+        server.Readable = true;
+        page.FindAll("button").Single(button => button.TextContent.Trim() == "Try again").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("hydro", page.Find("[data-publish-service-select]").GetAttribute("value")));
+        Assert.Empty(page.FindAll("[data-publish-service-notice]"));
+    }
+
+    [Fact]
+    public void OpeningTheFormAgainWithoutAServiceStartsANewOne()
+    {
+        using var ctx = new BunitContext();
+        Register(ctx, enabled: false, new ExistingServicesConnections());
+        var navigation = ctx.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/operate/publishing/quick?service=hydro");
+        var page = ctx.Render<OperatePublishLayerPage>();
+        page.WaitForAssertion(() => Assert.Equal("hydro", page.Find("[data-publish-service-select]").GetAttribute("value")));
+
+        navigation.NavigateTo("/operate/publishing/quick");
+        page.Render();
+
+        page.WaitForAssertion(() => Assert.Equal(string.Empty, page.Find("[data-workspace-field='serviceName']").GetAttribute("value") ?? string.Empty));
+    }
+
     private static (DeferredAuthority Authority, RecordingPublish Publish) Register(BunitContext ctx, bool enabled) =>
         Register(ctx, enabled, new Connections());
 
@@ -207,6 +274,20 @@ public sealed class QuickPublishRequestRenderTests
         public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
         public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult<OperateResourceEditPreview?>(null);
         public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => Task.FromResult<OperateServiceDetail?>(null);
+    }
+
+    private sealed class UnreadableUntilRetry : IOperateTransitionDataSource
+    {
+        private readonly ExistingServicesConnections _readable = new();
+        public bool Readable { get; set; }
+        public Task<OperateServicesView> GetServicesViewAsync(CancellationToken cancellationToken = default) =>
+            Readable ? _readable.GetServicesViewAsync(cancellationToken) : Task.FromResult(new OperateServicesView([], [Unavailable("Services")]));
+        public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) =>
+            Readable ? _readable.GetWorkspaceAsync(cancellationToken) : Task.FromResult(new OperateTransitionWorkspace([], [], [], [], [Unavailable("Connections")]));
+        public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
+        public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult<OperateResourceEditPreview?>(null);
+        public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => Task.FromResult<OperateServiceDetail?>(null);
+        private static OperateCapabilityState Unavailable(string surface) => new(surface, "Unavailable", "GET", "Try again.");
     }
 
     private sealed class ExistingServicesConnections : IOperateTransitionDataSource

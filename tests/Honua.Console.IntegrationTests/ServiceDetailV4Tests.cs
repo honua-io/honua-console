@@ -58,7 +58,7 @@ public sealed class ServiceDetailV4Tests
         Assert.Contains("Disabled", rows[1].TextContent, StringComparison.Ordinal);
         Assert.NotNull(rows[0].QuerySelector("a[href='/console/operate/resources/conn-1-layer-1']"));
         Assert.Equal("Preview shelters", rows[0].QuerySelector("a[aria-label^='Preview']")!.GetAttribute("aria-label"));
-        Assert.Equal("/console/operate/publishing/quick", page.Find("[data-service-add-layer]").GetAttribute("href"));
+        Assert.Equal("/console/operate/publishing/quick?service=emergency", page.Find("[data-service-add-layer]").GetAttribute("href"));
     }
 
     [Fact]

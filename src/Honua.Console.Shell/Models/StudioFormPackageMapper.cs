@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Honua.Console.Contracts;
 
@@ -62,10 +61,7 @@ public static class StudioFormPackageMapper
         var isNewDraft = state.OriginalDocument is null;
         var baseDocument = state.OriginalDocument ?? new HonuaFormPackageDocument();
 
-        // Loaded fields carry their original section id as hidden editor state. Use that stable id for the
-        // section and field merges so duplicate-label sections stay distinct and empty original sections
-        // survive with their server-owned metadata.
-        var sections = BuildSectionLookup(baseDocument.Sections);
+        var sections = new StudioFormSectionLayout(state);
 
         return baseDocument with
         {
@@ -77,7 +73,7 @@ public static class StudioFormPackageMapper
                 ServiceId = NullIfBlank(state.ServiceId),
                 LayerId = state.LayerId
             },
-            Sections = BuildSections(state.Fields, sections, state.SectionDescriptions),
+            Sections = sections.BuildSections(),
             Fields = BuildFields(state.Fields, baseDocument.Fields, sections),
             SubmitPolicy = baseDocument.SubmitPolicy with
             {
@@ -136,7 +132,7 @@ public static class StudioFormPackageMapper
         // The wire document and its nested policies/collections declare non-null initializers, but
         // System.Text.Json overrides those with null when the server emits an explicit JSON null for the key
         // (an omitted key keeps the initializer), so coalesce every nested object/collection before deref.
-        var document = version.Package ?? new HonuaFormPackageDocument();
+        var document = StudioFormSectionLayout.WithDistinctSectionIds(version.Package ?? new HonuaFormPackageDocument());
         var privacyPolicy = document.PrivacyPolicy ?? new HonuaFormPrivacyPolicy();
         var attachmentPolicy = document.AttachmentPolicy ?? new HonuaFormAttachmentPolicy();
         var submitPolicy = document.SubmitPolicy ?? new HonuaFormSubmitPolicy();
@@ -148,12 +144,6 @@ public static class StudioFormPackageMapper
             .Where(field => !string.IsNullOrWhiteSpace(field.FieldId))
             .GroupBy(field => field.FieldId!, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var sectionLabels = (document.Sections ?? [])
-            .Where(section => !string.IsNullOrWhiteSpace(section.SectionId))
-            .ToDictionary(
-                section => section.SectionId!,
-                section => NullIfBlank(section.Label) ?? section.SectionId!,
-                StringComparer.Ordinal);
 
         var state = new StudioFormEditorState
         {
@@ -189,9 +179,9 @@ public static class StudioFormPackageMapper
         };
 
         FormBuilderMetadataCodec.HydrateSectionDescriptions(document.Sections, state.SectionDescriptions);
-        foreach (var field in document.Fields ?? [])
+        foreach (var field in document.Fields)
         {
-            state.Fields.Add(ToFieldEditor(field, privateIds, attachmentByField, sectionLabels));
+            state.Fields.Add(ToFieldEditor(field, privateIds, attachmentByField, document.Sections));
         }
         FormBuilderMetadataCodec.HydrateFieldUiMetadata(document.Metadata, state.Fields);
 
@@ -248,7 +238,7 @@ public static class StudioFormPackageMapper
     private static HonuaFormFieldDefinition[] BuildFields(
         IReadOnlyList<StudioFormFieldEditor> fields,
         IReadOnlyList<HonuaFormFieldDefinition>? originalFields,
-        SectionLookup sections)
+        StudioFormSectionLayout sections)
     {
         var originalById = (originalFields ?? [])
             .Where(field => !string.IsNullOrWhiteSpace(field.FieldId))
@@ -261,7 +251,7 @@ public static class StudioFormPackageMapper
     private static HonuaFormFieldDefinition ToFieldDefinition(
         StudioFormFieldEditor field,
         IReadOnlyDictionary<string, HonuaFormFieldDefinition> originalById,
-        SectionLookup sections)
+        StudioFormSectionLayout sections)
     {
         var fieldId = NullIfBlank(field.FieldId);
         var original = fieldId is not null && originalById.TryGetValue(fieldId, out var match) ? match : null;
@@ -276,7 +266,7 @@ public static class StudioFormPackageMapper
             Hint = NullIfBlank(field.Hint),
             Type = NullIfBlank(field.Type) ?? "text",
             TargetField = field.IsAttachment ? null : NullIfBlank(field.TargetField),
-            SectionId = ResolveSectionId(field, sections),
+            SectionId = sections.IdFor(field),
             Required = field.Required,
             ReadOnly = field.ReadOnly,
             Private = field.Private,
@@ -293,7 +283,7 @@ public static class StudioFormPackageMapper
         HonuaFormFieldDefinition field,
         HashSet<string> privateIds,
         IReadOnlyDictionary<string, HonuaFormFieldAttachmentPolicy> attachmentByField,
-        IReadOnlyDictionary<string, string> sectionLabels)
+        IReadOnlyList<HonuaFormSectionDefinition> sections)
     {
         var editor = new StudioFormFieldEditor
         {
@@ -302,7 +292,7 @@ public static class StudioFormPackageMapper
             Hint = field.Hint ?? string.Empty,
             Type = field.Type ?? "text",
             TargetField = field.TargetField ?? string.Empty,
-            Group = ResolveGroup(field.SectionId, sectionLabels),
+            Group = StudioFormSectionLayout.LabelFor(field.SectionId, sections),
             OriginalSectionId = field.SectionId ?? string.Empty,
             Required = field.Required,
             ReadOnly = field.ReadOnly,
@@ -470,115 +460,6 @@ public static class StudioFormPackageMapper
                 : null
         };
     }
-
-    private static HonuaFormSectionDefinition[] BuildSections(
-        IReadOnlyList<StudioFormFieldEditor> fields,
-        SectionLookup sections,
-        IReadOnlyDictionary<string, string>? sectionDescriptions = null)
-    {
-        var assignments = fields
-            .Select(field => new
-            {
-                Field = field,
-                Label = NullIfBlank(field.Group),
-                SectionId = ResolveSectionId(field, sections)
-            })
-            .Where(item => item.Label is not null && item.SectionId is not null)
-            .GroupBy(item => item.SectionId!, StringComparer.Ordinal)
-            .Select(group => new SectionAssignment(
-                group.Key,
-                group.First().Label!,
-                group
-                    .Where(item => !string.IsNullOrWhiteSpace(item.Field.FieldId))
-                    .Select(item => item.Field.FieldId.Trim())
-                    .Distinct(StringComparer.Ordinal)
-                    .ToArray()))
-            .ToDictionary(assignment => assignment.SectionId, StringComparer.Ordinal);
-
-        var merged = new List<HonuaFormSectionDefinition>();
-        foreach (var original in sections.OriginalSections)
-        {
-            if (string.IsNullOrWhiteSpace(original.SectionId))
-            {
-                continue;
-            }
-
-            if (assignments.Remove(original.SectionId, out var assignment))
-            {
-                var isUnique = sections.UniqueByGroup.TryGetValue(assignment.Label, out var u) && u.SectionId == original.SectionId;
-                var description = isUnique ? FormBuilderMetadataCodec.ResolveSectionDescription(assignment.Label, original.Description, sectionDescriptions) : original.Description;
-                merged.Add(original with { Label = assignment.Label, Description = description, FieldIds = assignment.FieldIds });
-            }
-            else
-            {
-                merged.Add(original with { FieldIds = [] });
-            }
-        }
-
-        merged.AddRange(assignments.Values.Select(assignment => new HonuaFormSectionDefinition
-        {
-            SectionId = assignment.SectionId,
-            Label = assignment.Label,
-            Description = FormBuilderMetadataCodec.ResolveSectionDescription(assignment.Label, null, sectionDescriptions),
-            FieldIds = assignment.FieldIds
-        }));
-
-        return merged.ToArray();
-    }
-
-    private static SectionLookup BuildSectionLookup(IReadOnlyList<HonuaFormSectionDefinition> originalSections)
-    {
-        var ordered = originalSections
-            .Where(section => !string.IsNullOrWhiteSpace(section.SectionId))
-            .GroupBy(section => section.SectionId!, StringComparer.Ordinal)
-            .Select(group => group.First())
-            .ToArray();
-
-        var byId = ordered.ToDictionary(section => section.SectionId!, StringComparer.Ordinal);
-        var uniqueByGroup = ordered
-            .GroupBy(section => NullIfBlank(section.Label) ?? section.SectionId!, StringComparer.Ordinal)
-            .Where(group => group.Count() == 1)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-
-        return new SectionLookup(ordered, byId, uniqueByGroup);
-    }
-
-    private static string? ResolveSectionId(StudioFormFieldEditor field, SectionLookup sections)
-    {
-        var label = NullIfBlank(field.Group);
-        if (label is null)
-        {
-            return null;
-        }
-
-        var originalSectionId = NullIfBlank(field.OriginalSectionId);
-        if (originalSectionId is not null
-            && sections.ById.TryGetValue(originalSectionId, out var originalSection))
-        {
-            var originalLabel = NullIfBlank(originalSection.Label) ?? originalSectionId;
-            if (string.Equals(label, originalLabel, StringComparison.Ordinal))
-            {
-                return originalSectionId;
-            }
-        }
-
-        if (sections.UniqueByGroup.TryGetValue(label, out var original)
-            && !string.IsNullOrWhiteSpace(original.SectionId))
-        {
-            return original.SectionId;
-        }
-
-        return sections.ById.TryGetValue(label, out var idMatch) && !string.IsNullOrWhiteSpace(idMatch.SectionId)
-            ? idMatch.SectionId
-            : Slug(label);
-    }
-
-    private sealed record SectionLookup(
-        IReadOnlyList<HonuaFormSectionDefinition> OriginalSections,
-        IReadOnlyDictionary<string, HonuaFormSectionDefinition> ById,
-        IReadOnlyDictionary<string, HonuaFormSectionDefinition> UniqueByGroup);
-
-    private sealed record SectionAssignment(string SectionId, string Label, string[] FieldIds);
 
     private static HonuaFormFieldAttachmentPolicy[] BuildAttachmentFields(
         IReadOnlyList<StudioFormFieldEditor> fields,
@@ -762,16 +643,6 @@ public static class StudioFormPackageMapper
     private static bool HasOperation(HonuaFormSubmitPolicy policy, string operation) =>
         (policy.AllowedOperations ?? []).Any(value => string.Equals(value, operation, StringComparison.OrdinalIgnoreCase));
 
-    private static string ResolveGroup(string? sectionId, IReadOnlyDictionary<string, string> sectionLabels)
-    {
-        if (string.IsNullOrWhiteSpace(sectionId))
-        {
-            return string.Empty;
-        }
-
-        return sectionLabels.TryGetValue(sectionId, out var label) ? label : sectionId;
-    }
-
     private static string ExtractRuleValue(JsonElement? parameters)
     {
         if (parameters is not { } element || element.ValueKind != JsonValueKind.Object)
@@ -902,29 +773,6 @@ public static class StudioFormPackageMapper
     private static string JoinList(IReadOnlyList<string>? values) =>
         values is null || values.Count == 0 ? string.Empty : string.Join(", ", values);
 
-    private static string? NullIfBlank(string? value) =>
+    internal static string? NullIfBlank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static string Slug(string value)
-    {
-        var builder = new StringBuilder(value.Length);
-        foreach (var character in value.Trim())
-        {
-            if (char.IsAsciiLetterOrDigit(character))
-            {
-                builder.Append(char.ToLowerInvariant(character));
-            }
-            else if (character is '-' or '_')
-            {
-                builder.Append(character);
-            }
-            else if (char.IsWhiteSpace(character))
-            {
-                builder.Append('-');
-            }
-        }
-
-        var slug = builder.ToString().Trim('-');
-        return string.IsNullOrWhiteSpace(slug) ? "section" : slug;
-    }
 }

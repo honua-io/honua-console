@@ -1,7 +1,7 @@
 @inject NavigationManager Navigation
 
 <div class="console-service-list-actions">
-    <a class="console-button console-button-secondary" href="@Navigation.ToConsoleHref("/operate/publishing/quick")" data-service-add-layer>Add a layer</a>
+    <a class="console-button console-button-secondary" href="@Navigation.ToConsoleHref($"/operate/publishing/quick?service={Uri.EscapeDataString(Service.Name)}")" data-service-add-layer>Add a layer</a>
 </div>
 @if (StatusMessage is { } message)
 {

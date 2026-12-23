@@ -298,12 +298,9 @@
     private static bool IsTablePublished(
         string connectionId, ServiceLayerPublishTable table, IReadOnlyList<OperateServiceLayer> layers) =>
         layers.Any(layer =>
-            (!string.IsNullOrWhiteSpace(layer.Table)
-                && string.Equals(layer.Table, table.Table, StringComparison.OrdinalIgnoreCase)
-                && (string.IsNullOrWhiteSpace(layer.Schema) || string.Equals(layer.Schema, table.Schema, StringComparison.OrdinalIgnoreCase))
-                && (string.IsNullOrWhiteSpace(layer.ConnectionId) || string.Equals(layer.ConnectionId, connectionId, StringComparison.OrdinalIgnoreCase)))
-            || string.Equals(layer.CanonicalResourceName, table.Table, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(layer.CanonicalResourceName, table.QualifiedName, StringComparison.OrdinalIgnoreCase));
+            string.Equals(layer.Table, table.Table, StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrWhiteSpace(layer.Schema) || string.Equals(layer.Schema, table.Schema, StringComparison.OrdinalIgnoreCase))
+            && (string.IsNullOrWhiteSpace(layer.ConnectionId) || string.Equals(layer.ConnectionId, connectionId, StringComparison.OrdinalIgnoreCase)));
 
     private static IReadOnlyList<LayerPreviewPane.PreviewSelection> ProtocolsFor(ResourceTreeNode node) =>
         node.Publications

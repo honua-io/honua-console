@@ -212,11 +212,7 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        foreach (var field in _editor.Fields.Where(f => string.Equals(f.Group?.Trim(), change.OldName, StringComparison.Ordinal)))
-        {
-            field.Group = trimmedNew;
-        }
-
+        StudioFormSectionLayout.Rename(_editor, change.OldName, trimmedNew);
         TransferSectionMetadata(change.OldName, trimmedNew);
         _selection = FormBuilderSelection.ForSection(trimmedNew);
         OnEdit();
@@ -302,11 +298,7 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        foreach (var field in _editor.Fields.Where(f => string.Equals(f.Group?.Trim(), sectionName, StringComparison.Ordinal)))
-        {
-            field.Group = string.Empty;
-        }
-
+        StudioFormSectionLayout.Remove(_editor, sectionName);
         _emptySections.RemoveAll(s => string.Equals(s, sectionName, StringComparison.Ordinal));
         _editor.SectionDescriptions.Remove(sectionName);
         _sectionMeta.Remove(sectionName);

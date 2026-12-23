@@ -67,6 +67,42 @@ public sealed class OperateDeployOperationsListTests
     }
 
     [Theory]
+    [InlineData("[data-filter-status]", "Failed")]
+    [InlineData("[data-filter-kind]", "Rollback")]
+    public void ChangingAFilterOnALaterPage_ShowsTheFirstPageOfMatches(string filter, string value)
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleDeployOperationsClient>(new InMemoryConsoleDeployOperationsClient(ThirtyOperationsAndOneFailedRollback()));
+        var list = ctx.Render<OperateDeployOperationsList>();
+        list.Find("[data-page-next]").Click();
+        Assert.Contains("Page 2", list.Find(".operate-deploy-operations-paging").TextContent, StringComparison.Ordinal);
+
+        list.Find(filter).Change(value);
+
+        Assert.Single(list.FindAll(".operate-deploy-proposal-row"));
+        Assert.Contains("Page 1", list.Find(".operate-deploy-operations-paging").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChangingAFilterWhileALaterPageLoads_ShowsTheFirstPageOfMatches()
+    {
+        using var ctx = new BunitContext();
+        var operations = new InMemoryConsoleDeployOperationsClient(ThirtyOperationsAndOneFailedRollback());
+        var client = new ResetListClient { Operations = operations };
+        ctx.Services.AddSingleton<IConsoleDeployOperationsClient>(client);
+        var list = ctx.Render<OperateDeployOperationsList>();
+        var secondPage = new TaskCompletionSource<OperateSectionResult<DeployOperationListView>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.Pending = secondPage.Task;
+        list.Find("[data-page-next]").Click();
+
+        list.Find("[data-filter-status]").Change("Failed");
+        client.Pending = null;
+        secondPage.SetResult(await operations.ListAsync(new(Page: 2, PageSize: 25)));
+
+        list.WaitForAssertion(() => Assert.Single(list.FindAll(".operate-deploy-proposal-row")));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ReplayReset_AwaitsListReconciliation_AndRejectsUnavailableRead(bool unavailable)
@@ -101,10 +137,11 @@ public sealed class OperateDeployOperationsListTests
     {
         public int Reads { get; private set; }
         public Task<OperateSectionResult<DeployOperationListView>>? Pending { get; set; }
+        public InMemoryConsoleDeployOperationsClient Operations { get; init; } = new([]);
         public Task<OperateSectionResult<DeployOperationListView>> ListAsync(DeployOperationListQuery query, CancellationToken cancellationToken = default)
         {
             Reads++;
-            return Pending ?? new InMemoryConsoleDeployOperationsClient([]).ListAsync(query, cancellationToken);
+            return Pending ?? Operations.ListAsync(query, cancellationToken);
         }
         public Task<OperateSectionResult<DeployPreflightView>> GetPreflightAsync(bool includeDiagnostics = true, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
@@ -121,6 +158,12 @@ public sealed class OperateDeployOperationsListTests
         public Task StopAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
+
+    private static DeployOperationProposal[] ThirtyOperationsAndOneFailedRollback() =>
+    [
+        .. Enumerable.Range(1, 30).Select(index => Awaiting($"op-{index}")),
+        Awaiting("op-failed") with { RawStatus = "Failed", Kind = "Rollback" }
+    ];
 
     private static DeployOperationProposal Awaiting(string operationId) => new(
         OperationId: operationId,

@@ -192,6 +192,38 @@ public sealed class DatasetPageRenderTests
         Assert.DoesNotContain(node.ResourceId, catalog.Find("tbody").TextContent);
     }
 
+    [Fact]
+    public void Datasets_ListsAnUnpublishedTableWhoseNameAPublishedLayerElsewhereUses()
+    {
+        var (context, _) = CreateContext(new ConsoleV4Options { Enabled = true }, new DatasetDataSource(
+            connections: [Connection("conn-a"), Connection("conn-b")],
+            layers:
+            [
+                new(1, "roads", "LineString", "conn-a-layer-1", "roads") { ConnectionId = "conn-a", Schema = "transport", Table = "roads" }
+            ]));
+        using var ctx = context;
+        ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new RoadsInTwoSchemas());
+
+        var page = ctx.Render<OperateDataPage>();
+
+        page.WaitForAssertion(() => Assert.Equal(
+            ["conn-a archive.roads", "conn-b transport.roads", "conn-b archive.roads"],
+            page.FindAll("[data-unpublished-table]").Select(row =>
+                $"{row.QuerySelectorAll("td")[1].TextContent} {row.GetAttribute("data-unpublished-table")}")));
+    }
+
+    private static OperateConnectionSummary Connection(string id) => new(id, id, "postgis", "honua.db", "svc", "Connected", "just now", null);
+
+    private sealed class RoadsInTwoSchemas : IServiceLayerPublishOperation
+    {
+        public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>(
+                [new() { Schema = "transport", Table = "roads" }, new() { Schema = "archive", Table = "roads" }]);
+
+        public Task<ServiceLayerPublishResult> PublishAsync(ServiceLayerPublishCommand command, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
     private sealed class SharedResourceDataSource : IOperateTransitionDataSource
     {
         private readonly DatasetDataSource _inner = new();

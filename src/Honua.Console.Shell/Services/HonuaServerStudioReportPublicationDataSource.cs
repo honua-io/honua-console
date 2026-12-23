@@ -52,7 +52,7 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             StoredVersion = (detail.Versions ?? []).FirstOrDefault(version => version.VersionId == publication.ActiveVersionId)
         };
         var content = await _client
-            .GetPublishedContentAsync(publication.RouteSlug, publication.ActiveVersionId, cancellationToken)
+            .GetVersionDocumentAsync(publication.PublicationId, publication.ActiveVersionId, cancellationToken)
             .ConfigureAwait(false);
         editor.ContentIssue = ApplyContent(editor, content);
         editor.Adopt(publication);
@@ -60,7 +60,7 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
         return new StudioReportEditorLoad(editor, publication, []);
     }
 
-    private static string? ApplyContent(StudioReportEditorState editor, HonuaAdminEndpointResult<HonuaPublishedContent> content)
+    private static string? ApplyContent(StudioReportEditorState editor, HonuaAdminEndpointResult<HonuaContentPublicationVersionDocument> content)
     {
         if (content.Issue is { } issue)
         {
