@@ -70,7 +70,7 @@ routes. Path prefixes are frozen for downstream tickets:
 /operate/resources/new         REDIRECT → /operate/data/new (the five entry points fold into one flow)
 /operate/resources/:id         Resource detail, validation, publish, access, presentation, and advanced tabs
 /operate/resources/import      File import — dedicated page (OperateImportFilePage) owns this entry point
-/operate/publishing/quick      Quick-publish a table/dataset — dedicated page (OperatePublishLayerPage)
+/operate/publishing/quick      Quick-publish a table/dataset — dedicated page (OperatePublishLayerPage); `?service=` selects the target service
 /operate/import/service        Import a remote service — dedicated page (OperateImportServicePage)
 /operate/publishing            Publishing workspace
 /operate/identity/providers

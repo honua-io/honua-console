@@ -28,6 +28,7 @@ public partial class OperatePublishLayerPage
 
     protected override Task OnParametersSetAsync()
     {
+        SelectRequestedService();
         var selection = QueryImportSelection;
         if (_importSelectionApplied && _importSelection == selection) return Task.CompletedTask;
         var queryChanged = _importSelection != selection;

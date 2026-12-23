@@ -23,6 +23,10 @@
     {
         <p class="console-state-warning" role="status" data-import-publish-notice>@_importSelectionNotice</p>
     }
+    @if (_serviceNotice is not null)
+    {
+        <p class="console-state-warning" role="status" data-publish-service-notice>@_serviceNotice</p>
+    }
     <ConsoleConnectionNotice Heading="Could not read data connections" States="_connectionStates" OnRetry="LoadConnectionsAsync" />
     @if (_connections.Count == 0 && _connectionStates.Count == 0)
     {
@@ -287,6 +291,9 @@
             {
                 _existingServices = Array.Empty<OperateServiceDetail>();
             }
+
+            _servicesRead = true;
+            SelectRequestedService();
         }
         finally
         {
@@ -296,13 +303,7 @@
         await ApplyInitialConnectionSelectionAsync();
     }
 
-    private void OnServiceSelectionChanged(ChangeEventArgs e)
-    {
-        var chosen = e.Value?.ToString() ?? NewServiceSentinel;
-        _serviceSelection = chosen;
-        _serviceName = string.Equals(chosen, NewServiceSentinel, StringComparison.Ordinal) ? string.Empty : chosen;
-        ClearResult();
-    }
+    private void OnServiceSelectionChanged(ChangeEventArgs e) => ChooseService(e.Value?.ToString() ?? NewServiceSentinel);
 
     private async Task OnConnectionChanged()
     {
