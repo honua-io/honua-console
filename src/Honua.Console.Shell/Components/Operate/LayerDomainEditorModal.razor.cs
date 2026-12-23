@@ -1,4 +1,5 @@
 using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 
@@ -164,8 +165,13 @@ public partial class LayerDomainEditorModal
         if (!string.Equals(_domainName, _seededField.DomainName ?? string.Empty, StringComparison.Ordinal)) count++;
         if (!string.Equals(_rangeMin, _seededField.RangeMin ?? string.Empty, StringComparison.Ordinal)) count++;
         if (!string.Equals(_rangeMax, _seededField.RangeMax ?? string.Empty, StringComparison.Ordinal)) count++;
-        if (!string.Equals(_mergePolicy, _seededField.MergePolicy ?? string.Empty, StringComparison.Ordinal)) count++;
-        if (!string.Equals(_splitPolicy, _seededField.SplitPolicy ?? string.Empty, StringComparison.Ordinal)) count++;
+        if (_domainKind != ConsoleDomainKind.None)
+        {
+            if (!string.IsNullOrWhiteSpace(_mergePolicy)
+                && !string.Equals(_mergePolicy, _seededField.MergePolicy ?? string.Empty, StringComparison.Ordinal)) count++;
+            if (!string.IsNullOrWhiteSpace(_splitPolicy)
+                && !string.Equals(_splitPolicy, _seededField.SplitPolicy ?? string.Empty, StringComparison.Ordinal)) count++;
+        }
         if (!string.Equals(_defaultValueText, _initialDefaultValueText, StringComparison.Ordinal)) count++;
         if (_clearDefaultValue) count++;
         if (_domainKind == ConsoleDomainKind.CodedValue && CodedValuesChanged()) count++;
@@ -175,10 +181,28 @@ public partial class LayerDomainEditorModal
     private bool CodedValuesChanged()
     {
         var currentCoded = _codedRows
-            .Where(r => !string.IsNullOrWhiteSpace(r.Code) || !string.IsNullOrWhiteSpace(r.Label))
-            .Select(r => new ConsoleCodedValue(r.Code.Trim(), r.Label.Trim()))
+            .Where(r => !IsBlankCodedRow(r))
+            .Select(r => new ConsoleCodedValue(NormalizeCode(r.Code), (r.Label ?? string.Empty).Trim()))
             .ToArray();
         return !currentCoded.SequenceEqual(_seededField!.CodedValues);
+    }
+
+    private string NormalizeCode(string? raw) =>
+        HonuaServerConsoleLayerFieldsOperation.IsNumericField(_seededField?.Type ?? Field?.Type)
+            ? (raw ?? string.Empty).Trim()
+            : raw ?? string.Empty;
+
+    private bool IsBlankCodedRow(CodedValueRow row)
+    {
+        var label = (row.Label ?? string.Empty).Trim();
+        if (label.Length > 0 || !string.IsNullOrWhiteSpace(row.Code))
+        {
+            return false;
+        }
+
+        var code = NormalizeCode(row.Code);
+        return _seededField is null
+            || !_seededField.CodedValues.Any(cv => string.Equals(cv.Code, code, StringComparison.Ordinal));
     }
 
     private Task EmitUnsavedCountAsync(int count)
@@ -224,9 +248,9 @@ public partial class LayerDomainEditorModal
         var populated = new List<ConsoleCodedValue>();
         foreach (var row in _codedRows)
         {
-            var code = (row.Code ?? string.Empty).Trim();
+            if (IsBlankCodedRow(row)) continue;
+            var code = NormalizeCode(row.Code);
             var label = (row.Label ?? string.Empty).Trim();
-            if (code.Length == 0 && label.Length == 0) continue;
             if (code.Length == 0)
             {
                 _validationError = "Every coded value row must have a code.";
