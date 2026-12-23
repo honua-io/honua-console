@@ -19,11 +19,13 @@ internal sealed class LayerRelationshipServiceIds(
         var siblingIds = await ResolveSiblingLayerIdsAsync(services, currentLayerId);
         if (siblingIds is null) return null;
 
-        foreach (var siblingId in siblingIds)
-        {
-            var sibling = await relationships.GetRelationshipsAsync(siblingId);
-            if (!sibling.Bound) return null;
+        var results = await BoundedFanOut.RunAsync(
+            siblingIds,
+            (siblingId, token) => relationships.GetRelationshipsAsync(siblingId, token));
+        if (results.Any(sibling => !sibling.Bound)) return null;
 
+        foreach (var sibling in results)
+        {
             usedIds.UnionWith(
                 sibling.Relationships.Where(r => r.EsriRelationshipId.HasValue).Select(r => r.EsriRelationshipId!.Value));
         }
@@ -35,20 +37,22 @@ internal sealed class LayerRelationshipServiceIds(
         IReadOnlyList<OperateServiceDetail> services,
         int currentLayerId)
     {
-        var ids = new HashSet<int>();
-        foreach (var service in services)
-        {
-            var layers = await LoadCompleteServiceLayersAsync(service);
-            if (layers is null) return null;
+        var layerLists = await BoundedFanOut.RunAsync(
+            services,
+            (service, token) => LoadCompleteServiceLayersAsync(service, token));
+        if (layerLists.Any(layers => layers is null)) return null;
 
-            ids.UnionWith(layers.Where(layer => layer.LayerId != currentLayerId).Select(layer => layer.LayerId));
-        }
-
-        return ids.ToArray();
+        return layerLists
+            .SelectMany(layers => layers!)
+            .Where(layer => layer.LayerId != currentLayerId)
+            .Select(layer => layer.LayerId)
+            .Distinct()
+            .ToArray();
     }
 
     private async Task<IReadOnlyList<OperateServiceLayer>?> LoadCompleteServiceLayersAsync(
-        OperateServiceDetail service)
+        OperateServiceDetail service,
+        CancellationToken cancellationToken)
     {
         if (service.ReportedLayerCount is not { } total || total <= service.Layers.Count)
         {
@@ -57,7 +61,7 @@ internal sealed class LayerRelationshipServiceIds(
 
         if (operateData is null) return null;
 
-        var full = await operateData.FindServiceAsync(service.Name);
+        var full = await operateData.FindServiceAsync(service.Name, cancellationToken);
         return full is not null && full.Layers.Count >= total ? full.Layers : null;
     }
 }

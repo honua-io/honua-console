@@ -319,6 +319,38 @@ public sealed class LayerRelationshipsPanelTests
         Assert.True(string.IsNullOrEmpty(cut.Find("[data-rel-esri]").GetAttribute("value")));
     }
 
+    [Fact]
+    public async Task LayerRelationshipServiceIds_ReadsSiblingLayersConcurrently()
+    {
+        var thirdLayer = new OperateServiceLayer(7, "Zones", "Polygon", "conn-1-layer-7", "zones");
+        var service = new OperateServiceDetail(
+            "cadastre", "Cadastre", "FeatureServer", "Running", "honua-server",
+            [ParcelsLayer, OwnersLayer, thirdLayer], [], []);
+        var bothStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var startedCount = 0;
+        var lookup = new LayerRelationshipServiceIds(
+            new FakeRelationshipsOperation
+            {
+                OnGet = async layerId =>
+                {
+                    if (Interlocked.Increment(ref startedCount) == 2) bothStarted.TrySetResult();
+                    await bothStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    return new ConsoleLayerRelationships
+                    {
+                        Bound = true,
+                        LayerId = layerId,
+                        Relationships = [new ConsoleLayerRelationship { Id = $"rel-{layerId}", EsriRelationshipId = layerId - 5 }],
+                    };
+                },
+            },
+            operateData: null);
+
+        var ids = await lookup.LoadOtherLayerIdsAsync([service], OwnersLayer.LayerId);
+
+        Assert.NotNull(ids);
+        Assert.Equal([0, 2], ids!.Order());
+    }
+
     private static string?[] ReadRelationshipIds(string body)
     {
         using var document = JsonDocument.Parse(body);
@@ -402,11 +434,14 @@ public sealed class LayerRelationshipsPanelTests
     {
         public ConsoleLayerRelationships Relationships { get; set; } = ConsoleLayerRelationships.Unbound("test");
         public Dictionary<int, ConsoleLayerRelationships> ByLayer { get; } = [];
+        public Func<int, Task<ConsoleLayerRelationships>>? OnGet { get; set; }
         public ConsoleLayerForeignKeys ForeignKeys { get; set; } = ConsoleLayerForeignKeys.Unsupported();
         public IReadOnlyList<ConsoleLayerRelationship>? LastSaved { get; private set; }
 
         public Task<ConsoleLayerRelationships> GetRelationshipsAsync(int layerId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(ByLayer.TryGetValue(layerId, out var relationships) ? relationships : Relationships);
+            OnGet is not null
+                ? OnGet(layerId)
+                : Task.FromResult(ByLayer.TryGetValue(layerId, out var relationships) ? relationships : Relationships);
 
         public Task<ConsoleLayerForeignKeys> GetForeignKeysAsync(int layerId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ForeignKeys);
