@@ -22,13 +22,13 @@ public sealed class StudioFormDraftSaveTests
             state.Fields.Add(new StudioFormFieldEditor { FieldId = "girth", Label = "Girth", Group = "Trees" });
         });
 
-        Assert.Equal(["photo", "height", "species", "girth"], ListedIn(edited, "trees"));
+        Assert.Equal(["species", "height", "photo", "girth"], ListedIn(edited, "trees"));
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("Photos")]
-    public async Task AFieldThatIsMoved_LeavesEverySectionThatListedIt(string newSection)
+    [InlineData("", new string[0])]
+    [InlineData("Photos", new[] { "photos" })]
+    public async Task AFieldThatIsMoved_LeavesEverySectionThatListedIt(string newSection, string[] listedIn)
     {
         var form = Form();
         form["sections"]![0]!["fieldIds"]!.AsArray().Add("photo");
@@ -36,8 +36,45 @@ public sealed class StudioFormDraftSaveTests
         await AssertSavedAsLoadedAsync(form);
         var saved = await LoadAndSaveAsync(form, state => state.Fields.Single(field => field.FieldId == "photo").Group = newSection);
 
-        Assert.DoesNotContain("photo", ListedIn(saved, "plot"));
-        Assert.DoesNotContain("photo", ListedIn(saved, "trees"));
+        var sectionIds = saved["sections"]!.AsArray().Select(section => (string)section!["sectionId"]!);
+        Assert.Equal(listedIn, sectionIds.Where(sectionId => ListedIn(saved, sectionId).Contains("photo")));
+    }
+
+    [Fact]
+    public async Task AFieldAddedToASectionThatListsNone_LeavesTheOthersInTheSection()
+    {
+        var form = Form();
+        form["sections"]![1]!["fieldIds"] = new JsonArray();
+
+        await AssertSavedAsLoadedAsync(form);
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Add(new StudioFormFieldEditor { FieldId = "girth", Group = "Trees" }));
+
+        Assert.Equal(["species", "height", "photo", "girth"], ListedIn(saved, "trees"));
+    }
+
+    [Fact]
+    public async Task AFieldThatGetsItsIdLater_IsListedInItsSection()
+    {
+        var form = Form();
+        FieldOf(form, "height")["fieldId"] = null;
+        form["sections"]![1]!["fieldIds"] = new JsonArray("species", "photo");
+
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Single(field => field.FieldId.Length == 0).FieldId = "height");
+
+        Assert.Equal(["species", "height", "photo"], ListedIn(saved, "trees"));
+    }
+
+    [Fact]
+    public async Task ADeletedDuplicate_LeavesTheIdInTheOtherSectionOnly()
+    {
+        var form = Form();
+        FieldOf(form, "visited_on")["fieldId"] = "height";
+        form["sections"]![0]!["fieldIds"] = new JsonArray("plot_id", "height");
+
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Remove(state.Fields.First(field => field.FieldId == "height")));
+
+        Assert.Equal(["plot_id"], ListedIn(saved, "plot"));
+        Assert.Equal(["species", "height", "photo"], ListedIn(saved, "trees"));
     }
 
     [Fact]

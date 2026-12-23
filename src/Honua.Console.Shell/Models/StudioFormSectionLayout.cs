@@ -168,39 +168,22 @@ internal sealed class StudioFormSectionLayout
 
     private static string? NullIfBlank(string? value) => StudioFormPackageMapper.NullIfBlank(value);
 
-    // The saved list has its own order and can name fields of other sections, so edits are applied to it.
+    // The saved list can have its own order and name fields of other sections, so it is kept until a field in it or in the section is edited.
     private string[] FieldIdsOf(HonuaFormSectionDefinition section, IEnumerable<StudioFormFieldEditor> members)
     {
-        var savedIds = section.FieldIds ?? [];
-        var unmoved = _state.Fields.Where(IsInItsSavedSection).OrderByDescending(field => field.OriginalSectionId == section.SectionId).ToArray();
-        var stillListed = savedIds.Select(CurrentId).OfType<string>();
-        var newlyListed = members
-            .Where(field => !IsInItsSavedSection(field) || savedIds.Contains(field.Loaded!.Definition.FieldId, StringComparer.OrdinalIgnoreCase))
-            .Select(field => NullIfBlank(field.FieldId))
-            .OfType<string>();
-        var ids = stillListed.Concat(newlyListed).Distinct(StringComparer.OrdinalIgnoreCase);
-        return HasOwnOrder(savedIds) ? ids.ToArray() : ids.OrderBy(id => _state.Fields.FindIndex(field => IsSameId(field.FieldId, id))).ToArray();
+        var savedSections = _state.OriginalDocument!.Sections;
+        var savedFields = _state.OriginalDocument.Fields;
+        var loadedPlaces = savedFields
+            .Select((field, position) => (position, Id: field.FieldId ?? string.Empty, SectionId: SectionIdOf(field, savedSections) ?? string.Empty))
+            .Where(place => place.SectionId == section.SectionId || Lists(section, savedFields[place.position]));
+        var currentPlaces = _state.Fields
+            .Select(field => (Field: field, Id: field.FieldId, SectionId: IdFor(field) ?? string.Empty))
+            .Where(place => place.SectionId == section.SectionId || (place.Field.Loaded is { } loaded && Lists(section, loaded.Definition)))
+            .Select(place => (Array.FindIndex(savedFields, saved => ReferenceEquals(saved, place.Field.Loaded?.Definition)), place.Id, place.SectionId));
 
-        string? CurrentId(string savedId)
-        {
-            var field = unmoved.FirstOrDefault(field => IsSameId(field.Loaded!.Definition.FieldId, savedId));
-            return IsSameId(field?.FieldId, savedId) ? savedId : NullIfBlank(field?.FieldId);
-        }
-    }
-
-    private bool IsInItsSavedSection(StudioFormFieldEditor field) =>
-        field.Loaded is not null && (IdFor(field) ?? string.Empty) == field.OriginalSectionId;
-
-    // A list that does not follow the order of the fields keeps its order until the fields are reordered.
-    private bool HasOwnOrder(string[] savedIds)
-    {
-        var loadedFields = _state.OriginalDocument!.Fields;
-        var savedPositions = savedIds.Select(id => Array.FindIndex(loadedFields, field => IsSameId(field.FieldId, id))).ToArray();
-        var currentPositions = _state.Fields
-            .Where(field => field.Loaded is not null)
-            .Select(field => Array.FindIndex(loadedFields, loaded => ReferenceEquals(loaded, field.Loaded!.Definition)))
-            .ToArray();
-        return !savedPositions.SequenceEqual(savedPositions.Order()) && currentPositions.SequenceEqual(currentPositions.Order());
+        return loadedPlaces.SequenceEqual(currentPlaces)
+            ? (section.FieldIds ?? []).Where(id => Array.Exists(savedFields, field => IsSameId(field.FieldId, id))).ToArray()
+            : DistinctIds(members.Select(field => field.FieldId));
     }
 
     private static bool IsSameId(string? left, string? right) => StudioFormPackageMapper.IsSameId(left, right);
