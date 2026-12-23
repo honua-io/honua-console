@@ -1,0 +1,182 @@
+using Bunit;
+using Honua.Console.Contracts;
+using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Pages;
+
+namespace Honua.Console.Shell.Tests;
+
+public sealed class StudioFormBuilderSectionTests
+{
+    private const string AddFieldButton = ".sfb-section-add-btn";
+
+    [Fact]
+    public void RenamingASection_KeepsItsIdAndLeavesNoEmptySection()
+    {
+        var editor = Load(
+            [Section("sec-site", "Site", "condition") with { Description = "Seen on arrival" }, Section("sec-photo", "Photos", "photo")],
+            [Field("condition", "sec-site"), Field("photo", "sec-photo")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Rename(page, "Site", "Arrival");
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal(["sec-site", "sec-photo"], saved.Sections.Select(section => section.SectionId));
+        Assert.Equal("Arrival", saved.Sections[0].Label);
+        Assert.Equal("Seen on arrival", saved.Sections[0].Description);
+        Assert.Equal(["condition"], saved.Sections[0].FieldIds);
+        Assert.Equal("sec-site", saved.Fields.Single(field => field.FieldId == "condition").SectionId);
+    }
+
+    [Fact]
+    public void AddingAFieldToARenamedSection_PutsItInThatSection()
+    {
+        var editor = Load([Section("sec-site", "Site", "condition")], [Field("condition", "sec-site")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Rename(page, "Site", "Arrival");
+        page.Find($"[data-sfb-section='Arrival'] {AddFieldButton}").Click();
+
+        var section = Assert.Single(StudioFormPackageMapper.ToDocument(editor).Sections);
+        Assert.Equal("sec-site", section.SectionId);
+        Assert.Equal(2, section.FieldIds.Length);
+    }
+
+    [Fact]
+    public void RenamingASectionToAnotherSectionsName_MergesThem()
+    {
+        var editor = Load(
+            [Section("sec-site", "Site", "condition"), Section("sec-photo", "Photos", "photo")],
+            [Field("condition", "sec-site"), Field("photo", "sec-photo")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Rename(page, "Site", "Photos");
+
+        var section = Assert.Single(StudioFormPackageMapper.ToDocument(editor).Sections);
+        Assert.Equal("sec-photo", section.SectionId);
+        Assert.Equal(["condition", "photo"], section.FieldIds);
+    }
+
+    [Fact]
+    public void RemovingASection_RemovesItFromTheSavedFormAndKeepsItsFields()
+    {
+        var editor = Load(
+            [Section("sec-site", "Site", "condition"), Section("sec-photo", "Photos", "photo")],
+            [Field("condition", "sec-site"), Field("photo", "sec-photo")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        SelectSection(page, "Site");
+        FormBuilderTestHarness.FindButton(page, "Remove section grouping").Click();
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal("sec-photo", Assert.Single(saved.Sections).SectionId);
+        Assert.Equal(["condition", "photo"], saved.Fields.Select(field => field.FieldId));
+        Assert.Null(saved.Fields[0].SectionId);
+    }
+
+    [Fact]
+    public void NewSectionsWhoseNamesHaveNoLatinLetters_AreSavedSeparately()
+    {
+        var editor = Load([], [Field("asset_id", null)]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        AddSectionWithField(page, "点検");
+        AddSectionWithField(page, "巡回");
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal(["点検", "巡回"], saved.Sections.Select(section => section.Label));
+        Assert.Equal(2, saved.Sections.Select(section => section.SectionId).Distinct().Count());
+        Assert.All(saved.Sections, section => Assert.Equal(
+            section.FieldIds, saved.Fields.Where(field => field.SectionId == section.SectionId).Select(field => field.FieldId)));
+        Assert.Equal(["点検", "巡回"], Reload(saved).Fields.Skip(1).Select(field => field.Group));
+    }
+
+    [Theory]
+    [InlineData("巡回")]
+    [InlineData("section")]
+    public void ANewSection_DoesNotTakeTheIdOfASavedSection(string newName)
+    {
+        var editor = Load([Section("section", "点検", "condition")], [Field("condition", "section")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        AddSectionWithField(page, newName);
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal(["点検", newName], saved.Sections.Select(section => section.Label));
+        Assert.Equal("section", saved.Sections[0].SectionId);
+        Assert.NotEqual("section", saved.Sections[1].SectionId);
+    }
+
+    [Fact]
+    public void AFormWithALeftoverEmptySection_OpensCleanAndSavesEveryField()
+    {
+        var editor = Load(
+            [Section("sec-old", "Site"), Section("arrival", "Arrival", "condition")],
+            [Field("condition", "arrival")]);
+
+        Assert.False(StudioFormPackageMapper.HasUnsavedEdits(editor));
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal(["sec-old", "arrival"], saved.Sections.Select(section => section.SectionId));
+        Assert.Equal(["condition"], saved.Sections[1].FieldIds);
+        Assert.Equal("arrival", Assert.Single(saved.Fields).SectionId);
+    }
+
+    [Fact]
+    public void AFormWithTwoSectionsOfTheSameId_OpensAndSavesBothWithTheirFields()
+    {
+        var editor = Load(
+            [Section("section", "点検", "condition"), Section("section", "巡回", "photo")],
+            [Field("condition", "section"), Field("photo", "section")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+        Assert.NotNull(page.Find("[data-sfb-section='点検']"));
+        Assert.NotNull(page.Find("[data-sfb-section='巡回']"));
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+
+        Assert.Equal(["点検", "巡回"], saved.Sections.Select(section => section.Label));
+        Assert.Equal(["condition"], saved.Sections[0].FieldIds);
+        Assert.Equal(["photo"], saved.Sections[1].FieldIds);
+        Assert.NotEqual(saved.Sections[0].SectionId, saved.Sections[1].SectionId);
+        Assert.Equal(saved.Sections.Select(section => section.SectionId), saved.Fields.Select(field => field.SectionId));
+    }
+
+    private static void SelectSection(IRenderedComponent<StudioFormBuilderPage> page, string name) =>
+        page.Find($"[data-sfb-section='{name}'] .sfb-section-header").Click();
+
+    private static void Rename(IRenderedComponent<StudioFormBuilderPage> page, string name, string newName)
+    {
+        SelectSection(page, name);
+        page.Find("[data-sfb-section-title]").Change(newName);
+    }
+
+    private static void AddSectionWithField(IRenderedComponent<StudioFormBuilderPage> page, string name)
+    {
+        page.Find("[data-preset-id='section']").Click();
+        page.Find("[data-sfb-section-title]").Change(name);
+        page.Find($"[data-sfb-section='{name}'] {AddFieldButton}").Click();
+    }
+
+    private static HonuaFormSectionDefinition Section(string id, string label, params string[] fieldIds) =>
+        new() { SectionId = id, Label = label, FieldIds = fieldIds };
+
+    private static HonuaFormFieldDefinition Field(string id, string? sectionId) =>
+        new() { FieldId = id, Label = id, Type = "text", TargetField = id, SectionId = sectionId };
+
+    private static StudioFormEditorState Load(HonuaFormSectionDefinition[] sections, HonuaFormFieldDefinition[] fields) =>
+        Reload(new HonuaFormPackageDocument { FormId = "form-1", Title = "Hydrant inspection", Sections = sections, Fields = fields });
+
+    private static StudioFormEditorState Reload(HonuaFormPackageDocument document) =>
+        StudioFormPackageMapper.ToEditorState(new HonuaFormPackageVersion
+        {
+            FormId = "form-1",
+            Version = 1,
+            Status = HonuaFormPackageStatus.Draft,
+            Package = document
+        });
+}
