@@ -100,6 +100,9 @@ public sealed class StudioFormFieldEditor
 {
     public string FieldId { get; set; } = string.Empty;
 
+    // Finds the saved field again after its id was edited; empty for a new field.
+    public string OriginalFieldId { get; set; } = string.Empty;
+
     public string Label { get; set; } = string.Empty;
 
     public string Group { get; set; } = string.Empty;

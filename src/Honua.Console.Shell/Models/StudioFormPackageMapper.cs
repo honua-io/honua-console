@@ -86,7 +86,7 @@ public static class StudioFormPackageMapper
                 Enabled = state.AttachmentsEnabled,
                 MaxAttachmentsPerSubmission = state.MaxAttachmentsPerSubmission,
                 AllowedContentTypes = SplitList(state.AllowedContentTypes),
-                Fields = BuildAttachmentFields(state.Fields, baseDocument.AttachmentPolicy.Fields),
+                Fields = BuildAttachmentFields(state.Fields, baseDocument),
                 RequireExifStripping = state.RequireExifStripping,
                 RequireFaceBlur = state.RequireFaceBlur,
                 RequireRedaction = state.RequireRedaction
@@ -253,19 +253,19 @@ public static class StudioFormPackageMapper
         IReadOnlyDictionary<string, HonuaFormFieldDefinition> originalById,
         StudioFormSectionLayout sections)
     {
-        var fieldId = NullIfBlank(field.FieldId);
-        var original = fieldId is not null && originalById.TryGetValue(fieldId, out var match) ? match : null;
+        var original = originalById.GetValueOrDefault(field.OriginalFieldId);
+        var loaded = original is null ? new StudioFormFieldEditor() : ToFieldEditor(original);
 
         // Merge onto the original field so its unmodeled server attributes (hint, read-only, default value)
         // survive; the modeled attributes below are replaced from the editor. SectionId resolves through the
         // same shared lookup the sections use, so the field references the section's preserved server id.
         return (original ?? new HonuaFormFieldDefinition()) with
         {
-            FieldId = fieldId,
+            FieldId = NullIfBlank(field.FieldId),
             Label = NullIfBlank(field.Label),
             Hint = NullIfBlank(field.Hint),
             Type = NullIfBlank(field.Type) ?? "text",
-            TargetField = field.IsAttachment ? null : NullIfBlank(field.TargetField),
+            TargetField = field.IsAttachment && !loaded.IsAttachment ? null : NullIfBlank(field.TargetField),
             SectionId = sections.IdFor(field),
             Required = field.Required,
             ReadOnly = field.ReadOnly,
@@ -273,11 +273,27 @@ public static class StudioFormPackageMapper
             DefaultValue = !string.IsNullOrWhiteSpace(field.DefaultValue)
                 ? ParseValueElement(field.DefaultValue, original?.DefaultValue)
                 : null,
-            Domain = ToDomain(field, original?.Domain),
-            Validation = ToValidationRules(field, original?.Validation ?? []),
-            Visibility = ToVisibility(field, original?.Visibility)
+            // The builder cannot show every rule the server stores, so one that was not edited is sent back as it came.
+            Domain = original is not null && DomainOf(field) == DomainOf(loaded)
+                ? original.Domain
+                : ToDomain(field, field.DomainKind == loaded.DomainKind ? original?.Domain : null),
+            Validation = original is not null && ValidationOf(field) == ValidationOf(loaded)
+                ? original.Validation ?? []
+                : ToValidationRules(field, original?.Validation ?? []),
+            Visibility = original is not null && VisibilityOf(field) == VisibilityOf(loaded)
+                ? original.Visibility
+                : ToVisibility(field, original?.Visibility)
         };
     }
+
+    private static (string, string, string, string) DomainOf(StudioFormFieldEditor field) =>
+        (field.DomainKind, field.Choices, field.RangeMin, field.RangeMax);
+
+    private static (string, string, string) ValidationOf(StudioFormFieldEditor field) =>
+        (field.ValidationType, field.ValidationValue, field.ValidationMessage);
+
+    private static (string, string, string) VisibilityOf(StudioFormFieldEditor field) =>
+        (field.VisibilityDependsOn, field.VisibilityOperator, field.VisibilityValue);
 
     private static StudioFormFieldEditor ToFieldEditor(
         HonuaFormFieldDefinition field,
@@ -285,18 +301,31 @@ public static class StudioFormPackageMapper
         IReadOnlyDictionary<string, HonuaFormFieldAttachmentPolicy> attachmentByField,
         IReadOnlyList<HonuaFormSectionDefinition> sections)
     {
+        var editor = ToFieldEditor(field);
+        editor.Group = StudioFormSectionLayout.LabelFor(field.SectionId, sections);
+        editor.Private = field.Private || (field.FieldId is not null && privateIds.Contains(field.FieldId));
+        if (field.FieldId is not null && attachmentByField.TryGetValue(field.FieldId, out var attachment))
+        {
+            editor.AttachmentMaxCount = attachment.MaxCount;
+        }
+
+        return editor;
+    }
+
+    private static StudioFormFieldEditor ToFieldEditor(HonuaFormFieldDefinition field)
+    {
         var editor = new StudioFormFieldEditor
         {
             FieldId = field.FieldId ?? string.Empty,
+            OriginalFieldId = field.FieldId ?? string.Empty,
             Label = field.Label ?? string.Empty,
             Hint = field.Hint ?? string.Empty,
             Type = field.Type ?? "text",
             TargetField = field.TargetField ?? string.Empty,
-            Group = StudioFormSectionLayout.LabelFor(field.SectionId, sections),
             OriginalSectionId = field.SectionId ?? string.Empty,
             Required = field.Required,
             ReadOnly = field.ReadOnly,
-            Private = field.Private || (field.FieldId is not null && privateIds.Contains(field.FieldId)),
+            Private = field.Private,
             DefaultValue = field.DefaultValue is { } defaultValue ? JsonElementToString(defaultValue) : string.Empty
         };
 
@@ -332,11 +361,6 @@ public static class StudioFormPackageMapper
             editor.VisibilityValue = visibility.Value is { } value ? JsonElementToString(value) : string.Empty;
         }
 
-        if (field.FieldId is not null && attachmentByField.TryGetValue(field.FieldId, out var attachment))
-        {
-            editor.AttachmentMaxCount = attachment.MaxCount;
-        }
-
         return editor;
     }
 
@@ -349,7 +373,7 @@ public static class StudioFormPackageMapper
             var choices = ParseChoices(field.Choices, original?.Choices ?? []);
             return choices.Length == 0
                 ? null
-                : new HonuaFormFieldDomainDefinition { Type = "codedValue", Choices = choices };
+                : (original ?? new HonuaFormFieldDomainDefinition()) with { Type = "codedValue", Choices = choices };
         }
 
         if (string.Equals(field.DomainKind, "range", StringComparison.OrdinalIgnoreCase))
@@ -361,7 +385,7 @@ public static class StudioFormPackageMapper
                 return null;
             }
 
-            return new HonuaFormFieldDomainDefinition { Type = "range", Min = min, Max = max };
+            return (original ?? new HonuaFormFieldDomainDefinition()) with { Type = "range", Min = min, Max = max };
         }
 
         return null;
@@ -451,7 +475,7 @@ public static class StudioFormPackageMapper
 
         var op = NullIfBlank(field.VisibilityOperator) ?? "equals";
         var needsValue = op is not ("isEmpty" or "isNotEmpty");
-        return new HonuaFormConditionalRule
+        return (original ?? new HonuaFormConditionalRule()) with
         {
             DependsOnFieldId = field.VisibilityDependsOn.Trim(),
             Operator = op,
@@ -463,28 +487,50 @@ public static class StudioFormPackageMapper
 
     private static HonuaFormFieldAttachmentPolicy[] BuildAttachmentFields(
         IReadOnlyList<StudioFormFieldEditor> fields,
-        IReadOnlyList<HonuaFormFieldAttachmentPolicy> originalFields)
+        HonuaFormPackageDocument baseDocument)
     {
-        var originalById = originalFields
+        var savedPolicies = (baseDocument.AttachmentPolicy.Fields ?? [])
+            .Where(policy => !string.IsNullOrWhiteSpace(policy.FieldId))
+            .GroupBy(policy => policy.FieldId!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var loadedFields = (baseDocument.Fields ?? [])
             .Where(field => !string.IsNullOrWhiteSpace(field.FieldId))
             .GroupBy(field => field.FieldId!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+            .ToDictionary(group => group.Key, group => ToFieldEditor(group.First()), StringComparer.Ordinal);
 
         return fields
-            .Where(field => field.IsAttachment && !string.IsNullOrWhiteSpace(field.FieldId))
-            .Select(field =>
-            {
-                var fieldId = field.FieldId.Trim();
-                // Merge onto the original per-field attachment policy so its server-owned allowed content
-                // types survive; the count/required come from the editor.
-                return (originalById.TryGetValue(fieldId, out var original) ? original : new HonuaFormFieldAttachmentPolicy()) with
-                {
-                    FieldId = fieldId,
-                    Required = field.Required,
-                    MaxCount = field.AttachmentMaxCount
-                };
-            })
+            .Where(field => !string.IsNullOrWhiteSpace(field.FieldId))
+            .Select(field => ToAttachmentPolicy(
+                field,
+                loadedFields.GetValueOrDefault(field.OriginalFieldId),
+                savedPolicies.GetValueOrDefault(field.OriginalFieldId)))
+            .OfType<HonuaFormFieldAttachmentPolicy>()
             .ToArray();
+    }
+
+    private static HonuaFormFieldAttachmentPolicy? ToAttachmentPolicy(
+        StudioFormFieldEditor field,
+        StudioFormFieldEditor? loaded,
+        HonuaFormFieldAttachmentPolicy? saved)
+    {
+        var fieldId = field.FieldId.Trim();
+        if (!field.IsAttachment)
+        {
+            return loaded is { IsAttachment: false } && saved is not null ? saved with { FieldId = fieldId } : null;
+        }
+
+        var requiredWasEdited = loaded is not { IsAttachment: true } || loaded.Required != field.Required;
+        if (saved is null && !requiredWasEdited && field.AttachmentMaxCount is null)
+        {
+            return null;
+        }
+
+        return (saved ?? new HonuaFormFieldAttachmentPolicy()) with
+        {
+            FieldId = fieldId,
+            Required = saved is null || requiredWasEdited ? field.Required : saved.Required,
+            MaxCount = field.AttachmentMaxCount
+        };
     }
 
     private static string[] BuildOperations(StudioFormEditorState state)

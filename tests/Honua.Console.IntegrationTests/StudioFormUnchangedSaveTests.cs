@@ -155,6 +155,36 @@ public sealed class StudioFormUnchangedSaveTests
         Assert.Equal(". > 0", (string?)renamed["constraintExpression"]);
     }
 
+    [Fact]
+    public async Task ANewFieldThatTakesTheIdOfARenamedField_StartsWithoutItsSettings()
+    {
+        var saved = await LoadAndSaveAsync(Form(), state =>
+        {
+            state.Fields.Single(field => field.FieldId == "height").FieldId = "tree_height";
+            state.Fields.Add(new StudioFormFieldEditor { FieldId = "height", Label = "Height class", TargetField = "height_class", Group = "Trees" });
+        });
+
+        Assert.Null((string?)FieldOf(saved, "height")["constraintExpression"]);
+        Assert.Equal(". > 0", (string?)FieldOf(saved, "tree_height")["constraintExpression"]);
+    }
+
+    [Fact]
+    public async Task AnEditedRule_ChangesOnlyWhatWasEdited()
+    {
+        var form = Form();
+        AddUnknownProperties(form, typeof(HonuaFormPackageDocument));
+
+        var saved = await LoadAndSaveAsync(form, state =>
+        {
+            state.Fields.Single(field => field.FieldId == "height").RangeMax = "90";
+            state.Fields.Single(field => field.FieldId == "species").VisibilityValue = "P-9";
+        });
+
+        FieldOf(form, "height")["domain"]!["max"] = 90;
+        FieldOf(form, "species")["visibility"]!["value"] = "P-9";
+        Assert.Equal(Normalized(form), Normalized(saved));
+    }
+
     private static JsonObject Form() => JsonNode.Parse(CompleteForm)!.AsObject();
 
     private static JsonObject FieldOf(JsonObject form, string fieldId) =>
