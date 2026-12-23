@@ -86,7 +86,11 @@ public static class StudioFormPackageMapper
                 Enabled = state.AttachmentsEnabled,
                 MaxAttachmentsPerSubmission = state.MaxAttachmentsPerSubmission,
                 AllowedContentTypes = SplitList(state.AllowedContentTypes),
-                Fields = state.Fields.Select(ToAttachmentPolicy).OfType<HonuaFormFieldAttachmentPolicy>().ToArray(),
+                Fields = state.Fields
+                    .Select(ToAttachmentPolicy)
+                    .OfType<HonuaFormFieldAttachmentPolicy>()
+                    .DistinctBy(policy => policy.FieldId, StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
                 RequireExifStripping = state.RequireExifStripping,
                 RequireFaceBlur = state.RequireFaceBlur,
                 RequireRedaction = state.RequireRedaction
@@ -140,7 +144,6 @@ public static class StudioFormPackageMapper
         var privateIds = new HashSet<string>(
             (privacyPolicy.PrivateFieldIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)),
             StringComparer.OrdinalIgnoreCase);
-        var unclaimedPolicies = (attachmentPolicy.Fields ?? []).ToList();
 
         var state = new StudioFormEditorState
         {
@@ -178,11 +181,8 @@ public static class StudioFormPackageMapper
         FormBuilderMetadataCodec.HydrateSectionDescriptions(document.Sections, state.SectionDescriptions);
         foreach (var field in document.Fields)
         {
-            // Fields can share an id in a draft; only the first one gets the attachment policy.
-            var policy = unclaimedPolicies.Find(candidate => IsSameId(candidate.FieldId, field.FieldId));
-            unclaimedPolicies.RemoveAll(candidate => IsSameId(candidate.FieldId, field.FieldId));
             var privateListEntry = field.FieldId is not null && privateIds.TryGetValue(field.FieldId, out var entry) ? entry : null;
-            state.Fields.Add(ToFieldEditor(new StudioFormLoadedField(field, policy, privateListEntry), document.Sections));
+            state.Fields.Add(ToFieldEditor(new StudioFormLoadedField(field, AttachmentPolicyFor(field, document), privateListEntry), document.Sections));
         }
         FormBuilderMetadataCodec.HydrateFieldUiMetadata(document.Metadata, state.Fields);
 
@@ -242,9 +242,8 @@ public static class StudioFormPackageMapper
         var original = loadedField?.Definition;
         var loaded = loadedField is null ? new StudioFormFieldEditor() : ToFieldEditor(loadedField);
 
-        // Merge onto the original field so its unmodeled server attributes (hint, read-only, default value)
-        // survive; the modeled attributes below are replaced from the editor. SectionId resolves through the
-        // same shared lookup the sections use, so the field references the section's preserved server id.
+        // Merge onto the original field so that what the builder does not show survives. SectionId resolves through
+        // the same shared lookup the sections use, so the field references the section's preserved server id.
         return (original ?? new HonuaFormFieldDefinition()) with
         {
             FieldId = NullIfBlank(field.FieldId),
@@ -256,9 +255,9 @@ public static class StudioFormPackageMapper
             Required = field.Required,
             ReadOnly = field.ReadOnly,
             Private = loadedField is not null && field.Private == loadedField.IsPrivate ? loadedField.Definition.Private : field.Private,
-            DefaultValue = !string.IsNullOrWhiteSpace(field.DefaultValue)
-                ? ParseValueElement(field.DefaultValue, original?.DefaultValue)
-                : null,
+            DefaultValue = original is not null && field.DefaultValue == loaded.DefaultValue
+                ? original.DefaultValue
+                : ToDefaultValue(field, original?.DefaultValue),
             // The builder cannot show every rule the server stores, so one that was not edited is sent back as it came.
             Domain = original is not null && DomainOf(field) == DomainOf(loaded)
                 ? original.Domain
@@ -271,6 +270,9 @@ public static class StudioFormPackageMapper
                 : ToVisibility(field, original?.Visibility)
         };
     }
+
+    private static JsonElement? ToDefaultValue(StudioFormFieldEditor field, JsonElement? original) =>
+        string.IsNullOrWhiteSpace(field.DefaultValue) ? null : ParseValueElement(field.DefaultValue, original);
 
     private static (string, string, string, string) DomainOf(StudioFormFieldEditor field) =>
         (field.DomainKind, field.Choices, field.RangeMin, field.RangeMax);
@@ -353,7 +355,7 @@ public static class StudioFormPackageMapper
             var choices = ParseChoices(field.Choices, original?.Choices ?? []);
             return choices.Length == 0
                 ? null
-                : (original ?? new HonuaFormFieldDomainDefinition()) with { Type = "codedValue", Choices = choices };
+                : (original ?? new HonuaFormFieldDomainDefinition()) with { Type = original?.Type ?? "codedValue", Choices = choices };
         }
 
         if (string.Equals(field.DomainKind, "range", StringComparison.OrdinalIgnoreCase))
@@ -365,7 +367,7 @@ public static class StudioFormPackageMapper
                 return null;
             }
 
-            return (original ?? new HonuaFormFieldDomainDefinition()) with { Type = "range", Min = min, Max = max };
+            return (original ?? new HonuaFormFieldDomainDefinition()) with { Type = original?.Type ?? "range", Min = min, Max = max };
         }
 
         return null;
@@ -465,7 +467,20 @@ public static class StudioFormPackageMapper
         };
     }
 
-    private static bool IsSameId(string? left, string? right) =>
+    // Fields can share an id in a draft; the policy is then meant for those that take attachments.
+    private static HonuaFormFieldAttachmentPolicy? AttachmentPolicyFor(HonuaFormFieldDefinition field, HonuaFormPackageDocument document)
+    {
+        var takesAttachments = TakesAttachments(field);
+        return document.Fields.Any(other => IsSameId(other.FieldId, field.FieldId) && TakesAttachments(other) && !takesAttachments)
+            ? null
+            : (document.AttachmentPolicy?.Fields ?? []).FirstOrDefault(policy => IsSameId(policy.FieldId, field.FieldId));
+    }
+
+    private static bool TakesAttachments(HonuaFormFieldDefinition field) =>
+        field.Type is { } type
+        && (type.Equals("attachment", StringComparison.OrdinalIgnoreCase) || type.Equals("media", StringComparison.OrdinalIgnoreCase));
+
+    internal static bool IsSameId(string? left, string? right) =>
         !string.IsNullOrWhiteSpace(left) && string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     private static string? PrivateListEntryOf(StudioFormFieldEditor field)
@@ -490,13 +505,13 @@ public static class StudioFormPackageMapper
         var saved = field.Loaded?.AttachmentPolicy;
         var loaded = field.Loaded is null ? null : ToFieldEditor(field.Loaded);
         var fieldId = IsSameId(saved?.FieldId, editedId) ? saved!.FieldId : editedId;
-        if (!field.IsAttachment)
+        // The server has attachment types the builder does not know, so only a changed type drops the policy.
+        if (!field.IsAttachment && (saved is null || loaded?.Type != field.Type))
         {
-            // The server has attachment types the builder does not know, so only a changed type drops the policy.
-            return loaded is not null && loaded.Type == field.Type && saved is not null ? saved with { FieldId = fieldId } : null;
+            return null;
         }
 
-        var requiredWasEdited = loaded is not { IsAttachment: true } || loaded.Required != field.Required;
+        var requiredWasEdited = loaded is null || loaded.IsAttachment != field.IsAttachment || loaded.Required != field.Required;
         if (saved is null && !requiredWasEdited && field.AttachmentMaxCount is null)
         {
             return null;

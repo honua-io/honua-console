@@ -22,7 +22,41 @@ public sealed class StudioFormDraftSaveTests
             state.Fields.Add(new StudioFormFieldEditor { FieldId = "girth", Label = "Girth", Group = "Trees" });
         });
 
-        Assert.Contains("photo", edited["sections"]![1]!["fieldIds"]!.AsArray().Select(id => (string?)id));
+        Assert.Equal(["photo", "height", "species", "girth"], ListedIn(edited, "trees"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Photos")]
+    public async Task AFieldThatIsMoved_LeavesEverySectionThatListedIt(string newSection)
+    {
+        var form = Form();
+        form["sections"]![0]!["fieldIds"]!.AsArray().Add("photo");
+
+        await AssertSavedAsLoadedAsync(form);
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Single(field => field.FieldId == "photo").Group = newSection);
+
+        Assert.DoesNotContain("photo", ListedIn(saved, "plot"));
+        Assert.DoesNotContain("photo", ListedIn(saved, "trees"));
+    }
+
+    [Fact]
+    public async Task ReorderedFields_ReorderTheirSection()
+    {
+        var form = Form();
+        form["sections"]![1]!["fieldIds"] = new JsonArray("photo", "height", "species");
+
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Reverse(2, 2));
+
+        Assert.Equal(["height", "species", "photo"], ListedIn(saved, "trees"));
+    }
+
+    [Fact]
+    public async Task ARenamedField_KeepsItsPlaceInItsSection()
+    {
+        var saved = await LoadAndSaveAsync(Form(), state => state.Fields.Single(field => field.FieldId == "height").FieldId = "tree_height");
+
+        Assert.Equal(["species", "tree_height", "photo"], ListedIn(saved, "trees"));
     }
 
     [Fact]
@@ -34,8 +68,8 @@ public sealed class StudioFormDraftSaveTests
         var saved = await LoadAndSaveAsync(form, state => state.Fields.Single(field => field.FieldId == "photo").Group = "Plot");
 
         Assert.Equal("plot", (string?)FieldOf(saved, "photo")["sectionId"]);
-        Assert.Contains("photo", saved["sections"]![0]!["fieldIds"]!.AsArray().Select(id => (string?)id));
-        Assert.DoesNotContain("photo", saved["sections"]![1]!["fieldIds"]!.AsArray().Select(id => (string?)id));
+        Assert.Contains("photo", ListedIn(saved, "plot"));
+        Assert.DoesNotContain("photo", ListedIn(saved, "trees"));
     }
 
     [Fact]
@@ -113,6 +147,52 @@ public sealed class StudioFormDraftSaveTests
     }
 
     [Fact]
+    public async Task ADeletedDuplicate_LeavesTheAttachmentRuleToTheOtherField()
+    {
+        var form = Form();
+        form["fields"]!.AsArray().Add(FieldOf(form, "photo").DeepClone());
+        var rule = form["attachmentPolicy"]!["fields"]![0]!;
+
+        await AssertSavedAsLoadedAsync(form);
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Remove(state.Fields.First(field => field.FieldId == "photo")));
+
+        Assert.Equal(Normalized(rule), Normalized(Assert.Single(saved["attachmentPolicy"]!["fields"]!.AsArray())));
+    }
+
+    [Fact]
+    public async Task AMediaFieldMadeOptional_NoLongerNeedsAnAttachment()
+    {
+        var form = Form();
+        FieldOf(form, "photo")["type"] = "media";
+
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Single(field => field.FieldId == "photo").Required = false);
+
+        Assert.False((bool?)Assert.Single(saved["attachmentPolicy"]!["fields"]!.AsArray())!["required"]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task ABlankDefault_IsSavedAsItWasLoaded(string defaultValue)
+    {
+        var form = Form();
+        FieldOf(form, "plot_id")["defaultValue"] = defaultValue;
+
+        await AssertSavedAsLoadedAsync(form);
+    }
+
+    [Fact]
+    public async Task AnEditedChoiceOfAnUnfamiliarDomain_KeepsTheDomainType()
+    {
+        var form = Form();
+        FieldOf(form, "species")["domain"]!["type"] = "lookup";
+
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Single(field => field.FieldId == "species").Choices += "\nelm=Elm");
+
+        Assert.Equal("lookup", (string?)FieldOf(saved, "species")["domain"]!["type"]);
+    }
+
+    [Fact]
     public async Task AClearedThreshold_IsNotSaved()
     {
         var form = Form();
@@ -138,6 +218,9 @@ public sealed class StudioFormDraftSaveTests
         FieldOf(form, "species")["domain"]!["choices"]![0]!["label"] = "Oak tree";
         Assert.Equal(Normalized(form), Normalized(saved));
     }
+
+    private static IEnumerable<string?> ListedIn(JsonObject form, string sectionId) =>
+        form["sections"]!.AsArray().Single(section => (string?)section!["sectionId"] == sectionId)!["fieldIds"]!.AsArray().Select(id => (string?)id);
 
     private static async Task AssertPlotStaysPrivateUntilChangedAsync(JsonObject form)
     {
