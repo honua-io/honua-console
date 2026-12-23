@@ -74,7 +74,7 @@ public static class StudioFormPackageMapper
                 LayerId = state.LayerId
             },
             Sections = sections.BuildSections(),
-            Fields = BuildFields(state.Fields, baseDocument.Fields, sections),
+            Fields = state.Fields.Select(field => ToFieldDefinition(field, sections)).ToArray(),
             SubmitPolicy = baseDocument.SubmitPolicy with
             {
                 AllowedOperations = BuildOperations(state),
@@ -86,7 +86,7 @@ public static class StudioFormPackageMapper
                 Enabled = state.AttachmentsEnabled,
                 MaxAttachmentsPerSubmission = state.MaxAttachmentsPerSubmission,
                 AllowedContentTypes = SplitList(state.AllowedContentTypes),
-                Fields = BuildAttachmentFields(state.Fields, baseDocument),
+                Fields = state.Fields.Select(ToAttachmentPolicy).OfType<HonuaFormFieldAttachmentPolicy>().ToArray(),
                 RequireExifStripping = state.RequireExifStripping,
                 RequireFaceBlur = state.RequireFaceBlur,
                 RequireRedaction = state.RequireRedaction
@@ -94,9 +94,9 @@ public static class StudioFormPackageMapper
             PrivacyPolicy = baseDocument.PrivacyPolicy with
             {
                 PrivateFieldIds = state.Fields
-                    .Where(field => field.Private && !string.IsNullOrWhiteSpace(field.FieldId))
-                    .Select(field => field.FieldId.Trim())
-                    .Distinct(StringComparer.Ordinal)
+                    .Select(PrivateListEntryOf)
+                    .OfType<string>()
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToArray(),
                 RequiredTransformations = SplitList(state.RequiredTransformations),
                 CaptureActor = state.CaptureActor,
@@ -139,7 +139,8 @@ public static class StudioFormPackageMapper
         var offlinePolicy = document.OfflinePolicy ?? new HonuaFormOfflinePolicy();
         var privateIds = new HashSet<string>(
             (privacyPolicy.PrivateFieldIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)),
-            StringComparer.Ordinal);
+            StringComparer.OrdinalIgnoreCase);
+        var unclaimedPolicies = (attachmentPolicy.Fields ?? []).ToList();
 
         var state = new StudioFormEditorState
         {
@@ -177,7 +178,11 @@ public static class StudioFormPackageMapper
         FormBuilderMetadataCodec.HydrateSectionDescriptions(document.Sections, state.SectionDescriptions);
         foreach (var field in document.Fields)
         {
-            state.Fields.Add(ToFieldEditor(field, privateIds, document));
+            // Fields can share an id in a draft; only the first one gets the attachment policy.
+            var policy = unclaimedPolicies.Find(candidate => IsSameId(candidate.FieldId, field.FieldId));
+            unclaimedPolicies.RemoveAll(candidate => IsSameId(candidate.FieldId, field.FieldId));
+            var privateListEntry = field.FieldId is not null && privateIds.TryGetValue(field.FieldId, out var entry) ? entry : null;
+            state.Fields.Add(ToFieldEditor(new StudioFormLoadedField(field, policy, privateListEntry), document.Sections));
         }
         FormBuilderMetadataCodec.HydrateFieldUiMetadata(document.Metadata, state.Fields);
 
@@ -231,26 +236,11 @@ public static class StudioFormPackageMapper
             summary.CurrentPublishedVersion,
             summary.UpdatedAt);
 
-    private static HonuaFormFieldDefinition[] BuildFields(
-        IReadOnlyList<StudioFormFieldEditor> fields,
-        IReadOnlyList<HonuaFormFieldDefinition>? originalFields,
-        StudioFormSectionLayout sections)
+    private static HonuaFormFieldDefinition ToFieldDefinition(StudioFormFieldEditor field, StudioFormSectionLayout sections)
     {
-        var originalById = (originalFields ?? [])
-            .Where(field => !string.IsNullOrWhiteSpace(field.FieldId))
-            .GroupBy(field => field.FieldId!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-
-        return fields.Select(field => ToFieldDefinition(field, originalById, sections)).ToArray();
-    }
-
-    private static HonuaFormFieldDefinition ToFieldDefinition(
-        StudioFormFieldEditor field,
-        IReadOnlyDictionary<string, HonuaFormFieldDefinition> originalById,
-        StudioFormSectionLayout sections)
-    {
-        var original = originalById.GetValueOrDefault(field.OriginalFieldId);
-        var loaded = original is null ? new StudioFormFieldEditor() : ToFieldEditor(original);
+        var loadedField = field.Loaded;
+        var original = loadedField?.Definition;
+        var loaded = loadedField is null ? new StudioFormFieldEditor() : ToFieldEditor(loadedField);
 
         // Merge onto the original field so its unmodeled server attributes (hint, read-only, default value)
         // survive; the modeled attributes below are replaced from the editor. SectionId resolves through the
@@ -262,10 +252,10 @@ public static class StudioFormPackageMapper
             Hint = NullIfBlank(field.Hint),
             Type = NullIfBlank(field.Type) ?? "text",
             TargetField = field.IsAttachment && !loaded.IsAttachment ? null : NullIfBlank(field.TargetField),
-            SectionId = sections.IdFor(field),
+            SectionId = sections.SavedIdFor(field),
             Required = field.Required,
             ReadOnly = field.ReadOnly,
-            Private = field.Private,
+            Private = loadedField is not null && field.Private == loadedField.IsPrivate ? loadedField.Definition.Private : field.Private,
             DefaultValue = !string.IsNullOrWhiteSpace(field.DefaultValue)
                 ? ParseValueElement(field.DefaultValue, original?.DefaultValue)
                 : null,
@@ -292,32 +282,30 @@ public static class StudioFormPackageMapper
         (field.VisibilityDependsOn, field.VisibilityOperator, field.VisibilityValue);
 
     private static StudioFormFieldEditor ToFieldEditor(
-        HonuaFormFieldDefinition field,
-        HashSet<string> privateIds,
-        HonuaFormPackageDocument document)
+        StudioFormLoadedField loaded,
+        IReadOnlyList<HonuaFormSectionDefinition> sections)
     {
-        var editor = ToFieldEditor(field);
-        editor.Group = StudioFormSectionLayout.LabelFor(field.SectionId, document.Sections);
-        editor.Private = field.Private || (field.FieldId is not null && privateIds.Contains(field.FieldId));
-        editor.AttachmentMaxCount = (document.AttachmentPolicy?.Fields ?? [])
-            .FirstOrDefault(policy => !string.IsNullOrWhiteSpace(policy.FieldId) && policy.FieldId == field.FieldId)?.MaxCount;
+        var editor = ToFieldEditor(loaded);
+        editor.OriginalSectionId = StudioFormSectionLayout.SectionIdOf(loaded.Definition, sections) ?? string.Empty;
+        editor.Group = StudioFormSectionLayout.LabelFor(editor.OriginalSectionId, sections);
         return editor;
     }
 
-    private static StudioFormFieldEditor ToFieldEditor(HonuaFormFieldDefinition field)
+    private static StudioFormFieldEditor ToFieldEditor(StudioFormLoadedField loaded)
     {
+        var field = loaded.Definition;
         var editor = new StudioFormFieldEditor
         {
+            Loaded = loaded,
             FieldId = field.FieldId ?? string.Empty,
-            OriginalFieldId = field.FieldId ?? string.Empty,
             Label = field.Label ?? string.Empty,
             Hint = field.Hint ?? string.Empty,
             Type = field.Type ?? "text",
             TargetField = field.TargetField ?? string.Empty,
-            OriginalSectionId = field.SectionId ?? string.Empty,
             Required = field.Required,
             ReadOnly = field.ReadOnly,
-            Private = field.Private,
+            Private = loaded.IsPrivate,
+            AttachmentMaxCount = loaded.AttachmentPolicy?.MaxCount,
             DefaultValue = field.DefaultValue is { } defaultValue ? JsonElementToString(defaultValue) : string.Empty
         };
 
@@ -477,38 +465,35 @@ public static class StudioFormPackageMapper
         };
     }
 
-    private static HonuaFormFieldAttachmentPolicy[] BuildAttachmentFields(
-        IReadOnlyList<StudioFormFieldEditor> fields,
-        HonuaFormPackageDocument baseDocument)
-    {
-        var savedPolicies = (baseDocument.AttachmentPolicy.Fields ?? [])
-            .Where(policy => !string.IsNullOrWhiteSpace(policy.FieldId))
-            .GroupBy(policy => policy.FieldId!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var loadedFields = (baseDocument.Fields ?? [])
-            .Where(field => !string.IsNullOrWhiteSpace(field.FieldId))
-            .GroupBy(field => field.FieldId!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => ToFieldEditor(group.First()), StringComparer.Ordinal);
+    private static bool IsSameId(string? left, string? right) =>
+        !string.IsNullOrWhiteSpace(left) && string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
-        return fields
-            .Where(field => !string.IsNullOrWhiteSpace(field.FieldId))
-            .Select(field => ToAttachmentPolicy(
-                field,
-                loadedFields.GetValueOrDefault(field.OriginalFieldId),
-                savedPolicies.GetValueOrDefault(field.OriginalFieldId)))
-            .OfType<HonuaFormFieldAttachmentPolicy>()
-            .ToArray();
+    private static string? PrivateListEntryOf(StudioFormFieldEditor field)
+    {
+        var wasEdited = field.Loaded is null || field.Private != field.Loaded.IsPrivate;
+        var savedEntry = field.Loaded?.PrivateListEntry;
+        if (!field.Private || (!wasEdited && savedEntry is null))
+        {
+            return null;
+        }
+
+        return IsSameId(savedEntry, field.FieldId) ? savedEntry : NullIfBlank(field.FieldId);
     }
 
-    private static HonuaFormFieldAttachmentPolicy? ToAttachmentPolicy(
-        StudioFormFieldEditor field,
-        StudioFormFieldEditor? loaded,
-        HonuaFormFieldAttachmentPolicy? saved)
+    private static HonuaFormFieldAttachmentPolicy? ToAttachmentPolicy(StudioFormFieldEditor field)
     {
-        var fieldId = field.FieldId.Trim();
+        if (NullIfBlank(field.FieldId) is not { } editedId)
+        {
+            return null;
+        }
+
+        var saved = field.Loaded?.AttachmentPolicy;
+        var loaded = field.Loaded is null ? null : ToFieldEditor(field.Loaded);
+        var fieldId = IsSameId(saved?.FieldId, editedId) ? saved!.FieldId : editedId;
         if (!field.IsAttachment)
         {
-            return loaded is { IsAttachment: false } && saved is not null ? saved with { FieldId = fieldId } : null;
+            // The server has attachment types the builder does not know, so only a changed type drops the policy.
+            return loaded is not null && loaded.Type == field.Type && saved is not null ? saved with { FieldId = fieldId } : null;
         }
 
         var requiredWasEdited = loaded is not { IsAttachment: true } || loaded.Required != field.Required;
@@ -565,17 +550,17 @@ public static class StudioFormPackageMapper
             .Where(group => group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.First().Choice, StringComparer.Ordinal);
 
-        var originalByDisplayValue = originalChoices
+        var originalByCode = originalChoices
             .GroupBy(choice => JsonElementToString(choice.Code), StringComparer.Ordinal)
             .Where(group => group.Count() == 1)
-            .ToDictionary(group => group.Key, group => group.First().Code, StringComparer.Ordinal);
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
         // Known server codes, longest first. A coded value is an arbitrary JSON value, so a string code can
         // itself contain '=' (valid server content). The editor encodes choices as "code=label" lines, so
         // match a whole known code before falling back to splitting on the first '=' — otherwise an
         // untouched choice whose code embeds '=' would be truncated and its remainder bled into the label
         // on save.
-        var knownCodes = originalByDisplayValue.Keys
+        var knownCodes = originalByCode.Keys
             .OrderByDescending(value => value.Length)
             .ToArray();
 
@@ -595,13 +580,9 @@ public static class StudioFormPackageMapper
                 }
 
                 var (code, label) = SplitChoiceLine(line, knownCodes);
-                return new HonuaFormDomainChoice
-                {
-                    Code = originalByDisplayValue.TryGetValue(code, out var originalCode)
-                        ? originalCode
-                        : JsonSerializer.SerializeToElement(code),
-                    Label = label
-                };
+                return originalByCode.TryGetValue(code, out var relabelled)
+                    ? relabelled with { Label = label }
+                    : new HonuaFormDomainChoice { Code = JsonSerializer.SerializeToElement(code), Label = label };
             })
             .ToArray();
     }
@@ -754,6 +735,10 @@ public static class StudioFormPackageMapper
         if (value is { } modeledValue)
         {
             properties[propertyName] = modeledValue;
+        }
+        else
+        {
+            properties.Remove(propertyName);
         }
 
         return properties.Count == 0 ? null : JsonSerializer.SerializeToElement(properties);

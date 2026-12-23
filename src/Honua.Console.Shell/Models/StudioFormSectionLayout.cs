@@ -67,16 +67,16 @@ internal sealed class StudioFormSectionLayout
         state.RemovedSectionIds.UnionWith(
             SavedSections(state).Where(section => LabelOf(section) == label).Select(section => section.SectionId!));
 
-    // The server accepts sections that share an id and compares ids without case; the builder needs one id per section.
+    // The server accepts sections that share an id or have none, and compares ids without case; the builder needs one id per section.
     public static HonuaFormPackageDocument WithDistinctSectionIds(HonuaFormPackageDocument document)
     {
         var sections = document.Sections ?? [];
         var usedIds = IdsOf(sections);
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var separated = sections
-            .Select(section => (Saved: section, Id: string.IsNullOrWhiteSpace(section.SectionId) || seenIds.Add(section.SectionId)
+            .Select(section => (Saved: section, Id: !string.IsNullOrWhiteSpace(section.SectionId) && seenIds.Add(section.SectionId)
                 ? section.SectionId
-                : CreateId(section.SectionId, usedIds)))
+                : CreateId(NullIfBlank(section.SectionId) ?? Slug(section.Label ?? string.Empty), usedIds)))
             .ToArray();
 
         return document with
@@ -87,12 +87,19 @@ internal sealed class StudioFormSectionLayout
 
         string? IdOfSectionHolding(HonuaFormFieldDefinition field) =>
             separated
-                .Where(section => string.Equals(section.Saved.SectionId, field.SectionId, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(section => (section.Saved.FieldIds ?? []).Contains(field.FieldId))
+                .Where(section => !string.IsNullOrWhiteSpace(field.SectionId)
+                    && string.Equals(section.Saved.SectionId, field.SectionId, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(section => Lists(section.Saved, field))
                 .ThenByDescending(section => section.Saved.SectionId == field.SectionId)
                 .Select(section => section.Id)
                 .FirstOrDefault() ?? field.SectionId;
     }
+
+    // The server also counts a field as part of a section that only lists it.
+    public static string? SectionIdOf(HonuaFormFieldDefinition field, IReadOnlyList<HonuaFormSectionDefinition> sections) =>
+        NullIfBlank(field.SectionId) is null
+            ? sections.FirstOrDefault(section => Lists(section, field))?.SectionId
+            : field.SectionId;
 
     public static string LabelFor(string? sectionId, IReadOnlyList<HonuaFormSectionDefinition> sections)
     {
@@ -116,6 +123,12 @@ internal sealed class StudioFormSectionLayout
             : _idByLabel[label];
     }
 
+    public string? SavedIdFor(StudioFormFieldEditor field)
+    {
+        var id = IdFor(field);
+        return field.Loaded is { } loaded && id == field.OriginalSectionId ? loaded.Definition.SectionId : id;
+    }
+
     public HonuaFormSectionDefinition[] BuildSections()
     {
         var fieldsBySection = _state.Fields.ToLookup(IdFor, StringComparer.Ordinal);
@@ -128,7 +141,7 @@ internal sealed class StudioFormSectionLayout
         {
             Label = fieldsBySection.Contains(section.SectionId) ? LabelOf(section) : section.Label,
             Description = sharedLabels.Contains(LabelOf(section)) ? section.Description : DescriptionOf(LabelOf(section), section.Description),
-            FieldIds = FieldIdsOf(fieldsBySection[section.SectionId])
+            FieldIds = FieldIdsOf(section, fieldsBySection[section.SectionId])
         });
         var added = _idByLabel
             .Where(entry => !_savedLabelById.ContainsKey(entry.Value))
@@ -137,7 +150,7 @@ internal sealed class StudioFormSectionLayout
                 SectionId = entry.Value,
                 Label = entry.Key,
                 Description = DescriptionOf(entry.Key, savedDescription: null),
-                FieldIds = FieldIdsOf(fieldsBySection[entry.Value])
+                FieldIds = DistinctIds(fieldsBySection[entry.Value].Select(field => field.FieldId))
             });
         return [.. updated, .. added];
     }
@@ -151,17 +164,34 @@ internal sealed class StudioFormSectionLayout
     private static string LabelOf(HonuaFormSectionDefinition section) =>
         FormBuilderMetadataCodec.ResolveSectionLabel(section)!;
 
-    private static string? GroupOf(StudioFormFieldEditor field) => StudioFormPackageMapper.NullIfBlank(field.Group);
+    private static string? GroupOf(StudioFormFieldEditor field) => NullIfBlank(field.Group);
 
-    private static string[] FieldIdsOf(IEnumerable<StudioFormFieldEditor> fields) =>
-        fields
-            .Select(field => StudioFormPackageMapper.NullIfBlank(field.FieldId))
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+    private static string? NullIfBlank(string? value) => StudioFormPackageMapper.NullIfBlank(value);
+
+    // The saved list can name fields of other sections, so it is kept until one of its fields changes.
+    private string[] FieldIdsOf(HonuaFormSectionDefinition section, IEnumerable<StudioFormFieldEditor> fields)
+    {
+        var savedIds = section.FieldIds ?? [];
+        var ids = DistinctIds(fields.Select(field => field.FieldId));
+        var loadedIds = DistinctIds(FieldsWhenLoaded(_state, section).Select(field => field.FieldId));
+        var currentIds = _state.Fields.Select(field => field.FieldId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return ids.SequenceEqual(loadedIds) && savedIds.All(currentIds.Contains) ? savedIds : ids;
+    }
+
+    private static string[] DistinctIds(IEnumerable<string?> fieldIds) =>
+        fieldIds.Select(NullIfBlank).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
 
     private static bool HadFieldsWhenLoaded(StudioFormEditorState state, HonuaFormSectionDefinition section) =>
-        (state.OriginalDocument!.Fields ?? []).Any(field => field.SectionId == section.SectionId);
+        FieldsWhenLoaded(state, section).Any();
+
+    private static IEnumerable<HonuaFormFieldDefinition> FieldsWhenLoaded(StudioFormEditorState state, HonuaFormSectionDefinition section)
+    {
+        var document = state.OriginalDocument!;
+        return (document.Fields ?? []).Where(field => SectionIdOf(field, document.Sections) == section.SectionId);
+    }
+
+    private static bool Lists(HonuaFormSectionDefinition section, HonuaFormFieldDefinition field) =>
+        !string.IsNullOrWhiteSpace(field.FieldId) && (section.FieldIds ?? []).Contains(field.FieldId, StringComparer.OrdinalIgnoreCase);
 
     private bool HoldsFieldsItWasSavedWith(HonuaFormSectionDefinition section) =>
         _state.Fields.Any(field => field.OriginalSectionId == section.SectionId && GroupOf(field) == LabelOf(section));
