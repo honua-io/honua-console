@@ -21,7 +21,7 @@
     <div class="console-action-row operate-deploy-operations-filters">
         <label class="console-field">
             <span class="console-field-label">Status</span>
-            <select class="console-input" data-filter-status @bind="_status" @bind:after="RefreshAsync">
+            <select class="console-input" data-filter-status @bind="_status" @bind:after="ShowFirstPageAsync">
                 <option value="">Any</option>
                 <option value="AwaitingApproval">Awaiting approval</option>
                 <option value="Submitted">Submitted</option>
@@ -34,7 +34,7 @@
         </label>
         <label class="console-field">
             <span class="console-field-label">Kind</span>
-            <select class="console-input" data-filter-kind @bind="_kind" @bind:after="RefreshAsync">
+            <select class="console-input" data-filter-kind @bind="_kind" @bind:after="ShowFirstPageAsync">
                 <option value="">Any</option>
                 <option value="Deploy">Deploy</option>
                 <option value="Rollback">Rollback</option>
@@ -139,12 +139,18 @@
         await _realtimeClient.StartAsync();
     }
 
-    private async Task RefreshAsync()
+    private Task RefreshAsync() => ReadPageAsync(requestedPage: null);
+
+    private Task ShowFirstPageAsync() => ReadPageAsync(requestedPage: 1);
+
+    private async Task ReadPageAsync(int? requestedPage)
     {
         await _refreshGate.WaitAsync();
         try
         {
             if (_disposed) return;
+            // Set inside the gate, because the read before this one replaces the page number when it ends.
+            _page = requestedPage ?? _page;
             _result = await DeployOperationsClient.ListAsync(new DeployOperationListQuery(
                 Status: string.IsNullOrWhiteSpace(_status) ? null : _status,
                 Kind: string.IsNullOrWhiteSpace(_kind) ? null : _kind,
@@ -172,8 +178,7 @@
             return;
         }
 
-        _page -= 1;
-        await RefreshAsync();
+        await ReadPageAsync(_page - 1);
     }
 
     private async Task NextPageAsync()
@@ -183,8 +188,7 @@
             return;
         }
 
-        _page += 1;
-        await RefreshAsync();
+        await ReadPageAsync(_page + 1);
     }
 
     private void OnRealtimeOperationChanged(ConsoleDeployOperationRealtimeEvent evt)
