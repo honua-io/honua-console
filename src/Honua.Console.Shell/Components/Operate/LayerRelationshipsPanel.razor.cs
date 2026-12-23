@@ -37,8 +37,7 @@ public partial class LayerRelationshipsPanel
     private ConsoleLayerForeignKeys _foreignKeys = ConsoleLayerForeignKeys.Unsupported();
     private IReadOnlyList<ConsoleLayerField> _availableFields = [];
     private readonly Dictionary<int, IReadOnlyList<ConsoleLayerField>> _relatedLayerFields = new();
-    private readonly HashSet<int> _otherServiceRelationshipIds = new();
-    private bool _serviceRelationshipIdsComplete = true;
+    private HashSet<int>? _otherServiceRelationshipIds = new();
     private readonly List<LayerRelationshipDraftRow> _rows = new();
     private ConsoleLayerRelationship[] _baseline = [];
     private ConsoleSetRelationshipsResult? _result;
@@ -92,8 +91,7 @@ public partial class LayerRelationshipsPanel
         _relationships = ConsoleLayerRelationships.Unbound("Loading…");
         _foreignKeys = ConsoleLayerForeignKeys.Unsupported();
         _relatedLayerFields.Clear();
-        _otherServiceRelationshipIds.Clear();
-        _serviceRelationshipIdsComplete = true;
+        _otherServiceRelationshipIds = new();
     }
 
     private async Task LoadLayerRelationshipsAsync(int layerId, long generation)
@@ -341,15 +339,14 @@ public partial class LayerRelationshipsPanel
     {
         var lookup = new LayerRelationshipServiceIds(
             LayerRelationships, ServiceProvider.GetService<IOperateTransitionDataSource>());
-        var result = await lookup.LoadOtherLayerIdsAsync(Services, layerId);
+        var ids = await lookup.LoadOtherLayerIdsAsync(Services, layerId);
         if (generation != _generation) return;
-        _otherServiceRelationshipIds.UnionWith(result.UsedIds);
-        _serviceRelationshipIdsComplete = result.Complete;
+        _otherServiceRelationshipIds = ids;
     }
 
     private int? NextEsriRelationshipId() =>
-        _serviceRelationshipIdsComplete
-            ? LayerRelationshipDraftRow.NextFreeEsriId(_rows, _otherServiceRelationshipIds)
+        _otherServiceRelationshipIds is { } usedIds
+            ? LayerRelationshipDraftRow.NextFreeEsriId(_rows, usedIds)
             : null;
 
     private bool IsForeignKeyInRows(ConsoleLayerForeignKeySuggestion fk) =>

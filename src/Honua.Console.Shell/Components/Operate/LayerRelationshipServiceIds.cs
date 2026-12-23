@@ -3,68 +3,61 @@ using Honua.Console.Shell.Services;
 
 namespace Honua.Console.Shell.Components.Operate;
 
-internal readonly record struct ServiceRelationshipIdLookup(HashSet<int> UsedIds, bool Complete);
-
 // Collects GeoServices relationship ids already declared on other layers of the same service(s).
+// Returns null when any service layer list or sibling relationship read is incomplete.
 internal sealed class LayerRelationshipServiceIds(
     IConsoleLayerRelationshipsOperation relationships,
     IOperateTransitionDataSource? operateData)
 {
-    public async Task<ServiceRelationshipIdLookup> LoadOtherLayerIdsAsync(
+    public async Task<HashSet<int>?> LoadOtherLayerIdsAsync(
         IReadOnlyList<OperateServiceDetail>? services,
         int currentLayerId)
     {
         var usedIds = new HashSet<int>();
-        if (services is not { Count: > 0 }) return new(usedIds, Complete: true);
+        if (services is not { Count: > 0 }) return usedIds;
 
-        var (siblingIds, complete) = await ResolveSiblingLayerIdsAsync(services, currentLayerId);
+        var siblingIds = await ResolveSiblingLayerIdsAsync(services, currentLayerId);
+        if (siblingIds is null) return null;
+
         foreach (var siblingId in siblingIds)
         {
             var sibling = await relationships.GetRelationshipsAsync(siblingId);
-            if (!sibling.Bound)
-            {
-                complete = false;
-                continue;
-            }
+            if (!sibling.Bound) return null;
 
             usedIds.UnionWith(
                 sibling.Relationships.Where(r => r.EsriRelationshipId.HasValue).Select(r => r.EsriRelationshipId!.Value));
         }
 
-        return new(usedIds, complete);
+        return usedIds;
     }
 
-    private async Task<(int[] LayerIds, bool Complete)> ResolveSiblingLayerIdsAsync(
+    private async Task<int[]?> ResolveSiblingLayerIdsAsync(
         IReadOnlyList<OperateServiceDetail> services,
         int currentLayerId)
     {
         var ids = new HashSet<int>();
-        var complete = true;
         foreach (var service in services)
         {
-            var (layers, serviceComplete) = await LoadCompleteServiceLayersAsync(service);
-            complete &= serviceComplete;
+            var layers = await LoadCompleteServiceLayersAsync(service);
+            if (layers is null) return null;
+
             ids.UnionWith(layers.Where(layer => layer.LayerId != currentLayerId).Select(layer => layer.LayerId));
         }
 
-        return (ids.ToArray(), complete);
+        return ids.ToArray();
     }
 
-    private async Task<(IReadOnlyList<OperateServiceLayer> Layers, bool Complete)> LoadCompleteServiceLayersAsync(
+    private async Task<IReadOnlyList<OperateServiceLayer>?> LoadCompleteServiceLayersAsync(
         OperateServiceDetail service)
     {
         if (service.ReportedLayerCount is not { } total || total <= service.Layers.Count)
         {
-            return (service.Layers, true);
+            return service.Layers;
         }
 
-        if (operateData is null)
-        {
-            return (service.Layers, false);
-        }
+        if (operateData is null) return null;
 
         var full = await operateData.FindServiceAsync(service.Name);
-        var layers = full?.Layers ?? service.Layers;
-        return (layers, layers.Count >= total);
+        return full is not null && full.Layers.Count >= total ? full.Layers : null;
     }
 }
