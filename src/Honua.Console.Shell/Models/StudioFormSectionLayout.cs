@@ -40,11 +40,14 @@ internal sealed class StudioFormSectionLayout
             field.Group = newLabel;
         }
 
+        // The builder now shows one section, so a saved section left without fields must not take any back later.
+        RetireSections(state, joinsAnotherSection ? oldLabel : newLabel);
         if (joinsAnotherSection)
         {
             return;
         }
 
+        state.SectionDescriptions.Remove(newLabel);
         foreach (var section in savedSections.Where(section => LabelOf(section) == oldLabel))
         {
             state.RenamedSections[section.SectionId!] = newLabel;
@@ -53,13 +56,16 @@ internal sealed class StudioFormSectionLayout
 
     public static void Remove(StudioFormEditorState state, string label)
     {
-        state.RemovedSectionIds.UnionWith(
-            SavedSections(state).Where(section => LabelOf(section) == label).Select(section => section.SectionId!));
+        RetireSections(state, label);
         foreach (var field in state.Fields.Where(field => GroupOf(field) == label))
         {
             field.Group = string.Empty;
         }
     }
+
+    private static void RetireSections(StudioFormEditorState state, string label) =>
+        state.RemovedSectionIds.UnionWith(
+            SavedSections(state).Where(section => LabelOf(section) == label).Select(section => section.SectionId!));
 
     // The server accepts sections that share an id and compares ids without case; the builder needs one id per section.
     public static HonuaFormPackageDocument WithDistinctSectionIds(HonuaFormPackageDocument document)

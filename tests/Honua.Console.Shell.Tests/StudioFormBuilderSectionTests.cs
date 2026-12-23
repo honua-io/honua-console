@@ -86,18 +86,48 @@ public sealed class StudioFormBuilderSectionTests
     }
 
     [Fact]
-    public void RenamingASectionToTheNameOfAnEmptiedOne_KeepsItsOwnIdForNewFieldsToo()
+    public void RenamingASectionToTheNameOfAnEmptiedOne_KeepsItsOwnIdAndDescription()
     {
         var editor = SiteAndPhotos();
         using var ctx = FormBuilderTestHarness.CreateContext(editor);
         var page = FormBuilderTestHarness.OpenForm(ctx);
-        editor.Fields[0].Group = string.Empty;
-        editor.SectionDescriptions.Remove("Site");
 
+        DragIntoSection(page, "condition", "Photos");
         Rename(page, "Photos", "Site");
-        page.Find($"[data-sfb-section='Site'] {AddFieldButton}").Click();
 
-        AssertOnlyPhotosNamedSite(editor, ["photo", editor.Fields[^1].FieldId]);
+        AssertOnlyPhotosNamedSite(editor, ["condition", "photo"]);
+    }
+
+    [Fact]
+    public void AFieldDraggedBackIntoASectionThatTookItsOldName_StaysWithTheOtherFields()
+    {
+        var editor = SiteAndPhotos();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+        AddSectionWithField(page, "Waiting");
+
+        DragIntoSection(page, "condition", "Waiting");
+        Rename(page, "Photos", "Site");
+        DragIntoSection(page, "condition", "Site");
+
+        var site = StudioFormPackageMapper.ToDocument(editor).Sections.Single(section => section.Label == "Site");
+        Assert.Equal("sec-photo", site.SectionId);
+        Assert.Equal(["condition", "photo"], site.FieldIds);
+    }
+
+    [Fact]
+    public void RenamingAMergedSectionBackToTheFirstName_KeepsOneSection()
+    {
+        var editor = SiteAndPhotos();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Rename(page, "Site", "Photos");
+        Rename(page, "Photos", "Site");
+
+        var section = Assert.Single(StudioFormPackageMapper.ToDocument(editor).Sections);
+        Assert.Equal("Site", section.Label);
+        Assert.Equal(["condition", "photo"], section.FieldIds);
     }
 
     [Fact]
@@ -221,6 +251,12 @@ public sealed class StudioFormBuilderSectionTests
     {
         SelectSection(page, name);
         page.Find("[data-sfb-section-title]").Change(newName);
+    }
+
+    private static void DragIntoSection(IRenderedComponent<StudioFormBuilderPage> page, string fieldId, string section)
+    {
+        page.Find($"[data-canvas-field-id='{fieldId}']").DragStart();
+        page.Find($"[data-sfb-section='{section}']").Drop();
     }
 
     private static void AddSectionWithField(IRenderedComponent<StudioFormBuilderPage> page, string name)
