@@ -108,7 +108,7 @@ public static class FormBuilderLogicEvaluator
         List<FormBuilderPreviewValidationIssue> issues)
     {
         if (!string.Equals(field.DomainKind, "range", StringComparison.OrdinalIgnoreCase)
-            || ParseFloat(val) is not { } numVal)
+            || JsonNumberText.Parse(val) is not { } numVal)
         {
             return;
         }
@@ -116,12 +116,12 @@ public static class FormBuilderLogicEvaluator
         var key = string.IsNullOrWhiteSpace(field.FieldId) ? field.Label : field.FieldId.Trim();
         var label = string.IsNullOrWhiteSpace(field.Label) ? key : field.Label;
 
-        if (ParseFloat(field.RangeMin) is { } min && numVal < min)
+        if (JsonNumberText.Parse(field.RangeMin) is { } min && !JsonNumberText.AreInOrder(min, numVal))
         {
             issues.Add(BuildIssue(field, key, $"{label} must be at least {field.RangeMin}."));
         }
 
-        if (ParseFloat(field.RangeMax) is { } max && numVal > max)
+        if (JsonNumberText.Parse(field.RangeMax) is { } max && !JsonNumberText.AreInOrder(numVal, max))
         {
             issues.Add(BuildIssue(field, key, $"{label} must be at most {field.RangeMax}."));
         }

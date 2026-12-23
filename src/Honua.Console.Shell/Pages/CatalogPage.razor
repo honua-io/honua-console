@@ -260,7 +260,8 @@
     private bool _requiresAuthentication;
     private int? _liveResourceCount;
     private long _searchGeneration;
-    private CancellationTokenSource _supersededSearch = new();
+    private CancellationTokenSource? _supersededSearch;
+    private bool _disposed;
     private int _page = 1;
 
     private const int PageSize = 25;
@@ -304,8 +305,10 @@
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _searchGeneration++;
-        _supersededSearch.Cancel();
+        _supersededSearch?.Cancel();
     }
 
     private void SyncInputsFromSearch()
@@ -411,19 +414,24 @@
     private async Task ExecuteSearchAsync(CatalogReadContext context)
     {
         var generation = ++_searchGeneration;
-        _supersededSearch.Cancel();
-        _supersededSearch = new CancellationTokenSource();
+        using var search = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _supersededSearch, search);
+        previous?.Cancel();
         CatalogSearchResult result;
         try
         {
-            result = await Catalog.SearchAsync(_search.ToListRequest(), context, _supersededSearch.Token);
+            result = await Catalog.SearchAsync(_search.ToListRequest(), context, search.Token);
         }
-        catch (OperationCanceledException) when (generation != _searchGeneration)
+        catch (OperationCanceledException) when (generation != _searchGeneration || _disposed)
         {
             return;
         }
+        finally
+        {
+            Interlocked.CompareExchange(ref _supersededSearch, null, search);
+        }
 
-        if (generation != _searchGeneration) return;
+        if (generation != _searchGeneration || _disposed) return;
         _result = result;
         _page = 1;
         _liveResourceCount = null;

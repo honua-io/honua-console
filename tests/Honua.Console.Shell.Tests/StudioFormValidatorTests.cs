@@ -67,6 +67,8 @@ public sealed class StudioFormValidatorTests
     [InlineData("1", "10", true)]   // ordered
     [InlineData("5", "5", true)]    // equal is ordered
     [InlineData("10", "1", false)]  // inverted -> error
+    [InlineData("9007199254740992", "9007199254740993", true)]
+    [InlineData("9007199254740993", "9007199254740992", false)]
     public void RangeOrdering(string min, string max, bool valid)
     {
         var state = Valid();
@@ -228,6 +230,29 @@ public sealed class StudioFormValidatorTests
 
         var error = Assert.Single(Evaluate(state), e => e.Code == "form.field.visibility.dependsOn.unknown");
         Assert.Equal(StudioFormFieldKeys.FieldVisibilityDependsOn(0), error.FieldKey);
+    }
+
+    [Fact]
+    public void PreviewRangeValidation_ComparesLargeIntegersWithoutRounding()
+    {
+        var field = new StudioFormFieldEditor
+        {
+            FieldId = "score",
+            Label = "Score",
+            DomainKind = "range",
+            RangeMin = "9007199254740993",
+            RangeMax = "9007199254740995"
+        };
+
+        var below = FormBuilderLogicEvaluator.ValidatePreviewSubmission(
+            [field],
+            new Dictionary<string, string> { ["score"] = "9007199254740992" });
+        var inside = FormBuilderLogicEvaluator.ValidatePreviewSubmission(
+            [field],
+            new Dictionary<string, string> { ["score"] = "9007199254740993" });
+
+        Assert.Single(below);
+        Assert.Empty(inside);
     }
 
     [Fact]

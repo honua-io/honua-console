@@ -35,13 +35,13 @@ internal sealed class LayerRelationshipDraftRow
         Composite = rel.Composite,
     };
 
-    public static LayerRelationshipDraftRow CreateNew(int esriRelationshipId) => new()
+    public static LayerRelationshipDraftRow CreateNew(int? esriRelationshipId) => new()
     {
         Id = NewRelationshipId(),
         EsriRelationshipId = esriRelationshipId,
     };
 
-    public static LayerRelationshipDraftRow FromForeignKey(ConsoleLayerForeignKeySuggestion fk, int esriRelationshipId) => new()
+    public static LayerRelationshipDraftRow FromForeignKey(ConsoleLayerForeignKeySuggestion fk, int? esriRelationshipId) => new()
     {
         Id = NewRelationshipId(),
         Name = !string.IsNullOrWhiteSpace(fk.SuggestedName) ? fk.SuggestedName : BuildDefaultName(fk),
@@ -77,6 +77,16 @@ internal sealed class LayerRelationshipDraftRow
         }
 
         return changed;
+    }
+
+    public static int NextFreeEsriId(IReadOnlyList<LayerRelationshipDraftRow> rows, IEnumerable<int> otherServiceIds)
+    {
+        var usedIds = rows
+            .Where(row => row.EsriRelationshipId.HasValue)
+            .Select(row => row.EsriRelationshipId!.Value)
+            .Concat(otherServiceIds)
+            .ToHashSet();
+        return Enumerable.Range(0, usedIds.Count + 1).First(id => !usedIds.Contains(id));
     }
 
     public static string NormalizeRole(string? role) =>

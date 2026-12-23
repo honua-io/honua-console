@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Web;
 using Bunit;
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
@@ -140,6 +141,81 @@ public sealed class CatalogCompleteListTests
         Assert.Equal("1", view.TypeCount("Datasets"));
         Assert.Null(view.TypeCount("Maps"));
         Assert.Null(view.TypeCount("All"));
+    }
+
+    [Fact]
+    public async Task SupersededSearch_DisposesItsCancellationSource()
+    {
+        var catalog = new ControlledCatalogClient();
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
+        context.Services.AddSingleton<IConsoleCatalogClient>(catalog);
+        context.Services.AddSingleton<IConsoleCatalogReadContextResolver>(new SignedIn());
+        context.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("catalog");
+
+        var page = context.Render<CatalogPage>();
+        page.WaitForState(() => catalog.Requests.Count == 1, TimeSpan.FromSeconds(5));
+        var first = catalog.Requests[0];
+
+        page.Find("[data-catalog-filter='sort']").Change("title-desc");
+        page.WaitForState(() => catalog.Requests.Count == 2, TimeSpan.FromSeconds(5));
+        var second = catalog.Requests[1];
+        Assert.True(first.Token.IsCancellationRequested);
+
+        await page.InvokeAsync(() => second.Completion.SetResult(new CatalogSearchResult([], new Dictionary<string, int>(StringComparer.Ordinal), second.Request)));
+        page.WaitForState(() => !page.Markup.Contains("Loading catalog", StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        await first.Exited;
+
+        Assert.Throws<ObjectDisposedException>(() => _ = first.Token.WaitHandle);
+    }
+
+    private sealed class ControlledCatalogClient : IConsoleCatalogClient
+    {
+        public sealed class SearchCall(CatalogListRequest request, CancellationToken token)
+        {
+            public CatalogListRequest Request { get; } = request;
+            public CancellationToken Token { get; } = token;
+            public TaskCompletionSource<CatalogSearchResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource ExitedSource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public Task Exited => ExitedSource.Task;
+        }
+
+        public List<SearchCall> Requests { get; } = [];
+
+        public async Task<CatalogSearchResult> SearchAsync(CatalogListRequest request, CatalogReadContext context, CancellationToken cancellationToken = default)
+        {
+            var call = new SearchCall(request, cancellationToken);
+            Requests.Add(call);
+            try
+            {
+                using var registration = cancellationToken.Register(() => call.Completion.TrySetCanceled(cancellationToken));
+                return await call.Completion.Task;
+            }
+            finally
+            {
+                call.ExitedSource.TrySetResult();
+            }
+        }
+
+        public Task<CatalogItemReadResult> GetCatalogItemAsync(string idOrSlug, CatalogReadContext context, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<CatalogItemReadResult> GetOpenDataItemAsync(string idOrSlug, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<CatalogSearchResult> ListOpenDataItemsAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<MapReadResult> GetMapAsync(string mapId, CatalogReadContext context, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<MapReadResult> GetDraftMapAsync(string sourceItemId, CatalogReadContext context, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<MapReadResult> AuthorizeEmbedAsync(string mapId, EmbedRouteOptions options, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private static HonuaConsoleContentItem[] Items(int count) =>

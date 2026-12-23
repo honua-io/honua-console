@@ -83,10 +83,13 @@ public sealed class StudioFormNavigationTests
         view.Title.Change("Local draft");
         view.ConfirmNavigation();
         view.Navigate("a", "unrelated");
-        Assert.Contains("marker=unrelated", view.Location, StringComparison.Ordinal);
-        Assert.Equal("Local draft", view.Title.GetAttribute("value"));
-        Assert.Single(view.Data.Requests);
-        Assert.True(view.Page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
+        view.Page.WaitForAssertion(() =>
+        {
+            Assert.Contains("marker=unrelated", view.Location, StringComparison.Ordinal);
+            Assert.Equal("Local draft", view.Title.GetAttribute("value"));
+            Assert.Single(view.Data.Requests);
+            Assert.True(view.Page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
+        });
     }
 
     [Fact]
@@ -124,10 +127,10 @@ public sealed class StudioFormNavigationTests
     }
 
     [Fact]
-    public void SameQueryDoesNotDuplicatePendingRead()
+    public async Task SameQueryDoesNotDuplicatePendingRead()
     {
         using var view = new FormView();
-        view.Navigate("a", "unrelated");
+        await view.Page.InvokeAsync(() => view.Navigate("a", "unrelated"));
         Assert.Single(view.Data.Requests);
         Assert.Equal(1, view.Data.WorkspaceReads);
     }
@@ -138,9 +141,12 @@ public sealed class StudioFormNavigationTests
         using var view = new FormView();
         await view.Complete("a");
         view.Navigate("unknown");
-        Assert.Empty(view.Page.FindAll("[data-form-builder]"));
-        Assert.False(view.Button("New form").HasAttribute("disabled"));
-        Assert.Single(view.Data.Requests);
+        view.Page.WaitForAssertion(() =>
+        {
+            Assert.Empty(view.Page.FindAll("[data-form-builder]"));
+            Assert.False(view.Button("New form").HasAttribute("disabled"));
+            Assert.Single(view.Data.Requests);
+        });
     }
 
     [Fact]
@@ -176,7 +182,7 @@ public sealed class StudioFormNavigationTests
         await command;
         if (order == CommandOrder.CommandFirst)
         {
-            Assert.True(view.Button("New form").HasAttribute("disabled"));
+            view.Page.WaitForAssertion(() => Assert.True(view.Button("New form").HasAttribute("disabled")));
             await view.Complete("b");
         }
         view.AssertEditor("b");

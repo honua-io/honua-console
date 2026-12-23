@@ -180,7 +180,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         {
             // An empty coded-value list clears the domain, as in SetCodedValueDomainAsync.
             ConsoleDomainKind.CodedValue when authoring.CodedValues.Count > 0 => WithCodedValues(current, authoring.CodedValues),
-            ConsoleDomainKind.Range => (current.Domain ?? new()) with { Type = "range", Range = range, CodedValues = [] },
+            ConsoleDomainKind.Range => (SameKindDomain(current.Domain, ConsoleDomainKind.Range) ?? new()) with { Type = "range", Range = range, CodedValues = [] },
             _ => null,
         };
         var domain = edited is null
@@ -608,13 +608,15 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             : (null, Failure("Invalid", $"The range minimum must be ≤ the maximum on '{authoring.FieldName}'."));
     }
 
-    // Starts from the stored domain and coded values, so members the Console does not edit are sent back.
+    // Starts from the stored domain and coded values of the same kind, so unknown members stay on edits
+    // without carrying over when the operator switches between range and coded-value domains.
     private static HonuaAdminFieldDomain WithCodedValues(HonuaAdminLayerField current, IReadOnlyList<ConsoleCodedValue> codedValues)
     {
-        var stored = (current.Domain?.CodedValues ?? [])
+        var previous = SameKindDomain(current.Domain, ConsoleDomainKind.CodedValue);
+        var stored = (previous?.CodedValues ?? [])
             .GroupBy(value => CodeKey(FormatCode(value.Code), current.Type), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        return (current.Domain ?? new()) with
+        return (previous ?? new()) with
         {
             Type = "codedValue",
             Range = null,
@@ -627,6 +629,9 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
                 .ToArray(),
         };
     }
+
+    private static HonuaAdminFieldDomain? SameKindDomain(HonuaAdminFieldDomain? current, ConsoleDomainKind kind) =>
+        MapDomainKind(current) == kind ? current : null;
 
     private static string CodeKey(string code, string? fieldType) =>
         IsNumericField(fieldType) && JsonNumberText.Parse(code) is { } number ? JsonNumberText.KeyOf(number) : code;
@@ -654,7 +659,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         "esriFieldTypeDouble", "esriFieldTypeOID"
     ];
 
-    private static bool IsNumericField(string? fieldType) =>
+    internal static bool IsNumericField(string? fieldType) =>
         NumericFieldTypes.Contains(fieldType, StringComparer.OrdinalIgnoreCase);
 
     // Until honua-server accepts range domains on this endpoint it refuses them with this text.

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Honua.Console.Shell.Models;
 
 namespace Honua.Console.Shell.Validation;
@@ -158,11 +157,9 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
             return;
         }
 
-        var hasMin = TryParseBound(field.RangeMin, out var min);
-        var hasMax = TryParseBound(field.RangeMax, out var max);
-
-        // Ordering is the priority cross-field rule (server enforces range completeness but not ordering).
-        if (hasMin && hasMax && !NumericBoundsRule.IsOrdered(min, max))
+        if (JsonNumberText.Parse(field.RangeMin) is { } min
+            && JsonNumberText.Parse(field.RangeMax) is { } max
+            && !JsonNumberText.AreInOrder(min, max))
         {
             errors.Add(Error(
                 StudioFormFieldKeys.FieldRangeMin(index),
@@ -207,13 +204,6 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
                 $"Visibility depends on '{dependsOn}', which is not an existing field id."));
         }
     }
-
-    private static bool TryParseBound(string? value, out double parsed) =>
-        double.TryParse(
-            value?.Trim(),
-            NumberStyles.Float,
-            CultureInfo.InvariantCulture,
-            out parsed);
 
     private static ConsoleFieldError Blocker(string key, string code, string message) =>
         new(key, code, ConsoleValidationSeverity.Blocker, message);

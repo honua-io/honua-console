@@ -216,6 +216,141 @@ public sealed class LayerRelationshipsPanelTests
         Assert.Equal("destination", savedRole);
     }
 
+    [Fact]
+    public void LayerRelationshipsPanel_ProposesLowestFreeIdAcrossServiceLayers()
+    {
+        var service = new OperateServiceDetail(
+            "cadastre", "Cadastre", "FeatureServer", "Running", "honua-server",
+            [ParcelsLayer, OwnersLayer], [], []);
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new FakeRelationshipsOperation
+        {
+            ByLayer =
+            {
+                [5] = new ConsoleLayerRelationships
+                {
+                    Bound = true,
+                    LayerId = 5,
+                    Relationships =
+                    [
+                        new ConsoleLayerRelationship { Id = "rel-0", Name = "a", RelatedLayerId = 6, EsriRelationshipId = 0 },
+                        new ConsoleLayerRelationship { Id = "rel-2", Name = "b", RelatedLayerId = 6, EsriRelationshipId = 2 },
+                    ],
+                },
+                [6] = new ConsoleLayerRelationships { Bound = true, LayerId = 6, Relationships = [] },
+            },
+        });
+
+        var cut = ctx.Render<LayerRelationshipsPanel>(p => p
+            .Add(x => x.Layer, OwnersLayer)
+            .Add(x => x.CatalogLayers, [ParcelsLayer, OwnersLayer])
+            .Add(x => x.Services, [service])
+            .Add(x => x.Fields, SampleFields));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-rel-add]")));
+
+        cut.Find("[data-rel-add]").Click();
+        cut.Find("[data-rel-add]").Click();
+        var ids = cut.FindAll("[data-rel-esri]").Select(input => input.GetAttribute("value")).ToArray();
+        Assert.Equal<string?>(["1", "3"], ids);
+    }
+
+    [Fact]
+    public void LayerRelationshipsPanel_WhenServiceLayersIncomplete_LoadsFullServiceToAvoidClash()
+    {
+        var partialService = new OperateServiceDetail(
+            "cadastre", "Cadastre", "FeatureServer", "Running", "honua-server",
+            [OwnersLayer], [], [])
+        { ReportedLayerCount = 2 };
+        var fullService = partialService with { Layers = [ParcelsLayer, OwnersLayer], ReportedLayerCount = null };
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new SingleServiceDataSource(fullService));
+        ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new FakeRelationshipsOperation
+        {
+            ByLayer =
+            {
+                [5] = new ConsoleLayerRelationships
+                {
+                    Bound = true,
+                    LayerId = 5,
+                    Relationships = [new ConsoleLayerRelationship { Id = "rel-0", Name = "a", RelatedLayerId = 6, EsriRelationshipId = 0 }],
+                },
+                [6] = new ConsoleLayerRelationships { Bound = true, LayerId = 6, Relationships = [] },
+            },
+        });
+
+        var cut = ctx.Render<LayerRelationshipsPanel>(p => p
+            .Add(x => x.Layer, OwnersLayer)
+            .Add(x => x.CatalogLayers, [OwnersLayer])
+            .Add(x => x.Services, [partialService])
+            .Add(x => x.Fields, SampleFields));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-rel-add]")));
+
+        cut.Find("[data-rel-add]").Click();
+        Assert.Equal("1", cut.Find("[data-rel-esri]").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void LayerRelationshipsPanel_WhenSiblingRelationshipsUnreadable_DoesNotProposeId()
+    {
+        var service = new OperateServiceDetail(
+            "cadastre", "Cadastre", "FeatureServer", "Running", "honua-server",
+            [ParcelsLayer, OwnersLayer], [], []);
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
+        ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new FakeRelationshipsOperation
+        {
+            ByLayer =
+            {
+                [5] = ConsoleLayerRelationships.Unbound("Timeout"),
+                [6] = new ConsoleLayerRelationships { Bound = true, LayerId = 6, Relationships = [] },
+            },
+        });
+
+        var cut = ctx.Render<LayerRelationshipsPanel>(p => p
+            .Add(x => x.Layer, OwnersLayer)
+            .Add(x => x.CatalogLayers, [ParcelsLayer, OwnersLayer])
+            .Add(x => x.Services, [service])
+            .Add(x => x.Fields, SampleFields));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-rel-add]")));
+
+        cut.Find("[data-rel-add]").Click();
+        Assert.True(string.IsNullOrEmpty(cut.Find("[data-rel-esri]").GetAttribute("value")));
+    }
+
+    [Fact]
+    public async Task LayerRelationshipServiceIds_ReadsSiblingLayersConcurrently()
+    {
+        var thirdLayer = new OperateServiceLayer(7, "Zones", "Polygon", "conn-1-layer-7", "zones");
+        var service = new OperateServiceDetail(
+            "cadastre", "Cadastre", "FeatureServer", "Running", "honua-server",
+            [ParcelsLayer, OwnersLayer, thirdLayer], [], []);
+        var bothStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var startedCount = 0;
+        var lookup = new LayerRelationshipServiceIds(
+            new FakeRelationshipsOperation
+            {
+                OnGet = async layerId =>
+                {
+                    if (Interlocked.Increment(ref startedCount) == 2) bothStarted.TrySetResult();
+                    await bothStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    return new ConsoleLayerRelationships
+                    {
+                        Bound = true,
+                        LayerId = layerId,
+                        Relationships = [new ConsoleLayerRelationship { Id = $"rel-{layerId}", EsriRelationshipId = layerId - 5 }],
+                    };
+                },
+            },
+            operateData: null);
+
+        var ids = await lookup.LoadOtherLayerIdsAsync([service], OwnersLayer.LayerId);
+
+        Assert.NotNull(ids);
+        Assert.Equal([0, 2], ids!.Order());
+    }
+
     private static string?[] ReadRelationshipIds(string body)
     {
         using var document = JsonDocument.Parse(body);
@@ -280,14 +415,33 @@ public sealed class LayerRelationshipsPanelTests
             Task.FromResult(responder(request));
     }
 
+    private sealed class SingleServiceDataSource(OperateServiceDetail service) : IOperateTransitionDataSource
+    {
+        public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) =>
+            Task.FromResult(string.Equals(serviceName, service.Name, StringComparison.OrdinalIgnoreCase) ? service : null);
+    }
+
     private sealed class FakeRelationshipsOperation : IConsoleLayerRelationshipsOperation
     {
         public ConsoleLayerRelationships Relationships { get; set; } = ConsoleLayerRelationships.Unbound("test");
+        public Dictionary<int, ConsoleLayerRelationships> ByLayer { get; } = [];
+        public Func<int, Task<ConsoleLayerRelationships>>? OnGet { get; set; }
         public ConsoleLayerForeignKeys ForeignKeys { get; set; } = ConsoleLayerForeignKeys.Unsupported();
         public IReadOnlyList<ConsoleLayerRelationship>? LastSaved { get; private set; }
 
         public Task<ConsoleLayerRelationships> GetRelationshipsAsync(int layerId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Relationships);
+            OnGet is not null
+                ? OnGet(layerId)
+                : Task.FromResult(ByLayer.TryGetValue(layerId, out var relationships) ? relationships : Relationships);
 
         public Task<ConsoleLayerForeignKeys> GetForeignKeysAsync(int layerId, CancellationToken cancellationToken = default) =>
             Task.FromResult(ForeignKeys);

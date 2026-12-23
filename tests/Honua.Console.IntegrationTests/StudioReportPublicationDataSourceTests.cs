@@ -298,6 +298,30 @@ public sealed class StudioReportPublicationDataSourceTests
     }
 
     [Fact]
+    public async Task ServerSource_RepublishWhenPolicyChangedExternally_SaysToReopenInsteadOfUpdatePolicy()
+    {
+        var client = new FakePublicationClient
+        {
+            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
+                ReportDetail("pub-report-1", revision: 2, visibility: HonuaContentPublicationVisibilities.Public, embeddable: true)),
+            RepublishResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(
+                ReportDetail("pub-report-1", revision: 3, visibility: HonuaContentPublicationVisibilities.Public, embeddable: true))
+        };
+        var source = new HonuaServerStudioReportPublicationDataSource(client);
+        var state = AuthoredReport();
+        state.ContentLoaded = true;
+        state.Adopt(StudioReportPublicationMapper.ToView(
+            ReportDetail("pub-report-1", revision: 2, visibility: HonuaContentPublicationVisibilities.Organization, embeddable: false)));
+
+        var result = await source.PublishAsync(state);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("changed since you opened", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Update policy", result.Message, StringComparison.Ordinal);
+        Assert.Equal(0, client.RepublishCalls);
+    }
+
+    [Fact]
     public async Task ServerSource_RepublishWhenStoredPolicyUnavailable_RefusesWithoutRepublishing()
     {
         var client = new FakePublicationClient

@@ -231,6 +231,72 @@ public sealed class FieldDomainServerContractTests
         Assert.Equal(sent, SentDomain(server).GetProperty("range")[0].GetRawText());
     }
 
+    [Theory]
+    [InlineData("[data-domain-merge-policy]", "esriMPTDefaultValue")]
+    [InlineData("[data-domain-split-policy]", "esriSPTDuplicate")]
+    public async Task ChoosingUnchangedPolicy_DoesNotCountAsUnsavedChange(string selector, string differentPolicy)
+    {
+        const string domainWithBothPolicies =
+            """{"name":"score_range","type":"range","range":[0,100],"mergePolicy":"esriMPTSumValues","splitPolicy":"esriSPTGeometryRatio"}""";
+        var field = Assert.Single((await Operation(new FieldsServer("Integer", domainWithBothPolicies)).GetFieldsAsync(7)).Fields);
+        var unsavedCounts = new List<int>();
+        using var context = new BunitContext();
+        var modal = context.Render<LayerDomainEditorModal>(parameters => parameters
+            .Add(component => component.Field, field)
+            .Add(component => component.UnsavedCountChanged, count => unsavedCounts.Add(count)));
+
+        modal.Find(selector).Change(string.Empty);
+        Assert.Equal(0, unsavedCounts.LastOrDefault());
+
+        modal.Find(selector).Change(differentPolicy);
+        Assert.Equal(1, unsavedCounts.Last());
+
+        modal.Find(selector).Change(string.Empty);
+        Assert.Equal(0, unsavedCounts.Last());
+    }
+
+    [Fact]
+    public async Task SwitchingFromRangeToCodedValue_DropsUnknownMembersFromOldType()
+    {
+        var server = new FieldsServer("BigInteger", LargeRange);
+
+        await EditDomainAsync(server, modal =>
+        {
+            modal.Find("[data-domain-type]").Change(ConsoleDomainKind.CodedValue.ToString());
+            modal.Find("[data-coded-code]").Change("1");
+            modal.Find("[data-coded-label]").Change("One");
+        });
+
+        Assert.False(SentDomain(server).TryGetProperty("source", out _));
+    }
+
+    [Fact]
+    public async Task SwitchingFromCodedValueToRange_DropsUnknownMembersFromOldType()
+    {
+        var server = new FieldsServer("BigInteger", DescribedCodes);
+
+        await EditDomainAsync(server, modal =>
+        {
+            modal.Find("[data-domain-type]").Change(ConsoleDomainKind.Range.ToString());
+            modal.Find("[data-domain-range-min]").Change("0");
+            modal.Find("[data-domain-range-max]").Change("10");
+        });
+
+        Assert.False(SentDomain(server).TryGetProperty("source", out _));
+    }
+
+    [Fact]
+    public async Task EditingLabelOfTextCodeWithSpaces_KeepsSpacesAndUnknownProperties()
+    {
+        const string spacedCodeDomain =
+            """{"name":"status_codes","type":"codedValue","codedValues":[{"code":" A ","name":"Alpha","color":"blue"}]}""";
+        var server = new FieldsServer("String", spacedCodeDomain);
+
+        await EditDomainAsync(server, modal => modal.Find("[data-coded-label]").Change("Alpha updated"));
+
+        AssertStored(spacedCodeDomain.Replace("Alpha", "Alpha updated", StringComparison.Ordinal), server);
+    }
+
     private static async Task EditDomainAsync(FieldsServer server, Action<IRenderedComponent<LayerDomainEditorModal>> edit)
     {
         var operation = Operation(server);

@@ -155,7 +155,11 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
 
         if (PolicyDiffers(state, storedRoute.Policy))
         {
-            return new StudioReportCommandResult(false, "Visibility or embedding changed. Apply those changes with Update policy before republishing.");
+            var changedElsewhere = state.StoredAccess is not null && !state.HasPendingAccessChange;
+            var message = changedElsewhere
+                ? "This publication's visibility or embedding changed since you opened it, so nothing was republished. Open it again to review the latest policy."
+                : "Visibility or embedding changed. Apply those changes with Update policy before republishing.";
+            return new StudioReportCommandResult(false, message);
         }
 
         var republishResult = await _client.RepublishAsync(
