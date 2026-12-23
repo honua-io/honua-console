@@ -31,6 +31,20 @@ public sealed class StudioReportEditPublishedTests
     }
 
     [Fact]
+    public void AReportAnotherAdministratorPublished_CanBeEditedAndRepublished()
+    {
+        using var view = new ReportEditor();
+        view.Server.ReaderStatus = System.Net.HttpStatusCode.Forbidden;
+
+        view.Click("Edit / republish");
+
+        Assert.Empty(view.Page.FindAll("[data-report-content-issue]"));
+        view.Page.Find(TitleInput).Input("Edited by a colleague");
+        view.Click("Republish…");
+        Assert.Contains("Edited by a colleague", view.Server.Document, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RepublishingAReport_KeepsEverythingThatWasNotEdited()
     {
         using var view = new ReportEditor();

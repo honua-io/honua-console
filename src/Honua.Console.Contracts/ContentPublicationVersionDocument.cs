@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Honua.Console.Contracts;
 
-public sealed record HonuaPublishedContent
+public sealed record HonuaContentPublicationVersionDocument
 {
     [JsonPropertyName("publicationId")]
     public string PublicationId { get; init; } = string.Empty;
@@ -16,29 +16,26 @@ public sealed record HonuaPublishedContent
 
 public partial interface IHonuaContentPublicationClient
 {
-    // The management reads leave the document out; only the published route returns it.
-    Task<HonuaAdminEndpointResult<HonuaPublishedContent>> GetPublishedContentAsync(
-        string routeSlug,
-        string versionId,
+    // Any platform administrator can read this, unlike the published route, which applies the publication's own policy.
+    Task<HonuaAdminEndpointResult<HonuaContentPublicationVersionDocument>> GetVersionDocumentAsync(
+        string publicationId,
+        string versionSelector,
         CancellationToken cancellationToken = default);
 }
 
 public sealed partial class HonuaContentPublicationHttpClient
 {
-    private const string PublishedBase = "/api/v1/published";
-
-    public Task<HonuaAdminEndpointResult<HonuaPublishedContent>> GetPublishedContentAsync(
-        string routeSlug,
-        string versionId,
+    public Task<HonuaAdminEndpointResult<HonuaContentPublicationVersionDocument>> GetVersionDocumentAsync(
+        string publicationId,
+        string versionSelector,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(routeSlug);
-        ArgumentException.ThrowIfNullOrWhiteSpace(versionId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(publicationId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(versionSelector);
 
-        var route = string.Join('/', routeSlug.Split('/').Select(Uri.EscapeDataString));
-        return SendAsync<HonuaPublishedContent>(
-            () => new HttpRequestMessage(HttpMethod.Get, $"{PublishedBase}/{route}?version={Uri.EscapeDataString(versionId)}"),
-            "GET /api/v1/published/{routeSlug}",
+        return SendAsync<HonuaContentPublicationVersionDocument>(
+            () => new HttpRequestMessage(HttpMethod.Get, $"{Base}/{Uri.EscapeDataString(publicationId)}/versions/{Uri.EscapeDataString(versionSelector)}/document"),
+            "GET /api/v1/console/publications/{publicationId}/versions/{versionSelector}/document",
             cancellationToken);
     }
 }

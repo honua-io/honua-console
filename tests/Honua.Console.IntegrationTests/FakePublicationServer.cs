@@ -23,6 +23,9 @@ internal sealed class FakePublicationServer : HttpMessageHandler
 
     public HttpStatusCode DocumentStatus { get; set; } = HttpStatusCode.OK;
 
+    // The published route serves a private report only to the administrator who published it.
+    public HttpStatusCode ReaderStatus { get; set; } = HttpStatusCode.OK;
+
     public bool ListsActiveVersion { get; set; } = true;
 
     public string Visibility { get; private set; } = "organization";
@@ -40,7 +43,12 @@ internal sealed class FakePublicationServer : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         if (request.Method == HttpMethod.Get)
         {
-            return path.StartsWith("/api/v1/published/", StringComparison.Ordinal) ? PublishedDocument() : Json(Detail());
+            return path switch
+            {
+                $"/api/v1/console/publications/{PublicationId}/versions/ver-2/document" => StoredDocument(DocumentStatus),
+                "/api/v1/published/public-works" => StoredDocument(ReaderStatus),
+                _ => Json(Detail())
+            };
         }
 
         LastBody = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
@@ -65,10 +73,10 @@ internal sealed class FakePublicationServer : HttpMessageHandler
         return Json(Detail());
     }
 
-    private HttpResponseMessage PublishedDocument() =>
-        DocumentStatus == HttpStatusCode.OK
+    private HttpResponseMessage StoredDocument(HttpStatusCode status) =>
+        status == HttpStatusCode.OK
             ? Json(new { publicationId = PublicationId, routeSlug = "public-works", kind = "report", revision = 2, versionId = "ver-2", contentPayload = Document })
-            : Json(new { title = "Forbidden", detail = "You do not have access." }, DocumentStatus);
+            : Json(new { title = "Forbidden", detail = "You do not have access." }, status);
 
     private object Detail() => new { route = Route(), versions = ListsActiveVersion ? new[] { Version(1), Version(2) } : [Version(1)] };
 

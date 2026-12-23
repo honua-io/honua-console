@@ -123,14 +123,19 @@ public sealed class StudioReportBuilderIntegrationTests
         return reopened;
     }
 
-    // A server that does not store published documents answers the published route without one.
+    // Servers without the version document route answer 404.
     private async Task<bool> ServerReturnsTheDocumentAsync(StudioReportPublicationView publication)
     {
         var activeVersion = publication.Versions.Single(version => version.Revision == publication.ActiveRevision);
-        var published = await _fixture.CreatePublicationClient().GetPublishedContentAsync(publication.RouteSlug, activeVersion.VersionId);
-        Assert.Null(published.Issue);
-        Assert.Equal(activeVersion.VersionId, published.Data!.VersionId);
-        return published.Data.ContentPayload is not null;
+        var document = await _fixture.CreatePublicationClient().GetVersionDocumentAsync(publication.PublicationId, activeVersion.VersionId);
+        if (document.Issue is { StatusCode: 404 })
+        {
+            return false;
+        }
+
+        Assert.Null(document.Issue);
+        Assert.Equal(activeVersion.VersionId, document.Data!.VersionId);
+        return document.Data.ContentPayload is not null;
     }
 
     private static async Task AssertRepublishIsRefusedAsync(
