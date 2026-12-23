@@ -123,6 +123,7 @@
                     <LayerRelationshipsPanel @key="_exposures[0].Layer.LayerId"
                                              Layer="_exposures[0].Layer"
                                              CatalogLayers="_catalogLayers"
+                                             Services="_exposureServices"
                                              Fields="_sharedFields"
                                              UnsavedCountChanged="@(count => _relationshipsUnsaved = count)"
                                              PendingCountChanged="@(count => _relationshipsPending = count)" />
@@ -215,6 +216,7 @@
     public string? Tab { get; set; }
 
     private IReadOnlyList<OperateLayerExposure> _exposures = [];
+    private IReadOnlyList<OperateServiceDetail> _exposureServices = [];
     private IReadOnlyList<OperateServiceLayer> _catalogLayers = [];
     private IReadOnlyList<ConsoleLayerField>? _sharedFields;
     private IReadOnlyList<string> _ambiguousResourceIds = [];
@@ -256,6 +258,7 @@
         if (generation != _layerGeneration) return;
         _environmentId = environmentId;
         _exposures = view.FindExposures(resourceId);
+        _exposureServices = _exposures.Select(exposure => exposure.Service).ToArray();
         _catalogLayers = view.Services
             .SelectMany(service => service.Layers)
             .GroupBy(layer => layer.LayerId)
@@ -327,6 +330,7 @@
     private void ResetLayerEdits()
     {
         _exposures = [];
+        _exposureServices = [];
         _catalogLayers = [];
         _sharedFields = null;
         _readFailure = null;

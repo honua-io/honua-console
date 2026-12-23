@@ -170,6 +170,39 @@ public sealed class LayerRelationshipsAndTimeInfoRenderTests
         if (enabled) Assert.True(registry.Current.Unsaved.ChangedFieldCount > 0);
     }
 
+    [Fact]
+    public void Relationships_NewRowProposesNextFreeIdAcrossServiceLayers()
+    {
+        var parcels = new OperateServiceLayer(1, "Parcels", "polygon", "conn-1-layer-1", "parcels");
+        var owners = new OperateServiceLayer(2, "Owners", "none", "conn-1-layer-2", "owners");
+        var service = new OperateServiceDetail(
+            "cadastre", "Cadastre", "FeatureServer", "Running", "honua-server",
+            [parcels, owners], [], []);
+        var relationships = new FakeRelationships
+        {
+            ByLayer =
+            {
+                [1] = new ConsoleLayerRelationships
+                {
+                    Bound = true,
+                    LayerId = 1,
+                    Relationships = [new ConsoleLayerRelationship { Id = "rel-0", Name = "parcel_owner", RelatedLayerId = 2, EsriRelationshipId = 0 }],
+                },
+                [2] = new ConsoleLayerRelationships { Bound = true, LayerId = 2, Relationships = [] },
+            },
+        };
+        using var ctx = new BunitContext();
+        ctx.AddConsoleNotifications();
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new FixedServicesDataSource(service));
+        ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(relationships);
+
+        var page = ctx.Render<OperateLayerRelationshipsPage>(p => p.Add(x => x.ResourceId, "conn-1-layer-2"));
+        page.WaitForAssertion(() => page.Find("[data-rel-add]"), TimeSpan.FromSeconds(5));
+
+        page.Find("[data-rel-add]").Click();
+        Assert.Equal("1", page.Find("[data-rel-esri]").GetAttribute("value"));
+    }
+
     private static (BunitContext Context, ConsoleAgentContextRegistry Registry) DraftContext(bool enabled, FakeRelationships relationships)
     {
         var ctx = new BunitContext();
@@ -198,12 +231,13 @@ public sealed class LayerRelationshipsAndTimeInfoRenderTests
     private sealed class FakeRelationships : IConsoleLayerRelationshipsOperation
     {
         public ConsoleLayerRelationships Read { get; set; } = ConsoleLayerRelationships.Unbound("test");
+        public Dictionary<int, ConsoleLayerRelationships> ByLayer { get; } = [];
         public ConsoleSetRelationshipsResult? SaveResult { get; set; }
         public TaskCompletionSource<ConsoleSetRelationshipsResult>? PendingSave { get; set; }
         public IReadOnlyList<ConsoleLayerRelationship>? LastSaved { get; private set; }
 
         public Task<ConsoleLayerRelationships> GetRelationshipsAsync(int layerId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Read);
+            Task.FromResult(ByLayer.TryGetValue(layerId, out var relationships) ? relationships : Read);
 
         public Task<ConsoleSetRelationshipsResult> SetRelationshipsAsync(
             int layerId, IReadOnlyList<ConsoleLayerRelationship> relationships, CancellationToken cancellationToken = default)

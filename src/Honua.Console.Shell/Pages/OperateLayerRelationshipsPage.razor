@@ -26,6 +26,7 @@
         <ConsolePanel Title="Relationships" HeadingId="layer-relationships-heading" Class="console-section">
             <LayerRelationshipsPanel Layer="_layer"
                                      CatalogLayers="_catalogLayers"
+                                     Services="_services"
                                      UnsavedCountChanged="OnUnsavedCountChanged"
                                      PendingCountChanged="OnPendingCountChanged" />
         </ConsolePanel>
@@ -53,6 +54,7 @@
 
     private OperateServiceLayer? _layer;
     private IReadOnlyList<OperateServiceLayer> _catalogLayers = [];
+    private IReadOnlyList<OperateServiceDetail> _services = [];
 
     protected override async Task OnParametersSetAsync()
     {
@@ -62,6 +64,7 @@
         var resourceId = ResourceId;
         _layer = null;
         _catalogLayers = [];
+        _services = [];
         _readFailure = null;
         _changedFields = 0;
         _panelPending = 0;
@@ -80,6 +83,7 @@
                 return;
             }
 
+            _services = exposures.Select(exposure => exposure.Service).ToArray();
             _catalogLayers = view.Services
                 .SelectMany(service => service.Layers)
                 .DistinctBy(layer => layer.LayerId)
