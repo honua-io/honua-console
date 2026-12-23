@@ -140,10 +140,6 @@ public static class StudioFormPackageMapper
         var privateIds = new HashSet<string>(
             (privacyPolicy.PrivateFieldIds ?? []).Where(id => !string.IsNullOrWhiteSpace(id)),
             StringComparer.Ordinal);
-        var attachmentByField = (attachmentPolicy.Fields ?? [])
-            .Where(field => !string.IsNullOrWhiteSpace(field.FieldId))
-            .GroupBy(field => field.FieldId!, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
         var state = new StudioFormEditorState
         {
@@ -181,7 +177,7 @@ public static class StudioFormPackageMapper
         FormBuilderMetadataCodec.HydrateSectionDescriptions(document.Sections, state.SectionDescriptions);
         foreach (var field in document.Fields)
         {
-            state.Fields.Add(ToFieldEditor(field, privateIds, attachmentByField, document.Sections));
+            state.Fields.Add(ToFieldEditor(field, privateIds, document));
         }
         FormBuilderMetadataCodec.HydrateFieldUiMetadata(document.Metadata, state.Fields);
 
@@ -298,17 +294,13 @@ public static class StudioFormPackageMapper
     private static StudioFormFieldEditor ToFieldEditor(
         HonuaFormFieldDefinition field,
         HashSet<string> privateIds,
-        IReadOnlyDictionary<string, HonuaFormFieldAttachmentPolicy> attachmentByField,
-        IReadOnlyList<HonuaFormSectionDefinition> sections)
+        HonuaFormPackageDocument document)
     {
         var editor = ToFieldEditor(field);
-        editor.Group = StudioFormSectionLayout.LabelFor(field.SectionId, sections);
+        editor.Group = StudioFormSectionLayout.LabelFor(field.SectionId, document.Sections);
         editor.Private = field.Private || (field.FieldId is not null && privateIds.Contains(field.FieldId));
-        if (field.FieldId is not null && attachmentByField.TryGetValue(field.FieldId, out var attachment))
-        {
-            editor.AttachmentMaxCount = attachment.MaxCount;
-        }
-
+        editor.AttachmentMaxCount = (document.AttachmentPolicy?.Fields ?? [])
+            .FirstOrDefault(policy => !string.IsNullOrWhiteSpace(policy.FieldId) && policy.FieldId == field.FieldId)?.MaxCount;
         return editor;
     }
 

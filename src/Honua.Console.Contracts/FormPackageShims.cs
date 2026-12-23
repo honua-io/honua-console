@@ -329,13 +329,6 @@ public static class HonuaFormSubmissionOperations
     public const string Delete = "delete";
 }
 
-public abstract record HonuaFormContract
-{
-    // The server replaces the whole form on a save, so what this contract does not know has to be sent back as it came.
-    [JsonExtensionData]
-    public Dictionary<string, JsonElement>? UnknownProperties { get; init; }
-}
-
 public sealed record HonuaFormPackageDocument : HonuaFormContract
 {
     [JsonPropertyName("schemaVersion")]
@@ -349,9 +342,6 @@ public sealed record HonuaFormPackageDocument : HonuaFormContract
 
     [JsonPropertyName("description")]
     public string? Description { get; init; }
-
-    [JsonPropertyName("expressionLanguage")]
-    public string? ExpressionLanguage { get; init; }
 
     [JsonPropertyName("target")]
     public HonuaFormTargetDefinition? Target { get; init; }
@@ -403,15 +393,6 @@ public sealed record HonuaFormSectionDefinition : HonuaFormContract
 
     [JsonPropertyName("fieldIds")]
     public string[] FieldIds { get; init; } = [];
-
-    [JsonPropertyName("repeatable")]
-    public bool Repeatable { get; init; }
-
-    [JsonPropertyName("minInstances")]
-    public int? MinInstances { get; init; }
-
-    [JsonPropertyName("maxInstances")]
-    public int? MaxInstances { get; init; }
 }
 
 public sealed record HonuaFormFieldDefinition : HonuaFormContract
@@ -454,18 +435,6 @@ public sealed record HonuaFormFieldDefinition : HonuaFormContract
 
     [JsonPropertyName("visibility")]
     public HonuaFormConditionalRule? Visibility { get; init; }
-
-    [JsonPropertyName("relevanceExpression")]
-    public string? RelevanceExpression { get; init; }
-
-    [JsonPropertyName("constraintExpression")]
-    public string? ConstraintExpression { get; init; }
-
-    [JsonPropertyName("constraintMessage")]
-    public string? ConstraintMessage { get; init; }
-
-    [JsonPropertyName("calculatedExpression")]
-    public string? CalculatedExpression { get; init; }
 }
 
 public sealed record HonuaFormFieldDomainDefinition : HonuaFormContract

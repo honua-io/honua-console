@@ -128,13 +128,17 @@ public sealed class StudioFormUnchangedSaveTests
     }
 
     [Theory]
-    [InlineData("photo", false)]
-    [InlineData("height", true)]
-    public async Task AnAttachmentRuleThatDiffersFromItsField_IsSavedAsItWasLoaded(string fieldId, bool required)
+    [InlineData("""[ { "fieldId": "photo", "maxCount": 2, "required": false } ]""")]
+    [InlineData("""[ { "fieldId": "height", "maxCount": 2, "required": true } ]""")]
+    [InlineData("[]")]
+    public async Task AttachmentRulesThatDifferFromTheirFields_AreSavedAsTheyWereLoaded(string rules)
     {
         var form = Form();
-        form["attachmentPolicy"]!["fields"] = new JsonArray(
-            new JsonObject { ["fieldId"] = fieldId, ["maxCount"] = 2, ["allowedContentTypes"] = new JsonArray("image/png"), ["required"] = required });
+        form["attachmentPolicy"]!["fields"] = JsonNode.Parse(rules);
+        foreach (var rule in form["attachmentPolicy"]!["fields"]!.AsArray())
+        {
+            rule!["allowedContentTypes"] = new JsonArray("image/png");
+        }
 
         await AssertSavedAsLoadedAsync(form);
     }
