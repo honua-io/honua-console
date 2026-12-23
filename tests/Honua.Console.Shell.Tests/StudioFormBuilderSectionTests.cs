@@ -12,9 +12,7 @@ public sealed class StudioFormBuilderSectionTests
     [Fact]
     public void RenamingASection_KeepsItsIdAndLeavesNoEmptySection()
     {
-        var editor = Load(
-            [Section("sec-site", "Site", "condition") with { Description = "Seen on arrival" }, Section("sec-photo", "Photos", "photo")],
-            [Field("condition", "sec-site"), Field("photo", "sec-photo")]);
+        var editor = SiteAndPhotos();
         using var ctx = FormBuilderTestHarness.CreateContext(editor);
         var page = FormBuilderTestHarness.OpenForm(ctx);
 
@@ -46,9 +44,7 @@ public sealed class StudioFormBuilderSectionTests
     [Fact]
     public void RenamingASectionToAnotherSectionsName_MergesThem()
     {
-        var editor = Load(
-            [Section("sec-site", "Site", "condition"), Section("sec-photo", "Photos", "photo")],
-            [Field("condition", "sec-site"), Field("photo", "sec-photo")]);
+        var editor = SiteAndPhotos();
         using var ctx = FormBuilderTestHarness.CreateContext(editor);
         var page = FormBuilderTestHarness.OpenForm(ctx);
 
@@ -62,9 +58,7 @@ public sealed class StudioFormBuilderSectionTests
     [Fact]
     public void RemovingASection_RemovesItFromTheSavedFormAndKeepsItsFields()
     {
-        var editor = Load(
-            [Section("sec-site", "Site", "condition"), Section("sec-photo", "Photos", "photo")],
-            [Field("condition", "sec-site"), Field("photo", "sec-photo")]);
+        var editor = SiteAndPhotos();
         using var ctx = FormBuilderTestHarness.CreateContext(editor);
         var page = FormBuilderTestHarness.OpenForm(ctx);
 
@@ -75,6 +69,35 @@ public sealed class StudioFormBuilderSectionTests
         Assert.Equal("sec-photo", Assert.Single(saved.Sections).SectionId);
         Assert.Equal(["condition", "photo"], saved.Fields.Select(field => field.FieldId));
         Assert.Null(saved.Fields[0].SectionId);
+    }
+
+    [Fact]
+    public void RenamingASectionToTheNameOfARemovedOne_KeepsItsOwnIdAndDescription()
+    {
+        var editor = SiteAndPhotos();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        SelectSection(page, "Site");
+        FormBuilderTestHarness.FindButton(page, "Remove section grouping").Click();
+        Rename(page, "Photos", "Site");
+
+        AssertOnlyPhotosNamedSite(editor, ["photo"]);
+    }
+
+    [Fact]
+    public void RenamingASectionToTheNameOfAnEmptiedOne_KeepsItsOwnIdForNewFieldsToo()
+    {
+        var editor = SiteAndPhotos();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+        editor.Fields[0].Group = string.Empty;
+        editor.SectionDescriptions.Remove("Site");
+
+        Rename(page, "Photos", "Site");
+        page.Find($"[data-sfb-section='Site'] {AddFieldButton}").Click();
+
+        AssertOnlyPhotosNamedSite(editor, ["photo", editor.Fields[^1].FieldId]);
     }
 
     [Fact]
@@ -144,6 +167,51 @@ public sealed class StudioFormBuilderSectionTests
         Assert.Equal(["photo"], saved.Sections[1].FieldIds);
         Assert.NotEqual(saved.Sections[0].SectionId, saved.Sections[1].SectionId);
         Assert.Equal(saved.Sections.Select(section => section.SectionId), saved.Fields.Select(field => field.SectionId));
+    }
+
+    [Fact]
+    public void AnEmptySectionThatSharesAnId_IsKept()
+    {
+        var saved = StudioFormPackageMapper.ToDocument(Load(
+            [Section("section", "点検"), Section("section", "巡回", "photo"), Section("section-2", "写真")],
+            [Field("photo", "section")]));
+
+        Assert.Equal(["点検", "巡回", "写真"], saved.Sections.Select(section => section.Label));
+        Assert.Equal(["section", "section-3", "section-2"], saved.Sections.Select(section => section.SectionId));
+        Assert.Equal("section-3", Assert.Single(saved.Fields).SectionId);
+    }
+
+    [Fact]
+    public void AFieldWhoseSectionIdDiffersOnlyInCase_StaysInItsSection()
+    {
+        var saved = StudioFormPackageMapper.ToDocument(Load([Section("site", "Location", "condition")], [Field("condition", "Site")]));
+
+        var section = Assert.Single(saved.Sections);
+        Assert.Equal("Location", section.Label);
+        Assert.Equal("site", section.SectionId);
+        Assert.Equal("site", Assert.Single(saved.Fields).SectionId);
+    }
+
+    [Fact]
+    public void ASectionWithoutALabel_IsSavedWithTheNameTheBuilderShows()
+    {
+        var saved = StudioFormPackageMapper.ToDocument(Load(
+            [new HonuaFormSectionDefinition { SectionId = "site", FieldIds = ["condition"] }], [Field("condition", "site")]));
+
+        Assert.Equal("site", Assert.Single(saved.Sections).Label);
+    }
+
+    private static StudioFormEditorState SiteAndPhotos() => Load(
+        [Section("sec-site", "Site", "condition") with { Description = "Seen on arrival" }, Section("sec-photo", "Photos", "photo")],
+        [Field("condition", "sec-site"), Field("photo", "sec-photo")]);
+
+    private static void AssertOnlyPhotosNamedSite(StudioFormEditorState editor, string[] fieldIds)
+    {
+        var section = Assert.Single(StudioFormPackageMapper.ToDocument(editor).Sections);
+        Assert.Equal("sec-photo", section.SectionId);
+        Assert.Equal("Site", section.Label);
+        Assert.Null(section.Description);
+        Assert.Equal(fieldIds, section.FieldIds);
     }
 
     private static void SelectSection(IRenderedComponent<StudioFormBuilderPage> page, string name) =>

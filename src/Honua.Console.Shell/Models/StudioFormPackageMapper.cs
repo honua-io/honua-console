@@ -132,7 +132,7 @@ public static class StudioFormPackageMapper
         // The wire document and its nested policies/collections declare non-null initializers, but
         // System.Text.Json overrides those with null when the server emits an explicit JSON null for the key
         // (an omitted key keeps the initializer), so coalesce every nested object/collection before deref.
-        var document = version.Package ?? new HonuaFormPackageDocument();
+        var document = StudioFormSectionLayout.WithDistinctSectionIds(version.Package ?? new HonuaFormPackageDocument());
         var privacyPolicy = document.PrivacyPolicy ?? new HonuaFormPrivacyPolicy();
         var attachmentPolicy = document.AttachmentPolicy ?? new HonuaFormAttachmentPolicy();
         var submitPolicy = document.SubmitPolicy ?? new HonuaFormSubmitPolicy();
@@ -179,9 +179,9 @@ public static class StudioFormPackageMapper
         };
 
         FormBuilderMetadataCodec.HydrateSectionDescriptions(document.Sections, state.SectionDescriptions);
-        foreach (var field in document.Fields ?? [])
+        foreach (var field in document.Fields)
         {
-            state.Fields.Add(ToFieldEditor(field, privateIds, attachmentByField, document.Sections ?? []));
+            state.Fields.Add(ToFieldEditor(field, privateIds, attachmentByField, document.Sections));
         }
         FormBuilderMetadataCodec.HydrateFieldUiMetadata(document.Metadata, state.Fields);
 
@@ -292,7 +292,7 @@ public static class StudioFormPackageMapper
             Hint = field.Hint ?? string.Empty,
             Type = field.Type ?? "text",
             TargetField = field.TargetField ?? string.Empty,
-            Group = StudioFormSectionLayout.LabelFor(field, sections),
+            Group = StudioFormSectionLayout.LabelFor(field.SectionId, sections),
             OriginalSectionId = field.SectionId ?? string.Empty,
             Required = field.Required,
             ReadOnly = field.ReadOnly,

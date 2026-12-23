@@ -11,30 +11,30 @@ internal sealed class StudioFormSectionLayout
     private readonly HonuaFormSectionDefinition[] _savedSections;
     private readonly Dictionary<string, string> _savedLabelById;
     private readonly Dictionary<string, string> _idByLabel = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _usedIds;
 
     public StudioFormSectionLayout(StudioFormEditorState state)
     {
         _state = state;
         _savedSections = SavedSections(state);
         _savedLabelById = _savedSections.ToDictionary(section => section.SectionId!, LabelOf, StringComparer.Ordinal);
-        _usedIds = _savedLabelById.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var section in _savedSections)
+        var usedIds = IdsOf(state.OriginalDocument?.Sections);
+        // Two sections can have one name; a new field then joins the one that still holds fields it was saved with.
+        foreach (var section in _savedSections.OrderByDescending(HoldsFieldsItWasSavedWith))
         {
             _idByLabel.TryAdd(LabelOf(section), section.SectionId!);
         }
 
         foreach (var label in state.Fields.Select(GroupOf).OfType<string>().Where(label => !_idByLabel.ContainsKey(label)).Distinct().ToArray())
         {
-            _idByLabel.Add(label, CreateId(label));
+            _idByLabel.Add(label, CreateId(Slug(label), usedIds));
         }
     }
 
     public static void Rename(StudioFormEditorState state, string oldLabel, string newLabel)
     {
         var savedSections = SavedSections(state);
-        var joinsAnotherSection = savedSections.Any(section => LabelOf(section) == newLabel)
-            || state.Fields.Any(field => GroupOf(field) == newLabel);
+        var joinsAnotherSection = state.Fields.Any(field => GroupOf(field) == newLabel)
+            || savedSections.Any(section => LabelOf(section) == newLabel && !HadFieldsWhenLoaded(state, section));
         foreach (var field in state.Fields.Where(field => GroupOf(field) == oldLabel))
         {
             field.Group = newLabel;
@@ -51,17 +51,51 @@ internal sealed class StudioFormSectionLayout
         }
     }
 
-    // Sections can share an id in a saved form; the section that lists the field is then the one it belongs to.
-    public static string LabelFor(HonuaFormFieldDefinition field, IReadOnlyList<HonuaFormSectionDefinition> sections)
+    public static void Remove(StudioFormEditorState state, string label)
     {
-        if (string.IsNullOrWhiteSpace(field.SectionId))
+        state.RemovedSectionIds.UnionWith(
+            SavedSections(state).Where(section => LabelOf(section) == label).Select(section => section.SectionId!));
+        foreach (var field in state.Fields.Where(field => GroupOf(field) == label))
+        {
+            field.Group = string.Empty;
+        }
+    }
+
+    // The server accepts sections that share an id and compares ids without case; the builder needs one id per section.
+    public static HonuaFormPackageDocument WithDistinctSectionIds(HonuaFormPackageDocument document)
+    {
+        var sections = document.Sections ?? [];
+        var usedIds = IdsOf(sections);
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var separated = sections
+            .Select(section => (Saved: section, Id: string.IsNullOrWhiteSpace(section.SectionId) || seenIds.Add(section.SectionId)
+                ? section.SectionId
+                : CreateId(section.SectionId, usedIds)))
+            .ToArray();
+
+        return document with
+        {
+            Sections = separated.Select(section => section.Saved with { SectionId = section.Id }).ToArray(),
+            Fields = (document.Fields ?? []).Select(field => field with { SectionId = IdOfSectionHolding(field) }).ToArray()
+        };
+
+        string? IdOfSectionHolding(HonuaFormFieldDefinition field) =>
+            separated
+                .Where(section => string.Equals(section.Saved.SectionId, field.SectionId, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(section => (section.Saved.FieldIds ?? []).Contains(field.FieldId))
+                .ThenByDescending(section => section.Saved.SectionId == field.SectionId)
+                .Select(section => section.Id)
+                .FirstOrDefault() ?? field.SectionId;
+    }
+
+    public static string LabelFor(string? sectionId, IReadOnlyList<HonuaFormSectionDefinition> sections)
+    {
+        if (string.IsNullOrWhiteSpace(sectionId))
         {
             return string.Empty;
         }
 
-        var candidates = sections.Where(section => section.SectionId == field.SectionId).ToArray();
-        var match = candidates.FirstOrDefault(section => (section.FieldIds ?? []).Contains(field.FieldId)) ?? candidates.FirstOrDefault();
-        return match is null ? field.SectionId : LabelOf(match);
+        return sections.FirstOrDefault(section => section.SectionId == sectionId) is { } match ? LabelOf(match) : sectionId;
     }
 
     public string? IdFor(StudioFormFieldEditor field)
@@ -80,28 +114,31 @@ internal sealed class StudioFormSectionLayout
     {
         var fieldsBySection = _state.Fields.ToLookup(IdFor, StringComparer.Ordinal);
         var kept = _savedSections
-            .Where(section => fieldsBySection.Contains(section.SectionId) || !HadFieldsWhenLoaded(section))
-            .Select(section => section with
-            {
-                Description = DescriptionOf(section),
-                FieldIds = FieldIdsOf(fieldsBySection[section.SectionId])
-            });
+            .Where(section => fieldsBySection.Contains(section.SectionId) || !HadFieldsWhenLoaded(_state, section))
+            .ToArray();
+        // Descriptions are edited by name, so an edit cannot be matched to one of several sections with that name.
+        var sharedLabels = kept.CountBy(LabelOf).Where(count => count.Value > 1).Select(count => count.Key).ToHashSet();
+        var updated = kept.Select(section => section with
+        {
+            Label = fieldsBySection.Contains(section.SectionId) ? LabelOf(section) : section.Label,
+            Description = sharedLabels.Contains(LabelOf(section)) ? section.Description : DescriptionOf(LabelOf(section), section.Description),
+            FieldIds = FieldIdsOf(fieldsBySection[section.SectionId])
+        });
         var added = _idByLabel
             .Where(entry => !_savedLabelById.ContainsKey(entry.Value))
             .Select(entry => new HonuaFormSectionDefinition
             {
                 SectionId = entry.Value,
                 Label = entry.Key,
-                Description = FormBuilderMetadataCodec.ResolveSectionDescription(entry.Key, null, _state.SectionDescriptions),
+                Description = DescriptionOf(entry.Key, savedDescription: null),
                 FieldIds = FieldIdsOf(fieldsBySection[entry.Value])
             });
-        return [.. kept, .. added];
+        return [.. updated, .. added];
     }
 
     private static HonuaFormSectionDefinition[] SavedSections(StudioFormEditorState state) =>
         (state.OriginalDocument?.Sections ?? [])
-            .Where(section => !string.IsNullOrWhiteSpace(section.SectionId))
-            .DistinctBy(section => section.SectionId, StringComparer.Ordinal)
+            .Where(section => !string.IsNullOrWhiteSpace(section.SectionId) && !state.RemovedSectionIds.Contains(section.SectionId))
             .Select(section => state.RenamedSections.TryGetValue(section.SectionId!, out var label) ? section with { Label = label } : section)
             .ToArray();
 
@@ -117,22 +154,24 @@ internal sealed class StudioFormSectionLayout
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-    private bool HadFieldsWhenLoaded(HonuaFormSectionDefinition section) =>
-        (_state.OriginalDocument!.Fields ?? []).Any(field => field.SectionId == section.SectionId);
+    private static bool HadFieldsWhenLoaded(StudioFormEditorState state, HonuaFormSectionDefinition section) =>
+        (state.OriginalDocument!.Fields ?? []).Any(field => field.SectionId == section.SectionId);
 
-    // Descriptions are edited by name, so an edit cannot be matched to one of several sections with that name.
-    private string? DescriptionOf(HonuaFormSectionDefinition section) =>
-        _savedLabelById.Values.Count(label => label == LabelOf(section)) == 1
-            ? FormBuilderMetadataCodec.ResolveSectionDescription(LabelOf(section), section.Description, _state.SectionDescriptions)
-            : section.Description;
+    private bool HoldsFieldsItWasSavedWith(HonuaFormSectionDefinition section) =>
+        _state.Fields.Any(field => field.OriginalSectionId == section.SectionId && GroupOf(field) == LabelOf(section));
 
-    private string CreateId(string label)
+    private string? DescriptionOf(string label, string? savedDescription) =>
+        FormBuilderMetadataCodec.ResolveSectionDescription(label, savedDescription, _state.SectionDescriptions);
+
+    private static HashSet<string> IdsOf(IReadOnlyList<HonuaFormSectionDefinition>? sections) =>
+        (sections ?? []).Select(section => section.SectionId).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static string CreateId(string preferredId, HashSet<string> usedIds)
     {
-        var slug = Slug(label);
-        var id = slug;
-        for (var suffix = 2; !_usedIds.Add(id); suffix++)
+        var id = preferredId;
+        for (var suffix = 2; !usedIds.Add(id); suffix++)
         {
-            id = $"{slug}-{suffix.ToString(CultureInfo.InvariantCulture)}";
+            id = $"{preferredId}-{suffix.ToString(CultureInfo.InvariantCulture)}";
         }
 
         return id;

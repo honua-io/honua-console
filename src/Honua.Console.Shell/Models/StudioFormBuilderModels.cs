@@ -31,6 +31,8 @@ public sealed class StudioFormEditorState
     // New names of saved sections, keyed by section id.
     public Dictionary<string, string> RenamedSections { get; } = new(StringComparer.Ordinal);
 
+    public HashSet<string> RemovedSectionIds { get; } = new(StringComparer.Ordinal);
+
     public bool AllowCreate { get; set; } = true;
 
     public bool AllowUpdate { get; set; }

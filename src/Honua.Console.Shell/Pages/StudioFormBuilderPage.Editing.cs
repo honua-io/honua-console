@@ -298,11 +298,7 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        foreach (var field in _editor.Fields.Where(f => string.Equals(f.Group?.Trim(), sectionName, StringComparison.Ordinal)))
-        {
-            field.Group = string.Empty;
-        }
-
+        StudioFormSectionLayout.Remove(_editor, sectionName);
         _emptySections.RemoveAll(s => string.Equals(s, sectionName, StringComparison.Ordinal));
         _editor.SectionDescriptions.Remove(sectionName);
         _sectionMeta.Remove(sectionName);
