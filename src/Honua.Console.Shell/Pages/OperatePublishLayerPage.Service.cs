@@ -29,6 +29,12 @@ public partial class OperatePublishLayerPage
     private async Task<string?> NewServiceProblemAsync(string serviceName)
     {
         await _directory.ReadAsync(OperateData, _lifetime.Token);
+        if (_directory.IsRead && !_serviceRequestSettled && !string.IsNullOrWhiteSpace(RequestedService))
+        {
+            SelectRequestedService();
+            return "The list of services has now been read. Check the service, then publish. Nothing was published.";
+        }
+
         return _directory.NewServiceProblem(serviceName);
     }
 

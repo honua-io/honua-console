@@ -33,7 +33,7 @@ test('the shipped Console offers no support ticket and points to the documentati
       await page.goto(`http://127.0.0.1:${address.port}/console/${route}`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
       const notice = page.locator('[data-support-not-available]');
-      await expect(notice).toContainText('This Console cannot send support tickets');
+      await expect(notice).toContainText('Support tickets are not available on this page');
       await expect(notice.getByRole('link', { name: 'Honua documentation' })).toHaveAttribute('href', 'https://honua.io/docs/');
       await expect(page.getByRole('button', { name: 'Submit ticket' })).toHaveCount(0);
       for (const mode of textModes) {

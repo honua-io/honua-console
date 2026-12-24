@@ -237,15 +237,16 @@ else
 
         if (_requiresCatalogRead) return;
         var lifetime = _lifetime.Token;
-        var folderSelection = _createNewService ? _folderId : default;
-        var target = await ConsolePublishAuthority.CaptureAsync(Services, folderSelection, _folderAuthority);
+        var createsService = _createNewService;
+        var command = PublishCommand(table);
+        var target = await ConsolePublishAuthority.CaptureAsync(Services, command.FolderId, _folderAuthority);
         if (target.Error is { } error)
         {
             _publishResult = new() { State = "Target changed", Detail = error };
             return;
         }
-        var command = PublishCommand(table, folderSelection, target.Binding);
-        if (_createNewService && await NewServiceRefusalAsync(command.ServiceName, lifetime) is { } refusal)
+        command = command with { AuthorityBinding = target.Binding };
+        if (createsService && await NewServiceRefusalAsync(command.ServiceName, lifetime) is { } refusal)
         {
             _publishResult = refusal;
             return;
@@ -280,19 +281,20 @@ else
     {
         _createNewService = false;
         _selectedServiceName = service.Name;
-        _publishResult = null;
+        ClearPublishResult();
     }
 
-    private ServiceLayerPublishCommand PublishCommand(ServiceLayerPublishTable table, OptionalString folderSelection, string? binding) => new()
+    private void ClearPublishResult() => _publishResult = null;
+
+    private ServiceLayerPublishCommand PublishCommand(ServiceLayerPublishTable table) => new()
     {
         ConnectionId = _connectionId!,
         Schema = table.Schema,
         Table = table.Table,
         LayerName = string.IsNullOrWhiteSpace(_layerName) ? table.Table : _layerName.Trim(),
         ServiceName = EffectiveServiceName,
-        FolderId = folderSelection,
+        FolderId = _createNewService ? _folderId : default,
         PublicName = _createNewService && !string.IsNullOrWhiteSpace(_publicName) ? _publicName.Trim() : null,
-        AuthorityBinding = binding,
         GeometryColumn = table.GeometryColumn,
         GeometryType = PublishGeometryTypes.Resolve(table, _geometryTypeChoice),
         Srid = table.Srid,
@@ -366,13 +368,13 @@ else
                     <button type="button"
                             class="publish-segment-option @(_createNewService ? null : "publish-segment-active")"
                             aria-pressed="@(_createNewService ? "false" : "true")"
-                            @onclick="() => _createNewService = false">
+                            @onclick="() => { _createNewService = false; ClearPublishResult(); }">
                         Use existing service
                     </button>
                     <button type="button"
                             class="publish-segment-option @(_createNewService ? "publish-segment-active" : null)"
                             aria-pressed="@(_createNewService ? "true" : "false")"
-                            @onclick="() => _createNewService = true">
+                            @onclick="() => { _createNewService = true; ClearPublishResult(); }">
                         Create new service
                     </button>
                 </div>
@@ -387,7 +389,7 @@ else
                         <h3>New service</h3>
                         <label class="publish-field">
                             <span>Service name</span>
-                            <input class="console-input" data-new-service-name @bind="_newServiceName" @bind:event="oninput" />
+                            <input class="console-input" data-new-service-name @bind="_newServiceName" @bind:event="oninput" @bind:after="ClearPublishResult" />
                         </label>
                         @if (ServiceUsingNewName is { } taken)
                         {
@@ -465,7 +467,7 @@ else
                             class="publish-tree-row @(selected ? "publish-tree-row-selected" : null)"
                             data-publish-tree-row="@service.Name"
                             aria-pressed="@(selected ? "true" : "false")"
-                            @onclick="() => _selectedServiceName = service.Name">
+                            @onclick="() => { _selectedServiceName = service.Name; ClearPublishResult(); }">
                         <span class="publish-tree-name">@service.DisplayName</span>
                         @if (!string.Equals(service.DisplayName, service.Name, StringComparison.Ordinal)
                              && !string.IsNullOrWhiteSpace(service.DisplayName))

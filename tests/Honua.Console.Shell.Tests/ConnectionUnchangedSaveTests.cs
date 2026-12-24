@@ -99,6 +99,36 @@ public sealed class ConnectionUnchangedSaveTests
         Assert.True(JsonNode.DeepEquals(expected, server.LastUpdate), server.LastUpdate?.ToJsonString());
     }
 
+    [Fact]
+    public void SettingsThatCannotBeReadAreNotOfferedForEditing()
+    {
+        var server = new StoredConnectionServer(ManagedConnection()) { DetailUnavailable = true };
+        using var ctx = new BunitContext();
+        var page = OpenEditor(ctx, server);
+
+        Assert.Empty(page.FindAll("[data-connection-edit-save], [data-edit-active]"));
+        Assert.Contains("could not be read", page.Find("[data-edit-settings-unread]").TextContent, StringComparison.Ordinal);
+
+        server.DetailUnavailable = false;
+        page.Find("[data-edit-settings-unread] button").Click();
+
+        Assert.Equal("Parcels", page.Find("[data-edit-description]").GetAttribute("value"));
+        Assert.False(page.Find("[data-edit-active]").HasAttribute("checked"));
+    }
+
+    [Fact]
+    public void ATestOfTheConnectionKeepsAnOpenEdit()
+    {
+        using var ctx = new BunitContext();
+        var page = OpenEditor(ctx, new StoredConnectionServer(ManagedConnection()));
+
+        page.Find("[data-edit-description]").Change("Parcels, read only");
+        page.Find("[data-connection-test]").Click();
+
+        page.WaitForElement("[data-connection-test-result]");
+        Assert.Equal("Parcels, read only", page.Find("[data-edit-description]").GetAttribute("value"));
+    }
+
     private static IRenderedComponent<OperateConnectionDetailPage> SaveDescriptionAndCheckTheRest(BunitContext ctx, JsonObject connection)
     {
         var server = new StoredConnectionServer(connection);
@@ -177,6 +207,8 @@ public sealed class ConnectionUnchangedSaveTests
 
         public JsonObject? LastUpdate { get; private set; }
 
+        public bool DetailUnavailable { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath.TrimEnd('/');
@@ -196,7 +228,7 @@ public sealed class ConnectionUnchangedSaveTests
                 return Data(Stored);
             }
 
-            if (path.EndsWith(ConnectionId, StringComparison.Ordinal)) return Data(Stored);
+            if (path.EndsWith(ConnectionId, StringComparison.Ordinal) && !DetailUnavailable) return Data(Stored);
             return path.EndsWith("/connections", StringComparison.Ordinal)
                 ? Data(new JsonArray(Stored.DeepClone()))
                 : new HttpResponseMessage(HttpStatusCode.NotFound);

@@ -24,10 +24,6 @@
             Most answers are in the <a href="@ConsoleDocumentation.Home" target="_blank" rel="noopener noreferrer">Honua documentation</a>.
         </p>
 
-        @* L0 self-service deflection (honua-console#165): qwen assistant + KB search,
-           shown BEFORE the ticket form. The panel hides itself when neither the LLM
-           endpoint nor the KB artifact is configured. Its activity is carried into
-           the ticket as context and feeds the deflection-rate signal. *@
         <SupportSelfServicePanel SeedQuery="@_symptoms" OnContextChanged="OnSelfServiceContextChanged" />
 
         <div class="console-page-body support-layout">

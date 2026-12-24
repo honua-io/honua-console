@@ -27,7 +27,8 @@ public sealed class PublishServiceDirectory
         {
             var view = await source.GetServiceDirectoryViewAsync(cancellationToken);
             Failure = null;
-            States = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Services");
+            // The directory can also come from connections and layers, so any failed part leaves it incomplete.
+            States = view.CapabilityStates;
             IsRead = States.Count == 0;
             if (IsRead) Services = view.Services;
         }

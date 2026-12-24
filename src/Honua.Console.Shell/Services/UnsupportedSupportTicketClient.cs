@@ -5,7 +5,7 @@ namespace Honua.Console.Shell.Services;
 public sealed class UnsupportedSupportTicketClient : IConsoleSupportTicketClient
 {
     private const string Message =
-        "No support channel is connected to this Console, so it cannot send or show support tickets.";
+        "This Console has no channel for sending a support ticket or opening one.";
 
     public bool IsConfigured => false;
 

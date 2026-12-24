@@ -3,6 +3,7 @@ using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,7 +11,7 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed partial class PublishWizardWorkspaceRenderTests
 {
-    public static TheoryData<string> FailedServiceReads => ["request failed", "service list unavailable"];
+    public static TheoryData<string> FailedServiceReads => ["request failed", "Services", "Layers"];
 
     [Fact]
     public async Task Wizard_RefusesANewServiceNameInUseAndOffersThatService()
@@ -127,6 +128,47 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         Assert.NotEmpty(cut.FindAll("[data-publish-use-existing='hydrology-fs']"));
     }
 
+    [Fact]
+    public async Task Wizard_DropsARefusalWhenAnotherNameIsGiven()
+    {
+        var data = StubOperateData.WithFixtures();
+        using var ctx = NewContext(data, new RecordingPublishOperation());
+        var cut = ctx.Render<PublishWizardWorkspace>();
+        NameNewService(cut, "parcels");
+        await ContinueAsync(cut);
+        data.OnServicesReadAsync = () => Task.FromResult(new OperateServicesView([ServiceNamed("Parcels")], []));
+        await PublishStreamsAsync(cut);
+        Assert.NotEmpty(cut.FindAll("[data-publish-result]"));
+
+        await cut.InvokeAsync(() => cut.FindComponent<PublishWizard>().Instance.CurrentChanged.InvokeAsync(0));
+        cut.Find("[data-new-service-name]").Input("parcels-next");
+        await cut.InvokeAsync(() => cut.FindComponent<PublishWizard>().Instance.CurrentChanged.InvokeAsync(2));
+
+        Assert.Empty(cut.FindAll("[data-publish-result]"));
+        Assert.Contains("parcels-next (created on publish)", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task QuickPublish_SelectsTheLinkedServiceWhenTheListIsFirstReadAtPublish()
+    {
+        var data = StubOperateData.WithFixtures();
+        data.OnServicesReadAsync = () => FailedServiceRead("Services");
+        var publish = new RecordingPublishOperation();
+        using var ctx = NewContext(data, publish);
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/publishing/quick?service=hydrology-fs");
+        var cut = ctx.Render<OperatePublishLayerPage>();
+        ChooseStreams(cut, "streams");
+
+        data.OnServicesReadAsync = null;
+        await cut.Find("[data-workspace-publish]").ClickAsync(new MouseEventArgs());
+        Assert.Empty(publish.Commands);
+        Assert.Contains("Check the service", cut.Find("[data-publish-validation='blocking']").TextContent, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("[data-publish-service-notice]"));
+
+        await cut.Find("[data-workspace-publish]").ClickAsync(new MouseEventArgs());
+        Assert.Equal("hydrology-fs", Assert.Single(publish.Commands).ServiceName);
+    }
+
     private static void NameNewService(IRenderedComponent<PublishWizardWorkspace> cut, string name)
     {
         cut.FindAll("button.publish-segment-option")[1].Click();
@@ -150,7 +192,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
 
     private static Task<OperateServicesView> FailedServiceRead(string failure) => failure == "request failed"
         ? Task.FromException<OperateServicesView>(new HttpRequestException("Read failed"))
-        : Task.FromResult(new OperateServicesView([], [new OperateCapabilityState("Services", "Unavailable", "GET", "Try again.")]));
+        : Task.FromResult(new OperateServicesView([], [new OperateCapabilityState(failure, "Unavailable", "GET", "Try again.")]));
 
     private static OperateServiceDetail ServiceNamed(string name) => new(name, name, "FeatureServer", "running", "server", [], [], []);
 }

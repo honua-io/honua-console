@@ -63,7 +63,7 @@
 
         @if (_editing && !IsObjectStorage)
         {
-            <ConsolePanel Title="Edit connection" HeadingId="connection-edit">@EditForm</ConsolePanel>
+            <ConsolePanel Title="Edit connection" HeadingId="connection-edit">@(_detail is null ? UnreadSettings : EditForm)</ConsolePanel>
         }
 
         <div class="console-panel-grid">
@@ -175,6 +175,24 @@
         </button>
     </div>;
 
+    private RenderFragment EditResult => @<text>
+        @if (_editResult is { } editRes)
+        {
+            <div class="console-panel @(editRes.Succeeded ? "console-state-success" : "console-state-warning")" role="status" data-connection-edit-result>
+                <p class="console-kicker">@editRes.State</p>
+                <p>@editRes.Detail</p>
+            </div>
+        }
+    </text>;
+
+    private RenderFragment UnreadSettings => @<div>
+        @EditResult
+        <div class="console-panel console-state-warning" role="alert" data-edit-settings-unread>
+            <p>@(_loading ? "Reading the settings of this connection…" : "The settings of this connection could not be read, so they cannot be edited now.")</p>
+            <button type="button" class="console-button console-button-secondary" disabled="@_loading" @onclick="LoadAsync">Try again</button>
+        </div>
+    </div>;
+
     private RenderFragment EditForm => @<div data-connection-edit-form>
         <div class="studio-field-grid">
             <label>
@@ -245,13 +263,7 @@
             </label>
         </div>
 
-        @if (_editResult is { } editRes)
-        {
-            <div class="console-panel @(editRes.Succeeded ? "console-state-success" : "console-state-warning")" role="status" data-connection-edit-result>
-                <p class="console-kicker">@editRes.State</p>
-                <p>@editRes.Detail</p>
-            </div>
-        }
+        @EditResult
 
         <div class="console-action-row">
             <button type="button" class="console-button" disabled="@_savingEdit" data-connection-edit-save @onclick="SaveEditAsync">
@@ -435,9 +447,9 @@
 
             if (_connection is not null)
             {
-                _detail = await ConnectionOps.GetDetailAsync(connectionId);
+                var detail = await ConnectionOps.GetDetailAsync(connectionId);
                 if (generation != _connectionGeneration || loadGeneration != _loadGeneration) return;
-                SeedEditDraft();
+                ShowDetail(detail);
 
                 if (!IsObjectStorage && PublishOp is not null)
                 {
@@ -475,26 +487,18 @@
         }
     }
 
-    private void SeedEditDraft()
+    // A read that another action started leaves an open edit as the operator typed it.
+    private void ShowDetail(ConsoleConnectionDetail? detail)
     {
-        if (_detail is { } detail) _stored = ConnectionEditDraft.From(detail);
-        else if (_connection is { } summary) _stored = DraftFromSummary(summary);
-
-        _draft = _stored with { };
+        var keepsEdit = _editing && !_savingEdit && _detail is not null;
+        _detail = keepsEdit ? detail ?? _detail : detail;
+        if (!keepsEdit) SeedEditDraft();
     }
 
-    private static ConnectionEditDraft DraftFromSummary(OperateConnectionSummary summary)
+    private void SeedEditDraft()
     {
-        var target = summary.Target.Split('/', 2);
-        var colon = target[0].LastIndexOf(':');
-        var hasPort = int.TryParse(target[0].AsSpan(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var port) && colon > 0;
-        return new ConnectionEditDraft
-        {
-            Host = hasPort ? target[0][..colon] : target[0],
-            Port = hasPort ? port : null,
-            DatabaseName = target.ElementAtOrDefault(1) ?? string.Empty,
-            Username = summary.Principal
-        };
+        _stored = _detail is null ? new() : ConnectionEditDraft.From(_detail);
+        _draft = _stored with { };
     }
 
     private void ToggleEdit()

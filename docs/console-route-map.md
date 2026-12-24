@@ -633,7 +633,7 @@ the smoke pipeline (§10).
 | `/environments` | `auth` | empty environment profiles ("Connect to your first server") | — | shell |
 | `/environments/new` | `auth` | — | — | shell |
 | `/environments/:profileId` | `auth` | missing environment profile | — | shell |
-| `/support` | `auth` | "cannot send support tickets" notice with the documentation link when no support channel is connected (every default install); Help then shows no Contact support entry | unauth-redirect | shell |
+| `/support` | `auth` | "Support tickets are not available" notice with the documentation link when no support channel is connected (every default install); Help then shows no Contact support entry | unauth-redirect | shell |
 | `/support/tickets/:ticketId` | `auth` | the same notice when no support channel is connected; otherwise missing/forbidden/unavailable ticket via shared section surface | unauth-redirect | shell |
 | `*` | `anonymous` | notfound | — | shell |
 

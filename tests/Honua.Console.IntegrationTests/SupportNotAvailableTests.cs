@@ -35,7 +35,7 @@ public sealed class SupportNotAvailableTests
 
     private static void AssertSaysSoAndPointsToTheDocumentation(IElement page)
     {
-        Assert.Contains("cannot send support tickets", page.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Support tickets are not available", page.TextContent, StringComparison.Ordinal);
         Assert.Equal(ConsoleDocumentation.Home, page.QuerySelector("[data-support-documentation] a")!.GetAttribute("href"));
         Assert.DoesNotContain("base URL", page.TextContent, StringComparison.OrdinalIgnoreCase);
     }
