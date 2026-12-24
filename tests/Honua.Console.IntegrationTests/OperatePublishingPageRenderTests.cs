@@ -187,6 +187,27 @@ public sealed class OperatePublishingPageRenderTests
     }
 
     [Fact]
+    public void ARefusedRepublish_ShowsTheReasonAndDoesNotReportSuccess()
+    {
+        using var ctx = new Bunit.BunitContext();
+        ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
+        ctx.AddConsoleNotifications();
+        ctx.Services.AddSingleton<IPublishingWorkspaceDataSource>(new InteractivePublishingWorkspaceDataSource { RefusesRepublish = true });
+        ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new UnsupportedServiceLayerPublishOperation());
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());
+        var page = ctx.Render<OperatePublishingPage>();
+        page.Find("[data-publication-lookup] input.console-input").Input("pub-parcels");
+        page.Find("[data-publication-lookup] button.console-button").Click();
+
+        page.Find("input[aria-label='Republish title']").Input("Next release");
+        page.FindAll("[data-publication-lookup] button").Single(button => button.TextContent.Trim() == "Republish").Click();
+        page.Find("[data-console-confirm-accept]").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("The release changed", page.Markup, StringComparison.Ordinal));
+        Assert.Empty(ctx.Services.GetRequiredService<IConsoleNotificationService>().Notifications);
+    }
+
+    [Fact]
     public void OperatePublishingPage_MalformedLookupId_ShowsInlineError_AndGatesReview()
     {
         using var ctx = new Bunit.BunitContext();
@@ -212,6 +233,8 @@ public sealed class OperatePublishingPageRenderTests
     {
         public string? LastRollbackTarget { get; private set; }
 
+        public bool RefusesRepublish { get; init; }
+
         public Task<PublishingWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new PublishingWorkspace([], [], []));
 
@@ -222,7 +245,9 @@ public sealed class OperatePublishingPageRenderTests
             string publicationId,
             PublishingRepublishCommand command,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result(activeRevision: 3));
+            Task.FromResult(RefusesRepublish
+                ? PublishingLookupResult.FromCapabilityState(new OperateCapabilityState("Publishing", "Conflict", "POST republish", "The release changed."))
+                : Result(activeRevision: 3));
 
         public Task<PublishingLookupResult> RollbackAsync(
             string publicationId,

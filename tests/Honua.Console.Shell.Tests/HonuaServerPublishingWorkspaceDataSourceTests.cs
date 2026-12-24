@@ -366,7 +366,8 @@ public sealed class HonuaServerPublishingWorkspaceDataSourceTests
             string publicationId,
             string versionSelector,
             CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult(HonuaAdminEndpointResult<HonuaContentPublicationVersion>.FromData(
+                Details[publicationId].Versions.Single(version => version.VersionId == versionSelector)));
 
         public Task<HonuaAdminEndpointResult<HonuaContentPublicationVersionDocument>> GetVersionDocumentAsync(
             string publicationId,

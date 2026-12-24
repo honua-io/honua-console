@@ -40,7 +40,12 @@ public static class StudioReportDocument
         }
 
         state.StoredMembers = root;
-        state.Title = Text(root, "title");
+        // A publication can be renamed without a new document, so the title it already has wins.
+        if (string.IsNullOrWhiteSpace(state.Title))
+        {
+            state.Title = Text(root, "title");
+        }
+
         state.Description = Text(root, "description");
         state.Narrative = Text(root, "narrative");
         state.Bindings.Clear();

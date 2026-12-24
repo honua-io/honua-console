@@ -171,19 +171,14 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
         return ToCommandResult(RepublishContract, ExplainConflict(republishResult), "Republished report");
     }
 
-    // The server drops every one of these that a republish leaves out. ContentVersionId is left out on
-    // purpose: it names the stored content behind the loaded version, which an edited document differs from.
-    private static HonuaRepublishContentRequest StartFromStoredVersion(StudioReportEditorState state) => new()
-    {
-        ExpectedEtag = NullIfBlank(state.ETag),
-        SourceContentId = state.StoredVersion?.SourceContentId,
-        SourcePackageId = state.StoredVersion?.SourcePackageId,
-        SourceMetadataRevision = state.StoredVersion?.SourceMetadataRevision,
-        SourceMetadataEtag = state.StoredVersion?.SourceMetadataEtag,
-        DefaultViewBbox = state.StoredVersion?.DefaultViewBbox,
-        Dependencies = state.StoredVersion?.Dependencies,
-        Provenance = state.StoredVersion?.Provenance
-    };
+    // The content hash and version id name the document that was loaded, which the edited one replaces.
+    private static HonuaRepublishContentRequest StartFromStoredVersion(StudioReportEditorState state) =>
+        (state.StoredVersion is { } stored ? HonuaRepublishContentRequest.KeepingEverythingFrom(stored) : new()) with
+        {
+            ContentHash = null,
+            ContentVersionId = null,
+            ExpectedEtag = NullIfBlank(state.ETag)
+        };
 
     private static HonuaAdminEndpointResult<T> ExplainConflict<T>(HonuaAdminEndpointResult<T> result) =>
         result.Issue is { StatusCode: 409 } issue

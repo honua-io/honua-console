@@ -359,11 +359,12 @@
                 var lookup = await PublishingData.RepublishAsync(resourceId, command);
                 if (generation != _lookupGeneration) return;
                 _lookup = lookup;
+                if (!lookup.HasReview) return;
                 _republishTitle = string.Empty;
+                Notifications.Success("New version released.");
             },
             setBusy: BusyFor(generation),
-            failureMessage: "Couldn't release the new version",
-            onSuccess: "New version released.");
+            failureMessage: "Couldn't release the new version");
     }
 
     private Task RollbackAsync(string targetVersionId)

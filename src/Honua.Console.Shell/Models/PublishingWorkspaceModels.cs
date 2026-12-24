@@ -81,7 +81,6 @@ public sealed record PublishingVersion(
 
 public sealed record PublishingRepublishCommand(
     string? Title = null,
-    string? ContentHash = null,
     string? ExpectedEtag = null);
 
 public sealed record PublishingRollbackCommand(
