@@ -1,3 +1,5 @@
+using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.Shell.Pages;
@@ -11,7 +13,26 @@ public partial class OperatePublishLayerPage
     private string? _serviceNotice;
     private bool _serviceRequestSettled;
     private bool _servicesRequested;
-    private bool _servicesRead;
+
+    private bool CreatesService => string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal);
+
+    private OperateServiceDetail? ServiceUsingNewName => CreatesService ? _directory.Find(_serviceName) : null;
+
+    private async Task LoadServicesAsync()
+    {
+        await _directory.ReadAsync(OperateData);
+        _servicesRequested = true;
+        SelectRequestedService();
+    }
+
+    // Read again just before the publish: another person or tab can create the service while this page is open.
+    private async Task<string?> NewServiceProblemAsync(string serviceName)
+    {
+        await _directory.ReadAsync(OperateData, _lifetime.Token);
+        return _directory.NewServiceProblem(serviceName);
+    }
+
+    private void UseExistingService(OperateServiceDetail service) => ChooseService(service.Name);
 
     private void ApplyServiceRequestChange()
     {
@@ -26,21 +47,20 @@ public partial class OperatePublishLayerPage
     private void SelectRequestedService()
     {
         if (!_servicesRequested || _serviceRequestSettled || string.IsNullOrWhiteSpace(RequestedService)) return;
-        var match = _existingServices.FirstOrDefault(service =>
-            string.Equals(service.Name, RequestedService, StringComparison.OrdinalIgnoreCase));
-        _serviceRequestSettled = match is not null || _servicesRead;
+        var match = _directory.Find(RequestedService);
+        _serviceRequestSettled = match is not null || _directory.IsRead;
         if (match is null) _serviceNotice = ServiceNotSelected(RequestedService);
         else ChooseService(match.Name);
     }
 
-    private string ServiceNotSelected(string service) => _servicesRead
+    private string ServiceNotSelected(string service) => _directory.IsRead
         ? $"The service {service} is not in the list of services. Choose a service, or name a new one."
-        : $"The services could not be read, so {service} is not selected. Reload the page to try again.";
+        : $"The services could not be read, so {service} is not selected. Try again to read them.";
 
     private void ChooseService(string selection)
     {
         _serviceSelection = selection;
-        _serviceName = string.Equals(selection, NewServiceSentinel, StringComparison.Ordinal) ? string.Empty : selection;
+        _serviceName = CreatesService ? string.Empty : selection;
         _serviceNotice = null;
         ClearResult();
     }

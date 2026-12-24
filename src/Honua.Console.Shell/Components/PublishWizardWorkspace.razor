@@ -71,7 +71,7 @@ else
     private PublishModeBar.PublishMode _mode = PublishModeBar.PublishMode.Quick;
 
     // ---- Server-owned reads. Empty until loaded; never seeded. ----
-    private IReadOnlyList<OperateServiceDetail> _services = [];
+    private readonly PublishServiceDirectory _services = new();
     private IReadOnlyList<OperateConnectionSummary> _connections = [];
     private readonly ServiceLayerTableLoad _tableLoad = new();
     private bool _loading = true;
@@ -88,6 +88,7 @@ else
     private string? _folderAuthority;
     private string? _connectionId;
     private string? _tableKey;
+    private string _geometryTypeChoice = string.Empty;
     private string _layerName = string.Empty;
 
     private bool _published;
@@ -103,7 +104,15 @@ else
         _tableLoad.Tables.FirstOrDefault(t => string.Equals(t.QualifiedName, _tableKey, StringComparison.Ordinal));
 
     private OperateServiceDetail? SelectedService =>
-        _services.FirstOrDefault(s => string.Equals(s.Name, _selectedServiceName, StringComparison.Ordinal));
+        _services.Services.FirstOrDefault(s => string.Equals(s.Name, _selectedServiceName, StringComparison.Ordinal));
+
+    private OperateServiceDetail? ServiceUsingNewName => _createNewService ? _services.Find(_newServiceName) : null;
+
+    private bool LayerIncomplete =>
+        SelectedTable is not { } table || PublishGeometryTypes.LacksChoice(table, _geometryTypeChoice);
+
+    private string? SelectedGeometryType =>
+        SelectedTable is { } table ? PublishGeometryTypes.Resolve(table, _geometryTypeChoice) : null;
 
     private string EffectiveServiceName =>
         (_createNewService ? _newServiceName : _selectedServiceName ?? string.Empty).Trim();
@@ -131,20 +140,18 @@ else
     {
         _loading = true;
         // The previous failure stays until this read returns, so a retry keeps the notice and its focus.
-        _services = [];
         _connections = [];
         _selectedServiceName = null;
         _connectionId = null;
         ResetTables();
         try
         {
-            var services = await OperateData.GetServiceDirectoryViewAsync();
+            await _services.ReadAsync(OperateData);
             var connections = await OperateData.GetConnectionsViewAsync();
-            _loadFailure = null;
-            _loadStates = services.CapabilityStates.Concat(connections.CapabilityStates).ToArray();
+            _loadFailure = _services.Failure;
+            _loadStates = _services.States.Concat(connections.CapabilityStates).ToArray();
             if (_loadStates.Count == 0)
             {
-                _services = services.Services;
                 _connections = connections.Connections;
             }
         }
@@ -199,11 +206,13 @@ else
     private void ClearTableChoice()
     {
         _tableKey = null;
+        _geometryTypeChoice = string.Empty;
     }
 
     private void OnTableChanged(ChangeEventArgs args)
     {
         _tableKey = args.Value?.ToString();
+        _geometryTypeChoice = string.Empty;
         _publishResult = null;
 
         // Seed the layer name from the table the operator picked, not from a fixture.
@@ -221,7 +230,7 @@ else
 
     private async Task PublishAsync()
     {
-        if (SelectedTable is not { } table || string.IsNullOrWhiteSpace(_connectionId))
+        if (SelectedTable is not { } table || LayerIncomplete || string.IsNullOrWhiteSpace(_connectionId))
         {
             return;
         }
@@ -236,6 +245,12 @@ else
             return;
         }
         var command = PublishCommand(table, folderSelection, target.Binding);
+        if (_createNewService && await NewServiceRefusalAsync(command.ServiceName, lifetime) is { } refusal)
+        {
+            _publishResult = refusal;
+            return;
+        }
+        if (lifetime.IsCancellationRequested) return;
 
         _unverifiedCommand = null;
         _publishAttempt++;
@@ -252,6 +267,22 @@ else
             Notifications.Warning(_publishResult.Detail ?? "The publish did not complete.");
     }
 
+    // Read again here: another person or tab can create the service while this wizard is open.
+    private async Task<ServiceLayerPublishResult?> NewServiceRefusalAsync(string serviceName, CancellationToken cancellationToken)
+    {
+        await _services.ReadAsync(OperateData, cancellationToken);
+        return _services.NewServiceProblem(serviceName) is { } problem
+            ? new() { State = "Service not created", Detail = problem }
+            : null;
+    }
+
+    private void UseExistingService(OperateServiceDetail service)
+    {
+        _createNewService = false;
+        _selectedServiceName = service.Name;
+        _publishResult = null;
+    }
+
     private ServiceLayerPublishCommand PublishCommand(ServiceLayerPublishTable table, OptionalString folderSelection, string? binding) => new()
     {
         ConnectionId = _connectionId!,
@@ -263,7 +294,7 @@ else
         PublicName = _createNewService && !string.IsNullOrWhiteSpace(_publicName) ? _publicName.Trim() : null,
         AuthorityBinding = binding,
         GeometryColumn = table.GeometryColumn,
-        GeometryType = table.GeometryType,
+        GeometryType = PublishGeometryTypes.Resolve(table, _geometryTypeChoice),
         Srid = table.Srid,
         Enabled = true
     };
@@ -292,6 +323,14 @@ else
         return InvokeAsync(StateHasChanged);
     }
 
+    private string NewServiceLabel(string freeNameNote)
+    {
+        var note = ServiceUsingNewName is not null ? "already exists"
+            : _services.IsRead ? freeNameNote
+            : "not confirmed as new";
+        return $"{EffectiveServiceName} ({note})";
+    }
+
     private static string Unknown(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
 
     private static string RowCount(long? rows) =>
@@ -306,14 +345,14 @@ else
         new PublishWizardStep(
             "Service",
             QuickServiceBody,
-            IsValid: !string.IsNullOrWhiteSpace(EffectiveServiceName),
+            IsValid: !string.IsNullOrWhiteSpace(EffectiveServiceName) && ServiceUsingNewName is null,
             ContinueLabel: "Continue · Layer →"),
         new PublishWizardStep(
             "Layer",
             QuickLayerBody,
-            IsValid: SelectedTable is not null,
+            IsValid: !LayerIncomplete,
             ContinueLabel: "Continue · Review →"),
-        new PublishWizardStep("Review", QuickReviewBody, IsValid: !_publishing && !_requiresCatalogRead && SelectedTable is not null),
+        new PublishWizardStep("Review", QuickReviewBody, IsValid: !_publishing && !_requiresCatalogRead && !LayerIncomplete),
     ];
 
     private RenderFragment QuickServiceBody => __builder =>
@@ -350,6 +389,13 @@ else
                             <span>Service name</span>
                             <input class="console-input" data-new-service-name @bind="_newServiceName" @bind:event="oninput" />
                         </label>
+                        @if (ServiceUsingNewName is { } taken)
+                        {
+                            <div class="console-validation-summary" role="alert" data-service-name-taken>
+                                <p>@PublishServiceDirectory.NameTaken</p>
+                                <ExistingServiceOffer Service="taken" OnUse="UseExistingService" />
+                            </div>
+                        }
                         <FolderPublishSelection @bind-Value="_folderId" AuthorityBindingChanged="binding => _folderAuthority = binding" />
                         <label class="publish-field">
                             <span>Public Service name (optional)</span>
@@ -383,7 +429,7 @@ else
                     <article class="console-panel">
                         <h3>What gets created</h3>
                         <dl class="console-definition-list">
-                            <dt>Service</dt><dd>@(string.IsNullOrWhiteSpace(_newServiceName) ? "—" : $"{_newServiceName} (new)")</dd>
+                            <dt>Service</dt><dd>@(string.IsNullOrWhiteSpace(_newServiceName) ? "—" : NewServiceLabel("new"))</dd>
                             <dt>Layer ID</dt><dd>assigned by the server on publish</dd>
                         </dl>
                     </article>
@@ -399,13 +445,17 @@ else
             {
                 <p class="console-muted" data-publish-tree-loading>Loading services…</p>
             }
-            else if (_services.Count == 0)
+            else if (!_services.IsRead && _services.Services.Count == 0)
+            {
+                <p class="console-muted" data-publish-tree-unread>The list of services could not be read.</p>
+            }
+            else if (_services.Services.Count == 0)
             {
                 <p class="console-muted" data-publish-tree-empty>No services were returned. Create a new service to publish your layer.</p>
             }
             else
             {
-                @foreach (var group in _services.GroupBy(service => service.FolderId).OrderBy(group => group.First().FolderName ?? "", StringComparer.OrdinalIgnoreCase))
+                @foreach (var group in _services.Services.GroupBy(service => service.FolderId).OrderBy(group => group.First().FolderName ?? "", StringComparer.OrdinalIgnoreCase))
                 {
                     <h4>@ConsoleFolderCatalog.LocationLabel(group.Key, group.First().FolderName)</h4>
                 @foreach (var service in group)
@@ -470,6 +520,7 @@ else
                             <span>Layer name</span>
                             <input class="console-input" data-layer-name @bind="_layerName" @bind:event="oninput" />
                         </label>
+                        <PublishGeometryTypeChoice Table="SelectedTable" @bind-Value="_geometryTypeChoice" Class="publish-field" />
                     </div>
                     @if (_connections.Count == 0 && !_loading)
                     {
@@ -515,8 +566,8 @@ else
                     <span aria-hidden="true">›</span>
                     <span>◇ @(string.IsNullOrWhiteSpace(_layerName) ? Unknown(SelectedTable?.Table) : _layerName)</span>
                     <span class="publish-context-spacer"></span>
-                    <span class="console-status @(SelectedTable is null ? "console-state-warning" : "console-state-success")">
-                        @(SelectedTable is null ? "incomplete" : "ready")
+                    <span class="console-status @(LayerIncomplete ? "console-state-warning" : "console-state-success")">
+                        @(LayerIncomplete ? "incomplete" : "ready")
                     </span>
                 </div>
 
@@ -529,7 +580,7 @@ else
                         <dl class="console-definition-list">
                             <dt>Connection</dt><dd>@Unknown(_connectionId)</dd>
                             <dt>Table</dt><dd>@Unknown(SelectedTable?.QualifiedName)</dd>
-                            <dt>Geometry</dt><dd>@Unknown(SelectedTable?.GeometryColumn) · @Unknown(SelectedTable?.GeometryType)</dd>
+                            <dt>Geometry</dt><dd>@Unknown(SelectedTable?.GeometryColumn) · @Unknown(SelectedGeometryType)</dd>
                             <dt>SRID</dt><dd>@(SelectedTable?.Srid?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—")</dd>
                             <dt>Fields</dt><dd>Server default</dd>
                         </dl>
@@ -538,7 +589,7 @@ else
                     <article class="console-panel publish-review-layer">
                         <h3>◈ @(string.IsNullOrWhiteSpace(EffectiveServiceName) ? "—" : EffectiveServiceName)</h3>
                         <dl class="console-definition-list">
-                            <dt>Service</dt><dd>@(_createNewService ? $"{EffectiveServiceName} (created on publish)" : Unknown(EffectiveServiceName))</dd>
+                            <dt>Service</dt><dd>@(_createNewService ? NewServiceLabel("created on publish") : Unknown(EffectiveServiceName))</dd>
                             <dt>Layer name</dt><dd>@(string.IsNullOrWhiteSpace(_layerName) ? Unknown(SelectedTable?.Table) : _layerName)</dd>
                             <dt>Layer ID</dt><dd>assigned by the server on publish</dd>
                             <dt>URL</dt><dd>@PublishedUrl</dd>
@@ -580,6 +631,7 @@ else
             <p class="publish-callout @(_publishResult.PendingJob is null ? "publish-callout-warning" : "publish-callout-info")" data-publish-result data-publish-state="@_publishResult.State.ToLowerInvariant().Replace(' ', '-')">
                 @_publishResult.Detail
             </p>
+            <ExistingServiceOffer Service="ServiceUsingNewName" OnUse="UseExistingService" />
             @if (_publishResult.FieldErrors.Count > 0)
             {
                 <ul class="publish-field-errors" data-publish-field-errors>

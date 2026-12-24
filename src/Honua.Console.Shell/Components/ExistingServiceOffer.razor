@@ -1,0 +1,15 @@
+@namespace Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+
+@if (Service is { } service)
+{
+    <button type="button" class="console-button console-button-secondary" data-publish-use-existing="@service.Name" @onclick="() => OnUse.InvokeAsync(service)">
+        Use existing service @service.Name
+    </button>
+}
+
+@code {
+    [Parameter, EditorRequired] public OperateServiceDetail? Service { get; set; }
+
+    [Parameter] public EventCallback<OperateServiceDetail> OnUse { get; set; }
+}
