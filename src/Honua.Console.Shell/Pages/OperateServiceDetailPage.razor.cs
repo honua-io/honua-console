@@ -194,7 +194,7 @@ public partial class OperateServiceDetailPage
         _availableProtocols = settings.AvailableProtocols.Count > 0
             ? settings.AvailableProtocols
             : FallbackProtocols;
-        _reviewCurrentAccess = expected is not null && HasAccessEdits && !settings.HasSameAccess(expected);
+        _reviewCurrentAccess = expected is not null && HasAccessEdits && (_reviewCurrentAccess || !settings.HasSameAccess(expected));
     }
 
     // Selects the current values and repeats on them what the operator added to and removed from the expected ones.

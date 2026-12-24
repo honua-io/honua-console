@@ -148,6 +148,27 @@ public sealed class ServiceAccessPolicySaveTests
     }
 
     [Fact]
+    public async Task RoleEditDuringAFailedReadOfCurrentSettingsKeepsTheExplanation()
+    {
+        using var server = new SettingsServer(StoredPolicy);
+        using var context = CreateContext(server);
+        var page = Render(context);
+        page.Find("#service-access-tab").Click();
+        server.Replace(StoredPolicy with { AllowAnonymous = false });
+        server.RefusesReads = true;
+        server.ReadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var save = page.Find("[data-save-access]").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.Contains("nothing was saved", page.Find("[data-config-result]").TextContent, StringComparison.Ordinal));
+        AddWriteRole(page, "gis-analyst");
+        server.ReadGate.SetResult();
+        await save;
+
+        Assert.Contains("could not be read", page.Find("[data-config-result]").TextContent, StringComparison.Ordinal);
+        Assert.Contains("gis-analyst", WriteRoles(page));
+    }
+
+    [Fact]
     public void SettingsWithoutAVersionAreNotSaved()
     {
         using var server = new SettingsServer(StoredPolicy) { OmitsTags = true };
@@ -232,6 +253,8 @@ public sealed class ServiceAccessPolicySaveTests
 
         public bool RefusesReads { get; set; }
 
+        public TaskCompletionSource? ReadGate { get; set; }
+
         private bool HasPolicy { get; set; } = policy is not null;
 
         private string Tag => $"\"v{_version}\"";
@@ -247,6 +270,7 @@ public sealed class ServiceAccessPolicySaveTests
         {
             if (request.Method == HttpMethod.Get)
             {
+                await (ReadGate?.Task ?? Task.CompletedTask);
                 return RefusesReads ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Settings();
             }
 

@@ -110,11 +110,11 @@ public partial class OperateServiceDetailPage
         }
         else if (result.ChangedSinceRead)
         {
-            await ReviewCurrentAccessAsync(command.ServiceName, generation);
+            await ReviewCurrentAccessAsync(result, command.ServiceName, generation);
         }
     }
 
-    private async Task ReviewCurrentAccessAsync(string serviceName, int generation)
+    private async Task ReviewCurrentAccessAsync(ServiceConfigurationResult refusal, string serviceName, int generation)
     {
         var request = ++_settingsGeneration;
         var current = await ServiceConfig.GetSettingsAsync(serviceName);
@@ -125,9 +125,9 @@ public partial class OperateServiceDetailPage
 
         if (!current.Bound)
         {
-            _configResult = _configResult! with
+            _configResult = refusal with
             {
-                Detail = $"{_configResult.Detail} The current values could not be read. Your changes are still in the form; save again to retry."
+                Detail = $"{refusal.Detail} The current values could not be read. Your changes are still in the form; save again to retry."
             };
             return;
         }
