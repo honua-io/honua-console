@@ -51,7 +51,10 @@ public sealed partial record HonuaRepublishContentRequest
     [JsonPropertyName("appBundleArtifactId")]
     public string? AppBundleArtifactId { get; init; }
 
-    // JobId, OperationId, CorrelationId and AuditRef stay behind: they name the run that published the earlier version.
+    [JsonPropertyName("operationId")]
+    public string? OperationId { get; init; }
+
+    // The server writes a correlation id and audit reference of its own for each version.
     public static HonuaRepublishContentRequest KeepingEverythingFrom(HonuaContentPublicationVersion version)
     {
         ArgumentNullException.ThrowIfNull(version);
@@ -70,6 +73,8 @@ public sealed partial record HonuaRepublishContentRequest
             DefaultViewBbox = version.DefaultViewBbox,
             Dependencies = version.Dependencies,
             Provenance = version.Provenance,
+            JobId = version.JobId,
+            OperationId = version.OperationId,
             UnknownMembers = version.UnknownMembers
         };
     }

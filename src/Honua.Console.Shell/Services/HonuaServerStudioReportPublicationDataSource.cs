@@ -171,12 +171,14 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
         return ToCommandResult(RepublishContract, ExplainConflict(republishResult), "Republished report");
     }
 
-    // The content hash and version id name the document that was loaded, which the edited one replaces.
+    // These four describe the document that was loaded, which the edited one replaces.
     private static HonuaRepublishContentRequest StartFromStoredVersion(StudioReportEditorState state) =>
         (state.StoredVersion is { } stored ? HonuaRepublishContentRequest.KeepingEverythingFrom(stored) : new()) with
         {
             ContentHash = null,
             ContentVersionId = null,
+            JobId = null,
+            OperationId = null,
             ExpectedEtag = NullIfBlank(state.ETag)
         };
 

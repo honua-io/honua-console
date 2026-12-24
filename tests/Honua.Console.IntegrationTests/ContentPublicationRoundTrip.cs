@@ -12,11 +12,11 @@ internal sealed class ContentPublicationRoundTrip : HttpMessageHandler
     public const string LiveTitle = "Q3 overview, final";
     public const string LiveEtag = "route-etag-7";
 
-    // Members that identify a version or the run that published it. The server writes new ones for each version.
+    // The server sets these for each version itself and does not read them from a republish.
     private static readonly string[] OwnedByOneVersion =
     [
         "publicationId", "versionId", "revision", "kind", "routeSlug", "routePath", "policy",
-        "createdBy", "createdAt", "jobId", "operationId", "correlationId", "auditRef"
+        "createdBy", "createdAt", "correlationId", "auditRef"
     ];
 
     private readonly JsonObject _live;

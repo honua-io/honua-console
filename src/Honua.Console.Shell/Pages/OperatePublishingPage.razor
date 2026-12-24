@@ -351,20 +351,20 @@
 
         var resourceId = _lookup.Review.ResourceId;
         var generation = _lookupGeneration;
+        const string failureMessage = "Couldn't release the new version";
         return Notifications.RunGuardedAsync(
             async () =>
             {
                 var command = new PublishingRepublishCommand(
                     Title: string.IsNullOrWhiteSpace(_republishTitle) ? null : _republishTitle.Trim());
                 var lookup = await PublishingData.RepublishAsync(resourceId, command);
+                AnnounceOutcome(lookup, "New version released.", failureMessage);
                 if (generation != _lookupGeneration) return;
                 _lookup = lookup;
-                if (!lookup.HasReview) return;
                 _republishTitle = string.Empty;
-                Notifications.Success("New version released.");
             },
             setBusy: BusyFor(generation),
-            failureMessage: "Couldn't release the new version");
+            failureMessage: failureMessage);
     }
 
     private Task RollbackAsync(string targetVersionId)
@@ -376,16 +376,29 @@
 
         var resourceId = _lookup.Review.ResourceId;
         var generation = _lookupGeneration;
+        const string failureMessage = "Couldn't restore the previous version";
         return Notifications.RunGuardedAsync(
             async () =>
             {
                 var command = new PublishingRollbackCommand(TargetVersionId: targetVersionId);
                 var lookup = await PublishingData.RollbackAsync(resourceId, command);
+                AnnounceOutcome(lookup, "Previous version restored.", failureMessage);
                 if (generation == _lookupGeneration) _lookup = lookup;
             },
             setBusy: BusyFor(generation),
-            failureMessage: "Couldn't restore the previous version",
-            onSuccess: "Previous version restored.");
+            failureMessage: failureMessage);
+    }
+
+    private void AnnounceOutcome(PublishingLookupResult result, string successMessage, string failureMessage)
+    {
+        if (result.HasReview)
+        {
+            Notifications.Success(successMessage);
+        }
+        else
+        {
+            Notifications.Error($"{failureMessage}. {result.CapabilityStates.FirstOrDefault()?.Detail}".TrimEnd());
+        }
     }
 
     private Action<bool> BusyFor(int generation) => busy =>

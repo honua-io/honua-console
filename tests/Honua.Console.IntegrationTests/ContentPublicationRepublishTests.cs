@@ -125,7 +125,7 @@ public sealed class ContentPublicationRepublishTests
         Assert.Equal(title, (string?)JsonNode.Parse((string)sent["contentPayload"]!)!["title"]);
         sent.Remove("contentPayload");
         Assert.Equal(
-            Normalized(ExpectedRepublish(live, title, "contentHash", "contentVersionId")),
+            Normalized(ExpectedRepublish(live, title, "contentHash", "contentVersionId", "jobId", "operationId")),
             Normalized(sent));
     }
 

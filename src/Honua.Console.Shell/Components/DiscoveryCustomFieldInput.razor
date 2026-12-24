@@ -26,18 +26,18 @@
             <small>One value per line.</small>
             break;
         default:
-            <input class="console-input" type="@InputType" value="@_initialValue" @onchange="ChangeAsync" aria-invalid="@(HasInvalidText ? "true" : null)" data-discovery-custom="@Schema.Name" />
+            <input class="console-input" type="@InputType" value="@_initialValue" @onchange="ChangeAsync" aria-invalid="@(HasInvalidText ? "true" : null)" aria-describedby="@(HasInvalidText ? ErrorId : null)" data-discovery-custom="@Schema.Name" />
             break;
-    }
-    @if (HasInvalidText)
-    {
-        <small class="console-state-danger" data-discovery-custom-error="@Schema.Name">@DiscoveryCustomFieldValues.InvalidTextMessage(Schema)</small>
     }
     @if (!string.IsNullOrWhiteSpace(Schema.Description))
     {
         <small>@Schema.Description</small>
     }
 </label>
+@if (HasInvalidText)
+{
+    <small id="@ErrorId" class="console-state-danger" data-discovery-custom-error="@Schema.Name">@DiscoveryCustomFieldValues.InvalidTextMessage(Schema)</small>
+}
 
 @code {
     [Parameter, EditorRequired] public required DiscoveryCustomFieldSchema Schema { get; set; }
@@ -49,6 +49,8 @@
     private string _initialValue = string.Empty;
 
     private string Value => Values.GetValueOrDefault(Schema.Name, string.Empty);
+
+    private string ErrorId => $"discovery-custom-error-{Schema.Name}";
 
     private string InputType => Schema.Type switch
     {
