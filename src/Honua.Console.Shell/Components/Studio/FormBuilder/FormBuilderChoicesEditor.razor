@@ -115,7 +115,7 @@
 
             <button type="button"
                     class="sfb-btn sfb-btn-secondary sfb-btn-sm sfb-btn-block"
-                    disabled="@(Disabled || ReadOnly)"
+                    disabled="@(Disabled || ReadOnly || HasEveryBooleanCode(rows))"
                     data-sfb-add-choice
                     @onclick="() => AddChoiceRow(rows)">
                 <FormBuilderIcon Name="plus" Size="13" />
@@ -224,6 +224,9 @@
         Field.Choices = FormBuilderDesignerCatalog.SerializeChoiceRows(rows);
         return OnEdited.InvokeAsync();
     }
+
+    private bool HasEveryBooleanCode(List<FormBuilderChoiceRow> rows) =>
+        StudioFormFieldTypes.IsBoolean(Field.Type) && rows.Exists(row => row.Code == "true") && rows.Exists(row => row.Code == "false");
 
     private string NextChoiceCode(List<FormBuilderChoiceRow> rows)
     {

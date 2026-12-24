@@ -183,6 +183,35 @@ public sealed class StudioFormUnchangedSaveTests
     }
 
     [Fact]
+    public async Task AFieldThatTakesAnotherId_DoesNotTakeTheSettingsStoredForThatId()
+    {
+        var form = Form();
+        form["metadata"]![FieldSettingsKey] = StoredFieldSettings;
+
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Single(field => field.FieldId == "height").FieldId = "removed_field");
+
+        var settings = JsonNode.Parse((string)saved["metadata"]![FieldSettingsKey]!)!.AsObject();
+        Assert.Equal(["species"], settings.Select(entry => entry.Key));
+    }
+
+    [Fact]
+    public async Task EditingARuleOfAField_RemovesAnOutdatedSectionRuleMark()
+    {
+        var form = Form();
+        form["metadata"]![FieldSettingsKey] =
+            """{ "height": { "sectionRule": { "dependsOnFieldId": "plot_id", "operator": "equals", "value": "P-1" } } }""";
+
+        var saved = await LoadAndSaveAsync(form, state =>
+        {
+            var height = state.Fields.Single(field => field.FieldId == "height");
+            height.VisibilityDependsOn = "plot_id";
+            height.VisibilityValue = "P-1";
+        });
+
+        Assert.Null(saved["metadata"]![FieldSettingsKey]);
+    }
+
+    [Fact]
     public async Task DeletingAField_RemovesItsStoredSettings()
     {
         var form = Form();

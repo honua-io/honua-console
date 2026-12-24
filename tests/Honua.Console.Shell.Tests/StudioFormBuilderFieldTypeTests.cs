@@ -3,6 +3,7 @@ using Bunit;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
+using static Honua.Console.Shell.Tests.FormBuilderReadingField;
 
 namespace Honua.Console.Shell.Tests;
 
@@ -147,44 +148,6 @@ public sealed class StudioFormBuilderFieldTypeTests
         Assert.Equal(expected, SavedField(editor).DefaultValue!.Value.GetRawText());
     }
 
-    [Fact]
-    public void ChangingTheTypeOfALoadedField_RewritesItsCodesAndDefaultValue()
-    {
-        var editor = Loaded(new HonuaFormFieldDefinition
-        {
-            FieldId = "level",
-            Label = "Level",
-            Type = "choice",
-            DefaultValue = JsonSerializer.SerializeToElement("2"),
-            Domain = new HonuaFormFieldDomainDefinition
-            {
-                Type = "codedValue",
-                Choices = [new() { Code = JsonSerializer.SerializeToElement("1"), Label = "Low" }, new() { Code = JsonSerializer.SerializeToElement("2"), Label = "High" }]
-            }
-        });
-        using var ctx = FormBuilderTestHarness.CreateContext(editor);
-        var page = FormBuilderTestHarness.OpenForm(ctx);
-        page.Find("[data-canvas-field-index='0']").Click();
-
-        page.Find("[data-sfb-prop='type']").Change("integer");
-
-        var saved = Assert.Single(StudioFormPackageMapper.ToDocument(editor).Fields);
-        Assert.Equal("2", saved.DefaultValue!.Value.GetRawText());
-        Assert.Equal(["1", "2"], saved.Domain!.Choices.Select(choice => choice.Code.GetRawText()));
-    }
-
-    [Fact]
-    public void AYesNoList_IsReplacedByABooleanAndComesBackWithTheType() =>
-        AssertDomainComesBack(new() { Type = "integer", DomainKind = "coded", Choices = "0=No\n1=Yes" }, "boolean", "none");
-
-    [Fact]
-    public void ARange_ComesBackWithTheType() =>
-        AssertDomainComesBack(new() { Type = "number", DomainKind = "range", RangeMin = "1", RangeMax = "5" }, "choice", "coded");
-
-    [Fact]
-    public void AYesNoListWithLabelsOfItsOwn_StaysOnABooleanField() =>
-        AssertDomainComesBack(new() { Type = "text", DomainKind = "coded", Choices = "yes=Compliant\nno=Defect" }, "boolean", "coded");
-
     [Theory]
     [InlineData("integer", "1=Low", "2")]
     [InlineData("boolean", "true=Compliant", "false")]
@@ -324,19 +287,6 @@ public sealed class StudioFormBuilderFieldTypeTests
         Assert.Contains(result, page.Find("[data-preview-submit-result]").TextContent, StringComparison.Ordinal);
     }
 
-    private static void AssertDomainComesBack(StudioFormFieldEditor field, string otherType, string domainKindOfOtherType)
-    {
-        var (type, domainKind, choices) = (field.Type, field.DomainKind, field.Choices);
-        using var ctx = FormBuilderTestHarness.CreateContext(EditorWith(field));
-        var page = OpenField(ctx);
-
-        page.Find("[data-sfb-prop='type']").Change(otherType);
-        Assert.Equal(domainKindOfOtherType, field.DomainKind);
-        page.Find("[data-sfb-prop='type']").Change(type);
-
-        Assert.Equal((type, domainKind, choices), (field.Type, field.DomainKind, field.Choices));
-    }
-
     private static StudioFormFieldEditor? Added(ConsoleLayerField column) =>
         FormBuilderLayerMapper.FromLayerField(column, null, []);
 
@@ -360,35 +310,6 @@ public sealed class StudioFormBuilderFieldTypeTests
         DomainKind = ConsoleDomainKind.CodedValue,
         CodedValues = values.Select(value => new ConsoleCodedValue(value.Code, value.Label)).ToArray()
     };
-
-    private static StudioFormEditorState EditorWith(StudioFormFieldEditor field)
-    {
-        var editor = FormBuilderTestHarness.ReadyEditor();
-        field.FieldId = "reading";
-        field.Label = "Reading";
-        field.TargetField = "reading";
-        editor.Fields.Add(field);
-        return editor;
-    }
-
-    private static StudioFormEditorState Loaded(HonuaFormFieldDefinition field) =>
-        StudioFormPackageMapper.ToEditorState(new HonuaFormPackageVersion
-        {
-            FormId = "form-1",
-            Version = 1,
-            Status = HonuaFormPackageStatus.Draft,
-            Package = new HonuaFormPackageDocument { FormId = "form-1", Title = "Hydrant inspection", Fields = [field] }
-        });
-
-    private static HonuaFormFieldDefinition SavedField(StudioFormEditorState editor) =>
-        StudioFormPackageMapper.ToDocument(editor).Fields.Single(field => field.FieldId == "reading");
-
-    private static IRenderedComponent<StudioFormBuilderPage> OpenField(BunitContext ctx)
-    {
-        var page = FormBuilderTestHarness.OpenForm(ctx);
-        page.Find("[data-canvas-field-index='1']").Click();
-        return page;
-    }
 
     private static IRenderedComponent<StudioFormBuilderPage> OpenLayerFields(BunitContext ctx)
     {

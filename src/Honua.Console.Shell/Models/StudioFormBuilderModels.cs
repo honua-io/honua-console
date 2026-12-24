@@ -178,8 +178,8 @@ public sealed class StudioFormFieldEditor
 
     public string VisibilityValue { get; set; } = string.Empty;
 
-    // The domain kind that a type change replaced, so changing the type back restores it.
-    internal (string Previous, string Current)? ReplacedDomainKind { get; set; }
+    // Null unless a type change replaced the domain kind.
+    internal StudioFormReplacedDomain? ReplacedDomain { get; set; }
 
     // The section whose rule this field has; empty for a field with a rule of its own or none.
     public string FollowedSection { get; set; } = string.Empty;
@@ -191,15 +191,23 @@ public sealed class StudioFormFieldEditor
 }
 
 // What the server sent for one field, so that a setting nobody edited is saved as it came.
-// Entry is what the metadata holds for the field; Settings is the part of it that the builder shows.
-internal sealed record StudioFormLoadedFieldUi(JsonObject Entry, JsonObject Settings);
-
 public sealed record StudioFormLoadedField(
     HonuaFormFieldDefinition Definition,
     HonuaFormFieldAttachmentPolicy? AttachmentPolicy,
     string? PrivateListEntry)
 {
     public bool IsPrivate => Definition.Private || PrivateListEntry is not null;
+}
+
+// Entry is what the metadata holds for the field; Settings is the part of it that the builder shows.
+internal sealed record StudioFormLoadedFieldUi(JsonObject Entry, JsonObject Settings);
+
+// The domain of a field at the moment a type change replaced its kind.
+internal sealed record StudioFormReplacedDomain(string Type, string Kind, StudioFormDomainValues Values);
+
+internal sealed record StudioFormDomainValues(string Choices, string RangeMin, string RangeMax)
+{
+    public static StudioFormDomainValues Of(StudioFormFieldEditor field) => new(field.Choices, field.RangeMin, field.RangeMax);
 }
 
 public static class StudioFormVisibilityOperators

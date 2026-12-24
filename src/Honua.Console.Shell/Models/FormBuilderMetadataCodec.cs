@@ -9,6 +9,8 @@ internal static class FormBuilderMetadataCodec
 {
     public const string FieldUiMetadataKey = "honua.formBuilder.fieldUi";
 
+    private const string SectionRuleName = "sectionRule";
+
     private static readonly JsonSerializerOptions CodecOptions = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -33,7 +35,17 @@ internal static class FormBuilderMetadataCodec
 
         foreach (var (field, saved) in fields.Zip(savedFields))
         {
-            if (NullIfBlank(field.FieldId) is { } id && MergeEntry(field, SettingsOf(field, saved.Visibility)) is { } entry)
+            if (NullIfBlank(field.FieldId) is not { } id)
+            {
+                continue;
+            }
+
+            if (id != NullIfBlank(field.Loaded?.Definition.FieldId))
+            {
+                merged.Remove(id);
+            }
+
+            if (MergeEntry(field, saved.Visibility) is { } entry)
             {
                 merged[id] = entry;
             }
@@ -99,8 +111,9 @@ internal static class FormBuilderMetadataCodec
         return changed.Count == 0 ? null : changed;
     }
 
-    private static JsonObject? MergeEntry(StudioFormFieldEditor field, JsonObject settings)
+    private static JsonObject? MergeEntry(StudioFormFieldEditor field, HonuaFormConditionalRule? visibility)
     {
+        var settings = SettingsOf(field, visibility);
         var loaded = field.LoadedUi;
         var entry = loaded?.Entry.DeepClone().AsObject() ?? [];
         var loadedSettings = loaded?.Settings ?? [];
@@ -116,6 +129,11 @@ internal static class FormBuilderMetadataCodec
             {
                 entry[name] = changed.DeepClone();
             }
+        }
+
+        if (settings[SectionRuleName] is null && !JsonNode.DeepEquals(RuleNodeOf(visibility), RuleNodeOf(field.Loaded?.Definition.Visibility)))
+        {
+            entry.Remove(SectionRuleName);
         }
 
         return entry.Count > 0 || loaded?.Entry.Count == 0 ? entry : null;
@@ -212,6 +230,7 @@ internal static class FormBuilderMetadataCodec
         public string? PhotoNamingPattern { get; init; }
 
         // The rule the field took from its section. A field whose rule has changed since then has a rule of its own.
+        [JsonPropertyName(SectionRuleName)]
         public JsonObject? SectionRule { get; init; }
     }
 }
