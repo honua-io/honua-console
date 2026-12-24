@@ -317,23 +317,10 @@ public sealed record HonuaContentServicePolicy : HonuaContentPublicationContract
     public string[]? AllowedServiceIds { get; init; }
 }
 
-public sealed record HonuaContentAccessPolicy : HonuaContentPublicationContract
-{
-    [JsonPropertyName("allowAnonymous")]
-    public bool AllowAnonymous { get; init; }
-}
-
-public sealed record HonuaContentPublicationPolicy : HonuaContentPublicationContract
+public sealed partial record HonuaContentPublicationPolicy : HonuaContentPublicationContract
 {
     [JsonPropertyName("visibility")]
     public string Visibility { get; init; } = HonuaContentPublicationVisibilities.Private;
-
-    [JsonPropertyName("access")]
-    public HonuaContentAccessPolicy? Access { get; init; }
-
-    // The Console names anonymous sharing when either member has it on.
-    [JsonIgnore]
-    public bool AllowsAnonymousRead => Share is { AllowAnonymous: true } || Access is { AllowAnonymous: true };
 
     [JsonPropertyName("share")]
     public HonuaContentSharePolicy Share { get; init; } = new();
