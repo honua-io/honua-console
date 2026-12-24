@@ -12,20 +12,19 @@
 @code {
     private RenderFragment Body => @<text>
     <p class="console-muted">
-        Apply &amp; publish changes only what is listed as a change below. Protocols and access are per service: every layer in
-        <code>@Flow.TargetService</code> is served the same way, except that a layer with its own access policy
-        can stay more restricted.
+        Apply &amp; publish changes only what is listed as a change below. Protocols and the service policy are set per service, not per
+        layer: a change here applies to the whole of <code>@Flow.TargetService</code>.
     </p>
     @if (_notice is not null)
     {
         <div class="console-state console-state-warning" role="alert" data-go-live-notice>@_notice</div>
     }
-    <p data-current-access>Current read access: <strong>@ServiceReadAccess.Describe(Flow.ReviewedSettings)</strong></p>
+    <p data-current-access>Current service policy: <strong>@ServiceReadAccess.Describe(Flow.ReviewedSettings)</strong></p>
     <fieldset class="data-publish-flow__visibility" data-visibility disabled="@_busy">
         <legend class="studio-form-label"><span>Visibility</span></legend>
         <label class="publish-protocol-picker__option">
             <input type="radio" name="visibility" value="Keep" checked="@(Flow.Visibility is null)" @onchange="() => ChooseVisibility(null)" />
-            <span>Keep current access</span>
+            <span>Keep the current service policy</span>
         </label>
         @foreach (var visibility in Enum.GetValues<PublishVisibility>())
         {
@@ -37,6 +36,7 @@
         }
     </fieldset>
     <GoLiveChanges Flow="Flow" />
+    <p class="console-state-warning" data-service-policy-only>@ServiceReadAccess.PolicyOnly</p>
     <p class="console-muted" data-style-not-applied>
         Style: Go live does not apply a style. honua-server has no operation that binds a catalog style to a
         layer, so the layer serves with its default renderer. Author its drawing info on the

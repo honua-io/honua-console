@@ -5,12 +5,18 @@ namespace Honua.Console.Shell.Components.Operate;
 
 public partial class ApiKeyPermissionBuilder
 {
-    private sealed record GrantDescriptor(string Code, string Description);
+    private sealed record GrantDescriptor(string Code, string Description)
+    {
+        public string? StandardKeyDescription { get; init; }
+    }
 
     private static readonly IReadOnlyList<GrantDescriptor> StandardGrants =
     [
         new("admin:read", "View server settings, services, layers, connections, users, and API keys."),
-        new("admin:write", "Create and modify layers, services, and connections (excludes credentials and users)."),
+        new("admin:write", "Create, change, and delete layers, services, connections, server settings, and data security policies. Does not manage users, roles, sign-in providers, or API keys.")
+        {
+            StandardKeyDescription = "Reads and edits the data of every service.",
+        },
         new("admin:approve", "Approve or reject pending operational proposals."),
         new("admin:*", "Full administrator access including users, roles, OIDC, and API keys."),
         new("ops:read", "View operational health, metrics, and findings."),
@@ -63,6 +69,11 @@ public partial class ApiKeyPermissionBuilder
 
     private bool HasPermission(string code) =>
         Permissions.Any(p => string.Equals(p, code, StringComparison.OrdinalIgnoreCase));
+
+    private string DescriptionOf(GrantDescriptor grant) =>
+        grant.StandardKeyDescription is { } addition && !string.Equals(KeyKind, "agent", StringComparison.OrdinalIgnoreCase)
+            ? $"{grant.Description} {addition}"
+            : grant.Description;
 
     private async Task ApplyPresetAsync(IReadOnlyList<string> grants, string kind)
     {

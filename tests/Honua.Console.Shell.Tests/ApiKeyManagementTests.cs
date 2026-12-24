@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bunit;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Components;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Tests;
 
-public sealed class ApiKeyManagementTests
+public sealed partial class ApiKeyManagementTests
 {
     [Fact]
     public void EmptyListAndCreateRevealTheSecretOnlyUntilDismissed()
@@ -97,6 +98,7 @@ public sealed class ApiKeyManagementTests
         page.WaitForAssertion(() => Assert.Contains("Target changed", page.Markup));
         Assert.DoesNotContain("must-not-display", page.Markup);
         Assert.Empty(page.FindAll("form"));
+        Assert.Empty(page.FindAll("[data-apikey-needs-refresh]"));
     }
 
     [Fact]
@@ -118,15 +120,159 @@ public sealed class ApiKeyManagementTests
     {
         using var fixture = new Fixture();
         var page = fixture.Context.Render<OperateApiKeysPage>();
-        fixture.Handler.Status = HttpStatusCode.Forbidden;
+        fixture.Handler.WriteStatus = HttpStatusCode.ServiceUnavailable;
         page.Find("#api-key-name").Change("Reporting app");
         page.Find("#api-key-permissions").Input("admin:read");
         page.Find("form").Submit();
-        page.WaitForAssertion(() => Assert.Contains("Missing permission", page.Markup));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-apikey-needs-refresh]")));
         Assert.Empty(page.FindComponents<OperateSectionStatusPanel>());
         Assert.True(page.Find("button[type=submit]").HasAttribute("disabled"));
         page.Find("form").Submit();
         Assert.Equal(1, fixture.Handler.Mutations);
+
+        fixture.Handler.WriteStatus = HttpStatusCode.OK;
+        page.Find("[data-apikey-refresh]").Click();
+        page.WaitForAssertion(() => Assert.False(page.Find("button[type=submit]").HasAttribute("disabled")));
+        Assert.Equal("Reporting app", page.Find("#api-key-name").GetAttribute("value"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.Conflict)]
+    public void TheFormSendsTheSameKeyAgainAfterARefusedCreate(HttpStatusCode refusal)
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.Render<OperateApiKeysPage>();
+        fixture.Handler.WriteStatus = refusal;
+        page.Find("[data-apikey-ip-input]").Input("203.0.113.0/24");
+        FillAndSubmit(page);
+        page.WaitForAssertion(() => Assert.Equal(1, fixture.Handler.Mutations));
+        var refused = fixture.Handler.Body;
+
+        Assert.False(page.Find("button[type=submit]").HasAttribute("disabled"));
+        Assert.Equal("Reporting app", page.Find("#api-key-name").GetAttribute("value"));
+        fixture.Handler.WriteStatus = HttpStatusCode.OK;
+        page.Find("form").Submit();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("#api-key-secret")));
+        Assert.Equal(["203.0.113.0/24"], fixture.Handler.Sent("allowedIpRanges"));
+        Assert.Equal(refused, fixture.Handler.Body);
+    }
+
+    [Fact]
+    public void AddedAndTypedRestrictionsAreSentWithTheNewKey()
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.Render<OperateApiKeysPage>();
+        page.Find("[data-apikey-referrer-input]").Input("https://a.example.com");
+        Assert.Equal(string.Empty, page.Find("[data-apikey-referrer-input]").GetAttribute("form"));
+        page.Find("[data-apikey-referrer-input]").KeyDown("Enter");
+        Assert.Single(page.FindAll("[data-apikey-referrer-pill]"));
+        page.Find("[data-apikey-referrer-input]").Input("https://b.example.com");
+        page.Find("[data-apikey-ip-input]").Input(" 203.0.113.0/24 ");
+
+        FillAndSubmit(page);
+
+        page.WaitForAssertion(() => Assert.Equal(1, fixture.Handler.Mutations));
+        Assert.Equal(["https://a.example.com", "https://b.example.com"], fixture.Handler.Sent("allowedReferrers"));
+        Assert.Equal(["203.0.113.0/24"], fixture.Handler.Sent("allowedIpRanges"));
+    }
+
+    [Theory]
+    [InlineData("create")]
+    [InlineData("rotate")]
+    public void AnUnansweredSessionCheckHoldsTheKeyUntilTheNextCheck(string change)
+    {
+        using var fixture = new Fixture();
+        fixture.Handler.HasKey = change == "rotate";
+        var page = fixture.Context.Render<OperateApiKeysPage>();
+        fixture.Authority.ServerCheck = ConsoleAuthorityCheck.Unconfirmed;
+        ChangeKey(page, change);
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-apikey-secret-held]")));
+        Assert.DoesNotContain("one-time-secret", page.Markup);
+        Assert.True(page.Find("button[type=submit]").HasAttribute("disabled"));
+
+        page.Find("[data-apikey-check-session]").Click();
+        Assert.NotEmpty(page.FindAll("[data-apikey-secret-held]"));
+        fixture.Authority.ServerCheck = ConsoleAuthorityCheck.Current;
+        page.Find("[data-apikey-check-session]").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("one-time-secret", page.Find("#api-key-secret").GetAttribute("value")));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public void ReadingTheListAgainKeepsTheNewKeyOnThePage(HttpStatusCode read)
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.Render<OperateApiKeysPage>();
+        FillAndSubmit(page);
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("#api-key-secret")));
+        fixture.Handler.Status = read;
+
+        page.Find("[data-apikey-refresh]").Click();
+
+        page.WaitForAssertion(() => Assert.False(page.Find("[data-apikey-refresh]").HasAttribute("disabled")));
+        Assert.Equal("one-time-secret", page.Find("#api-key-secret").GetAttribute("value"));
+        Assert.True(page.FindComponent<UnsavedChangesGuard>().Instance.IsDirty);
+    }
+
+    [Fact]
+    public void RevokingAnotherKeyKeepsTheNewKeyOnThePage()
+    {
+        using var fixture = new Fixture();
+        fixture.Handler.HasKey = true;
+        fixture.Handler.CreatedKeyId = Guid.NewGuid();
+        var page = fixture.Context.Render<OperateApiKeysPage>();
+        FillAndSubmit(page);
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("#api-key-secret")));
+
+        page.Find($"[data-apikey-revoke='{Fixture.KeyId}']").Click();
+        page.Find("[data-console-confirm-accept]").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("revoked", page.Markup));
+        Assert.Equal("one-time-secret", page.Find("#api-key-secret").GetAttribute("value"));
+    }
+
+    [Theory]
+    [InlineData("rotate")]
+    [InlineData("revoke")]
+    public void ARefusedKeyChangeCanBeRepeatedWithoutReadingTheListAgain(string change)
+    {
+        using var fixture = new Fixture();
+        fixture.Handler.HasKey = true;
+        var page = fixture.Context.Render<OperateApiKeysPage>();
+        page.Find("#api-key-name").Change("Next app");
+        fixture.Handler.WriteStatus = HttpStatusCode.Conflict;
+        ChangeKey(page, change);
+        page.WaitForAssertion(() => Assert.Equal(1, fixture.Handler.Mutations));
+        Assert.Empty(page.FindAll("[data-apikey-needs-refresh]"));
+        Assert.Equal("Next app", page.Find("#api-key-name").GetAttribute("value"));
+        fixture.Handler.WriteStatus = HttpStatusCode.OK;
+
+        ChangeKey(page, change);
+
+        page.WaitForAssertion(() => Assert.Equal(2, fixture.Handler.Mutations));
+    }
+
+    private static void ChangeKey(IRenderedComponent<OperateApiKeysPage> page, string change)
+    {
+        if (change == "create")
+        {
+            FillAndSubmit(page);
+            return;
+        }
+
+        page.Find($"[data-apikey-{change}='{Fixture.KeyId}']").Click();
+        page.Find("[data-console-confirm-accept]").Click();
+    }
+
+    private static void FillAndSubmit(IRenderedComponent<OperateApiKeysPage> page)
+    {
+        page.Find("#api-key-name").Change("Reporting app");
+        page.Find("#api-key-permissions").Input("admin:read");
+        page.Find("form").Submit();
     }
 
     [Fact]
@@ -146,7 +292,8 @@ public sealed class ApiKeyManagementTests
     }
 
     private static readonly Guid KeyId = Guid.Parse("f99f8453-9782-466a-848d-bb05f48672a0");
-    private static AdminApiKeyResponse Key => new() { Id = KeyId, Name = "Reporting app", KeyPrefix = "hn_test", Permissions = ["admin:read"], Status = "active" };
+    private static AdminApiKeyResponse Key => KeyWith(KeyId);
+    private static AdminApiKeyResponse KeyWith(Guid id) => new() { Id = id, Name = "Reporting app", KeyPrefix = "hn_test", Permissions = ["admin:read"], Status = "active" };
 
     private sealed class Fixture : IDisposable
     {
@@ -159,7 +306,7 @@ public sealed class ApiKeyManagementTests
 
         public Fixture()
         {
-            Context.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
+            Context.JSInterop.Mode = JSRuntimeMode.Loose;
             var uri = new Uri("https://server.example");
             _client = new(new HttpClient(Handler), new(uri));
             Context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
@@ -172,6 +319,8 @@ public sealed class ApiKeyManagementTests
     private sealed class Authority : IConsoleAuthorityBindingValidator
     {
         public bool Current { get; set; } = true;
+        public ConsoleAuthorityCheck ServerCheck { get; set; } = ConsoleAuthorityCheck.Current;
+        public Task<ConsoleAuthorityCheck> CheckWithServerAsync(string binding, CancellationToken cancellationToken = default) => Task.FromResult(ServerCheck);
         public Task<string?> CaptureAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>("operator-a");
         public Task<bool> IsCurrentAsync(string binding, CancellationToken cancellationToken = default) => Task.FromResult(Current && binding == "operator-a");
     }
@@ -180,11 +329,21 @@ public sealed class ApiKeyManagementTests
     {
         public bool HasKey { get; set; }
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+        public HttpStatusCode WriteStatus { get; set; } = HttpStatusCode.OK;
+        public Guid CreatedKeyId { get; set; } = KeyId;
+        public string[] StoredIpRanges { get; set; } = [];
+        public bool HasUnknownRestriction { get; set; }
         public Task<HttpResponseMessage>? Pending { get; set; }
         public int Mutations { get; private set; }
         public string? Binding { get; private set; }
         public string? Body { get; private set; }
         public string? Path { get; private set; }
+
+        public string[] Sent(string property)
+        {
+            using var body = JsonDocument.Parse(Body!);
+            return [.. body.RootElement.GetProperty(property).EnumerateArray().Select(value => value.GetString()!)];
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -192,11 +351,12 @@ public sealed class ApiKeyManagementTests
             Binding = binding;
             Path = request.RequestUri!.AbsolutePath;
             if (request.Method == HttpMethod.Get)
-                return Status == HttpStatusCode.OK ? Json(new { success = true, data = HasKey ? new[] { Key } : [] }) : new(Status);
+                return Status == HttpStatusCode.OK ? Json(new { success = true, data = HasKey ? new[] { StoredKeyJson() } : [] }) : new(Status);
             Mutations++;
             Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             if (Pending is not null) return await Pending;
-            if (Status != HttpStatusCode.OK) return new(Status);
+            if (WriteStatus != HttpStatusCode.OK) return new(WriteStatus);
+            if (Path.EndsWith("/restrictions", StringComparison.Ordinal)) return Json(new { success = true, data = Key });
             return Path.EndsWith("/revoke", StringComparison.Ordinal)
                 ? Json(new
                 {
@@ -211,8 +371,25 @@ public sealed class ApiKeyManagementTests
                         RevokedAt = DateTimeOffset.UtcNow
                     }
                 })
-                : Json(new { success = true, data = new { apiKey = Key, key = "one-time-secret" } });
+                : Json(new { success = true, data = new { apiKey = KeyWith(CreatedKeyId), key = "one-time-secret" } });
         }
+
+        private JsonObject StoredKeyJson()
+        {
+            var key = JsonSerializer.SerializeToNode(StoredKey, JsonSerializerOptions.Web)!.AsObject();
+            if (HasUnknownRestriction) key["allowedRegions"] = new JsonArray("eu");
+            return key;
+        }
+
+        private AdminApiKeyResponse StoredKey => new()
+        {
+            Id = Key.Id,
+            Name = Key.Name,
+            KeyPrefix = Key.KeyPrefix,
+            Permissions = Key.Permissions,
+            Status = Key.Status,
+            AllowedIpRanges = StoredIpRanges,
+        };
 
         public static HttpResponseMessage Json<T>(T body) => new(HttpStatusCode.OK)
         {

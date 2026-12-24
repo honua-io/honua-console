@@ -42,18 +42,6 @@ public partial class OperateDataSecurityPage
     private string _rlsAreaGeometry = string.Empty;
     private string _rlsDescription = string.Empty;
 
-    // Field-mask form state
-    private string _maskRoleSelection = "*";
-    private string _maskCustomRole = string.Empty;
-    private string _maskServiceSelection = "*";
-    private string _maskCustomService = string.Empty;
-    private string _maskLayerSelection = "*";
-    private string _maskCustomLayer = string.Empty;
-    private IReadOnlyList<ConsoleLayerField> _maskLayerFields = [];
-    private string _maskAttributeSelection = string.Empty;
-    private string _maskCustomAttribute = string.Empty;
-    private string _maskDescription = string.Empty;
-
     protected override async Task OnInitializedAsync()
     {
         _client = Services.GetService<IHonuaAdminOperateClient>();
@@ -154,25 +142,6 @@ public partial class OperateDataSecurityPage
         if (_rlsServiceSelection == service && _rlsLayerSelection == layer) _rlsLayerFields = fields;
     }
 
-    private async Task OnMaskServiceChangedAsync(ChangeEventArgs args)
-    {
-        _maskServiceSelection = args.Value?.ToString() ?? "*";
-        _maskLayerSelection = "*";
-        _maskLayerFields = [];
-        _maskAttributeSelection = string.Empty;
-        await Task.CompletedTask;
-    }
-
-    private async Task OnMaskLayerChangedAsync(ChangeEventArgs args)
-    {
-        var (service, layer) = (_maskServiceSelection, args.Value?.ToString() ?? "*");
-        _maskLayerSelection = layer;
-        _maskAttributeSelection = string.Empty;
-        _maskLayerFields = [];
-        var fields = await LoadFieldsForSelectionAsync(service, layer);
-        if (_maskServiceSelection == service && _maskLayerSelection == layer) _maskLayerFields = fields;
-    }
-
     private async Task<IReadOnlyList<ConsoleLayerField>> LoadFieldsForSelectionAsync(string serviceName, string layerName)
     {
         if (_layerFields is null || serviceName is "*" or "__custom__" || layerName is "*" or "__custom__")
@@ -204,12 +173,44 @@ public partial class OperateDataSecurityPage
             return;
         }
 
+        if (await ReadAgainAsync(_client.ListRlsPoliciesAsync()) is not { } policies) return;
+        _rlsPolicies = policies;
+        var add = EventCallback.Factory.Create(this, () => AddRlsAsync(_client, request));
+        _confirm?.Open(
+            $"Add a row policy for {request.Role} on {request.Service}/{request.Layer}?",
+            () => add.InvokeAsync(),
+            ReadPolicyRules.Adding(request, policies.Select(ReadPolicyLabel.Of)),
+            confirmLabel: "Add RLS policy");
+    }
+
+    // The confirmation lists the policies that are stored at that moment.
+    private async Task<T[]?> ReadAgainAsync<T>(Task<HonuaAdminEndpointResult<T[]>> read)
+    {
         _busy = true;
         _issue = null;
         _statusMessage = null;
         try
         {
-            var result = await _client.CreateRlsPolicyAsync(request);
+            var result = await read;
+            if (result is { Issue: null, Data: { } policies }) return policies;
+            _issue = new("Not saved", "Data security", $"The current policies could not be read, so nothing was changed. {result.Issue?.Detail}".TrimEnd());
+            return null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task AddRlsAsync(IHonuaAdminOperateClient client, CreateAdminRlsPolicyRequest request)
+    {
+        if (_busy) return;
+        _busy = true;
+        _issue = null;
+        _statusMessage = null;
+        try
+        {
+            var result = await client.CreateRlsPolicyAsync(request);
             _issue = result.Issue;
             if (result.Issue is null && result.Data is { } created)
             {
@@ -254,14 +255,16 @@ public partial class OperateDataSecurityPage
 
     private static string? TrimmedOrNull(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private void ConfirmDeleteRls(AdminRlsPolicyResponse policy)
+    private async Task ConfirmDeleteRlsAsync(AdminRlsPolicyResponse policy)
     {
-        if (_busy) return;
+        if (_client is null || _busy) return;
+        if (await ReadAgainAsync(_client.ListRlsPoliciesAsync()) is not { } policies) return;
+        _rlsPolicies = policies;
         var del = EventCallback.Factory.Create(this, () => DeleteRlsAsync(policy));
         _confirm?.Open(
-            $"Delete RLS policy for {policy.Role}?",
+            $"Delete the RLS policy for {policy.Role} on {policy.Service}/{policy.Layer} ({policy.Attribute})?",
             () => del.InvokeAsync(),
-            $"Removes row-level filtering on {policy.Service}/{policy.Layer} ({policy.Attribute}).",
+            ReadPolicyRules.ChangingRows(policy.Layer, policies.Where(other => other.PolicyId != policy.PolicyId).Select(ReadPolicyLabel.Of)),
             confirmLabel: "Delete policy");
     }
 
@@ -279,92 +282,6 @@ public partial class OperateDataSecurityPage
             {
                 _rlsPolicies = _rlsPolicies.Where(p => p.PolicyId != policy.PolicyId).ToArray();
                 _statusMessage = $"Deleted RLS policy for '{policy.Role}'.";
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task CreateMaskAsync()
-    {
-        if (_client is null || _busy) return;
-        if (MaskRequestFromForm() is not { } request)
-        {
-            _issue = new("Invalid request", "Field-mask policies", "Role, Service, Layer, and Field to mask are required.");
-            return;
-        }
-
-        _busy = true;
-        _issue = null;
-        _statusMessage = null;
-        try
-        {
-            var result = await _client.CreateFieldMaskPolicyAsync(request);
-            _issue = result.Issue;
-            if (result.Issue is null && result.Data is { } created)
-            {
-                _maskPolicies = [created, .. _maskPolicies];
-                _maskCustomAttribute = _maskDescription = string.Empty;
-                _maskAttributeSelection = string.Empty;
-                _statusMessage = $"Added field-mask policy hiding '{created.Attribute}' for role '{created.Role}'.";
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private CreateAdminFieldMaskPolicyRequest? MaskRequestFromForm()
-    {
-        var role = ResolveChoice(_maskRoleSelection, _maskCustomRole);
-        var service = ResolveChoice(_maskServiceSelection, _maskCustomService);
-        var layer = ResolveChoice(_maskLayerSelection, _maskCustomLayer);
-        var attribute = _maskLayerFields.Count > 0 && _maskAttributeSelection != "__custom__"
-            ? _maskAttributeSelection.Trim()
-            : _maskCustomAttribute.Trim();
-        if (new[] { role, service, layer, attribute }.Any(string.IsNullOrWhiteSpace))
-        {
-            return null;
-        }
-
-        return new CreateAdminFieldMaskPolicyRequest
-        {
-            Role = role,
-            Service = service,
-            Layer = layer,
-            Attribute = attribute,
-            Description = TrimmedOrNull(_maskDescription),
-        };
-    }
-
-    private void ConfirmDeleteMask(AdminFieldMaskPolicyResponse policy)
-    {
-        if (_busy) return;
-        var del = EventCallback.Factory.Create(this, () => DeleteMaskAsync(policy));
-        _confirm?.Open(
-            $"Delete field-mask policy for {policy.Attribute}?",
-            () => del.InvokeAsync(),
-            $"Field '{policy.Attribute}' on {policy.Service}/{policy.Layer} will become visible to role '{policy.Role}'.",
-            confirmLabel: "Delete policy");
-    }
-
-    private async Task DeleteMaskAsync(AdminFieldMaskPolicyResponse policy)
-    {
-        if (_client is null || _busy) return;
-        _busy = true;
-        _issue = null;
-        _statusMessage = null;
-        try
-        {
-            var result = await _client.DeleteFieldMaskPolicyAsync(policy.PolicyId);
-            _issue = result.Issue;
-            if (result.Issue is null)
-            {
-                _maskPolicies = _maskPolicies.Where(p => p.PolicyId != policy.PolicyId).ToArray();
-                _statusMessage = $"Deleted field-mask policy for '{policy.Attribute}'.";
             }
         }
         finally

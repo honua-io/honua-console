@@ -107,7 +107,7 @@ public sealed class SecurityAndApiKeysTests
 
     private static HonuaAdminOperateHttpClient RegisterApiKeysServices(BunitContext ctx, SecurityApiHandler handler)
     {
-        ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         var baseUri = new Uri("https://honua.example/");
         var client = new HonuaAdminOperateHttpClient(new HttpClient(handler) { BaseAddress = baseUri }, new(baseUri));
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
@@ -164,7 +164,7 @@ public sealed class SecurityAndApiKeysTests
         ctx.Services.AddSingleton<IHonuaAdminOperateClient>(client);
 
         var page = ctx.Render<OperateIdentityProvidersPage>();
-        page.WaitForAssertion(() => Assert.Contains("No identity providers", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("No OpenID Connect providers", page.Markup, StringComparison.Ordinal));
 
         // Add OIDC provider.
         page.Find("[data-oidc-add]").Click();
@@ -325,7 +325,7 @@ public sealed class SecurityAndApiKeysTests
         page.Find("[data-rls-attribute]").Change("district_id");
         page.Find("[data-rls-claim]").Change("region");
         page.Find("[data-rls-comparison]").Change("equals");
-        page.Find("[data-rls-form]").Submit();
+        SubmitAndConfirm(page, "[data-rls-form]");
 
         page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-rls-row]")));
         Assert.Contains("district_id", page.Find("[data-rls-table]").TextContent, StringComparison.Ordinal);
@@ -334,7 +334,7 @@ public sealed class SecurityAndApiKeysTests
         page.Find("[data-datasec-tab='masks']").Click();
         page.Find("[data-mask-role]").Change("viewer");
         page.Find("[data-mask-attribute]").Change("owner_ssn");
-        page.Find("[data-mask-form]").Submit();
+        SubmitAndConfirm(page, "[data-mask-form]");
 
         page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-mask-row]")));
         Assert.Contains("owner_ssn", page.Find("[data-mask-table]").TextContent, StringComparison.Ordinal);
@@ -343,6 +343,12 @@ public sealed class SecurityAndApiKeysTests
         page.Find($"[data-mask-delete='{policyId}']").Click();
         page.Find("[data-console-confirm-accept]").Click();
         page.WaitForAssertion(() => Assert.Empty(page.FindAll("[data-mask-row]")));
+    }
+
+    private static void SubmitAndConfirm(IRenderedComponent<OperateDataSecurityPage> page, string form)
+    {
+        page.Find(form).Submit();
+        page.Find("[data-console-confirm-accept]").Click();
     }
 
     private sealed class FixedAuthority : IConsoleAuthorityBindingValidator

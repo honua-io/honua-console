@@ -1,0 +1,36 @@
+@if (MapServer is { } ms)
+{
+    <ConsolePanel Title="MapServer render limits" HeadingId="service-mapserver-limits-heading">
+        <dl class="console-service-kv">
+            @if (ms.MaxImageWidth is { } w && ms.MaxImageHeight is { } h)
+            {
+                <dt>Max image size</dt>
+                <dd>@w × @h px</dd>
+            }
+            @if (ms.DefaultImageWidth is { } dw && ms.DefaultImageHeight is { } dh)
+            {
+                <dt>Default image size</dt>
+                <dd>@dw × @dh px</dd>
+            }
+            @if (ms.DefaultDpi is { } dpi)
+            {
+                <dt>Default DPI</dt>
+                <dd>@dpi</dd>
+            }
+            @if (!string.IsNullOrWhiteSpace(ms.DefaultFormat))
+            {
+                <dt>Default format</dt>
+                <dd>@ms.DefaultFormat</dd>
+            }
+            @if (ms.MaxFeaturesPerLayer is { } maxFeat)
+            {
+                <dt>Max features per layer</dt>
+                <dd>@maxFeat.ToString("N0")</dd>
+            }
+        </dl>
+    </ConsolePanel>
+}
+
+@code {
+    [Parameter] public ServiceMapServerSettingsView? MapServer { get; set; }
+}

@@ -107,7 +107,7 @@ async function verifyAnonymousWriteConfirmation(page: Page, api: HighStakesApiFi
 
   const dialog = page.locator('[data-console-confirm]');
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('Allow anonymous write access?');
+  await expect(dialog).toContainText('Anonymous editing: on');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(api.accessPutCount).toBe(0);

@@ -13,6 +13,9 @@ namespace Honua.Console.Shell.Tests;
 
 public sealed class ServiceAccessPolicySaveTests
 {
+    private const string PolicyOnly =
+        "This is the service policy only. Layer policies, role grants, shared groups, API key permissions and administrator or editor roles also decide who can read or edit.";
+
     private static readonly HonuaAdminAccessPolicyResponse StoredPolicy = new()
     {
         AllowAnonymous = true,
@@ -32,7 +35,7 @@ public sealed class ServiceAccessPolicySaveTests
         var page = Render(context);
 
         page.Find(control).Change(edit == "on");
-        page.Find("[data-save-access]").Click();
+        SaveAccess(page);
 
         page.WaitForAssertion(() => AssertJson(expected, Assert.Single(server.Saves)));
     }
@@ -45,7 +48,7 @@ public sealed class ServiceAccessPolicySaveTests
         var page = Render(context);
 
         page.Find("[data-allow-anonymous]").Change(false);
-        page.Find("[data-save-access]").Click();
+        SaveAccess(page);
 
         page.WaitForAssertion(() => Assert.False(server.Policy.AllowAnonymous));
     }
@@ -59,15 +62,15 @@ public sealed class ServiceAccessPolicySaveTests
         AddWriteRole(page, "gis-analyst");
         server.Replace(StoredPolicy with { AllowAnonymous = false, AllowedWriteRoles = ["publisher"] });
 
-        page.Find("[data-save-access]").Click();
+        SaveAccess(page);
 
-        page.WaitForAssertion(() => Assert.Equal("Not allowed", page.Find("[data-current-anonymous-read]").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("off", page.Find("[data-current-anonymous-read]").TextContent));
         Assert.Equal("publisher", page.Find("[data-current-write-roles]").TextContent);
         Assert.Equal(["publisher"], server.Policy.AllowedWriteRoles);
         Assert.False(page.Find("[data-allow-anonymous]").HasAttribute("checked"));
         Assert.Equal(["gis-analyst", "publisher"], WriteRoles(page));
 
-        page.Find("[data-save-access]").Click();
+        SaveAccess(page);
 
         page.WaitForAssertion(() => Assert.Equal(["gis-analyst", "publisher"], server.Policy.AllowedWriteRoles));
         AssertJson("""{"expectedMetadataEtag":"\"v2\"","allowedWriteRoles":["gis-analyst","publisher"]}""", server.Saves[^1]);
@@ -88,7 +91,7 @@ public sealed class ServiceAccessPolicySaveTests
 
         page.WaitForAssertion(() => Assert.Equal("publisher", page.Find("[data-current-write-roles]").TextContent));
         Assert.Equal(["gis-analyst", "publisher"], WriteRoles(page));
-        page.Find("[data-save-access]").Click();
+        SaveAccess(page);
         page.WaitForAssertion(() => Assert.Equal(["gis-analyst", "publisher"], server.Policy.AllowedWriteRoles));
     }
 
@@ -100,7 +103,7 @@ public sealed class ServiceAccessPolicySaveTests
         var page = Render(context);
         AddWriteRole(page, "gis-analyst");
         server.Replace(StoredPolicy with { AllowedWriteRoles = ["publisher"] });
-        await page.Find("[data-save-access]").ClickAsync(new());
+        await SaveAccessAsync(page);
         Assert.Single(page.FindAll("[data-current-access]"));
 
         await page.Find("[data-save-protocols]").ClickAsync(new());
@@ -118,9 +121,9 @@ public sealed class ServiceAccessPolicySaveTests
         AddWriteRole(page, "gis-analyst");
         server.Replace(StoredPolicy);
 
-        page.Find("[data-save-access]").Click();
-        page.WaitForAssertion(() => Assert.Equal("Not allowed", page.Find("[data-current-anonymous-write]").TextContent));
-        page.Find("[data-save-access]").Click();
+        SaveAccess(page);
+        page.WaitForAssertion(() => Assert.Equal("off", page.Find("[data-current-anonymous-write]").TextContent));
+        SaveAccess(page);
 
         page.WaitForAssertion(() => Assert.Contains("gis-analyst", server.Policy.AllowedWriteRoles));
         Assert.False(server.Policy.AllowAnonymousWrite);
@@ -135,13 +138,13 @@ public sealed class ServiceAccessPolicySaveTests
         page.Find("[data-allow-anonymous-write]").Change(true);
         server.Replace(StoredPolicy with { AllowedRoles = [] });
 
-        page.Find("[data-save-access]").Click();
-        ConfirmDialog(page);
+        SaveAccess(page);
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-current-access]")));
         page.Find("[data-save-access]").Click();
 
         Assert.Single(server.Saves);
-        ConfirmDialog(page);
+        Assert.Contains("Anonymous editing: on", page.Find("[data-console-confirm]").TextContent, StringComparison.Ordinal);
+        page.Find("[data-console-confirm-accept]").Click();
         page.WaitForAssertion(() => Assert.True(server.Policy.AllowAnonymousWrite));
     }
 
@@ -156,7 +159,7 @@ public sealed class ServiceAccessPolicySaveTests
         server.RefusesReads = true;
         page.Find("#service-access-tab").Click();
 
-        page.Find("[data-save-access]").Click();
+        SaveAccess(page);
 
         page.WaitForAssertion(() => Assert.Contains("could not be read", page.Find("[data-config-result]").TextContent, StringComparison.Ordinal));
         Assert.Contains("gis-analyst", WriteRoles(page));
@@ -175,7 +178,7 @@ public sealed class ServiceAccessPolicySaveTests
         server.RefusesReads = true;
         server.ReadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var save = page.Find("[data-save-access]").ClickAsync(new());
+        var save = SaveAccessAsync(page);
         page.WaitForAssertion(() => Assert.Contains("nothing was saved", page.Find("[data-config-result]").TextContent, StringComparison.Ordinal));
         AddWriteRole(page, "gis-analyst");
         server.ReadGate.SetResult();
@@ -208,12 +211,95 @@ public sealed class ServiceAccessPolicySaveTests
         using var context = CreateContext(server);
         var page = Render(context);
 
+        Assert.NotEmpty(page.FindAll("[data-no-access-policy]"));
         AddWriteRole(page, "editor");
-        page.Find("[data-save-access]").Click();
+        SaveAccess(page);
 
         page.WaitForAssertion(() => AssertJson(
             """{"expectedMetadataEtag":"\"v1\"","allowAnonymous":false,"allowAnonymousWrite":false,"allowedRoles":[],"allowedWriteRoles":["editor"]}""",
             Assert.Single(server.Saves)));
+    }
+
+    [Fact]
+    public void TheAccessTabAndTheConfirmationNameTheServicePolicyAndWhatElseDecides()
+    {
+        using var server = new SettingsServer(StoredPolicy);
+        using var context = CreateContext(server);
+        var page = Render(context);
+        Assert.Equal(PolicyOnly, page.Find("#service-access-panel [data-service-policy-only]").TextContent);
+
+        page.Find("[data-allow-anonymous]").Change(false);
+        page.Find("[data-save-access]").Click();
+
+        Assert.Empty(server.Saves);
+        Assert.Equal(
+            $"The service policy will be set to:\nAnonymous reading: off\nAnonymous editing: off\nRead roles: viewer\nWrite roles: editor\n\n{PolicyOnly}",
+            page.Find(".console-confirm-body").TextContent);
+    }
+
+    [Fact]
+    public void TheSaveSendsWhatTheConfirmationShowed()
+    {
+        using var server = new SettingsServer(StoredPolicy);
+        using var context = CreateContext(server);
+        var page = Render(context);
+        page.Find("[data-allow-anonymous]").Change(false);
+        page.Find("[data-save-access]").Click();
+
+        page.Find("[data-allow-anonymous-write]").Change(true);
+        page.Find("[data-console-confirm-accept]").Click();
+
+        page.WaitForAssertion(() => AssertJson("""{"expectedMetadataEtag":"\"v1\"","allowAnonymous":false}""", Assert.Single(server.Saves)));
+    }
+
+    [Fact]
+    public void AServicePolicyRemovedMeanwhileIsNamedInTheReview()
+    {
+        using var server = new SettingsServer(StoredPolicy);
+        using var context = CreateContext(server);
+        var page = Render(context);
+        AddWriteRole(page, "gis-analyst");
+        server.RemovePolicy();
+
+        SaveAccess(page);
+
+        page.WaitForAssertion(() => Assert.Equal("No service policy is set.", page.Find("[data-current-no-policy]").TextContent));
+        Assert.Empty(page.FindAll("[data-current-read-roles]"));
+    }
+
+    [Fact]
+    public void ReadRolesThatEndEmptyAfterAConflictAreConfirmedAsNoneSet()
+    {
+        using var server = new SettingsServer(StoredPolicy with { AllowAnonymous = false, AllowedRoles = ["editor", "viewer"], AllowedWriteRoles = [] });
+        using var context = CreateContext(server);
+        var page = Render(context);
+        page.Find("[data-allowed-role-option='viewer']").Change(false);
+        server.Replace(server.Policy with { AllowedRoles = ["viewer"] });
+        SaveAccess(page);
+        page.WaitForAssertion(() => Assert.Equal("viewer", page.Find("[data-current-read-roles]").TextContent));
+
+        page.Find("[data-save-access]").Click();
+
+        Assert.Equal(["viewer"], server.Policy.AllowedRoles);
+        Assert.Contains(
+            "Read roles: none set\nWrite roles: none set",
+            page.Find("[data-console-confirm]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RolesStillInTheTextFieldsAreSaved()
+    {
+        using var server = new SettingsServer(StoredPolicy with { AllowAnonymous = false });
+        using var context = CreateContext(server);
+        var page = Render(context);
+        page.Find("[data-allowed-roles-custom]").Input("gis-readers");
+        page.Find("[data-allowed-write-roles-custom]").Input("gis-editors, crews");
+        Assert.Contains("gis-readers", page.Find("[data-allowed-roles-warning]").TextContent, StringComparison.Ordinal);
+
+        SaveAccess(page);
+
+        page.WaitForAssertion(() => Assert.Equal(["gis-readers", "viewer"], server.Policy.AllowedRoles));
+        Assert.Equal(["crews", "editor", "gis-editors"], server.Policy.AllowedWriteRoles);
     }
 
     private static void AddWriteRole(IRenderedComponent<OperateServiceDetailPage> page, string role)
@@ -225,8 +311,17 @@ public sealed class ServiceAccessPolicySaveTests
     private static string[] WriteRoles(IRenderedComponent<OperateServiceDetailPage> page) =>
         page.FindAll("[data-allowed-write-role-pill]").Select(pill => pill.GetAttribute("data-allowed-write-role-pill")!).ToArray();
 
-    private static void ConfirmDialog(IRenderedComponent<OperateServiceDetailPage> page) =>
-        page.FindAll("button").Single(button => button.TextContent.Trim() == "Allow anonymous write").Click();
+    private static void SaveAccess(IRenderedComponent<OperateServiceDetailPage> page)
+    {
+        page.Find("[data-save-access]").Click();
+        page.Find("[data-console-confirm-accept]").Click();
+    }
+
+    private static async Task SaveAccessAsync(IRenderedComponent<OperateServiceDetailPage> page)
+    {
+        await page.Find("[data-save-access]").ClickAsync(new());
+        await page.Find("[data-console-confirm-accept]").ClickAsync(new());
+    }
 
     private static void AssertJson(string expected, string actual)
     {
@@ -281,6 +376,12 @@ public sealed class ServiceAccessPolicySaveTests
             Policy = replacement;
             HasPolicy = true;
             _version++;
+        }
+
+        public void RemovePolicy()
+        {
+            Replace(new());
+            HasPolicy = false;
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

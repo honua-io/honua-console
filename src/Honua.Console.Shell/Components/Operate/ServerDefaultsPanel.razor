@@ -25,7 +25,7 @@
                 @if (_settings.Unreadable)
                 {
                     <div class="console-state console-state-danger" role="alert" data-settings-defaults-unreadable>
-                        <p>The saved server defaults could not be read, so the public catalog is closed. Saving replaces them.</p>
+                        <p>The saved server defaults could not be read, so the public catalog is closed. Saving replaces all of them with the values shown here, including whether the public catalog is on. Enter the basemap URL and token again if this server had them.</p>
                     </div>
                 }
                 <label class="console-toggle-row">
@@ -197,6 +197,7 @@
         _saveResult = null;
         try
         {
+            if (!await IsStillAsShownAsync() || _disposed) return;
             var result = await Operation.SaveServerSettingsAsync(update, _lifetime.Token);
             if (_disposed) return;
             if (result.Succeeded)
@@ -215,13 +216,34 @@
         }
     }
 
+    // False when the stored values turned readable or unreadable after they were shown here.
+    private async Task<bool> IsStillAsShownAsync()
+    {
+        var current = await Operation.GetServerSettingsAsync(_lifetime.Token);
+        if (current.Bound && current.Unreadable == _settings.Unreadable) return true;
+        if (current.Bound) _settings = current;
+        if (current is { Bound: true, Unreadable: false }) ResetDraft();
+        _saveResult = new()
+        {
+            State = "Not saved",
+            Detail = current switch
+            {
+                { Bound: false } => $"The current server defaults could not be read, so nothing was saved. {current.Detail}",
+                { Unreadable: true } => "The saved server defaults can no longer be read, so nothing was saved. Saving again replaces all of them with the values shown here.",
+                _ => "The saved server defaults can be read again and are shown here now. Nothing was saved. Make your change again."
+            }
+        };
+        return false;
+    }
+
     // Only fields the administrator changed are sent, so a concurrent change to another field stands.
+    // Values that could not be read are replaced as a whole, so the catalog setting always goes with them.
     private ConsoleServerSettingsUpdate BuildUpdate()
     {
         var basemapUrl = _basemapUrl.Trim();
         return new()
         {
-            PublicCatalogEnabled = _publicCatalogEnabled == _settings.PublicCatalogEnabled ? null : _publicCatalogEnabled,
+            PublicCatalogEnabled = _settings.Unreadable || _publicCatalogEnabled != _settings.PublicCatalogEnabled ? _publicCatalogEnabled : null,
             DefaultMaxRecordCount = ParsedMaxRecordCount == _settings.DefaultMaxRecordCount ? null : ParsedMaxRecordCount,
             DefaultBasemapUrl = basemapUrl == (_settings.DefaultBasemapUrl ?? string.Empty) ? null : basemapUrl,
             BasemapToken = _removeToken ? string.Empty : NullIfBlank(_newToken)

@@ -25,6 +25,28 @@ public sealed class AdminOidcProviderResponse
     public DateTimeOffset? LastHealthCheck { get; init; }
 }
 
+public sealed class AdminIdentityProvidersResponse
+{
+    public bool Enabled { get; init; }
+
+    public IReadOnlyList<AdminIdentityProviderStatus> Providers { get; init; } = [];
+}
+
+public sealed class AdminIdentityProviderStatus
+{
+    public required string Type { get; init; }
+
+    public bool Enabled { get; init; }
+
+    public required string DisplayName { get; init; }
+
+    public string? Authority { get; init; }
+
+    public string? CallbackPath { get; init; }
+
+    public bool IsConfigurationValid { get; init; }
+}
+
 public sealed class CreateAdminOidcProviderRequest
 {
     public required string Name { get; init; }

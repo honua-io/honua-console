@@ -9,6 +9,11 @@ public partial interface IHonuaAdminOperateClient
             HonuaAdminEndpointResult<AdminOidcProviderResponse[]>.FromIssue(
                 new("Unsupported", "OIDC providers", "OIDC provider management is unavailable.")));
 
+    Task<HonuaAdminEndpointResult<AdminIdentityProvidersResponse>> ListIdentityProvidersAsync(
+        CancellationToken cancellationToken = default) => Task.FromResult(
+            HonuaAdminEndpointResult<AdminIdentityProvidersResponse>.FromIssue(
+                new("Unsupported", "Identity providers", "The server configuration's identity providers are unavailable.")));
+
     Task<HonuaAdminEndpointResult<AdminOidcProviderResponse>> CreateOidcProviderAsync(
         CreateAdminOidcProviderRequest request,
         CancellationToken cancellationToken = default) => Task.FromResult(
@@ -115,6 +120,7 @@ public partial interface IHonuaAdminOperateClient
 
 public sealed partial class HonuaAdminOperateHttpClient
 {
+    private const string IdentityProvidersPath = "/api/v1/admin/identity/providers";
     private const string OidcProvidersPath = "/api/v1/admin/oidc/providers";
     private const string OAuthClientsPath = "/api/v1/admin/oauth-clients";
     private const string OAuthScopesPath = "/api/v1/admin/oauth-scopes";
@@ -127,6 +133,13 @@ public sealed partial class HonuaAdminOperateHttpClient
         GetEnvelopeAsync<AdminOidcProviderResponse[]>(
             OidcProvidersPath,
             "GET /api/v1/admin/oidc/providers",
+            cancellationToken);
+
+    public Task<HonuaAdminEndpointResult<AdminIdentityProvidersResponse>> ListIdentityProvidersAsync(
+        CancellationToken cancellationToken = default) =>
+        GetEnvelopeAsync<AdminIdentityProvidersResponse>(
+            IdentityProvidersPath,
+            "GET /api/v1/admin/identity/providers",
             cancellationToken);
 
     public Task<HonuaAdminEndpointResult<AdminOidcProviderResponse>> CreateOidcProviderAsync(

@@ -13,8 +13,25 @@ public partial class OperateServiceDetailPage
     private bool HasAccessEdits =>
         _allowAnonymous != _settings.AllowAnonymous
         || _allowAnonymousWrite != _settings.AllowAnonymousWrite
-        || !SelectedReadRoles.SetEquals(_settings.AllowedRoles)
-        || !SelectedWriteRoles.SetEquals(_settings.AllowedWriteRoles);
+        || !ReadRolesOnSave.SetEquals(_settings.AllowedRoles)
+        || !WriteRolesOnSave.SetEquals(_settings.AllowedWriteRoles);
+
+    // A role still in the text field is saved with the added ones.
+    private HashSet<string> ReadRolesOnSave => WithTyped(SelectedReadRoles, _customReadRoleInput);
+
+    private HashSet<string> WriteRolesOnSave => WithTyped(SelectedWriteRoles, _customWriteRoleInput);
+
+    private static HashSet<string> WithTyped(HashSet<string> selected, string typed) =>
+        new(selected.Concat(ParseRoles(typed)), selected.Comparer);
+
+    private ServiceSettingsView EditedAccess => _settings with
+    {
+        HasAccessPolicy = true,
+        AllowAnonymous = _allowAnonymous,
+        AllowAnonymousWrite = _allowAnonymousWrite,
+        AllowedRoles = Sorted(SelectedReadRoles),
+        AllowedWriteRoles = Sorted(SelectedWriteRoles)
+    };
 
     private Task RequestSaveAccessAsync()
     {
@@ -33,40 +50,28 @@ public partial class OperateServiceDetailPage
             return Task.CompletedTask;
         }
 
-        if (_allowAnonymousWrite && !_settings.AllowAnonymousWrite && _accessConfirm is not null)
-        {
-            _accessConfirm.Open(
-                "Allow anonymous write access?",
-                SaveAccessAsync,
-                body: $"Unauthenticated visitors will be able to add, modify, or delete features in {ServiceName}. Confirm only if this service is intentionally open for public writes.",
-                confirmLabel: "Allow anonymous write",
-                cancelLabel: "Cancel");
-            return Task.CompletedTask;
-        }
-
-        return SaveAccessAsync();
+        AddCustomReadRole();
+        AddCustomWriteRole();
+        var (command, edited, generation) = (AccessChanges(), EditedAccess, _serviceGeneration);
+        _accessConfirm?.Open(
+            $"Save the access policy of {ServiceName}?",
+            () => SaveAccessAsync(command, edited, generation),
+            ServiceReadAccess.OfSaving(edited),
+            "Save access policy");
+        return Task.CompletedTask;
     }
 
-    private Task SaveAccessAsync()
+    private Task SaveAccessAsync(ServiceAccessPolicyCommand command, ServiceSettingsView edited, int generation)
     {
-        if (_savingProtocols || _savingAccess)
+        if (_savingProtocols || _savingAccess || generation != _serviceGeneration)
         {
             return Task.CompletedTask;
         }
 
-        var generation = _serviceGeneration;
-        var command = AccessChanges();
-        var saved = _settings with
-        {
-            AllowAnonymous = _allowAnonymous,
-            AllowAnonymousWrite = _allowAnonymousWrite,
-            AllowedRoles = Sorted(SelectedReadRoles),
-            AllowedWriteRoles = Sorted(SelectedWriteRoles)
-        };
         _configResult = null;
         _reviewCurrentAccess = false;
         return Notifications.RunGuardedAsync(
-            () => SendAccessAsync(command, saved, generation),
+            () => SendAccessAsync(command, edited, generation),
             setBusy: busy =>
             {
                 if (generation == _serviceGeneration)

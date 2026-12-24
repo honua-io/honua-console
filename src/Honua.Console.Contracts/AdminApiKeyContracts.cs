@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace Honua.Console.Contracts;
 
 // SHIM: Honua.Sdk.Admin 6.4.0 API-key models carry neither `kind` nor the restrictions update.
@@ -57,6 +60,10 @@ public sealed class AdminApiKeyResponse
     public IReadOnlyList<string>? AllowedReferrers { get; init; }
 
     public IReadOnlyList<string>? AllowedIpRanges { get; init; }
+
+    // Any of these can be a restriction that a save would leave out.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnknownMembers { get; init; }
 }
 
 public sealed class AdminApiKeySecretResponse

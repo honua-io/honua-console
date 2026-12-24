@@ -45,8 +45,7 @@ public sealed class ApiKeySessionLifetimeTests
     [Theory]
     [InlineData(HttpStatusCode.OK, false, "operator")]
     [InlineData(HttpStatusCode.OK, true, "another-operator")]
-    [InlineData(HttpStatusCode.ServiceUnavailable, true, "operator")]
-    public void UnverifiedSessionDoesNotRevealTheCreatedCredential(HttpStatusCode status, bool authenticated, string account)
+    public void AnotherSessionDoesNotRevealTheCreatedCredential(HttpStatusCode status, bool authenticated, string account)
     {
         using var context = new BunitContext();
         Register(context, sessionHandler: new SessionHandler(status, authenticated, account));
@@ -58,8 +57,28 @@ public sealed class ApiKeySessionLifetimeTests
         Assert.DoesNotContain("sensitive-key", page.Markup);
     }
 
+    [Fact]
+    public void UnavailableSessionCheckHoldsTheCreatedCredentialUntilItSucceeds()
+    {
+        using var context = new BunitContext();
+        var sessions = new SessionHandler(HttpStatusCode.ServiceUnavailable, true, "operator");
+        Register(context, sessionHandler: sessions);
+        var page = context.Render<OperateApiKeysPage>();
+        page.Find("#api-key-name").Change("Reporting app");
+        page.Find("#api-key-permissions").Input("admin:read");
+        page.Find("form").Submit();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-apikey-secret-held]")));
+        Assert.DoesNotContain("sensitive-key", page.Markup);
+
+        sessions.Status = HttpStatusCode.OK;
+        page.Find("[data-apikey-check-session]").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("sensitive-key", page.Find("#api-key-secret").GetAttribute("value")));
+    }
+
     private static ConsoleBrowserSession Register(BunitContext context, DateTimeOffset? expiry = null, HttpMessageHandler? sessionHandler = null)
     {
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
         var api = new Uri("https://console.example/");
         var session = new ConsoleBrowserSession();
         SignIn(session, expiry);
@@ -94,8 +113,10 @@ public sealed class ApiKeySessionLifetimeTests
 
     private sealed class SessionHandler(HttpStatusCode status, bool authenticated, string account) : HttpMessageHandler
     {
+        public HttpStatusCode Status { get; set; } = status;
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(status)
+            Task.FromResult(new HttpResponseMessage(Status)
             {
                 Content = new StringContent(JsonSerializer.Serialize(new
                 {

@@ -41,8 +41,7 @@ public partial class OperateOAuthClientsPage
     private string _expiryPreset = "never";
     private readonly HashSet<string> _selectedGrantTypes = new(StringComparer.OrdinalIgnoreCase) { ClientCredentialsGrant };
     private readonly HashSet<string> _selectedScopes = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<string> _redirectUris = [];
-    private string _redirectUriInput = string.Empty;
+    private readonly TypedEntryList _redirectUris = new();
 
     // The server applies a client's scopes only to client_credentials tokens. A signed-in user keeps their own access.
     private bool UsesScopes => _selectedGrantTypes.Contains(ClientCredentialsGrant);
@@ -118,22 +117,12 @@ public partial class OperateOAuthClientsPage
 
     private void ClearScopes() => _selectedScopes.Clear();
 
-    private void AddRedirectUri()
-    {
-        var value = _redirectUriInput.Trim();
-        if (value.Length > 0 && !_redirectUris.Contains(value, StringComparer.OrdinalIgnoreCase))
-        {
-            _redirectUris.Add(value);
-        }
-
-        _redirectUriInput = string.Empty;
-    }
-
     private void DismissSecret() => _createdSecret = null;
 
     private async Task CreateAsync()
     {
         if (_client is null || _busy) return;
+        _redirectUris.AddTyped();
         if (ValidateCreateRequest() is { } validationError)
         {
             _issue = validationError;
@@ -151,7 +140,7 @@ public partial class OperateOAuthClientsPage
             {
                 _clients = [created.Client, .. _clients];
                 _createdSecret = created;
-                _name = _redirectUriInput = string.Empty;
+                _name = string.Empty;
                 _redirectUris.Clear();
                 _statusMessage = $"Registered OAuth2 client '{created.Client.Name}'.";
             }
@@ -167,6 +156,7 @@ public partial class OperateOAuthClientsPage
         if (string.IsNullOrWhiteSpace(_name)) return new("Invalid request", "OAuth2 clients", "Enter a client name.");
         if (_selectedGrantTypes.Count == 0) return new("Invalid request", "OAuth2 clients", "Select at least one allowed grant type.");
         if (UsesScopes && _selectedScopes.Count == 0) return new("Invalid request", "OAuth2 clients", "Select at least one allowed scope.");
+        if (UsesRedirectUris && _redirectUris.Entries.Count == 0) return new("Invalid request", "OAuth2 clients", "Add at least one redirect URI. Authorization Code sign-in cannot finish without one.");
         return null;
     }
 
@@ -184,7 +174,7 @@ public partial class OperateOAuthClientsPage
             Name = _name.Trim(),
             ClientType = _clientType,
             AllowedGrantTypes = _selectedGrantTypes.ToArray(),
-            RedirectUris = UsesRedirectUris ? _redirectUris.ToArray() : [],
+            RedirectUris = UsesRedirectUris ? _redirectUris.Entries.ToArray() : [],
             AllowedScopes = UsesScopes ? _selectedScopes.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray() : [],
             ExpiresAt = expiresAt,
         };

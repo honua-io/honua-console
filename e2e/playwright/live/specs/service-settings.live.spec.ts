@@ -160,6 +160,7 @@ test.describe('Operate · Service settings (live)', () => {
     // 1) Make the service PRIVATE (anonymous read off) and save → the anonymous query is refused.
     if (await allowAnon.isChecked()) await allowAnon.uncheck();
     await page.locator('[data-save-access]').click();
+    await page.locator('[data-console-confirm-accept]').click();
     await expect(page.locator('[data-config-result]')).toContainText('Updated', { timeout: 30_000 });
     await expect
       .poll(anon, { timeout: 20_000, intervals: [500, 1000, 2000] })
@@ -170,6 +171,7 @@ test.describe('Operate · Service settings (live)', () => {
     // 2) Make the service PUBLIC (anonymous read on) and save → the anonymous query now succeeds.
     await allowAnon.check();
     await page.locator('[data-save-access]').click();
+    await page.locator('[data-console-confirm-accept]').click();
     await expect(page.locator('[data-config-result]')).toContainText('Updated', { timeout: 30_000 });
     await expect
       .poll(anon, { timeout: 20_000, intervals: [500, 1000, 2000] })

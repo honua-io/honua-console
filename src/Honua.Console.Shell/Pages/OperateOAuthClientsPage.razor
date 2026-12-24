@@ -169,29 +169,7 @@
 
                 @if (UsesRedirectUris)
                 {
-                    <div class="console-field">
-                        <span class="console-label">Redirect URIs</span>
-                        <div class="console-action-row">
-                            <input class="console-input console-mono"
-                                   value="@_redirectUriInput"
-                                   disabled="@_busy"
-                                   placeholder="https://app.example.com/callback"
-                                   aria-label="Redirect URI"
-                                   data-oauth-redirect-input
-                                   @oninput="e => _redirectUriInput = e.Value?.ToString() ?? string.Empty"
-                                   @onchange="e => _redirectUriInput = e.Value?.ToString() ?? string.Empty" />
-                            <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-oauth-redirect-add @onclick="AddRedirectUri">+ Add URI</button>
-                        </div>
-                        <div class="apikey-pill-list">
-                            @foreach (var uri in _redirectUris)
-                            {
-                                <span class="apikey-permission-pill">
-                                    <code>@uri</code>
-                                    <button type="button" class="apikey-pill-remove" disabled="@_busy" aria-label="@($"Remove {uri}")" @onclick="() => _redirectUris.Remove(uri)">×</button>
-                                </span>
-                            }
-                        </div>
-                    </div>
+                    <TypedEntryListField List="_redirectUris" Label="Redirect URIs" InputLabel="Redirect URI" Name="oauth-redirect" Placeholder="https://app.example.com/callback" AddLabel="+ Add URI" Disabled="_busy" />
                 }
 
                 @if (UsesScopes)

@@ -103,7 +103,7 @@
                                             <td>@(policy.Description ?? "—")</td>
                                             <td>
                                                 <button type="button" class="console-button console-button-secondary" disabled="@_busy"
-                                                        data-rls-delete="@policy.PolicyId" @onclick="() => ConfirmDeleteRls(policy)">
+                                                        data-rls-delete="@policy.PolicyId" @onclick="() => ConfirmDeleteRlsAsync(policy)">
                                                     Delete
                                                 </button>
                                             </td>
@@ -229,12 +229,13 @@
                                     <textarea id="rls-filter-expr" class="console-input console-mono" rows="2" @bind="_rlsFilterExpression" disabled="@_busy" placeholder="status = 'active'" data-rls-filter-expression></textarea>
                                 </label>
                                 <label class="console-field" for="rls-area-geom">
-                                    <span class="console-label">Area geometry (WKT or GeoJSON)</span>
-                                    <textarea id="rls-area-geom" class="console-input console-mono" rows="2" @bind="_rlsAreaGeometry" disabled="@_busy" placeholder="POLYGON((...))" data-rls-area-geometry></textarea>
+                                    <span class="console-label">Area geometry (GeoJSON Polygon or MultiPolygon, WGS84)</span>
+                                    <textarea id="rls-area-geom" class="console-input console-mono" rows="2" @bind="_rlsAreaGeometry" disabled="@_busy" placeholder='{"type":"Polygon","coordinates":[[[-158.3,21.2],[-157.6,21.2],[-157.6,21.7],[-158.3,21.2]]]}' data-rls-area-geometry></textarea>
                                 </label>
                             </div>
                         </details>
 
+                        <p class="console-state-warning" data-rls-rule>@ReadPolicyRules.Rows</p>
                         <div class="console-action-row">
                             <button type="submit" class="console-button" disabled="@_busy" data-rls-create>Add RLS policy</button>
                         </div>
@@ -275,7 +276,7 @@
                                             <td>@(policy.Description ?? "—")</td>
                                             <td>
                                                 <button type="button" class="console-button console-button-secondary" disabled="@_busy"
-                                                        data-mask-delete="@policy.PolicyId" @onclick="() => ConfirmDeleteMask(policy)">
+                                                        data-mask-delete="@policy.PolicyId" @onclick="() => ConfirmDeleteMaskAsync(policy)">
                                                     Delete
                                                 </button>
                                             </td>
@@ -372,6 +373,7 @@
                             </label>
                         </div>
 
+                        <p class="console-state-warning" data-mask-rule>@ReadPolicyRules.Fields</p>
                         <div class="console-action-row">
                             <button type="submit" class="console-button" disabled="@_busy" data-mask-create>Add field-mask policy</button>
                         </div>

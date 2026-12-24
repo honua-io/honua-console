@@ -33,8 +33,8 @@ public partial class OperateServiceDetailPage
         (!_selectedProtocols.SetEquals(_settings.EnabledProtocols) ? 1 : 0)
         + (_allowAnonymous != _settings.AllowAnonymous ? 1 : 0)
         + (_allowAnonymousWrite != _settings.AllowAnonymousWrite ? 1 : 0)
-        + (!SelectedReadRoles.SetEquals(_settings.AllowedRoles) ? 1 : 0)
-        + (!SelectedWriteRoles.SetEquals(_settings.AllowedWriteRoles) ? 1 : 0);
+        + (!ReadRolesOnSave.SetEquals(_settings.AllowedRoles) ? 1 : 0)
+        + (!WriteRolesOnSave.SetEquals(_settings.AllowedWriteRoles) ? 1 : 0);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

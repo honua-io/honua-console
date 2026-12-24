@@ -174,8 +174,11 @@ public sealed class LayerWorkbenchTabTests
         Assert.Empty(overview.FindAll("[data-layer-style-link], [data-layer-relationships-link], [data-layer-filter-link], [data-layer-metadata-link]"));
     }
 
+    private const string ServicePolicyOnly =
+        "This is the service policy only. Layer policies, role grants, shared groups, API key permissions and administrator or editor roles also decide who can read or edit.";
+
     [Fact]
-    public void LayerOverviewV4_StatesWhoCanUseTheUrlsAndListsOnlyProtocolsForAVectorLayer()
+    public void LayerOverviewV4_StatesTheServicePolicyAndListsOnlyProtocolsForAVectorLayer()
     {
         using var ctx = CreateContext();
         var signedIn = PlanningService with
@@ -195,9 +198,40 @@ public sealed class LayerWorkbenchTabTests
             .Add(component => component.Exposures, [new OperateLayerExposure(signedIn, MauiParcels)]));
 
         Assert.DoesNotContain("Public URLs", overview.Markup, StringComparison.Ordinal);
-        Assert.Contains("Requires sign-in", overview.Find("[data-layer-endpoint-access]").TextContent, StringComparison.Ordinal);
+        Assert.Equal($"Service policy: anonymous reading is off. {ServicePolicyOnly}", overview.Find("[data-layer-endpoint-access]").TextContent);
         var protocols = overview.FindAll("[data-layer-endpoint]").Select(item => item.GetAttribute("data-layer-endpoint")!).ToArray();
         Assert.Equal(["FeatureServer", "MapServer", "OgcFeatures", "Grpc"], protocols);
+    }
+
+    [Theory]
+    [InlineData("on", "Service policy: anonymous reading is on.")]
+    [InlineData("off, off", "Service policy: anonymous reading is off.")]
+    [InlineData("on, off", "The service policies differ. Open each service's settings to check.")]
+    [InlineData("on, unreported, off", "The service policies differ. Open each service's settings to check.")]
+    [InlineData("on, unreported", "At least one service has no service policy, or its settings were not read. Open each service's settings to check.")]
+    [InlineData("unreported, off", "At least one service has no service policy, or its settings were not read. Open each service's settings to check.")]
+    public void LayerOverviewV4_StatesWhatIsKnownOfTheServicePolicies(string policies, string expected)
+    {
+        using var ctx = CreateContext();
+
+        var overview = RenderOverview(ctx, policies);
+
+        Assert.Equal($"{expected} {ServicePolicyOnly}", overview.Find("[data-layer-endpoint-access]").TextContent);
+    }
+
+    [Fact]
+    public void LayerOverviewV4_StatesNothingWhenNoServicePolicyIsReported()
+    {
+        using var ctx = CreateContext();
+
+        Assert.Empty(RenderOverview(ctx, "unreported, unreported").FindAll("[data-layer-endpoint-access]"));
+    }
+
+    private static IRenderedComponent<LayerOverviewV4> RenderOverview(BunitContext ctx, string policies)
+    {
+        var exposures = policies.Split(", ").Select(policy => new OperateLayerExposure(
+            PlanningService with { AnonymousRead = policy == "unreported" ? null : policy == "on" }, MauiParcels)).ToArray();
+        return ctx.Render<LayerOverviewV4>(parameters => parameters.Add(component => component.Exposures, exposures));
     }
 
     [Fact]
