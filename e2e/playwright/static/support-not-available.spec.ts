@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { startStaticBundleServer } from '../static-bundle-server.mjs';
@@ -21,6 +21,35 @@ async function answerAsSignedInAdministrator(request: IncomingMessage, response:
   }
 }
 
+// A trunk build has a much longer version than a pull request build, and no space to break it at.
+async function showTrunkBuildVersion(page: Page) {
+  for (const text of [page.locator('[data-support-documentation]'), page.locator('[data-help-version]')]) {
+    await text.evaluate(element => {
+      const version = [...element.childNodes].find(node => /^\d+\.\d+\.\d+\S*$/.test(node.textContent!));
+      if (!version) throw new Error('No version is shown');
+      version.textContent = '0.0.0-trunk.842dd65d48b9';
+    });
+    await expect(text).toContainText('0.0.0-trunk.842dd65d48b9');
+  }
+}
+
+async function expectPageToFit(page: Page) {
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+async function expectTextToFit(page: Page) {
+  const help = page.locator('[data-help-menu] > summary');
+  for (const mode of textModes) {
+    const style = await applyTextMode(page, mode);
+    await expectPageToFit(page);
+    await help.click();
+    await expectPageToFit(page);
+    await expect.poll(() => page.locator('[data-help-version]').evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+    await help.click();
+    await style.evaluate(element => element.remove());
+  }
+}
+
 test('the shipped Console offers no support ticket and points to the documentation', async ({ page }) => {
   const server = await startStaticBundleServer(bundle, 0, {
     configuration: { apiBaseUrl: '/', auth: { mode: 'builtin' } },
@@ -36,11 +65,8 @@ test('the shipped Console offers no support ticket and points to the documentati
       await expect(notice).toContainText('Support tickets are not available on this page');
       await expect(notice.getByRole('link', { name: 'Honua documentation' })).toHaveAttribute('href', 'https://honua.io/docs/');
       await expect(page.getByRole('button', { name: 'Submit ticket' })).toHaveCount(0);
-      for (const mode of textModes) {
-        const style = await applyTextMode(page, mode);
-        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-        await style.evaluate(element => element.remove());
-      }
+      await showTrunkBuildVersion(page);
+      await expectTextToFit(page);
     }
     await page.locator('[data-help-menu] > summary').click();
     await expect(page.locator('[data-help-documentation]')).toBeVisible();
