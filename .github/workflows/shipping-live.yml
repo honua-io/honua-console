@@ -48,6 +48,7 @@ jobs:
         id: resolve_nightly
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/static-bundle.yml/runs?branch=trunk&status=success&per_page=1" --jq '.workflow_runs[0].id')"
           test -n "$run_id" && test "$run_id" != "null"

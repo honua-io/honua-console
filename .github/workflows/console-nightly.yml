@@ -154,6 +154,7 @@ jobs:
 
       - name: Write step summary
         if: always()
+        shell: bash
         run: |
           {
             echo "## Console Nightly Live Integration"
