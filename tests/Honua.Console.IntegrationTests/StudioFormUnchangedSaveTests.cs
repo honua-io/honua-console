@@ -145,4 +145,14 @@ public sealed class StudioFormUnchangedSaveTests
 
         await AssertSavedAsLoadedAsync(form);
     }
+
+    [Fact]
+    public async Task FieldSettingsInTheFormMetadata_AreSavedAsTheyWereLoaded()
+    {
+        var form = Form();
+        form["metadata"]!["honua.formBuilder.fieldUi"] =
+            """{ "species": { "followsSectionRule": true, "addedByALaterConsole": 1 }, "removed_field": { "hidden": true } }""";
+
+        await AssertSavedAsLoadedAsync(form);
+    }
 }

@@ -82,6 +82,7 @@ public partial class StudioFormBuilderPage
     {
         _editor!.Fields.Insert(index, field);
         _editor.AcceptAttachmentsOf(field);
+        StudioFormSectionRule.Join(_editor.Fields, field);
     }
 
     private void AddNewSection()
@@ -284,23 +285,10 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        var meta = _sectionMeta.TryGetValue(update.SectionName, out var existing)
-            ? existing
-            : new FormBuilderSectionMeta { Name = update.SectionName };
-        _sectionMeta[update.SectionName] = meta with
-        {
-            VisibilityDependsOn = update.DependsOn,
-            VisibilityOperator = update.Operator,
-            VisibilityValue = update.Value
-        };
-
-        foreach (var field in _editor.Fields.Where(f => string.Equals(f.Group?.Trim(), update.SectionName, StringComparison.Ordinal)))
-        {
-            field.VisibilityDependsOn = update.DependsOn;
-            field.VisibilityOperator = update.Operator;
-            field.VisibilityValue = update.Value;
-        }
-
+        StudioFormSectionRule.Change(
+            _editor.Fields,
+            update.SectionName,
+            new FormBuilderVisibilitySpec(update.DependsOn, update.Operator, update.Value));
         OnEdit();
     }
 

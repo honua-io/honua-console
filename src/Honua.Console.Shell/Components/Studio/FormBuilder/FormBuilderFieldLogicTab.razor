@@ -82,6 +82,11 @@
         }
     </div>
 
+    @if (StudioFormSectionRule.IsFollowedBy(Field, AllFields))
+    {
+        <p class="sfb-help-text" data-sfb-follows-section>This rule comes from the section @Field.Group. Changing it here gives the field its own rule.</p>
+    }
+
     <FormBuilderLogicEditor Heading="Conditional visibility"
                             TargetNoun="field"
                             ExcludeFieldId="@Field.FieldId"
@@ -137,6 +142,7 @@
         Field.VisibilityDependsOn = rule.DependsOn;
         Field.VisibilityOperator = rule.Operator;
         Field.VisibilityValue = rule.Value;
+        Field.FollowedSection = string.Empty;
         return OnEdited.InvokeAsync();
     }
 }

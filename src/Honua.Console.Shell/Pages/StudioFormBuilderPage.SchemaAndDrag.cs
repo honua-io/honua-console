@@ -238,7 +238,7 @@ public partial class StudioFormBuilderPage
         }
 
         var moved = _editor.Fields[sourceIndex];
-        moved.Group = targetGroup;
+        StudioFormSectionRule.Move(_editor.Fields, moved, targetGroup);
         _editor.Fields.RemoveAt(sourceIndex);
         var insertAt = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
         _editor.Fields.Insert(insertAt, moved);
@@ -267,7 +267,7 @@ public partial class StudioFormBuilderPage
 
         if (_dragFieldIndex is { } sourceIndex && sourceIndex >= 0 && sourceIndex < _editor.Fields.Count)
         {
-            _editor.Fields[sourceIndex].Group = sectionName;
+            StudioFormSectionRule.Move(_editor.Fields, _editor.Fields[sourceIndex], sectionName);
             CleanupEmptySection(sectionName);
             _selection = FormBuilderSelection.ForField(sourceIndex);
             OnEdit();

@@ -82,6 +82,9 @@ public sealed class StudioFormEditorState
     // Baseline for fields the builder does not model; save merges edits onto it instead of dropping them.
     public HonuaFormPackageDocument? OriginalDocument { get; set; }
 
+    // The field settings kept in the form metadata, as loaded; unless they change, the metadata is saved as it came.
+    internal string? LoadedFieldUi { get; set; }
+
     public string SavedSignature { get; set; } = string.Empty;
 
     public bool IsExistingPackage => !string.IsNullOrWhiteSpace(FormId);
@@ -171,6 +174,9 @@ public sealed class StudioFormFieldEditor
     public string VisibilityOperator { get; set; } = "equals";
 
     public string VisibilityValue { get; set; } = string.Empty;
+
+    // The section whose rule this field has; empty for a field with a rule of its own or none.
+    public string FollowedSection { get; set; } = string.Empty;
 
     public int? AttachmentMaxCount { get; set; }
 

@@ -125,7 +125,7 @@ public static class StudioFormPackageMapper
                     SourceVersion = "1"
                 }
                 : baseDocument.Provenance,
-            Metadata = FormBuilderMetadataCodec.MergeFieldUiMetadata(baseDocument.Metadata, state.Fields)
+            Metadata = FormBuilderMetadataCodec.MergeFieldUiMetadata(baseDocument.Metadata, state.Fields, state.LoadedFieldUi)
         };
     }
 
@@ -185,6 +185,7 @@ public static class StudioFormPackageMapper
             state.Fields.Add(ToFieldEditor(new StudioFormLoadedField(field, AttachmentPolicyFor(field, document), privateListEntry), document.Sections));
         }
         FormBuilderMetadataCodec.HydrateFieldUiMetadata(document.Metadata, state.Fields);
+        state.LoadedFieldUi = FormBuilderMetadataCodec.SerializeFieldUi(state.Fields);
 
         // Keep the loaded server document so a later ToDocument merges modeled edits onto it instead of
         // dropping server-owned fields the authoring UI never models. Set before the signature is computed

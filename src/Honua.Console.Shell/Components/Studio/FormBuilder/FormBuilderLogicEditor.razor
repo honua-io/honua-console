@@ -28,7 +28,7 @@
                     disabled="@(Disabled || ReadOnly)"
                     data-sfb-logic-field
                     @onchange="OnDependsOnChanged">
-                <option value="">Always visible (no condition)</option>
+                <option value="">@NoRuleLabel</option>
                 @foreach (var candidate in CandidateFields)
                 {
                     var label = string.IsNullOrWhiteSpace(candidate.Label) ? candidate.FieldId : $"{candidate.Label} ({candidate.FieldId})";
@@ -114,6 +114,9 @@
 
     [Parameter]
     public string TargetNoun { get; set; } = "field";
+
+    [Parameter]
+    public string NoRuleLabel { get; set; } = "Always visible (no condition)";
 
     [Parameter]
     public string? ExcludeFieldId { get; set; }

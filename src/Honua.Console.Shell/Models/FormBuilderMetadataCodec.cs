@@ -15,8 +15,14 @@ internal static class FormBuilderMetadataCodec
 
     public static Dictionary<string, string>? MergeFieldUiMetadata(
         Dictionary<string, string>? originalMetadata,
-        IReadOnlyList<StudioFormFieldEditor> fields)
+        IReadOnlyList<StudioFormFieldEditor> fields,
+        string? loadedFieldUi)
     {
+        if (loadedFieldUi is not null && SerializeFieldUi(fields) == loadedFieldUi)
+        {
+            return originalMetadata;
+        }
+
         var entries = BuildUiEntries(fields);
         if (entries.Count == 0)
         {
@@ -36,6 +42,9 @@ internal static class FormBuilderMetadataCodec
         merged[FieldUiMetadataKey] = JsonSerializer.Serialize(entries, CodecOptions);
         return merged;
     }
+
+    public static string SerializeFieldUi(IReadOnlyList<StudioFormFieldEditor> fields) =>
+        JsonSerializer.Serialize(BuildUiEntries(fields), CodecOptions);
 
     public static void HydrateFieldUiMetadata(
         Dictionary<string, string>? metadata,
@@ -139,8 +148,10 @@ internal static class FormBuilderMetadataCodec
             ? "soft"
             : null;
         var photoNaming = NullIfBlank(field.PhotoNamingPattern);
+        var followsSectionRule = StudioFormSectionRule.IsMarkedAsFollowing(field) ? true : (bool?)null;
 
-        if (hidden is null && placeholder is null && appearance is null && constraint is null && photoNaming is null)
+        if (hidden is null && placeholder is null && appearance is null && constraint is null && photoNaming is null
+            && followsSectionRule is null)
         {
             return null;
         }
@@ -151,7 +162,8 @@ internal static class FormBuilderMetadataCodec
             Placeholder = placeholder,
             Appearance = appearance,
             ConstraintEnforcement = constraint,
-            PhotoNamingPattern = photoNaming
+            PhotoNamingPattern = photoNaming,
+            FollowsSectionRule = followsSectionRule
         };
     }
 
@@ -164,6 +176,7 @@ internal static class FormBuilderMetadataCodec
             ? "soft"
             : "hard";
         field.PhotoNamingPattern = ui.PhotoNamingPattern ?? string.Empty;
+        field.FollowedSection = ui.FollowsSectionRule == true ? field.Group : string.Empty;
     }
 
     public static string? ResolveSectionLabel(HonuaFormSectionDefinition section) =>
@@ -183,5 +196,7 @@ internal static class FormBuilderMetadataCodec
         public string? ConstraintEnforcement { get; init; }
 
         public string? PhotoNamingPattern { get; init; }
+
+        public bool? FollowsSectionRule { get; init; }
     }
 }

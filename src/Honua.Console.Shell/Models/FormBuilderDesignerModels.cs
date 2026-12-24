@@ -134,12 +134,6 @@ public sealed record FormBuilderSectionMeta
     public bool Collapsible { get; set; } = true;
 
     public bool CollapsedByDefault { get; set; }
-
-    public string VisibilityDependsOn { get; set; } = string.Empty;
-
-    public string VisibilityOperator { get; set; } = "equals";
-
-    public string VisibilityValue { get; set; } = string.Empty;
 }
 
 public sealed record FormBuilderVisibilitySpec(

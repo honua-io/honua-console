@@ -156,8 +156,8 @@
                 <span class="sfb-field-label">Section / Group</span>
                 <input class="sfb-input"
                        list="sfb-section-list"
-                       @bind="Field.Group"
-                       @bind:after="NotifyEdited"
+                       @bind:get="Field.Group"
+                       @bind:set="MoveToSection"
                        disabled="@(Disabled || ReadOnly)"
                        placeholder="Ungrouped (or type section name)"
                        data-sfb-prop="group" />
@@ -365,6 +365,12 @@
         }
 
         Editor.AcceptAttachmentsOf(Field);
+        return OnEdited.InvokeAsync();
+    }
+
+    private Task MoveToSection(string? sectionName)
+    {
+        StudioFormSectionRule.Move(Editor.Fields, Field, sectionName);
         return OnEdited.InvokeAsync();
     }
 
