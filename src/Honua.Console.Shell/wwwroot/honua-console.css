@@ -9190,9 +9190,6 @@ button.console-chip:focus-visible {
     border-color: rgb(15 118 110 / 24%);
 }
 
-/* First-class approval-card treatments (#193): the data-import card and the per-deliverable
-   (map / analysis / dashboard / app) cards lead with a left accent so each kind reads distinctly,
-   consistent with one panel family. */
 .proposal-approval-panel .console-code-block {
     max-height: 32rem;
     overflow: auto;
@@ -9200,6 +9197,9 @@ button.console-chip:focus-visible {
     overflow-wrap: anywhere;
 }
 
+/* First-class approval-card treatments (#193): the data-import card and the per-deliverable
+   (map / analysis / dashboard / app) cards lead with a left accent so each kind reads distinctly,
+   consistent with one panel family. */
 .proposal-approval-panel.is-data-import {
     box-shadow: inset 4px 0 0 var(--honua-accent);
 }

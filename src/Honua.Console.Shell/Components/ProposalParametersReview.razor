@@ -13,10 +13,17 @@
             }
         </dl>
     }
-    @if (!Parameters.Access.IsComplete)
+    @if (Parameters.Access.Coverage == ProposalAccessCoverage.ArgumentsWithheld)
+    {
+        <p class="console-state-warning" data-proposal-arguments-withheld>
+            The server withheld this call's arguments because they appear to hold a credential. This page cannot show what they
+            contain or who will get access. To see them, ask for a new proposal without the credential.
+        </p>
+    }
+    else if (Parameters.Access.Coverage == ProposalAccessCoverage.Partial)
     {
         <p class="console-state-warning" data-proposal-access-incomplete>
-            Not every access value in this request is listed here. Read the complete parameters before you decide.
+            This request can hold access values that are not listed here. Read the complete parameters before you decide.
         </p>
     }
     <button type="button" class="console-button console-button-secondary" aria-expanded="@(_text is null ? "false" : "true")"

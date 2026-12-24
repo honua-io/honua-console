@@ -4,11 +4,12 @@ namespace Honua.Console.Shell.Models;
 
 internal static class ProposalJsonText
 {
+    public static bool StartsAsJson(string text) => text.AsSpan().TrimStart() is ['{' or '[', ..];
+
     // Null for anything but the text of a JSON object or array.
     public static JsonElement? TryParse(string text)
     {
-        var start = text.AsSpan().TrimStart();
-        if (start.IsEmpty || start[0] is not ('{' or '['))
+        if (!StartsAsJson(text))
         {
             return null;
         }

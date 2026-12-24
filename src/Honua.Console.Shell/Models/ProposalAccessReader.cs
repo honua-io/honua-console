@@ -9,8 +9,10 @@ internal static partial class ProposalAccessReader
 {
     public const int ValueLimit = 20;
 
-    // A map style's layout visibility only turns drawing on and off, and feature attributes are data.
-    private static readonly HashSet<string> ContentMembers = new(StringComparer.Ordinal) { "layout", "features" };
+    // Bounds the time a very large payload takes to open.
+    private const int NodeLimit = 3_000;
+
+    private const string Redacted = "[REDACTED]";
 
     private sealed record Node(string Path, JsonElement Value)
     {
@@ -24,42 +26,59 @@ internal static partial class ProposalAccessReader
         {
             if (ProposalJsonText.TryParse(received) is not { } root)
             {
-                return new(values);
+                return new(values, ProposalAccessCoverage.Partial);
             }
 
-            foreach (var node in ShallowestFirst(root).Where(node => node.IsAccess && IsPlainValue(node.Value)))
+            var visited = 0;
+            foreach (var node in ShallowestFirst(root))
             {
-                if (values.Count == ValueLimit)
+                if (visited++ == NodeLimit || values.Count > ValueLimit)
                 {
-                    return new(values);
+                    break;
                 }
 
-                values.Add(new(Shown(node.Path), Shown(Text(node.Value))));
+                if (node.IsAccess && IsPlainValue(node.Value))
+                {
+                    values.Add(new(Shown(node.Path), Shown(Text(node.Value))));
+                }
             }
 
-            return new(values) { IsComplete = !WithholdsArguments(root) };
+            var isPartial = visited > NodeLimit || values.Count > ValueLimit;
+            return new(values.Take(ValueLimit).ToArray(), isPartial ? ProposalAccessCoverage.Partial : ArgumentsCoverage(root));
         }
         catch (Exception exception) when (ProposalParameters.IsUnreadable(exception))
         {
-            return new(values);
+            return new(values, ProposalAccessCoverage.Partial);
         }
     }
 
     // The server replaces the whole text when it holds something that looks like a credential.
-    private static bool WithholdsArguments(JsonElement root) =>
-        root.ValueKind == JsonValueKind.Object
-        && root.TryGetProperty(ProposalParameters.ArgumentsMember, out var arguments)
-        && arguments.ValueKind == JsonValueKind.String
-        && ProposalJsonText.TryParse(arguments.GetString()!) is null;
+    private static ProposalAccessCoverage ArgumentsCoverage(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty(ProposalParameters.ArgumentsMember, out var arguments)
+            || arguments.ValueKind != JsonValueKind.String)
+        {
+            return ProposalAccessCoverage.Listed;
+        }
+
+        var text = arguments.GetString()!;
+        if (text == Redacted)
+        {
+            return ProposalAccessCoverage.ArgumentsWithheld;
+        }
+
+        return ProposalJsonText.TryParse(text) is null ? ProposalAccessCoverage.Partial : ProposalAccessCoverage.Listed;
+    }
 
     private static IEnumerable<Node> ShallowestFirst(JsonElement root)
     {
         var pending = new Queue<Node>([new(string.Empty, root)]);
         while (pending.TryDequeue(out var node))
         {
-            yield return node;
-            foreach (var child in Children(node))
+            foreach (var child in Children(node).Where(child => child.IsAccess || HoldsValues(child.Value)))
             {
+                yield return child;
                 pending.Enqueue(child);
             }
         }
@@ -73,12 +92,12 @@ internal static partial class ProposalAccessReader
         return value.ValueKind switch
         {
             JsonValueKind.Object => value.EnumerateObject()
-                .Where(property => !ContentMembers.Contains(property.Name))
+                .Where(property => !IsFeatureList(property))
                 .Select(property => new Node(
                     ProposalParameters.Shorten(node.Path.Length == 0 ? property.Name : $"{node.Path}.{property.Name}"),
                     property.Value)
                 {
-                    IsAccess = node.IsAccess || AccessName().IsMatch(property.Name)
+                    IsAccess = !IsDrawingSwitch(property) && (node.IsAccess || AccessName().IsMatch(property.Name))
                 }),
             JsonValueKind.Array when !IsPlainValue(value) => value.EnumerateArray()
                 .Select((item, index) => new Node(
@@ -90,10 +109,29 @@ internal static partial class ProposalAccessReader
         };
     }
 
+    // Feature attributes are data, whatever their names.
+    private static bool IsFeatureList(JsonProperty property) =>
+        property.Value.ValueKind == JsonValueKind.Array && property.NameEquals("features");
+
+    // A map style turns the drawing of a layer on and off with these values; no access setting uses them.
+    private static bool IsDrawingSwitch(JsonProperty property) =>
+        property.NameEquals("visibility")
+        && property.Value.ValueKind == JsonValueKind.String
+        && (property.Value.ValueEquals("visible") || property.Value.ValueEquals("none"));
+
+    private static bool HoldsValues(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object or JsonValueKind.Array => !IsPlainValue(value),
+        JsonValueKind.String => ProposalJsonText.StartsAsJson(value.GetString()!),
+        _ => false,
+    };
+
+    // An empty object or a list of single values reads well on one line.
     private static bool IsPlainValue(JsonElement value) => value.ValueKind switch
     {
-        JsonValueKind.Object => false,
-        JsonValueKind.Array => value.EnumerateArray().All(item => item.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array)),
+        JsonValueKind.Object => !value.EnumerateObject().Any(),
+        JsonValueKind.Array => value.EnumerateArray().All(item =>
+            item.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array) && !HoldsValues(item)),
         _ => true,
     };
 
@@ -102,6 +140,6 @@ internal static partial class ProposalAccessReader
 
     private static string Shown(string text) => ProposalParameters.ShowInvisible(ProposalParameters.Shorten(text));
 
-    [GeneratedRegex("visibility|anonymous|public(?!ation)|shar(e|ing)|role|access|audience", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex("visibility|anonymous|public(?!ation)|shar(e|ing)|role|access|audience|permission|scope|grant", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AccessName();
 }

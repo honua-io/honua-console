@@ -11,6 +11,8 @@ namespace Honua.Console.Shell.Tests;
 
 public sealed class ProposalParametersReviewTests
 {
+    private const int ProposalAccessValuesShown = 20;
+
     [Fact]
     public void ShortArgumentAfterALongOneIsShownWithoutOpeningAnything()
     {
@@ -85,13 +87,13 @@ public sealed class ProposalParametersReviewTests
     public void ParametersAreRenderedAsText()
     {
         using var context = new BunitContext();
-        var panel = Render(context, ToolCall("""{"title":"<img src=x>","visibility":"<b id=injected>public</b>"}"""));
+        var panel = Render(context, ToolCall("""{"title":"<img src=x>","visibility":"<b id=markup>public</b>"}"""));
 
         panel.Find("[data-proposal-show-parameters]").Click();
 
-        Assert.Empty(panel.FindAll("img, #injected"));
+        Assert.Empty(panel.FindAll("img, #markup"));
         Assert.Contains("<img src=x>", panel.Find("[data-proposal-complete-parameters]").TextContent, StringComparison.Ordinal);
-        Assert.Equal("<b id=injected>public</b>", panel.Find("[data-proposal-access-values] dd").TextContent);
+        Assert.Equal("<b id=markup>public</b>", panel.Find("[data-proposal-access-values] dd").TextContent);
     }
 
     [Fact]
@@ -100,7 +102,8 @@ public sealed class ProposalParametersReviewTests
         using var context = new BunitContext();
         var panel = Render(context, """{"toolName":"honua_publish_map","arguments":"[REDACTED]"}""");
 
-        Assert.NotNull(panel.Find("[data-proposal-access-incomplete]"));
+        Assert.Contains("cannot show", panel.Find("[data-proposal-arguments-withheld]").TextContent, StringComparison.Ordinal);
+        Assert.Empty(panel.FindAll("[data-proposal-access-incomplete]"));
         panel.Find("[data-proposal-show-parameters]").Click();
         Assert.Contains("\"arguments\": \"[REDACTED]\"", panel.Find("[data-proposal-complete-parameters]").TextContent, StringComparison.Ordinal);
     }
@@ -110,6 +113,9 @@ public sealed class ProposalParametersReviewTests
     [InlineData("""{"Visibility":"public"}""", "arguments.Visibility=public")]
     [InlineData("""{"accessPolicy":{"allowedRoles":[],"level":"open"}}""", "arguments.accessPolicy.allowedRoles=[]|arguments.accessPolicy.level=open")]
     [InlineData("""{"services":[{"allowAnonymous":true}]}""", "arguments.services[0].allowAnonymous=true")]
+    [InlineData("""{"services":["{\"allowAnonymous\":true}"]}""", "arguments.services[0].allowAnonymous=true")]
+    [InlineData("""{"features":{"allowAnonymous":true},"accessPolicy":{}}""", "arguments.accessPolicy={}|arguments.features.allowAnonymous=true")]
+    [InlineData("""{"permissions":["*"],"scopes":["admin"]}""", "arguments.permissions=[\"*\"]|arguments.scopes=[\"admin\"]")]
     [InlineData("""{"contentPayload":{"visibility":"private"},"visibility":"public"}""", "arguments.visibility=public|arguments.contentPayload.visibility=private")]
     [InlineData("""{"contentPayload":{"layers":[{"layout":{"visibility":"none"}}]},"publicationId":"p1"}""", "")]
     [InlineData("{\"visibility\":\"pub\u202Elic\"}", "arguments.visibility=pub\\u202Elic")]
@@ -118,7 +124,7 @@ public sealed class ProposalParametersReviewTests
         var access = Parameters(ToolCall(arguments)).Access;
 
         Assert.Equal(expected, string.Join('|', access.Values.Select(value => $"{value.Path}={value.Value}")));
-        Assert.True(access.IsComplete);
+        Assert.Equal(ProposalAccessCoverage.Listed, access.Coverage);
     }
 
     [Fact]
@@ -128,7 +134,18 @@ public sealed class ProposalParametersReviewTests
         var access = Parameters(ToolCall(JsonSerializer.Serialize(new { content, visibility = "public" }))).Access;
 
         Assert.Equal("public", access.Values[0].Value);
-        Assert.False(access.IsComplete);
+        Assert.Equal(ProposalAccessValuesShown, access.Values.Count);
+        Assert.Equal(ProposalAccessCoverage.Partial, access.Coverage);
+    }
+
+    [Fact]
+    public void ContentTooLargeToSearchIsReportedAndTheCallsOwnValueStillShown()
+    {
+        var content = Enumerable.Range(0, 20_000).Select(_ => "{");
+        var access = Parameters(ToolCall(JsonSerializer.Serialize(new { content = content.Select(text => new { text }), visibility = "public" }))).Access;
+
+        Assert.Equal("arguments.visibility", Assert.Single(access.Values).Path);
+        Assert.Equal(ProposalAccessCoverage.Partial, access.Coverage);
     }
 
     [Theory]
