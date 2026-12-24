@@ -151,7 +151,7 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
             Name = detail.Name ?? connectionId,
             Description = detail.Description,
             Host = detail.Host,
-            Port = detail.Port ?? 5432,
+            Port = DeclaredPort(detail.Port),
             DatabaseName = detail.DatabaseName,
             Username = detail.Username,
             Provider = detail.Provider ?? "postgis",
@@ -222,6 +222,9 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
 
     private static bool UsesSecretReference(ConsoleConnectionDetail connection) =>
         !string.IsNullOrWhiteSpace(connection.CredentialReference);
+
+    // The server reports port 0 for a connection that was created without one.
+    internal static int? DeclaredPort(int? reported) => reported is > 0 ? reported : null;
 
     private static ConsoleConnectionCreateResult UpdateFailed(HonuaAdminEndpointIssue? issue) => IsUnsupportedStatus(issue)
         ? new ConsoleConnectionCreateResult

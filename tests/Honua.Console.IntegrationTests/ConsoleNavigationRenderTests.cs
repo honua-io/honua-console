@@ -19,6 +19,7 @@ public sealed class ConsoleNavigationRenderTests
     public async Task SharedNavigationStaysInsideTheApplicationBase(string applicationPath, string expectedHome)
     {
         await using var context = CreateContext();
+        context.Services.AddSingleton<IConsoleSupportTicketClient>(new ConnectedSupportChannel());
         context.Services.AddSingleton<NavigationManager>(new HostedNavigationManager(applicationPath));
         var shell = context.Render<ConsoleLayout>();
         Assert.Equal(expectedHome, shell.Find(".console-topbar-brand").GetAttribute("href"));
@@ -84,6 +85,7 @@ public sealed class ConsoleNavigationRenderTests
         var enabled = mode == ConsolePresentationMode.V4;
         await using var context = CreateContext(shellOptions: new HonuaConsoleShellOptions { CatalogAdminEnabled = true });
         context.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
+        context.Services.AddSingleton<IConsoleSupportTicketClient>(new ConnectedSupportChannel());
         var navigation = context.Render<ConsoleLayout>();
         Assert.Empty(navigation.FindAll(".console-topbar-brand > span"));
         Assert.Equal("Honua Console", navigation.Find(".console-topbar-brand strong").TextContent);
@@ -376,6 +378,22 @@ public sealed class ConsoleNavigationRenderTests
         var breadcrumbs = context.Render<ConsoleBreadcrumbs>(parameters => parameters.Add(p => p.Groups, ConsoleNavigation.Groups));
         Assert.Equal(expected, breadcrumbs.Find("summary").TextContent);
         Assert.NotEmpty(breadcrumbs.FindAll("[role='group'] a"));
+    }
+
+    [Fact]
+    public async Task HelpOffersNoSupportTicketsWhenNoSupportChannelIsConnected()
+    {
+        await using var context = CreateContext(shellOptions: new HonuaConsoleShellOptions());
+        var shell = context.Render<ConsoleLayout>();
+
+        Assert.Empty(shell.FindAll("[data-help-support]"));
+        Assert.Equal("https://honua.io/docs/", shell.Find("[data-help-documentation]").GetAttribute("href"));
+    }
+
+    private sealed class ConnectedSupportChannel : IConsoleSupportTicketClient
+    {
+        public Task<SupportTicketResult> CreateTicketAsync(Honua.Console.Contracts.CreateSupportTicketRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<SupportTicketResult> GetTicketAsync(string ticketId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class MutableCatalogManifest : IConsoleCapabilityManifest

@@ -1105,6 +1105,7 @@
       "status": "covered",
       "tests": [
         "tests/Honua.Console.IntegrationTests/ConsoleSupportV4Tests.cs",
+        "tests/Honua.Console.IntegrationTests/SupportNotAvailableTests.cs",
         "tests/Honua.Console.IntegrationTests/SupportSubmissionLifecycleTests.cs",
         "tests/Honua.Console.Shell.Tests/OperationsAndJargonOverhaulTests.cs"
       ]
@@ -1117,6 +1118,7 @@
       "status": "covered",
       "tests": [
         "tests/Honua.Console.IntegrationTests/ConsoleSupportV4Tests.cs",
+        "tests/Honua.Console.IntegrationTests/SupportNotAvailableTests.cs",
         "tests/Honua.Console.IntegrationTests/SupportTicketDetailTrustRenderTests.cs",
         "tests/Honua.Console.IntegrationTests/SupportTicketLifecycleTests.cs"
       ]

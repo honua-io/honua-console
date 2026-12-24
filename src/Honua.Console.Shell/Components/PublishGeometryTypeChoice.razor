@@ -1,0 +1,29 @@
+@namespace Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+
+@if (Table is { } table && PublishGeometryTypes.NeedsChoice(table))
+{
+    <label class="@Class">
+        <span>Geometry type</span>
+        <select class="console-input" aria-label="Geometry type" data-publish-generic-geometry value="@Value" @onchange="ChangedAsync">
+            <option value="">Select geometry type…</option>
+            @foreach (var (value, label) in PublishGeometryTypes.Choices)
+            {
+                <option value="@value">@label</option>
+            }
+        </select>
+        <small>This column stores generic geometry. Choose the geometry type used by this layer.</small>
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public ServiceLayerPublishTable? Table { get; set; }
+
+    [Parameter] public string Value { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    private Task ChangedAsync(ChangeEventArgs args) => ValueChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty);
+}

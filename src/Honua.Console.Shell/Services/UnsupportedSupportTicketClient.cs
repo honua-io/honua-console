@@ -5,7 +5,9 @@ namespace Honua.Console.Shell.Services;
 public sealed class UnsupportedSupportTicketClient : IConsoleSupportTicketClient
 {
     private const string Message =
-        "In-product support is not configured for this Console build. Set the honua-support base URL to enable ticket submission.";
+        "This Console has no channel for sending a support ticket or opening one.";
+
+    public bool IsConfigured => false;
 
     public Task<SupportTicketResult> CreateTicketAsync(
         CreateSupportTicketRequest request,

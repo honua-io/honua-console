@@ -63,7 +63,7 @@
 
         @if (_editing && !IsObjectStorage)
         {
-            <ConsolePanel Title="Edit connection" HeadingId="connection-edit">@EditForm</ConsolePanel>
+            <ConsolePanel Title="Edit connection" HeadingId="connection-edit">@(_detail is null ? UnreadSettings : EditForm)</ConsolePanel>
         }
 
         <div class="console-panel-grid">
@@ -175,23 +175,56 @@
         </button>
     </div>;
 
+    private RenderFragment EditResult => @<text>
+        @if (_editResult is { } editRes)
+        {
+            <div class="console-panel @(editRes.Succeeded ? "console-state-success" : "console-state-warning")" role="status" data-connection-edit-result>
+                <p class="console-kicker">@editRes.State</p>
+                <p>@editRes.Detail</p>
+            </div>
+        }
+    </text>;
+
+    private RenderFragment UnreadSettings => @<div>
+        @EditResult
+        <div class="console-panel console-state-warning" role="alert" data-edit-settings-unread>
+            <p>@(_loading ? "Reading the settings of this connection…" : "The settings of this connection could not be read, so they cannot be edited now.")</p>
+            <button type="button" class="console-button console-button-secondary" disabled="@_loading" @onclick="LoadAsync">Try again</button>
+        </div>
+    </div>;
+
     private RenderFragment EditForm => @<div data-connection-edit-form>
         <div class="studio-field-grid">
             <label>
                 <span>Host</span>
-                <input class="console-input" @bind="_editHost" data-edit-host placeholder="db.example.internal" />
+                <input class="console-input" @bind="_draft.Host" data-edit-host placeholder="db.example.internal" />
             </label>
-            <label>
-                <span>Port</span>
-                <input class="console-input" type="number" min="1" max="65535" @bind="_editPort" data-edit-port />
-            </label>
+            @if (PortComesFromSecret)
+            {
+                <div data-edit-port-from-secret>
+                    <span>Port</span>
+                    <p>Set by the secret</p>
+                    <small class="console-muted">This connection stores no port of its own. The server uses the port in the secret.</small>
+                </div>
+            }
+            else
+            {
+                <label>
+                    <span>Port</span>
+                    <input class="console-input" type="number" min="1" max="65535" @bind="_draft.Port" data-edit-port />
+                    @if (UsesSecretReference)
+                    {
+                        <small class="console-muted" data-edit-port-must-match>This port must be the same as the port in the secret, or the server refuses the connection. It can be changed here but not removed.</small>
+                    }
+                </label>
+            }
             <label>
                 <span>Database</span>
-                <input class="console-input" @bind="_editDatabase" data-edit-database placeholder="honua_geo" />
+                <input class="console-input" @bind="_draft.DatabaseName" data-edit-database placeholder="honua_geo" />
             </label>
             <label>
                 <span>Username</span>
-                <input class="console-input" @bind="_editUsername" data-edit-username placeholder="honua_reader" />
+                <input class="console-input" @bind="_draft.Username" data-edit-username placeholder="honua_reader" />
             </label>
             @if (_detail?.CredentialReference is { Length: > 0 } credentialReference)
             {
@@ -205,13 +238,13 @@
             {
                 <label>
                     <span>Password</span>
-                    <input class="console-input" type="password" @bind="_editPassword" data-edit-password placeholder="Leave blank to keep existing" />
+                    <input class="console-input" type="password" @bind="_draft.Password" data-edit-password placeholder="Leave blank to keep existing" />
                     <small class="console-muted">Required when changing host, port, database, username, or SSL mode on a managed connection.</small>
                 </label>
             }
             <label>
                 <span>SSL mode</span>
-                <select class="console-input" @bind="_editSslMode" data-edit-ssl-mode>
+                <select class="console-input" @bind="_draft.SslMode" data-edit-ssl-mode>
                     <option value="Prefer">Prefer</option>
                     <option value="Require">Require</option>
                     <option value="VerifyCa">Verify CA</option>
@@ -222,21 +255,15 @@
             </label>
             <label>
                 <span>Description</span>
-                <input class="console-input" @bind="_editDescription" data-edit-description placeholder="Optional description" />
+                <input class="console-input" @bind="_draft.Description" data-edit-description placeholder="Optional description" />
             </label>
             <label class="console-checkbox-label">
-                <input type="checkbox" @bind="_editIsActive" data-edit-active />
+                <input type="checkbox" @bind="_draft.IsActive" data-edit-active />
                 <span>Connection active</span>
             </label>
         </div>
 
-        @if (_editResult is { } editRes)
-        {
-            <div class="console-panel @(editRes.Succeeded ? "console-state-success" : "console-state-warning")" role="status" data-connection-edit-result>
-                <p class="console-kicker">@editRes.State</p>
-                <p>@editRes.Detail</p>
-            </div>
-        }
+        @EditResult
 
         <div class="console-action-row">
             <button type="button" class="console-button" disabled="@_savingEdit" data-connection-edit-save @onclick="SaveEditAsync">
@@ -359,14 +386,11 @@
     private bool _editing;
     private bool _savingEdit;
     private ConsoleConnectionCreateResult? _editResult;
-    private string _editHost = string.Empty;
-    private int _editPort = 5432;
-    private string _editDatabase = string.Empty;
-    private string _editUsername = string.Empty;
-    private string _editPassword = string.Empty;
-    private string _editSslMode = "Prefer";
-    private string _editDescription = string.Empty;
-    private bool _editIsActive = true;
+    private ConnectionEditDraft _stored = new();
+    private ConnectionEditDraft _draft = new();
+
+    private bool UsesSecretReference => !string.IsNullOrWhiteSpace(_detail?.CredentialReference);
+    private bool PortComesFromSecret => UsesSecretReference && _stored.Port is null;
 
     private bool _confirmDelete;
     private bool _deleting;
@@ -423,9 +447,9 @@
 
             if (_connection is not null)
             {
-                _detail = await ConnectionOps.GetDetailAsync(connectionId);
+                var detail = await ConnectionOps.GetDetailAsync(connectionId);
                 if (generation != _connectionGeneration || loadGeneration != _loadGeneration) return;
-                SeedEditDraft();
+                ShowDetail(detail);
 
                 if (!IsObjectStorage && PublishOp is not null)
                 {
@@ -463,45 +487,18 @@
         }
     }
 
-    private void SeedEditDraft()
+    // A new read leaves unsaved changes as the operator typed them.
+    private void ShowDetail(ConsoleConnectionDetail? detail)
     {
-        if (_detail is { } detail)
-        {
-            _editHost = detail.Host ?? string.Empty;
-            _editPort = detail.Port;
-            _editDatabase = detail.DatabaseName ?? string.Empty;
-            _editUsername = detail.Username ?? string.Empty;
-            _editSslMode = string.IsNullOrWhiteSpace(detail.SslMode) ? "Prefer" : detail.SslMode;
-            _editDescription = detail.Description ?? string.Empty;
-            _editIsActive = detail.IsActive;
-        }
-        else if (_connection is { } summary)
-        {
-            ParseTargetFallback(summary.Target);
-            _editUsername = summary.Principal ?? string.Empty;
-            _editSslMode = "Prefer";
-            _editIsActive = true;
-        }
-
-        _editPassword = string.Empty;
+        var keepsEdit = _editing && _detail is not null && _draft != _stored;
+        _detail = keepsEdit ? detail ?? _detail : detail;
+        if (!keepsEdit) SeedEditDraft();
     }
 
-    private void ParseTargetFallback(string? target)
+    private void SeedEditDraft()
     {
-        if (string.IsNullOrWhiteSpace(target)) return;
-        var slash = target.IndexOf('/');
-        var hostPort = slash >= 0 ? target[..slash] : target;
-        _editDatabase = slash >= 0 ? target[(slash + 1)..] : string.Empty;
-        var colon = hostPort.LastIndexOf(':');
-        if (colon > 0 && int.TryParse(hostPort[(colon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPort))
-        {
-            _editHost = hostPort[..colon];
-            _editPort = parsedPort;
-        }
-        else
-        {
-            _editHost = hostPort;
-        }
+        _stored = _detail is null ? new() : ConnectionEditDraft.From(_detail);
+        _draft = _stored with { };
     }
 
     private void ToggleEdit()
@@ -529,25 +526,20 @@
         _editResult = null;
         try
         {
-            var command = new ConsoleConnectionUpdateCommand
+            if (_draft.ProblemAgainst(_stored) is { } problem)
             {
-                Host = string.IsNullOrWhiteSpace(_editHost) ? null : _editHost.Trim(),
-                Port = _editPort,
-                DatabaseName = string.IsNullOrWhiteSpace(_editDatabase) ? null : _editDatabase.Trim(),
-                Username = string.IsNullOrWhiteSpace(_editUsername) ? null : _editUsername.Trim(),
-                Password = string.IsNullOrWhiteSpace(_editPassword) ? null : _editPassword,
-                SslRequired = ConsoleSslModes.Encrypts(_editSslMode),
-                SslMode = _editSslMode,
-                Description = _editDescription.Trim(),
-                IsActive = _editIsActive
-            };
+                _editResult = ConsoleConnectionCreateResult.Fail("Invalid request", problem);
+                return;
+            }
 
-            var result = await ConnectionOps.UpdateAsync(_connection.Id, command);
+            var sent = _draft with { };
+            var result = await ConnectionOps.UpdateAsync(_connection.Id, sent.ChangesFrom(_stored));
             if (generation != _connectionGeneration) return;
             _editResult = result;
             if (result.Succeeded)
             {
-                _editPassword = string.Empty;
+                _stored = sent with { Password = string.Empty };
+                if (_draft.Password == sent.Password) _draft.Password = string.Empty;
                 await LoadAsync();
             }
         }

@@ -728,7 +728,7 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
     private static string FormatTarget(HonuaAdminConnectionSummary connection)
     {
         var host = Coalesce(connection.Host, "host-not-reported");
-        var port = connection.Port is { } value ? $":{value.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
+        var port = HonuaServerConsoleConnectionCreateOperation.DeclaredPort(connection.Port) is { } value ? $":{value.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
         var database = string.IsNullOrWhiteSpace(connection.DatabaseName) ? string.Empty : $"/{connection.DatabaseName}";
         return $"{host}{port}{database}";
     }

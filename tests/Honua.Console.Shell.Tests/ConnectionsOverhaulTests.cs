@@ -102,9 +102,9 @@ public sealed class ConnectionsOverhaulTests
     }
 
     [Theory]
-    [InlineData("new-db.internal", 5432)]
-    [InlineData("db.internal", 6432)]
-    public async Task ConnectionOperation_SaysTheSecretMustChangeWithAMovedEndpoint(string host, int port)
+    [InlineData("new-db.internal", null)]
+    [InlineData(null, 6432)]
+    public async Task ConnectionOperation_SaysTheSecretMustChangeWithAMovedEndpoint(string? host, int? port)
     {
         var detail = await SavedDetailForSecretReferenceConnection(host, port);
 
@@ -114,12 +114,12 @@ public sealed class ConnectionsOverhaulTests
     [Fact]
     public async Task ConnectionOperation_LeavesTheSecretOutWhenTheEndpointStays()
     {
-        var detail = await SavedDetailForSecretReferenceConnection("db.internal", 5432);
+        var detail = await SavedDetailForSecretReferenceConnection(ScriptedConnectionHandler.FromSecretReference, null);
 
         Assert.Equal("Connection settings saved.", detail);
     }
 
-    private static async Task<string?> SavedDetailForSecretReferenceConnection(string host, int port)
+    private static async Task<string?> SavedDetailForSecretReferenceConnection(string? host, int? port)
     {
         using var client = CreateClient(new ScriptedConnectionHandler(MauiConnectionId, credentialReference: "env:MAUI_DB"));
 
@@ -250,7 +250,11 @@ public sealed class ConnectionsOverhaulTests
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(OverhaulOperateDataSource.WithConnection(connectionId));
         ctx.Services.AddSingleton<IConsoleConnectionCreateOperation>(new OverhaulConnectionOperation
         {
-            Detail = MauiDetail(connectionId) with { CredentialReference = credentialReference }
+            Detail = MauiDetail(connectionId) with
+            {
+                CredentialReference = credentialReference,
+                Port = credentialReference is null ? 5432 : null
+            }
         });
         ctx.Services.AddSingleton<IServiceLayerPublishOperation>(OverhaulPublishOperation.WithTable("parcels", "MultiPolygon"));
 

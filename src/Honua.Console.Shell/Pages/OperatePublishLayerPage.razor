@@ -28,6 +28,10 @@
         <p class="console-state-warning" role="status" data-publish-service-notice>@_serviceNotice</p>
     }
     <ConsoleConnectionNotice Heading="Could not read data connections" States="_connectionStates" OnRetry="LoadConnectionsAsync" />
+    @if (_connectionStates.Count == 0)
+    {
+        <ConsoleConnectionNotice Heading="Could not read the list of services" States="_directory.States" Error="@_directory.Failure" OnRetry="LoadServicesAsync" />
+    }
     @if (_connections.Count == 0 && _connectionStates.Count == 0)
     {
         <article class="console-panel console-state-warning" role="note">
@@ -84,30 +88,15 @@
                     }
                 </select>
             </label>
-            @if (_selectedTable is { } selected && RequiresGeometryChoice(selected))
-            {
-                <label>
-                    <span>Geometry type</span>
-                    <select class="console-input" aria-label="Geometry type" data-publish-generic-geometry @bind="_geometryTypeOverride">
-                        <option value="">Select geometry type…</option>
-                        <option value="Point">Point</option>
-                        <option value="MultiPoint">Multi-point</option>
-                        <option value="LineString">Line</option>
-                        <option value="MultiLineString">Multi-line</option>
-                        <option value="Polygon">Polygon</option>
-                        <option value="MultiPolygon">Multi-polygon</option>
-                    </select>
-                    <small>This column stores generic geometry. Choose the geometry type used by this layer.</small>
-                </label>
-            }
+            <PublishGeometryTypeChoice Table="_selectedTable" @bind-Value="_geometryTypeOverride" />
 
-            @if (_existingServices.Count > 0)
+            @if (_directory.Services.Count > 0)
             {
                 <label>
                     <span>Target service</span>
                     <select class="console-input" aria-label="Target service" data-publish-service-select value="@_serviceSelection" @onchange="OnServiceSelectionChanged">
                         <option value="@NewServiceSentinel">Create new service…</option>
-                        @foreach (var svc in _existingServices)
+                        @foreach (var svc in _directory.Services.OrderBy(service => service.DisplayName, StringComparer.OrdinalIgnoreCase))
                         {
                             <option value="@svc.Name">@svc.DisplayName</option>
                         }
@@ -116,10 +105,10 @@
                 </label>
             }
 
-            @if (_existingServices.Count == 0 || string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal))
+            @if (CreatesService)
             {
                 <label>
-                    <span>@(_existingServices.Count > 0 ? "New service name" : "Service name")</span>
+                    <span>@(_directory.Services.Count > 0 ? "New service name" : "Service name")</span>
                     <input class="console-input" data-workspace-field="serviceName" @bind="_serviceName" @bind:event="oninput" @bind:after="ClearResult" placeholder="Filled in from the table" />
                     <small class="console-muted">Name for the published service endpoint.</small>
                 </label>
@@ -138,10 +127,9 @@
             </div>
         }
 
-        <FolderPublishSelection @bind-Value="_folderId" AuthorityBindingChanged="binding => _folderAuthority = binding" />
-
-        @if (_existingServices.Count == 0 || string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal))
+        @if (CreatesService)
         {
+            <FolderPublishSelection @bind-Value="_folderId" AuthorityBindingChanged="binding => _folderAuthority = binding" />
             <label class="console-field">
                 <span>Public URL slug (optional)</span>
                 <input class="console-input" @bind="_publicName" data-service-public-name placeholder="Leave blank to use service name" />
@@ -168,6 +156,10 @@
             <div class="console-validation-summary" data-publish-validation="blocking" role="alert">
                 <p class="console-kicker">Resolve before publishing</p>
                 <ul><li>@_clientError</li></ul>
+                @if (_clientError == PublishServiceDirectory.NameTaken)
+                {
+                    <ExistingServiceOffer Service="ServiceUsingNewName" OnUse="UseExistingService" />
+                }
             </div>
         }
 
@@ -232,7 +224,7 @@
     </text>;
 
     private IReadOnlyList<OperateConnectionSummary> _connections = Array.Empty<OperateConnectionSummary>();
-    private IReadOnlyList<OperateServiceDetail> _existingServices = Array.Empty<OperateServiceDetail>();
+    private readonly PublishServiceDirectory _directory = new();
     private ServiceLayerTableLoad _tableLoad = new();
     private ServiceLayerPublishTable? _selectedTable;
 
@@ -280,22 +272,7 @@
             _connections = view.Connections;
             _connectionStates = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Connections");
 
-            try
-            {
-                var servicesView = await OperateData.GetServicesViewAsync();
-                _servicesRead = OperateCapabilityStateFilters.ForSurface(servicesView.CapabilityStates, "Services").Count == 0;
-                _existingServices = servicesView.Services
-                    .OrderBy(service => service.DisplayName, StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
-            }
-            catch
-            {
-                _servicesRead = false;
-                _existingServices = Array.Empty<OperateServiceDetail>();
-            }
-
-            _servicesRequested = true;
-            SelectRequestedService();
+            await LoadServicesAsync();
         }
         finally
         {
@@ -344,7 +321,7 @@
             string.Equals(table.QualifiedName, _tableKey, StringComparison.Ordinal));
         if (_selectedTable is not { } t) return;
         if (string.IsNullOrWhiteSpace(_layerName)) _layerName = t.Table;
-        if (string.IsNullOrWhiteSpace(_serviceName) && string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(_serviceName) && CreatesService)
             _serviceName = t.Table;
     }
 
@@ -368,14 +345,15 @@
             Table = table.Table,
             LayerName = _layerName.Trim(),
             ServiceName = _serviceName.Trim(),
-            FolderId = _folderId,
-            PublicName = string.IsNullOrWhiteSpace(_publicName) ? null : _publicName.Trim(),
+            FolderId = CreatesService ? _folderId : default,
+            PublicName = CreatesService && !string.IsNullOrWhiteSpace(_publicName) ? _publicName.Trim() : null,
             GeometryColumn = table.GeometryColumn,
-            GeometryType = RequiresGeometryChoice(table) ? _geometryTypeOverride : table.GeometryType,
+            GeometryType = PublishGeometryTypes.Resolve(table, _geometryTypeOverride),
             Srid = table.Srid,
             Enabled = true
         };
 
+        var createsService = CreatesService;
         var folderAuthority = _folderAuthority;
         _unverifiedCommand = null;
         _publishAttempt++;
@@ -391,6 +369,12 @@
                     return;
                 }
                 command = command with { AuthorityBinding = target.Binding };
+                if (createsService && await NewServiceProblemAsync(command.ServiceName) is { } problem)
+                {
+                    _clientError = problem;
+                    return;
+                }
+                if (_disposed) return;
                 _result = await PublishOperation.PublishAsync(command);
                 if (_disposed) return;
                 if (_result.PendingJob is not null)
@@ -429,23 +413,10 @@
     {
         if (string.IsNullOrWhiteSpace(_connectionId)) return "Select a connection.";
         if (_selectedTable is null) return "Select a table.";
-        if (RequiresGeometryChoice(_selectedTable) && string.IsNullOrWhiteSpace(_geometryTypeOverride))
-            return "Select the geometry type used by this dataset.";
+        if (PublishGeometryTypes.LacksChoice(_selectedTable, _geometryTypeOverride)) return PublishGeometryTypes.ChoiceRequired;
         if (string.IsNullOrWhiteSpace(_serviceName)) return "Enter or select a service name.";
-        if (IsNewServiceNameTaken())
-            return "A service with this name exists. Choose it from the list to add a layer to it, or pick another name.";
+        if (ServiceUsingNewName is not null) return PublishServiceDirectory.NameTaken;
         if (string.IsNullOrWhiteSpace(_layerName)) return "Enter a layer name.";
         return null;
     }
-
-    private bool IsNewServiceNameTaken()
-    {
-        if (!string.Equals(_serviceSelection, NewServiceSentinel, StringComparison.Ordinal)) return false;
-        var name = _serviceName.Trim();
-        return _existingServices.Any(service => string.Equals(service.Name, name, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static bool RequiresGeometryChoice(ServiceLayerPublishTable table) =>
-        !string.IsNullOrWhiteSpace(table.GeometryColumn) &&
-        string.Equals(table.GeometryType, "GEOMETRY", StringComparison.OrdinalIgnoreCase);
 }
