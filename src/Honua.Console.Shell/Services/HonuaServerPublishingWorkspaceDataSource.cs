@@ -152,38 +152,45 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
         ArgumentException.ThrowIfNullOrWhiteSpace(publicationId);
         ArgumentNullException.ThrowIfNull(command);
 
-        var current = await _client.GetAsync(publicationId, cancellationToken).ConfigureAwait(false);
-        if (current.Issue is { } readIssue)
+        var (kept, refusal) = await KeepLiveVersionAsync(publicationId, cancellationToken).ConfigureAwait(false);
+        if (kept is null)
         {
-            return NothingRepublished(GetContract, readIssue, publicationId);
+            return refusal!;
         }
 
-        if (current.Data?.Route is not { ActiveVersionId.Length: > 0 } route)
-        {
-            return NothingRepublished(
-                GetContract,
-                new HonuaAdminEndpointIssue("Unavailable", GetContract, "The server did not name the live version."),
-                publicationId);
-        }
-
-        // The detail lists only the newest versions, so after a rollback the live one can be missing from it.
-        var active = await _client.GetVersionAsync(publicationId, route.ActiveVersionId, cancellationToken).ConfigureAwait(false);
-        if (active.Issue is { } versionIssue)
-        {
-            return NothingRepublished(GetVersionContract, versionIssue, publicationId);
-        }
-
-        var kept = HonuaRepublishContentRequest.KeepingEverythingFrom(active.Data!);
         var request = kept with
         {
             Title = command.Title ?? kept.Title,
-            ExpectedEtag = command.ExpectedEtag ?? route.Etag
+            ExpectedEtag = command.ExpectedEtag ?? kept.ExpectedEtag
         };
 
         var result = await _client.RepublishAsync(publicationId, request, cancellationToken).ConfigureAwait(false);
         return result.Issue is { } issue
             ? PublishingLookupResult.FromCapabilityState(ToCapabilityState(RepublishContract, issue, publicationId))
             : ToLookupResult(result.Data!);
+    }
+
+    private async Task<(HonuaRepublishContentRequest? Kept, PublishingLookupResult? Refusal)> KeepLiveVersionAsync(
+        string publicationId,
+        CancellationToken cancellationToken)
+    {
+        var current = await _client.GetAsync(publicationId, cancellationToken).ConfigureAwait(false);
+        if (current.Issue is { } readIssue)
+        {
+            return (null, NothingRepublished(GetContract, readIssue, publicationId));
+        }
+
+        if (current.Data?.Route is not { ActiveVersionId.Length: > 0 } route)
+        {
+            var unnamed = new HonuaAdminEndpointIssue("Unavailable", GetContract, "The server did not name the live version.");
+            return (null, NothingRepublished(GetContract, unnamed, publicationId));
+        }
+
+        // The detail lists only the newest versions, so after a rollback the live one can be missing from it.
+        var active = await _client.GetVersionAsync(publicationId, route.ActiveVersionId, cancellationToken).ConfigureAwait(false);
+        return active.Issue is { } versionIssue
+            ? (null, NothingRepublished(GetVersionContract, versionIssue, publicationId))
+            : (HonuaRepublishContentRequest.KeepingEverythingFrom(active.Data!) with { ExpectedEtag = route.Etag }, null);
     }
 
     public async Task<PublishingLookupResult> RollbackAsync(
