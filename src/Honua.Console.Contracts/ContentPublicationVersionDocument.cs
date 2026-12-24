@@ -39,21 +39,3 @@ public sealed partial class HonuaContentPublicationHttpClient
             cancellationToken);
     }
 }
-
-public sealed partial record HonuaContentPublicationVersion
-{
-    [JsonPropertyName("sourceMetadataRevision")]
-    public long? SourceMetadataRevision { get; init; }
-
-    [JsonPropertyName("sourceMetadataEtag")]
-    public string? SourceMetadataEtag { get; init; }
-}
-
-public sealed partial record HonuaRepublishContentRequest
-{
-    [JsonPropertyName("sourceMetadataRevision")]
-    public long? SourceMetadataRevision { get; init; }
-
-    [JsonPropertyName("sourceMetadataEtag")]
-    public string? SourceMetadataEtag { get; init; }
-}

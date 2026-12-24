@@ -9,6 +9,7 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
     private const string Surface = "Publishing";
     private const string ListContract = "GET /api/v1/console/publications";
     private const string GetContract = "GET /api/v1/console/publications/{publicationId}";
+    private const string GetVersionContract = "GET /api/v1/console/publications/{publicationId}/versions/{versionSelector}";
     private const string RepublishContract = "POST /api/v1/console/publications/{publicationId}/republish";
     private const string RollbackContract = "POST /api/v1/console/publications/{publicationId}/rollback";
     private const int ListPageSize = 100;
@@ -151,17 +152,45 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
         ArgumentException.ThrowIfNullOrWhiteSpace(publicationId);
         ArgumentNullException.ThrowIfNull(command);
 
-        var request = new HonuaRepublishContentRequest
+        var (kept, refusal) = await KeepLiveVersionAsync(publicationId, cancellationToken).ConfigureAwait(false);
+        if (kept is null)
         {
-            Title = command.Title,
-            ContentHash = command.ContentHash,
-            ExpectedEtag = command.ExpectedEtag
+            return refusal!;
+        }
+
+        var request = kept with
+        {
+            Title = command.Title ?? kept.Title,
+            ExpectedEtag = command.ExpectedEtag ?? kept.ExpectedEtag
         };
 
         var result = await _client.RepublishAsync(publicationId, request, cancellationToken).ConfigureAwait(false);
         return result.Issue is { } issue
             ? PublishingLookupResult.FromCapabilityState(ToCapabilityState(RepublishContract, issue, publicationId))
             : ToLookupResult(result.Data!);
+    }
+
+    private async Task<(HonuaRepublishContentRequest? Kept, PublishingLookupResult? Refusal)> KeepLiveVersionAsync(
+        string publicationId,
+        CancellationToken cancellationToken)
+    {
+        var current = await _client.GetAsync(publicationId, cancellationToken).ConfigureAwait(false);
+        if (current.Issue is { } readIssue)
+        {
+            return (null, NothingRepublished(GetContract, readIssue, publicationId));
+        }
+
+        if (current.Data?.Route is not { ActiveVersionId.Length: > 0 } route)
+        {
+            var unnamed = new HonuaAdminEndpointIssue("Unavailable", GetContract, "The server did not name the live version.");
+            return (null, NothingRepublished(GetContract, unnamed, publicationId));
+        }
+
+        // The detail lists only the newest versions, so after a rollback the live one can be missing from it.
+        var active = await _client.GetVersionAsync(publicationId, route.ActiveVersionId, cancellationToken).ConfigureAwait(false);
+        return active.Issue is { } versionIssue
+            ? (null, NothingRepublished(GetVersionContract, versionIssue, publicationId))
+            : (HonuaRepublishContentRequest.KeepingEverythingFrom(active.Data!) with { ExpectedEtag = route.Etag }, null);
     }
 
     public async Task<PublishingLookupResult> RollbackAsync(
@@ -193,6 +222,15 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
             ? PublishingLookupResult.FromCapabilityState(ToCapabilityState(RollbackContract, issue, publicationId))
             : ToLookupResult(result.Data!);
     }
+
+    private static PublishingLookupResult NothingRepublished(
+        string contract,
+        HonuaAdminEndpointIssue issue,
+        string publicationId) =>
+        PublishingLookupResult.FromCapabilityState(ToCapabilityState(
+            contract,
+            issue with { Detail = $"The live version could not be read, so nothing was republished. {issue.Detail}" },
+            publicationId));
 
     private static PublishingLookupResult ToLookupResult(HonuaContentPublicationDetail detail) =>
         new(

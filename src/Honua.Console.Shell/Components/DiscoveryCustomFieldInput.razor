@@ -26,7 +26,7 @@
             <small>One value per line.</small>
             break;
         default:
-            <input class="console-input" type="@InputType" value="@Value" @onchange="ChangeAsync" data-discovery-custom="@Schema.Name" />
+            <input class="console-input" type="@InputType" value="@_initialValue" @onchange="ChangeAsync" aria-invalid="@(HasInvalidText ? "true" : null)" aria-describedby="@(HasInvalidText ? ErrorId : null)" data-discovery-custom="@Schema.Name" />
             break;
     }
     @if (!string.IsNullOrWhiteSpace(Schema.Description))
@@ -34,13 +34,23 @@
         <small>@Schema.Description</small>
     }
 </label>
+@if (HasInvalidText)
+{
+    <small id="@ErrorId" class="console-state-danger" data-discovery-custom-error="@Schema.Name">@DiscoveryCustomFieldValues.InvalidTextMessage(Schema)</small>
+}
 
 @code {
     [Parameter, EditorRequired] public required DiscoveryCustomFieldSchema Schema { get; set; }
     [Parameter, EditorRequired] public required Dictionary<string, string> Values { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public bool HasInvalidText { get; set; }
+
+    // Rendering each change back would erase text the browser rejects, because it reports that text as empty.
+    private string _initialValue = string.Empty;
 
     private string Value => Values.GetValueOrDefault(Schema.Name, string.Empty);
+
+    private string ErrorId => $"discovery-custom-error-{Schema.Name}";
 
     private string InputType => Schema.Type switch
     {
@@ -48,6 +58,8 @@
         "date" => "date",
         _ => "text"
     };
+
+    protected override void OnInitialized() => _initialValue = Value;
 
     private Task ChangeAsync(ChangeEventArgs change)
     {

@@ -5,11 +5,14 @@ using Bunit;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Honua.Console.IntegrationTests;
 
 public sealed class DiscoveryCustomFieldsTests
 {
+    private const string InvalidTextModule = "./_content/Honua.Console.Shell/discovery-custom-fields.js";
+
     private const string Metadata = """
         {"success":true,"data":{"etag":"revision-1","entityId":"roads","title":"Roads","keywords":[],
          "customFields":{"tags":["paved"],"assetCount":9007199254740993,"legacyCode":"R-17"},
@@ -73,9 +76,44 @@ public sealed class DiscoveryCustomFieldsTests
         Assert.Null(server.SavedBody);
     }
 
-    private static BunitContext Context(MetadataServer server)
+    [Fact]
+    public void TextTheBrowserRejects_IsNamedOnItsFieldAndBlocksTheSave()
+    {
+        var server = new MetadataServer(Metadata.Replace("\"customFields\":{", "\"customFields\":{\"department\":\"Planning\",\"reviewYear\":2024,", StringComparison.Ordinal));
+        using var context = Context(server, "reviewYear");
+        var editor = context.Render<DiscoveryMetadataEditor>(p => p.Add(c => c.Address, DiscoveryMetadataAddress.ForLayer(7)));
+        editor.WaitForAssertion(() => Assert.NotEmpty(editor.FindAll("[data-discovery-custom='reviewYear']")));
+
+        editor.Find("[data-discovery-custom='reviewYear']").Change("");
+        editor.Find("[data-discovery-save]").Click();
+
+        Assert.Equal("Review year must be a number.", editor.Find("[data-discovery-validation-error]").TextContent);
+        Assert.Equal("Review year must be a number.", editor.Find("[data-discovery-custom-error='reviewYear']").TextContent);
+        Assert.Null(server.SavedBody);
+    }
+
+    [Fact]
+    public void NumbersThatCannotBeChecked_AreNotSaved()
+    {
+        var server = new MetadataServer(Metadata.Replace("\"customFields\":{", "\"customFields\":{\"department\":\"Planning\",", StringComparison.Ordinal));
+        using var context = Context(server);
+        context.JSInterop.SetupModule(InvalidTextModule)
+            .Setup<string[]>("fieldsWithInvalidText", _ => true).SetException(new JSException("The module failed."));
+        var editor = context.Render<DiscoveryMetadataEditor>(p => p.Add(c => c.Address, DiscoveryMetadataAddress.ForLayer(7)));
+        editor.WaitForAssertion(() => Assert.NotEmpty(editor.FindAll("[data-discovery-title]")));
+
+        editor.Find("[data-discovery-title]").Change("Roads and bridges");
+        editor.Find("[data-discovery-save]").Click();
+
+        Assert.Contains("nothing was saved", editor.Find("[data-discovery-validation-error]").TextContent, StringComparison.Ordinal);
+        Assert.Null(server.SavedBody);
+    }
+
+    private static BunitContext Context(MetadataServer server, params string[] fieldsWithInvalidText)
     {
         var context = new BunitContext();
+        context.JSInterop.SetupModule(InvalidTextModule)
+            .Setup<string[]>("fieldsWithInvalidText", _ => true).SetResult(fieldsWithInvalidText);
         context.Services.AddSingleton<IHonuaDiscoveryMetadataClient>(
             new HonuaAdminOperateHttpClient(new HttpClient(server), new HonuaAdminOperateClientOptions(new Uri("https://server.example/"))));
         return context;

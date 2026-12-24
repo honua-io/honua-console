@@ -1,7 +1,10 @@
 @using Honua.Console.Contracts
+@using Honua.Console.Shell.Interop
 @using Honua.Console.Shell.Models
 @using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
 @inject IServiceProvider Services
+@inject IJSRuntime JS
 @implements IAsyncDisposable
 
 <section class="console-section" data-discovery-metadata>
@@ -39,7 +42,7 @@
                     </ul>
                 }
             </div>
-            <fieldset disabled="@_saving" style="border:0; padding:0; margin:0; min-width:0">
+            <fieldset @ref="_fields" disabled="@_saving" style="border:0; padding:0; margin:0; min-width:0">
                 <legend class="console-visually-hidden">@Heading</legend>
                 <label class="console-field">
                     <span>Title</span>
@@ -98,7 +101,8 @@
                     <h3>Custom fields</h3>
                     @foreach (var schema in _loaded.CustomFieldSchemas)
                     {
-                        <DiscoveryCustomFieldInput Schema="schema" Values="_draft.CustomValues" Changed="OnFieldChangedAsync" />
+                        <DiscoveryCustomFieldInput @key="(_draft, schema.Name)" Schema="schema" Values="_draft.CustomValues" Changed="OnFieldChangedAsync"
+                                                   HasInvalidText="_fieldsWithInvalidText.Contains(schema.Name)" />
                     }
                 }
                 <div class="console-action-row">
@@ -139,6 +143,9 @@
     private bool _loading;
     private bool _saving;
     private bool _saved;
+    private bool _checking;
+    private ElementReference _fields;
+    private IReadOnlyCollection<string> _fieldsWithInvalidText = [];
     private long _viewRevision;
 
     private IReadOnlyList<DiscoveryPublicationImpact> DistinctAffectedPublications =>
@@ -161,6 +168,7 @@
     private Task OnFieldChangedAsync()
     {
         _validationError = null;
+        _fieldsWithInvalidText = [];
         return ReportUnsavedAsync();
     }
 
@@ -178,6 +186,7 @@
         _loaded = null;
         _issue = null;
         _validationError = null;
+        _fieldsWithInvalidText = [];
         _saved = false;
         _loading = true;
         _saving = false;
@@ -200,8 +209,15 @@
 
     private async Task SaveAsync()
     {
-        if (_disposed || _saving || _loaded is null || Client is not { } client) return;
-        _validationError = _draft.Validate(_loaded);
+        if (_disposed || _saving || _checking || _loaded is null || Client is not { } client) return;
+        var address = Address;
+        var revision = _viewRevision;
+        var fieldsWithInvalidText = await FindInvalidTextAsync(_loaded.CustomFieldSchemas);
+        if (!IsCurrentView(address, revision)) return;
+        _fieldsWithInvalidText = fieldsWithInvalidText ?? [];
+        _validationError = fieldsWithInvalidText is null
+            ? "The number and date fields could not be checked, so nothing was saved. Try again."
+            : InvalidTextError(_loaded) ?? _draft.Validate(_loaded);
         if (_validationError is not null)
         {
             _saved = false;
@@ -209,8 +225,6 @@
             return;
         }
 
-        var address = Address;
-        var revision = _viewRevision;
         var request = _draft.ToUpdateRequest(_loaded);
         _saving = true;
         _saved = false;
@@ -235,6 +249,32 @@
             }
         }
     }
+
+    // Null when the browser could not be asked.
+    private async Task<string[]?> FindInvalidTextAsync(IReadOnlyList<DiscoveryCustomFieldSchema> schemas)
+    {
+        if (!schemas.Any(DiscoveryCustomFieldValues.CanHoldInvalidText)) return [];
+        _checking = true;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/Honua.Console.Shell/discovery-custom-fields.js");
+            return await module.InvokeAsync<string[]>("fieldsWithInvalidText", _fields);
+        }
+        catch (Exception ex) when (ConsoleJsInterop.IsBenignFailure(ex))
+        {
+            return null;
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+
+    private string? InvalidTextError(DiscoveryMetadataResponse saved) =>
+        saved.CustomFieldSchemas.FirstOrDefault(schema => _fieldsWithInvalidText.Contains(schema.Name)) is { } invalid
+            ? DiscoveryCustomFieldValues.InvalidTextMessage(invalid)
+            : null;
 
     private bool IsCurrentView(DiscoveryMetadataAddress address, long revision) =>
         !_disposed && revision == _viewRevision && Address == address;
