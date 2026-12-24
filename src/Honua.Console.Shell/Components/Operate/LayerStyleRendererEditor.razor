@@ -15,7 +15,7 @@
                         role="radio"
                         aria-checked="@(selected ? "true" : "false")"
                         data-style-renderer-type="@key"
-                        @onclick="() => SetRendererType(type)">
+                        @onclick="() => OnRendererTypeSelected.InvokeAsync(type)">
                     @label
                 </button>
             }
@@ -63,26 +63,11 @@
 
     [Parameter] public EventCallback OnDrawingChanged { get; set; }
 
+    [Parameter] public EventCallback<LayerRendererType> OnRendererTypeSelected { get; set; }
+
     private Task Update(Action<LayerDrawingStyleModel> mutate)
     {
         mutate(Draft.Drawing);
-        return OnDrawingChanged.InvokeAsync();
-    }
-
-    private Task SetRendererType(LayerRendererType rendererType)
-    {
-        var drawing = Draft.Drawing;
-        drawing.RendererType = rendererType;
-        var seed = LayerStyleJsonCodec.CreateDefaultSymbol(drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(0));
-        if (rendererType == LayerRendererType.UniqueValue && drawing.UniqueValues.Count == 0)
-        {
-            drawing.UniqueValues.Add(new LayerUniqueValueRow { Value = string.Empty, Label = "Category 1", Symbol = seed });
-        }
-        else if (rendererType == LayerRendererType.ClassBreaks && drawing.ClassBreaks.Count == 0)
-        {
-            drawing.ClassBreaks.Add(new LayerClassBreakRow { MinValue = 0, MaxValue = 100, Label = "0 – 100", Symbol = seed });
-        }
-
         return OnDrawingChanged.InvokeAsync();
     }
 }

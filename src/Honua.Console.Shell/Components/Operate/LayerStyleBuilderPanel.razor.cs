@@ -289,6 +289,59 @@ public partial class LayerStyleBuilderPanel : IDisposable
         return NotifyCountsAsync();
     }
 
+    private Task SelectRendererTypeAsync(LayerStyleDraft draft, LayerRendererType type)
+    {
+        var source = draft.Drawing.SourceJson;
+        draft.DrawingMemory.Remember(source);
+        if (draft.DrawingMemory.RestoreRenderer(source, type) is { } restored)
+        {
+            return RestoreDrawingAsync(draft, restored);
+        }
+
+        StartRenderer(draft.Drawing, type);
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private static void StartRenderer(LayerDrawingStyleModel drawing, LayerRendererType type)
+    {
+        drawing.RendererType = type;
+        var seed = LayerStyleJsonCodec.CreateDefaultSymbol(drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(0));
+        if (type == LayerRendererType.UniqueValue && drawing.UniqueValues.Count == 0)
+        {
+            drawing.UniqueValues.Add(new LayerUniqueValueRow { Value = string.Empty, Label = "Category 1", Symbol = seed });
+        }
+        else if (type == LayerRendererType.ClassBreaks && drawing.ClassBreaks.Count == 0)
+        {
+            drawing.ClassBreaks.Add(new LayerClassBreakRow { MinValue = 0, MaxValue = 100, Label = "0 – 100", Symbol = seed });
+        }
+    }
+
+    private Task EnableLabelsAsync(LayerStyleDraft draft)
+    {
+        if (draft.DrawingMemory.RestoreLabels(draft.Drawing.SourceJson) is { } restored)
+        {
+            return RestoreDrawingAsync(draft, restored);
+        }
+
+        draft.Drawing.Labels.Enabled = true;
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task DisableLabelsAsync(LayerStyleDraft draft)
+    {
+        draft.DrawingMemory.Remember(draft.Drawing.SourceJson);
+        draft.Drawing.Labels.Enabled = false;
+        return CommitDrawingVisualEditAsync(draft);
+    }
+
+    private Task RestoreDrawingAsync(LayerStyleDraft draft, string drawingInfoJson)
+    {
+        draft.RawDrawingJson = drawingInfoJson;
+        draft.Drawing = LayerStyleJsonCodec.ParseDrawingInfo(drawingInfoJson, EffectiveGeometryType, EffectiveFields).Model;
+        draft.DrawingJsonError = null;
+        return NotifyCountsAsync();
+    }
+
     private Task CommitPopupVisualEditAsync(LayerStyleDraft draft)
     {
         var serialized = LayerStyleJsonCodec.SerializePopupInfo(draft.Popup);
@@ -325,6 +378,8 @@ public partial class LayerStyleBuilderPanel : IDisposable
         var parsed = LayerStyleJsonCodec.ParseDrawingInfo(raw, EffectiveGeometryType, EffectiveFields);
         if (parsed.IsValidJson)
         {
+            draft.DrawingMemory.Remember(draft.Drawing.SourceJson);
+            if (string.IsNullOrWhiteSpace(raw)) draft.DrawingMemory = new();
             draft.Drawing = parsed.Model;
             draft.DrawingJsonError = null;
         }
