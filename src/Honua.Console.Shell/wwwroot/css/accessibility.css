@@ -46,7 +46,8 @@
 }
 
 .console-page-heading h1,
-.console-definition-list dt {
+.console-definition-list dt,
+[data-support-not-available] {
     overflow-wrap: anywhere;
 }
 
