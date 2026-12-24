@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Honua.Console.Contracts;
 
@@ -10,76 +11,114 @@ internal static class FormBuilderMetadataCodec
 
     private static readonly JsonSerializerOptions CodecOptions = new(JsonSerializerDefaults.Web)
     {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        PropertyNameCaseInsensitive = false
     };
 
+    // Changes only the settings that were edited; everything else in the stored entries is kept, known to the builder or not.
     public static Dictionary<string, string>? MergeFieldUiMetadata(
-        Dictionary<string, string>? originalMetadata,
+        HonuaFormPackageDocument original,
         IReadOnlyList<StudioFormFieldEditor> fields,
-        string? loadedFieldUi)
+        IReadOnlyList<HonuaFormFieldDefinition> savedFields)
     {
-        if (loadedFieldUi is not null && SerializeFieldUi(fields) == loadedFieldUi)
+        var stored = ReadEntries(original.Metadata) ?? [];
+        var merged = stored.DeepClone().AsObject();
+        foreach (var loadedId in original.Fields.Select(field => NullIfBlank(field.FieldId)).OfType<string>())
         {
-            return originalMetadata;
-        }
-
-        var entries = BuildUiEntries(fields);
-        if (entries.Count == 0)
-        {
-            if (originalMetadata is null || !originalMetadata.ContainsKey(FieldUiMetadataKey))
+            if (merged[loadedId] is JsonObject)
             {
-                return originalMetadata;
+                merged.Remove(loadedId);
             }
-
-            var stripped = new Dictionary<string, string>(originalMetadata, StringComparer.Ordinal);
-            stripped.Remove(FieldUiMetadataKey);
-            return stripped.Count == 0 ? null : stripped;
         }
 
-        var merged = originalMetadata is null
-            ? new Dictionary<string, string>(StringComparer.Ordinal)
-            : new Dictionary<string, string>(originalMetadata, StringComparer.Ordinal);
-        merged[FieldUiMetadataKey] = JsonSerializer.Serialize(entries, CodecOptions);
-        return merged;
-    }
+        foreach (var (field, saved) in fields.Zip(savedFields))
+        {
+            if (NullIfBlank(field.FieldId) is { } id && MergeEntry(field, SettingsOf(field, saved.Visibility)) is { } entry)
+            {
+                merged[id] = entry;
+            }
+        }
 
-    public static string SerializeFieldUi(IReadOnlyList<StudioFormFieldEditor> fields) =>
-        JsonSerializer.Serialize(BuildUiEntries(fields), CodecOptions);
+        return JsonNode.DeepEquals(merged, stored) ? original.Metadata : WithEntries(original.Metadata, merged);
+    }
 
     public static void HydrateFieldUiMetadata(
         Dictionary<string, string>? metadata,
         IReadOnlyList<StudioFormFieldEditor> fields)
     {
-        if (metadata is null
-            || !metadata.TryGetValue(FieldUiMetadataKey, out var raw)
-            || string.IsNullOrWhiteSpace(raw))
+        var entries = ReadEntries(metadata);
+        foreach (var field in fields)
         {
-            return;
+            if (NullIfBlank(field.FieldId) is { } id && entries?[id] is JsonObject entry)
+            {
+                var visibility = field.Loaded?.Definition.Visibility;
+                ApplyUiPayload(field, ReadPayload(entry), visibility);
+                field.LoadedUi = new StudioFormLoadedFieldUi(entry, SettingsOf(field, visibility));
+            }
+        }
+    }
+
+    private static JsonObject? ReadEntries(Dictionary<string, string>? metadata)
+    {
+        if (metadata is null || !metadata.TryGetValue(FieldUiMetadataKey, out var raw) || string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
         }
 
-        Dictionary<string, FieldUiPayload>? entries;
         try
         {
-            entries = JsonSerializer.Deserialize<Dictionary<string, FieldUiPayload>>(raw, CodecOptions);
+            return JsonNode.Parse(raw, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject;
         }
         catch (JsonException)
         {
-            return;
+            return null;
+        }
+    }
+
+    private static FieldUiPayload ReadPayload(JsonObject entry)
+    {
+        try
+        {
+            return entry.Deserialize<FieldUiPayload>(CodecOptions) ?? new FieldUiPayload();
+        }
+        catch (JsonException)
+        {
+            return new FieldUiPayload();
+        }
+    }
+
+    private static Dictionary<string, string>? WithEntries(Dictionary<string, string>? metadata, JsonObject entries)
+    {
+        var changed = new Dictionary<string, string>(metadata ?? [], StringComparer.Ordinal);
+        changed.Remove(FieldUiMetadataKey);
+        if (entries.Count > 0)
+        {
+            changed[FieldUiMetadataKey] = entries.ToJsonString(CodecOptions);
         }
 
-        if (entries is null)
-        {
-            return;
-        }
+        return changed.Count == 0 ? null : changed;
+    }
 
-        foreach (var field in fields)
+    private static JsonObject? MergeEntry(StudioFormFieldEditor field, JsonObject settings)
+    {
+        var loaded = field.LoadedUi;
+        var entry = loaded?.Entry.DeepClone().AsObject() ?? [];
+        var loadedSettings = loaded?.Settings ?? [];
+        foreach (var name in settings.Concat(loadedSettings).Select(setting => setting.Key).Distinct().ToArray())
         {
-            var id = field.FieldId?.Trim();
-            if (!string.IsNullOrEmpty(id) && entries.TryGetValue(id, out var ui))
+            if (JsonNode.DeepEquals(settings[name], loadedSettings[name]))
             {
-                ApplyUiPayload(field, ui);
+                continue;
+            }
+
+            entry.Remove(name);
+            if (settings[name] is { } changed)
+            {
+                entry[name] = changed.DeepClone();
             }
         }
+
+        return entry.Count > 0 || loaded?.Entry.Count == 0 ? entry : null;
     }
 
     public static void HydrateSectionDescriptions(
@@ -118,56 +157,29 @@ internal static class FormBuilderMetadataCodec
         return string.IsNullOrWhiteSpace(edited) ? null : edited.Trim();
     }
 
-    private static Dictionary<string, FieldUiPayload> BuildUiEntries(IReadOnlyList<StudioFormFieldEditor> fields)
-    {
-        var entries = new Dictionary<string, FieldUiPayload>(StringComparer.Ordinal);
-        foreach (var field in fields)
-        {
-            var id = field.FieldId?.Trim();
-            if (string.IsNullOrEmpty(id))
+    private static JsonObject SettingsOf(StudioFormFieldEditor field, HonuaFormConditionalRule? visibility) =>
+        JsonSerializer.SerializeToNode(
+            new FieldUiPayload
             {
-                continue;
-            }
+                Hidden = field.Hidden ? true : null,
+                Placeholder = NullIfBlank(field.Placeholder),
+                Appearance = NullIfBlank(field.Appearance),
+                ConstraintEnforcement = string.Equals(field.ConstraintEnforcement?.Trim(), "soft", StringComparison.OrdinalIgnoreCase) ? "soft" : null,
+                PhotoNamingPattern = NullIfBlank(field.PhotoNamingPattern),
+                SectionRule = StudioFormSectionRule.IsMarkedAsFollowing(field) ? RuleNodeOf(visibility) : null
+            },
+            CodecOptions)!.AsObject();
 
-            var payload = ExtractUiPayload(field);
-            if (payload is not null)
-            {
-                entries[id] = payload;
-            }
-        }
-
-        return entries;
-    }
-
-    private static FieldUiPayload? ExtractUiPayload(StudioFormFieldEditor field)
-    {
-        var hidden = field.Hidden ? true : (bool?)null;
-        var placeholder = NullIfBlank(field.Placeholder);
-        var appearance = NullIfBlank(field.Appearance);
-        var constraint = string.Equals(field.ConstraintEnforcement?.Trim(), "soft", StringComparison.OrdinalIgnoreCase)
-            ? "soft"
-            : null;
-        var photoNaming = NullIfBlank(field.PhotoNamingPattern);
-        var followsSectionRule = StudioFormSectionRule.IsMarkedAsFollowing(field) ? true : (bool?)null;
-
-        if (hidden is null && placeholder is null && appearance is null && constraint is null && photoNaming is null
-            && followsSectionRule is null)
+    private static JsonObject? RuleNodeOf(HonuaFormConditionalRule? rule) => rule is null
+        ? null
+        : new JsonObject
         {
-            return null;
-        }
-
-        return new FieldUiPayload
-        {
-            Hidden = hidden,
-            Placeholder = placeholder,
-            Appearance = appearance,
-            ConstraintEnforcement = constraint,
-            PhotoNamingPattern = photoNaming,
-            FollowsSectionRule = followsSectionRule
+            ["dependsOnFieldId"] = rule.DependsOnFieldId,
+            ["operator"] = rule.Operator,
+            ["value"] = rule.Value is { } value ? JsonSerializer.SerializeToNode(value) : null
         };
-    }
 
-    private static void ApplyUiPayload(StudioFormFieldEditor field, FieldUiPayload ui)
+    private static void ApplyUiPayload(StudioFormFieldEditor field, FieldUiPayload ui, HonuaFormConditionalRule? visibility)
     {
         field.Hidden = ui.Hidden ?? false;
         field.Placeholder = ui.Placeholder ?? string.Empty;
@@ -176,7 +188,9 @@ internal static class FormBuilderMetadataCodec
             ? "soft"
             : "hard";
         field.PhotoNamingPattern = ui.PhotoNamingPattern ?? string.Empty;
-        field.FollowedSection = ui.FollowsSectionRule == true ? field.Group : string.Empty;
+        field.FollowedSection = ui.SectionRule is not null && JsonNode.DeepEquals(ui.SectionRule, RuleNodeOf(visibility))
+            ? field.Group
+            : string.Empty;
     }
 
     public static string? ResolveSectionLabel(HonuaFormSectionDefinition section) =>
@@ -197,6 +211,7 @@ internal static class FormBuilderMetadataCodec
 
         public string? PhotoNamingPattern { get; init; }
 
-        public bool? FollowsSectionRule { get; init; }
+        // The rule the field took from its section. A field whose rule has changed since then has a rule of its own.
+        public JsonObject? SectionRule { get; init; }
     }
 }

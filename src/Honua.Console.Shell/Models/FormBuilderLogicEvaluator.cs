@@ -104,11 +104,6 @@ public static class FormBuilderLogicEvaluator
             return;
         }
 
-        if (StudioFormFieldTypes.IsUuid(field.Type) && !Guid.TryParse(val, out _))
-        {
-            issues.Add(BuildIssue(field, key, $"{label} must be a GUID."));
-        }
-
         ValidateRangeDomain(field, val, issues);
         ValidateDeclarativeRule(field, val, issues);
     }

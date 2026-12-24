@@ -71,7 +71,7 @@ public static class FormBuilderInspectHelper
         StudioFormFieldEditor field)
     {
         var appearance = FormBuilderDesignerCatalog.ResolveEffectiveAppearance(field);
-        var parsedChoices = FormBuilderDesignerCatalog.ParseChoiceRows(field.Choices);
+        var parsedChoices = FormBuilderDesignerCatalog.AnswersOf(field);
         var listName = parsedChoices.Count > 0
             ? $"{FormBuilderDesignerCatalog.SanitizeSlug(field.FieldId, "choices")}_list"
             : null;

@@ -67,17 +67,17 @@ public static class FormBuilderDesignerCatalog
         new("@uuid", "Unique ID", "a4f9c2e1-7b30-4c9a-9f12-08d2e1b4c9a0")
     ];
 
-    public static IReadOnlyList<FormBuilderDynamicDefaultToken> DynamicDefaultTokensFor(string? fieldType)
-    {
-        if (StudioFormFieldTypes.IsUuid(fieldType))
+    public static IReadOnlyList<FormBuilderDynamicDefaultToken> DynamicDefaultTokensFor(string? fieldType) =>
+        StudioFormFieldTypes.ValueKindOf(fieldType) switch
         {
-            return DynamicDefaultTokens.Where(token => token.Token == "@uuid").ToArray();
-        }
+            StudioFormValueKind.Integer or StudioFormValueKind.Boolean or StudioFormValueKind.Json => [],
+            StudioFormValueKind.Number => DynamicDefaultTokens.Where(token => token.Token == "@gps_accuracy").ToArray(),
+            StudioFormValueKind.Uuid => DynamicDefaultTokens.Where(token => token.Token == "@uuid").ToArray(),
+            _ => DynamicDefaultTokens
+        };
 
-        return StudioFormFieldTypes.ValueKindOf(fieldType) is StudioFormValueKind.Integer or StudioFormValueKind.Boolean
-            ? []
-            : DynamicDefaultTokens;
-    }
+    public static bool IsDefaultToken(string? fieldType, string text) =>
+        DynamicDefaultTokensFor(fieldType).Any(token => string.Equals(token.Token, text.Trim(), StringComparison.OrdinalIgnoreCase));
 
     public static string ResolveDefaultForPreview(string? rawDefault)
     {
@@ -159,7 +159,7 @@ public static class FormBuilderDesignerCatalog
     public static string ResolveEffectiveAppearance(StudioFormFieldEditor field)
     {
         var chosen = (field.Appearance ?? string.Empty).Trim().ToLowerInvariant();
-        if (chosen.Length > 0 && (!HasTypedValue(field) || AppearanceOptionsFor(field).Any(option => option.Value == chosen)))
+        if (chosen.Length > 0 && (!StudioFormFieldTypes.HasChoiceControlWhenCoded(field.Type) || AppearanceOptionsFor(field).Any(option => option.Value == chosen)))
         {
             return chosen;
         }
@@ -173,10 +173,10 @@ public static class FormBuilderDesignerCatalog
         return type switch
         {
             "geometry" => "gps",
-            "date" => "date",
-            "datetime" => "datetime",
             "choice" => InferChoiceAppearance(field),
             _ when IsCoded(field) => InferChoiceAppearance(field),
+            "date" => "date",
+            "datetime" => "datetime",
             _ when StudioFormFieldTypes.IsNumeric(type) => "number",
             _ when StudioFormFieldTypes.IsBoolean(type) => "toggle",
             "uuid" => "uuid",
@@ -188,7 +188,7 @@ public static class FormBuilderDesignerCatalog
     public static IReadOnlyList<(string Value, string Label)> AppearanceOptionsFor(StudioFormFieldEditor field)
     {
         var type = (field.Type ?? "text").Trim().ToLowerInvariant();
-        if (HasTypedValue(field) && IsCoded(field))
+        if (StudioFormFieldTypes.HasChoiceControlWhenCoded(field.Type) && IsCoded(field))
         {
             return [("dropdown", "Dropdown menu"), ("radio", "Radio buttons"), ("toggle", "Yes / No switch")];
         }
@@ -293,6 +293,11 @@ public static class FormBuilderDesignerCatalog
             || codes.SetEquals(["0", "1"]);
     }
 
+    // A yes/no list whose labels say nothing more than its codes, so a boolean field can replace it.
+    public static bool IsPlainYesNo(IReadOnlyList<FormBuilderChoiceRow> choices) =>
+        LooksBoolean(choices)
+        && choices.All(choice => choice.Label.Trim().ToLowerInvariant() is "yes" or "no" or "true" or "false" or "y" or "n" or "0" or "1");
+
     public static string SanitizeSlug(string? raw, string fallback)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -336,9 +341,6 @@ public static class FormBuilderDesignerCatalog
 
     private static bool IsCoded(StudioFormFieldEditor field) =>
         string.Equals(field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase);
-
-    private static bool HasTypedValue(StudioFormFieldEditor field) =>
-        StudioFormFieldTypes.IsNumeric(field.Type) || StudioFormFieldTypes.IsBoolean(field.Type);
 
     private static bool IsSignatureName(StudioFormFieldEditor field) =>
         field.FieldId.Contains("sign", StringComparison.OrdinalIgnoreCase)

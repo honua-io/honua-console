@@ -52,6 +52,9 @@ public sealed class StudioFormBuilderFieldTypeTests
         {
             Assert.Equal("coded", field.DomainKind);
             Assert.Equal("radio", FormBuilderDesignerCatalog.ResolveEffectiveAppearance(field));
+            field.Appearance = string.Empty;
+            Assert.Equal("radio", FormBuilderDesignerCatalog.ResolveEffectiveAppearance(field));
+            Assert.Contains("radio", FormBuilderDesignerCatalog.AppearanceOptionsFor(field).Select(option => option.Value));
         }
     }
 
@@ -131,6 +134,8 @@ public sealed class StudioFormBuilderFieldTypeTests
     [InlineData("text", "12", "\"12\"")]
     [InlineData("datetime", "2026-12-01T10:00:00Z", "\"2026-12-01T10:00:00Z\"")]
     [InlineData("uuid", "@uuid", "\"@uuid\"")]
+    [InlineData("json", """{"a":1}""", """{"a":1}""")]
+    [InlineData("json", "plain words", "\"plain words\"")]
     public void ANewDefaultValue_IsSavedInTheJsonTypeOfTheField(string type, string value, string expected)
     {
         var editor = EditorWith(new StudioFormFieldEditor { Type = type });
@@ -168,10 +173,50 @@ public sealed class StudioFormBuilderFieldTypeTests
         Assert.Equal(["1", "2"], saved.Domain!.Choices.Select(choice => choice.Code.GetRawText()));
     }
 
+    [Fact]
+    public void AYesNoList_IsReplacedByABooleanAndComesBackWithTheType() =>
+        AssertDomainComesBack(new() { Type = "integer", DomainKind = "coded", Choices = "0=No\n1=Yes" }, "boolean", "none");
+
+    [Fact]
+    public void ARange_ComesBackWithTheType() =>
+        AssertDomainComesBack(new() { Type = "number", DomainKind = "range", RangeMin = "1", RangeMax = "5" }, "choice", "coded");
+
+    [Fact]
+    public void AYesNoListWithLabelsOfItsOwn_StaysOnABooleanField() =>
+        AssertDomainComesBack(new() { Type = "text", DomainKind = "coded", Choices = "yes=Compliant\nno=Defect" }, "boolean", "coded");
+
+    [Theory]
+    [InlineData("integer", "1=Low", "2")]
+    [InlineData("boolean", "true=Compliant", "false")]
+    [InlineData("choice", "low=Low", "option_2")]
+    public void ANewChoice_GetsACodeOfTheFieldType(string type, string choices, string code)
+    {
+        var editor = EditorWith(new StudioFormFieldEditor { Type = type, DomainKind = "coded", Choices = choices });
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = OpenField(ctx);
+
+        page.Find("[data-inspector-tab='choices']").Click();
+        page.Find("[data-sfb-add-choice]").Click();
+
+        Assert.Equal($"{choices}\n{code}=Option 2", editor.Fields[1].Choices);
+    }
+
+    [Fact]
+    public void AYesNoField_IsAChoiceInTheXlsFormPreview()
+    {
+        var (survey, choices) = FormBuilderInspectHelper.BuildXlsFormPreview(EditorWith(new StudioFormFieldEditor { Type = "boolean" }));
+
+        Assert.Equal("select_one reading_list", survey[1].Type);
+        Assert.Equal(["true", "false"], choices.Select(choice => choice.Name));
+    }
+
     [Theory]
     [InlineData("integer", "", "ten")]
     [InlineData("integer", "", "1.5")]
     [InlineData("boolean", "", "maybe")]
+    [InlineData("integer", "", "@now")]
+    [InlineData("uuid", "", "not-a-guid")]
+    [InlineData("json", "", "{\"a\":")]
     [InlineData("integer", "low=Low", "")]
     public void AValueTheFieldTypeCannotHold_BlocksPublishingButNotSaving(string type, string choices, string defaultValue)
     {
@@ -261,12 +306,12 @@ public sealed class StudioFormBuilderFieldTypeTests
     }
 
     [Theory]
-    [InlineData("integer", "1.5", false)]
-    [InlineData("integer", "12", true)]
-    [InlineData("number", "1.5", true)]
-    [InlineData("uuid", "not-a-guid", false)]
-    [InlineData("uuid", "8d3f7f5e-0000-4000-8000-000000000001", true)]
-    public void ThePreview_ChecksTheAnswerAgainstTheFieldType(string type, string answer, bool isAccepted)
+    [InlineData("integer", "1.5", "Reading must be a whole number")]
+    [InlineData("integer", "12", "Validation passed")]
+    [InlineData("number", "1.5", "Validation passed")]
+    [InlineData("uuid", "not-a-guid", "Reading must be a GUID")]
+    [InlineData("uuid", "8d3f7f5e-0000-4000-8000-000000000001", "Validation passed")]
+    public void ThePreview_ChecksTheAnswerAgainstTheFieldType(string type, string answer, string result)
     {
         using var ctx = FormBuilderTestHarness.CreateContext(EditorWith(new StudioFormFieldEditor { Type = type }));
         var page = FormBuilderTestHarness.OpenForm(ctx);
@@ -276,7 +321,20 @@ public sealed class StudioFormBuilderFieldTypeTests
         page.Find("#pv-reading").Input(answer);
         page.Find("[data-preview-submit]").Click();
 
-        Assert.Equal(isAccepted, page.Find("[data-preview-submit-result]").TextContent.Contains("Validation passed", StringComparison.Ordinal));
+        Assert.Contains(result, page.Find("[data-preview-submit-result]").TextContent, StringComparison.Ordinal);
+    }
+
+    private static void AssertDomainComesBack(StudioFormFieldEditor field, string otherType, string domainKindOfOtherType)
+    {
+        var (type, domainKind, choices) = (field.Type, field.DomainKind, field.Choices);
+        using var ctx = FormBuilderTestHarness.CreateContext(EditorWith(field));
+        var page = OpenField(ctx);
+
+        page.Find("[data-sfb-prop='type']").Change(otherType);
+        Assert.Equal(domainKindOfOtherType, field.DomainKind);
+        page.Find("[data-sfb-prop='type']").Change(type);
+
+        Assert.Equal((type, domainKind, choices), (field.Type, field.DomainKind, field.Choices));
     }
 
     private static StudioFormFieldEditor? Added(ConsoleLayerField column) =>

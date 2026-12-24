@@ -62,7 +62,7 @@
         <FormBuilderLogicEditor Heading="Section visibility rule"
                                 TargetNoun="section"
                                 NoRuleLabel="No section rule"
-                                AllFields="Editor.Fields.Except(members.Where(field => !IsTriggerOf(sectionRule, field))).ToArray()"
+                                AllFields="Editor.Fields.Except(members.Where(field => !StudioFormSectionRule.IsTriggerOf(sectionRule, field))).ToArray()"
                                 DependsOn="@(sectionRule?.DependsOn ?? string.Empty)"
                                 Operator="@(sectionRule?.Operator ?? "equals")"
                                 Value="@(sectionRule?.Value ?? string.Empty)"
@@ -140,9 +140,6 @@
     [Parameter]
     public EventCallback<string> OnDeleteSection { get; set; }
 
-    private static bool IsTriggerOf(FormBuilderVisibilitySpec? rule, StudioFormFieldEditor field) =>
-        string.Equals(field.FieldId?.Trim(), rule?.DependsOn?.Trim(), StringComparison.OrdinalIgnoreCase);
-
     private static string NamesOf(IEnumerable<StudioFormFieldEditor> fields) =>
-        string.Join(", ", fields.Select(field => string.IsNullOrWhiteSpace(field.Label) ? field.FieldId : field.Label));
+        string.Join(", ", fields.Select(field => field.DisplayName));
 }

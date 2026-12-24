@@ -11,7 +11,9 @@ public static class StudioFormFieldTypes
 
     public static bool IsNumeric(string? type) => ValueKindOf(type) is StudioFormValueKind.Integer or StudioFormValueKind.Number;
 
-    public static bool IsUuid(string? type) => Normalize(type) is "uuid" or "guid";
+    // Types that take a choice control when the field has coded values, although the type itself is not a choice.
+    public static bool HasChoiceControlWhenCoded(string? type) =>
+        ValueKindOf(type) is not (StudioFormValueKind.Unspecified or StudioFormValueKind.Text) || Normalize(type) is "date" or "datetime";
 
     // The JSON form in which honua-server accepts a value of this field type.
     internal static StudioFormValueKind ValueKindOf(string? type) => Normalize(type) switch
@@ -19,7 +21,9 @@ public static class StudioFormFieldTypes
         "integer" or "int" => StudioFormValueKind.Integer,
         "number" or "decimal" or "double" => StudioFormValueKind.Number,
         "boolean" or "bool" => StudioFormValueKind.Boolean,
-        "text" or "string" or "email" or "barcode" or "choice" or "date" or "datetime" or "uuid" or "guid" => StudioFormValueKind.Text,
+        "text" or "string" or "email" or "barcode" or "choice" or "date" or "datetime" => StudioFormValueKind.Text,
+        "uuid" or "guid" => StudioFormValueKind.Uuid,
+        "json" => StudioFormValueKind.Json,
         _ => StudioFormValueKind.Unspecified
     };
 
@@ -32,5 +36,7 @@ internal enum StudioFormValueKind
     Text,
     Integer,
     Number,
-    Boolean
+    Boolean,
+    Uuid,
+    Json
 }

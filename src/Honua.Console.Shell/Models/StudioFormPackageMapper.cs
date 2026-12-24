@@ -62,6 +62,7 @@ public static class StudioFormPackageMapper
         var baseDocument = state.OriginalDocument ?? new HonuaFormPackageDocument();
 
         var sections = new StudioFormSectionLayout(state);
+        var fields = state.Fields.Select(field => ToFieldDefinition(field, state.Fields, sections)).ToArray();
 
         return baseDocument with
         {
@@ -74,7 +75,7 @@ public static class StudioFormPackageMapper
                 LayerId = state.LayerId
             },
             Sections = sections.BuildSections(),
-            Fields = state.Fields.Select(field => ToFieldDefinition(field, state.Fields, sections)).ToArray(),
+            Fields = fields,
             SubmitPolicy = baseDocument.SubmitPolicy with
             {
                 AllowedOperations = BuildOperations(state),
@@ -125,7 +126,7 @@ public static class StudioFormPackageMapper
                     SourceVersion = "1"
                 }
                 : baseDocument.Provenance,
-            Metadata = FormBuilderMetadataCodec.MergeFieldUiMetadata(baseDocument.Metadata, state.Fields, state.LoadedFieldUi)
+            Metadata = FormBuilderMetadataCodec.MergeFieldUiMetadata(baseDocument, state.Fields, fields)
         };
     }
 
@@ -185,7 +186,6 @@ public static class StudioFormPackageMapper
             state.Fields.Add(ToFieldEditor(new StudioFormLoadedField(field, AttachmentPolicyFor(field, document), privateListEntry), document.Sections));
         }
         FormBuilderMetadataCodec.HydrateFieldUiMetadata(document.Metadata, state.Fields);
-        state.LoadedFieldUi = FormBuilderMetadataCodec.SerializeFieldUi(state.Fields);
 
         // Keep the loaded server document so a later ToDocument merges modeled edits onto it instead of
         // dropping server-owned fields the authoring UI never models. Set before the signature is computed
@@ -656,7 +656,7 @@ public static class StudioFormPackageMapper
     }
 
     private static JsonElement ParseTypedValue(string? fieldType, string raw, JsonElement? original) =>
-        StudioFormFieldTypes.ValueKindOf(fieldType) is StudioFormValueKind.Integer or StudioFormValueKind.Number or StudioFormValueKind.Boolean
+        StudioFormFieldTypes.ValueKindOf(fieldType) is StudioFormValueKind.Integer or StudioFormValueKind.Number or StudioFormValueKind.Boolean or StudioFormValueKind.Json
             && StudioFormFieldValue.Parse(fieldType, raw) is { } typed
             ? typed
             : ParseValueElement(raw, original);

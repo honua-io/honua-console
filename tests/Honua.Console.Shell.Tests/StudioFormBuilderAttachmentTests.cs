@@ -54,11 +54,10 @@ public sealed class StudioFormBuilderAttachmentTests
     }
 
     [Theory]
-    [InlineData("attachment", false, true, "Attachments enabled")]
-    [InlineData("attachment", true, false, "Allow attachments")]
-    [InlineData("media", false, true, "Attachments enabled")]
-    public void AnAttachmentFieldInAFormThatRefusesAttachments_BlocksPublishingButNotSaving(
-        string type, bool enabled, bool allowed, string setting)
+    [InlineData("attachment", "Attachments enabled")]
+    [InlineData("attachment", "Allow attachments")]
+    [InlineData("media", "Attachments enabled")]
+    public void AnAttachmentFieldInAFormThatRefusesAttachments_BlocksPublishingButNotSaving(string type, string settingTurnedOff)
     {
         var editor = FormBuilderTestHarness.ReadyEditor();
         var photo = Photo();
@@ -68,10 +67,10 @@ public sealed class StudioFormBuilderAttachmentTests
         editor.AllowAttachments = true;
         Assert.DoesNotContain(StudioFormPublishEvaluator.Evaluate(editor).UnmetRequirements, message => message.Contains("attachments", StringComparison.Ordinal));
 
-        editor.AttachmentsEnabled = enabled;
-        editor.AllowAttachments = allowed;
+        editor.AttachmentsEnabled = settingTurnedOff != "Attachments enabled";
+        editor.AllowAttachments = settingTurnedOff != "Allow attachments";
 
-        Assert.Contains(StudioFormPublishEvaluator.Evaluate(editor).UnmetRequirements, message => message.Contains($"Turn on '{setting}'", StringComparison.Ordinal));
+        Assert.Contains(StudioFormPublishEvaluator.Evaluate(editor).UnmetRequirements, message => message.Contains($"Turn on '{settingTurnedOff}'", StringComparison.Ordinal));
         using var ctx = FormBuilderTestHarness.CreateContext(editor);
         var page = FormBuilderTestHarness.OpenForm(ctx);
         Assert.False(FormBuilderTestHarness.FindButton(page, "Save draft").HasAttribute("disabled"));

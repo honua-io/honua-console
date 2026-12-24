@@ -14,6 +14,8 @@ internal static class StudioFormFieldValue
             : null,
         StudioFormValueKind.Number => JsonNumberText.Parse(text),
         StudioFormValueKind.Boolean => bool.TryParse(text, out var boolean) ? JsonSerializer.SerializeToElement(boolean) : null,
+        StudioFormValueKind.Uuid => Guid.TryParse(text, out _) ? JsonSerializer.SerializeToElement(text) : null,
+        StudioFormValueKind.Json => ParseJson(text),
         _ => JsonSerializer.SerializeToElement(text)
     };
 
@@ -22,13 +24,29 @@ internal static class StudioFormFieldValue
 
     public static bool IsValid(string? fieldType, string text) => Parse(fieldType, text) is not null;
 
-    public static bool IsDynamicToken(string text) => text.TrimStart().StartsWith('@');
-
     public static string DescribeKind(string? fieldType) => StudioFormFieldTypes.ValueKindOf(fieldType) switch
     {
         StudioFormValueKind.Integer => "a whole number",
         StudioFormValueKind.Number => "a number",
         StudioFormValueKind.Boolean => "true or false",
+        StudioFormValueKind.Uuid => "a GUID",
+        StudioFormValueKind.Json => "valid JSON",
         _ => "text"
     };
+
+    // Plain words are a JSON string without its quotes; only a broken object or list is an error.
+    private static JsonElement? ParseJson(string text)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return text.TrimStart().StartsWith('{') || text.TrimStart().StartsWith('[')
+                ? null
+                : JsonSerializer.SerializeToElement(text);
+        }
+    }
 }

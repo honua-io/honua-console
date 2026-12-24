@@ -19,7 +19,11 @@ public static class StudioFormSectionRule
     public static void Change(IReadOnlyList<StudioFormFieldEditor> fields, string sectionName, FormBuilderVisibilitySpec rule)
     {
         var members = MembersOf(fields, sectionName);
-        var followers = members.Where(field => !HasOwnRule(field, fields) && !IsTrigger(field, rule)).ToArray();
+        var isNewRule = Of(fields, sectionName) is null;
+        var followers = members
+            .Where(field => isNewRule ? !HasRule(field) : IsFollowedBy(field, fields))
+            .Where(field => !IsTriggerOf(rule, field))
+            .ToArray();
         foreach (var field in members)
         {
             field.FollowedSection = string.Empty;
@@ -45,11 +49,14 @@ public static class StudioFormSectionRule
     public static void Join(IReadOnlyList<StudioFormFieldEditor> fields, StudioFormFieldEditor field)
     {
         field.FollowedSection = string.Empty;
-        if (!HasRule(field) && Of(fields, field.Group) is { } rule && !IsTrigger(field, rule))
+        if (!HasRule(field) && Of(fields, field.Group) is { } rule && !IsTriggerOf(rule, field))
         {
             Follow(field, field.Group, rule);
         }
     }
+
+    public static bool IsTriggerOf(FormBuilderVisibilitySpec? rule, StudioFormFieldEditor field) =>
+        StudioFormPackageMapper.IsSameId(field.FieldId?.Trim(), rule?.DependsOn?.Trim());
 
     internal static bool IsMarkedAsFollowing(StudioFormFieldEditor field) =>
         HasRule(field) && NameOf(field.FollowedSection) is { } followed && followed == NameOf(field.Group);
@@ -63,9 +70,6 @@ public static class StudioFormSectionRule
     }
 
     private static bool HasRule(StudioFormFieldEditor field) => !string.IsNullOrWhiteSpace(field.VisibilityDependsOn);
-
-    private static bool IsTrigger(StudioFormFieldEditor field, FormBuilderVisibilitySpec rule) =>
-        StudioFormPackageMapper.IsSameId(field.FieldId?.Trim(), rule.DependsOn?.Trim());
 
     private static FormBuilderVisibilitySpec RuleOf(StudioFormFieldEditor field) =>
         new(field.VisibilityDependsOn, field.VisibilityOperator, field.VisibilityValue);

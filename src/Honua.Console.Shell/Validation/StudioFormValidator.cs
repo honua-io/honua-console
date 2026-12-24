@@ -93,7 +93,7 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
             errors.Add(Warning(
                 StudioFormFieldKeys.AcceptsAttachments,
                 "form.attachments.disabled",
-                $"'{NameOf(attachmentField)}' takes attachments, but the form refuses every submission that has one. Turn on '{setting}' or remove the field."));
+                $"'{attachmentField.DisplayName}' takes attachments, but the form refuses every submission that has one. Turn on '{setting}' or remove the field."));
         }
     }
 
@@ -187,13 +187,13 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
     private static void EvaluateFieldValues(StudioFormFieldEditor field, int index, List<ConsoleFieldError> errors)
     {
         if (!string.IsNullOrWhiteSpace(field.DefaultValue)
-            && !StudioFormFieldValue.IsDynamicToken(field.DefaultValue)
-            && !StudioFormFieldValue.IsValid(field.Type, field.DefaultValue))
+            && !StudioFormFieldValue.IsValid(field.Type, field.DefaultValue)
+            && !FormBuilderDesignerCatalog.IsDefaultToken(field.Type, field.DefaultValue))
         {
             errors.Add(Warning(
                 StudioFormFieldKeys.FieldDefaultValue(index),
                 "form.field.defaultValue.type",
-                $"The default value of '{NameOf(field)}' must be {StudioFormFieldValue.DescribeKind(field.Type)}."));
+                $"The default value of '{field.DisplayName}' must be {StudioFormFieldValue.DescribeKind(field.Type)}."));
         }
 
         if (string.Equals(field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase)
@@ -202,12 +202,9 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
             errors.Add(Warning(
                 StudioFormFieldKeys.FieldChoices(index),
                 "form.field.choices.type",
-                $"The choice code '{choice.Code}' of '{NameOf(field)}' must be {StudioFormFieldValue.DescribeKind(field.Type)}."));
+                $"The choice code '{choice.Code}' of '{field.DisplayName}' must be {StudioFormFieldValue.DescribeKind(field.Type)}."));
         }
     }
-
-    private static string NameOf(StudioFormFieldEditor field) =>
-        string.IsNullOrWhiteSpace(field.Label) ? field.FieldId : field.Label;
 
     private static void EvaluateFieldAttachment(StudioFormFieldEditor field, int index, List<ConsoleFieldError> errors)
     {

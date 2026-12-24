@@ -353,19 +353,30 @@
     {
         Field.Type = string.IsNullOrWhiteSpace(newType) ? "text" : newType;
         Field.Appearance = string.Empty;
-        if (string.Equals(Field.Type, "choice", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(Field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase))
+        AdaptDomainKindToType();
+        Editor.AcceptAttachmentsOf(Field);
+        return OnEdited.InvokeAsync();
+    }
+
+    private void AdaptDomainKindToType()
+    {
+        if (Field.ReplacedDomainKind is { } replaced && Field.DomainKind == replaced.Current)
+        {
+            Field.DomainKind = replaced.Previous;
+        }
+
+        var previous = Field.DomainKind;
+        if (string.Equals(Field.Type, "choice", StringComparison.OrdinalIgnoreCase))
         {
             Field.DomainKind = "coded";
         }
         else if (StudioFormFieldTypes.IsBoolean(Field.Type)
-            && FormBuilderDesignerCatalog.LooksBoolean(FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices)))
+            && FormBuilderDesignerCatalog.IsPlainYesNo(FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices)))
         {
             Field.DomainKind = "none";
         }
 
-        Editor.AcceptAttachmentsOf(Field);
-        return OnEdited.InvokeAsync();
+        Field.ReplacedDomainKind = Field.DomainKind == previous ? null : (previous, Field.DomainKind);
     }
 
     private Task MoveToSection(string? sectionName)

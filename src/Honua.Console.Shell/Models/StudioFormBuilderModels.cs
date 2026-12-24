@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Validation;
 
@@ -82,9 +83,6 @@ public sealed class StudioFormEditorState
     // Baseline for fields the builder does not model; save merges edits onto it instead of dropping them.
     public HonuaFormPackageDocument? OriginalDocument { get; set; }
 
-    // The field settings kept in the form metadata, as loaded; unless they change, the metadata is saved as it came.
-    internal string? LoadedFieldUi { get; set; }
-
     public string SavedSignature { get; set; } = string.Empty;
 
     public bool IsExistingPackage => !string.IsNullOrWhiteSpace(FormId);
@@ -119,7 +117,12 @@ public sealed class StudioFormFieldEditor
     // Null for a field that was added in the builder.
     public StudioFormLoadedField? Loaded { get; init; }
 
+    // Null for a field without settings in the form metadata.
+    internal StudioFormLoadedFieldUi? LoadedUi { get; set; }
+
     public string Label { get; set; } = string.Empty;
+
+    public string DisplayName => string.IsNullOrWhiteSpace(Label) ? FieldId : Label;
 
     public string Group { get; set; } = string.Empty;
 
@@ -175,6 +178,9 @@ public sealed class StudioFormFieldEditor
 
     public string VisibilityValue { get; set; } = string.Empty;
 
+    // The domain kind that a type change replaced, so changing the type back restores it.
+    internal (string Previous, string Current)? ReplacedDomainKind { get; set; }
+
     // The section whose rule this field has; empty for a field with a rule of its own or none.
     public string FollowedSection { get; set; } = string.Empty;
 
@@ -185,6 +191,9 @@ public sealed class StudioFormFieldEditor
 }
 
 // What the server sent for one field, so that a setting nobody edited is saved as it came.
+// Entry is what the metadata holds for the field; Settings is the part of it that the builder shows.
+internal sealed record StudioFormLoadedFieldUi(JsonObject Entry, JsonObject Settings);
+
 public sealed record StudioFormLoadedField(
     HonuaFormFieldDefinition Definition,
     HonuaFormFieldAttachmentPolicy? AttachmentPolicy,

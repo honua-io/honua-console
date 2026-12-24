@@ -100,6 +100,44 @@ public sealed class StudioFormBuilderSectionRuleTests
     }
 
     [Fact]
+    public void AFieldWhoseSavedRuleChangedElsewhere_HasARuleOfItsOwn()
+    {
+        var editor = Inspection();
+        using (var ctx = FormBuilderTestHarness.CreateContext(editor))
+        {
+            SetSectionRule(FormBuilderTestHarness.OpenForm(ctx), "Inspection");
+        }
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        var changed = saved.Fields.Select(field => field.FieldId == "condition"
+            ? field with { Visibility = field.Visibility! with { Operator = "notEquals" } }
+            : field);
+
+        var reopened = Load(saved with { Fields = changed.ToArray() });
+
+        Assert.Null(StudioFormSectionRule.Of(reopened.Fields, "Inspection"));
+    }
+
+    [Fact]
+    public void AFieldWhoseRuleWasCleared_StaysVisibleWhenTheSectionRuleIsEdited()
+    {
+        var editor = Inspection();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+        page.Find("[data-sfb-section='Inspection'] .sfb-section-add-btn").Click();
+        var cleared = editor.Fields[^1].FieldId;
+        SetSectionRule(page, "Inspection");
+        page.Find($"[data-canvas-field-id='{cleared}']").Click();
+        page.Find("[data-inspector-tab='logic']").Click();
+        page.Find("[data-sfb-logic-field]").Change(string.Empty);
+
+        SelectSection(page, "Inspection");
+        page.Find("[data-sfb-logic-value]").Change("B-2");
+
+        Assert.Equal(["asset_id equals B-2", null], SavedRules(editor, "condition", cleared));
+    }
+
+    [Fact]
     public void ARenamedSection_KeepsItsRule()
     {
         var editor = Inspection();
@@ -181,12 +219,14 @@ public sealed class StudioFormBuilderSectionRuleTests
             .ToArray();
     }
 
-    private static StudioFormEditorState Reload(StudioFormEditorState editor) =>
+    private static StudioFormEditorState Reload(StudioFormEditorState editor) => Load(StudioFormPackageMapper.ToDocument(editor));
+
+    private static StudioFormEditorState Load(HonuaFormPackageDocument document) =>
         StudioFormPackageMapper.ToEditorState(new HonuaFormPackageVersion
         {
             FormId = "form-1",
             Version = 1,
             Status = HonuaFormPackageStatus.Draft,
-            Package = StudioFormPackageMapper.ToDocument(editor)
+            Package = document
         });
 }
