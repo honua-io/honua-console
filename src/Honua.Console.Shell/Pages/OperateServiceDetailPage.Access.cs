@@ -10,6 +10,12 @@ public partial class OperateServiceDetailPage
     private bool _reviewCurrentAccess;
     private ConsoleConfirmDialog? _accessConfirm;
 
+    private bool HasAccessEdits =>
+        _allowAnonymous != _settings.AllowAnonymous
+        || _allowAnonymousWrite != _settings.AllowAnonymousWrite
+        || !SelectedReadRoles.SetEquals(_settings.AllowedRoles)
+        || !SelectedWriteRoles.SetEquals(_settings.AllowedWriteRoles);
+
     private Task RequestSaveAccessAsync()
     {
         if (_savingProtocols || _savingAccess)
@@ -112,26 +118,21 @@ public partial class OperateServiceDetailPage
     {
         var request = ++_settingsGeneration;
         var current = await ServiceConfig.GetSettingsAsync(serviceName);
-        if (generation != _serviceGeneration || request != _settingsGeneration || !current.Bound)
+        if (generation != _serviceGeneration || request != _settingsGeneration)
         {
             return;
         }
 
-        CarryEdits(_selectedProtocols, _settings.EnabledProtocols, current.EnabledProtocols);
-        CarryEdits(SelectedReadRoles, _settings.AllowedRoles, current.AllowedRoles);
-        CarryEdits(SelectedWriteRoles, _settings.AllowedWriteRoles, current.AllowedWriteRoles);
+        if (!current.Bound)
+        {
+            _configResult = _configResult! with
+            {
+                Detail = $"{_configResult.Detail} The current values could not be read. Your changes are still in the form; save again to retry."
+            };
+            return;
+        }
+
         ApplySettings(current, expected: _settings);
         _reviewCurrentAccess = true;
-    }
-
-    // Repeats on the current values what the operator added to and removed from the ones first read.
-    private static void CarryEdits(HashSet<string> selection, IReadOnlyList<string> read, IReadOnlyList<string> current)
-    {
-        var added = selection.Except(read, selection.Comparer).ToArray();
-        var removed = read.Except(selection, selection.Comparer).ToArray();
-        selection.Clear();
-        selection.UnionWith(current);
-        selection.UnionWith(added);
-        selection.ExceptWith(removed);
     }
 }

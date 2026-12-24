@@ -178,12 +178,7 @@ public partial class OperateServiceDetailPage
 
     private void ApplySettings(ServiceSettingsView settings, ServiceSettingsView? expected)
     {
-        if (expected is null || _selectedProtocols.SetEquals(expected.EnabledProtocols))
-        {
-            _selectedProtocols.Clear();
-            _selectedProtocols.UnionWith(settings.EnabledProtocols);
-        }
-
+        Select(_selectedProtocols, expected?.EnabledProtocols, settings.EnabledProtocols);
         if (expected is null || _allowAnonymous == expected.AllowAnonymous)
         {
             _allowAnonymous = settings.AllowAnonymous;
@@ -192,21 +187,25 @@ public partial class OperateServiceDetailPage
         {
             _allowAnonymousWrite = settings.AllowAnonymousWrite;
         }
-        if (expected is null || SelectedReadRoles.SetEquals(expected.AllowedRoles))
-        {
-            SelectedReadRoles.Clear();
-            SelectedReadRoles.UnionWith(settings.AllowedRoles);
-        }
-        if (expected is null || SelectedWriteRoles.SetEquals(expected.AllowedWriteRoles))
-        {
-            SelectedWriteRoles.Clear();
-            SelectedWriteRoles.UnionWith(settings.AllowedWriteRoles);
-        }
+        Select(SelectedReadRoles, expected?.AllowedRoles, settings.AllowedRoles);
+        Select(SelectedWriteRoles, expected?.AllowedWriteRoles, settings.AllowedWriteRoles);
 
         _settings = settings;
         _availableProtocols = settings.AvailableProtocols.Count > 0
             ? settings.AvailableProtocols
             : FallbackProtocols;
+        _reviewCurrentAccess = expected is not null && HasAccessEdits && !settings.HasSameAccess(expected);
+    }
+
+    // Selects the current values and repeats on them what the operator added to and removed from the expected ones.
+    private static void Select(HashSet<string> selection, IReadOnlyList<string>? expected, IReadOnlyList<string> current)
+    {
+        var added = expected is null ? [] : selection.Except(expected, selection.Comparer).ToArray();
+        var removed = expected is null ? [] : expected.Except(selection, selection.Comparer).ToArray();
+        selection.Clear();
+        selection.UnionWith(current);
+        selection.UnionWith(added);
+        selection.ExceptWith(removed);
     }
 
     private static string RuntimeSettingScope(OperateRuntimeSetting setting) =>

@@ -136,9 +136,15 @@ public sealed record ServiceSettingsView
         ArgumentNullException.ThrowIfNull(other);
         return Bound == other.Bound
             && HasAccessPolicy == other.HasAccessPolicy
-            && AllowAnonymous == other.AllowAnonymous
-            && AllowAnonymousWrite == other.AllowAnonymousWrite
             && EnabledProtocols.ToHashSet(StringComparer.Ordinal).SetEquals(other.EnabledProtocols)
+            && HasSameAccess(other);
+    }
+
+    public bool HasSameAccess(ServiceSettingsView other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return AllowAnonymous == other.AllowAnonymous
+            && AllowAnonymousWrite == other.AllowAnonymousWrite
             && AllowedRoles.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.AllowedRoles)
             && AllowedWriteRoles.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.AllowedWriteRoles);
     }

@@ -76,6 +76,23 @@ public sealed class ServiceAccessPolicySaveTests
     }
 
     [Fact]
+    public void SavingProtocolsKeepsRoleEditsOnTopOfNewerRolesAndAsksForReview()
+    {
+        using var server = new SettingsServer(StoredPolicy);
+        using var context = CreateContext(server);
+        var page = Render(context);
+        AddWriteRole(page, "gis-analyst");
+        server.Replace(StoredPolicy with { AllowedWriteRoles = ["publisher"] });
+
+        page.Find("[data-save-protocols]").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("publisher", page.Find("[data-current-write-roles]").TextContent));
+        Assert.Equal(["gis-analyst", "publisher"], WriteRoles(page));
+        page.Find("[data-save-access]").Click();
+        page.WaitForAssertion(() => Assert.Equal(["gis-analyst", "publisher"], server.Policy.AllowedWriteRoles));
+    }
+
+    [Fact]
     public void AnonymousWriteClosedMeanwhileIsNotReopenedByAnotherEdit()
     {
         using var server = new SettingsServer(StoredPolicy with { AllowAnonymousWrite = true });
@@ -120,10 +137,11 @@ public sealed class ServiceAccessPolicySaveTests
         AddWriteRole(page, "gis-analyst");
         server.Replace(StoredPolicy with { AllowAnonymous = false });
         server.RefusesReads = true;
+        page.Find("#service-access-tab").Click();
 
         page.Find("[data-save-access]").Click();
 
-        page.WaitForAssertion(() => Assert.False(page.Find("[data-save-access]").HasAttribute("disabled")));
+        page.WaitForAssertion(() => Assert.Contains("could not be read", page.Find("[data-config-result]").TextContent, StringComparison.Ordinal));
         Assert.Contains("gis-analyst", WriteRoles(page));
         Assert.False(server.Policy.AllowAnonymous);
         Assert.DoesNotContain("gis-analyst", server.Policy.AllowedWriteRoles);
@@ -230,6 +248,12 @@ public sealed class ServiceAccessPolicySaveTests
             if (request.Method == HttpMethod.Get)
             {
                 return RefusesReads ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Settings();
+            }
+
+            if (request.RequestUri!.AbsolutePath.EndsWith("/protocols", StringComparison.Ordinal))
+            {
+                _version++;
+                return Settings();
             }
 
             Saves.Add(await request.Content!.ReadAsStringAsync(cancellationToken));

@@ -132,7 +132,7 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
             ? Failure(result.Issue) with
             {
                 ChangedSinceRead = true,
-                Detail = "The settings on honua-server changed after this page read them, so nothing was saved."
+                Detail = "honua-server has a newer version of its settings than this page read, so nothing was saved."
             }
             : Failure(result.Issue);
     }
