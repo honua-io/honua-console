@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -23,12 +24,13 @@ internal sealed class SharedStyleServer : HttpMessageHandler
     private const string ConnectionId = "5b1f7c0e-3f0a-4c53-9a55-0d9f3f3f7a10";
     private const string LayerSettingsPath = "/api/v1/admin/metadata/layers/3/";
 
-    public required JsonObject Stored { get; init; }
-    public string Renderer { get; init; } = SimpleRenderer("esriSFS");
+    public required JsonObject Stored { get; set; }
+    public string Renderer { get; set; } = SimpleRenderer("esriSFS");
     public string EntityTag { get; set; } = "\"style-v7\"";
     public bool MapLibreReadable { get; set; } = true;
     public JsonNode? LayerDrawing { get; set; }
     public bool LayerDrawingReadable { get; init; } = true;
+    public bool StoresRenderers { get; set; }
     public List<string> Writes { get; } = [];
     public List<string> LayerDrawingReads { get; } = [];
 
@@ -40,6 +42,7 @@ internal sealed class SharedStyleServer : HttpMessageHandler
         if (request.Method == HttpMethod.Put)
         {
             Writes.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            if (StoresRenderers) Store(JsonNode.Parse(Writes[^1])!.AsObject());
             return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
 
@@ -64,6 +67,56 @@ internal sealed class SharedStyleServer : HttpMessageHandler
             }
         }
     }.ToJsonString();
+
+    public static SharedStyleServer Storing(JsonObject drawingInfo)
+    {
+        var server = new SharedStyleServer { Stored = [], StoresRenderers = true };
+        server.Store(drawingInfo);
+        return server;
+    }
+
+    // Converts the colors and sizes of a plain, visible renderer to a map style and back as the server does: sizes in
+    // pixels, and every line 1.5 pt.
+    private void Store(JsonObject drawingInfo)
+    {
+        var symbol = drawingInfo["renderer"]!["symbol"]!.DeepClone().AsObject();
+        var outline = symbol["outline"] as JsonObject;
+        var layers = (string?)symbol["type"] switch
+        {
+            "esriSLS" => new JsonArray(DrawnLayer("line", "line", new() { ["line-color"] = Rgba(symbol), ["line-width"] = Pixels(symbol["width"]) })),
+            "esriSMS" => new JsonArray(DrawnLayer("circle", "circle", new() { ["circle-color"] = Rgba(symbol), ["circle-radius"] = Pixels(symbol["size"]) / 2, ["circle-stroke-color"] = Rgba(outline!), ["circle-stroke-width"] = Pixels(outline!["width"]) })),
+            _ => new JsonArray(
+                DrawnLayer("fill", "fill", new() { ["fill-color"] = Rgba(symbol) }),
+                DrawnLayer("outline", "line", new() { ["line-color"] = Rgba(outline!), ["line-width"] = Pixels(outline!["width"]) }))
+        };
+        Stored = new JsonObject
+        {
+            ["version"] = 8,
+            ["name"] = "shared",
+            ["sources"] = new JsonObject { ["layer-3"] = new JsonObject { ["type"] = "vector", ["tiles"] = new JsonArray("/tiles/3/{z}/{x}/{y}.mvt"), ["minzoom"] = 0, ["maxzoom"] = 22 } },
+            ["layers"] = layers
+        };
+        if ((string?)symbol["type"] == "esriSLS") symbol["width"] = 1.5;
+        Renderer = new JsonObject { ["renderer"] = new JsonObject { ["type"] = "simple", ["symbol"] = symbol } }.ToJsonString();
+        EntityTag = $"\"style-v{8 + Writes.Count}\"";
+    }
+
+    private static JsonObject DrawnLayer(string idSuffix, string type, JsonObject paint) => new()
+    {
+        ["id"] = $"layer-3-{idSuffix}",
+        ["type"] = type,
+        ["source"] = "layer-3",
+        ["source-layer"] = "layer",
+        ["paint"] = paint
+    };
+
+    private static string Rgba(JsonObject symbol)
+    {
+        var color = symbol["color"]!.AsArray().Select(channel => (int)channel!).ToArray();
+        return string.Create(CultureInfo.InvariantCulture, $"rgba({color[0]},{color[1]},{color[2]},{color[3] / 255d:0.###})");
+    }
+
+    private static double Pixels(JsonNode? points) => double.Parse(points!.ToString(), CultureInfo.InvariantCulture) * 96 / 72;
 
     private async Task<HttpResponseMessage> RespondToAdminAsync(HttpRequestMessage request, string path)
     {

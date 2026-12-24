@@ -1,11 +1,7 @@
 using System.Text.Json.Nodes;
 using Bunit;
-using Honua.Console.Contracts;
 using Honua.Console.Shell.Components.Operate;
-using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
-using Honua.Console.Shell.Services;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests;
 
@@ -13,8 +9,8 @@ public sealed class SharedStyleSaveBlockTests
 {
     private const string LayerStyle = SharedStyleServer.LayerResourceId;
     private const string CatalogStyle = "shared";
-    private const string RendererMode = "Esri";
-    private const string MapLibreMode = "MapLibre";
+    private const string RendererMode = SharedStyleEditor.RendererMode;
+    private const string MapLibreMode = SharedStyleEditor.MapLibreMode;
 
     [Fact]
     public void RendererModeRefusesAStyleWithLabelsFurtherLayersAndZoomRules()
@@ -23,7 +19,7 @@ public sealed class SharedStyleSaveBlockTests
         Layer(server.Stored)["minzoom"] = 9;
         Layers(server.Stored).Add(new JsonObject { ["id"] = "parcel-labels", ["type"] = "symbol", ["source"] = "layer-3", ["source-layer"] = "layer", ["layout"] = new JsonObject { ["text-field"] = "{name}" } });
         Layers(server.Stored).Add(new JsonObject { ["id"] = "roads", ["type"] = "line", ["source"] = "layer-3", ["source-layer"] = "layer", ["paint"] = new JsonObject { ["line-color"] = "#ff0000" } });
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, RendererMode);
 
         page.Find("[data-style-save]").Click();
@@ -74,7 +70,7 @@ public sealed class SharedStyleSaveBlockTests
     {
         var server = new SharedStyleServer { Stored = PlainFill() };
         Set(server.Stored, path, JsonNode.Parse(json));
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, RendererMode);
 
         page.Find("[data-style-save]").Click();
@@ -91,7 +87,7 @@ public sealed class SharedStyleSaveBlockTests
         var server = new SharedStyleServer { Stored = PlainFill() };
         server.Stored["name"] = CatalogStyle;
         Set(server.Stored, $"sources/layer-3/{member}", zoom);
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, CatalogStyle, RendererMode);
 
         page.Find("[data-style-save]").Click();
@@ -105,7 +101,7 @@ public sealed class SharedStyleSaveBlockTests
     {
         var server = new SharedStyleServer { Stored = PlainFill() };
         Layer(server.Stored).Remove("source-layer");
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, RendererMode);
 
         page.Find("[data-style-save]").Click();
@@ -123,7 +119,7 @@ public sealed class SharedStyleSaveBlockTests
     {
         var server = new SharedStyleServer { Stored = PlainFill(), Renderer = SharedStyleServer.SimpleRenderer(symbolType) };
         server.Stored["layers"] = new JsonArray(JsonNode.Parse(layer));
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, RendererMode);
 
         page.Find("[data-style-save]").Click();
@@ -138,7 +134,7 @@ public sealed class SharedStyleSaveBlockTests
     {
         var server = new SharedStyleServer { Stored = PlainFill() };
         Layers(server.Stored).RemoveAt(0);
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, RendererMode);
 
         page.Find("[data-style-save]").Click();
@@ -152,7 +148,7 @@ public sealed class SharedStyleSaveBlockTests
     {
         var server = new SharedStyleServer { Stored = PlainFill(), Renderer = """{"renderer":{"type":"uniqueValue","field1":"zone","uniqueValueInfos":[]}}""" };
         Set(server.Stored, "layers/0/paint/fill-color", JsonNode.Parse("""["match",["get","zone"],"R","#ff0000","#cccccc"]"""));
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, RendererMode);
 
         page.Find("[data-style-save]").Click();
@@ -177,7 +173,7 @@ public sealed class SharedStyleSaveBlockTests
         var server = new SharedStyleServer { Stored = PlainFill(), Renderer = SharedStyleServer.SimpleRenderer(symbolType) };
         server.Stored["layers"] = JsonNode.Parse(layers);
         server.Stored["metadata"] = JsonNode.Parse("""{"honua:geoservicesSymbology":{"default":{"label":"Parcels","markerStyle":"esriSMSSquare"}}}""");
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, RendererMode);
 
         page.Find("[data-style-save]").Click();
@@ -190,7 +186,7 @@ public sealed class SharedStyleSaveBlockTests
     public void RendererModeRefusesWhenTheStoredStyleChangedAfterTheLoad()
     {
         var server = new SharedStyleServer { Stored = PlainFill() };
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, RendererMode);
         server.EntityTag = "\"style-v8\"";
 
@@ -204,7 +200,7 @@ public sealed class SharedStyleSaveBlockTests
     public void RendererModeRefusesWhenTheStoredStyleCannotBeRead()
     {
         var server = new SharedStyleServer { Stored = PlainFill() };
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, RendererMode);
         server.MapLibreReadable = false;
 
@@ -224,7 +220,7 @@ public sealed class SharedStyleSaveBlockTests
     public void SavingRefusesToRemoveTheLayersOwnDrawingSettings(string styleId, string mode)
     {
         var server = new SharedStyleServer { Stored = PlainFill(), LayerDrawing = JsonNode.Parse("""{"renderer":{"type":"uniqueValue"},"transparency":20,"labelingInfo":[{}],"scaleSymbols":true}""") };
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, styleId, mode);
 
         page.Find("[data-style-save]").Click();
@@ -242,7 +238,7 @@ public sealed class SharedStyleSaveBlockTests
     public void TheSaveGoesThroughOnceTheDrawingSettingsAreClearedOnTheLayer()
     {
         var server = new SharedStyleServer { Stored = PlainFill(), LayerDrawing = JsonNode.Parse("""{"renderer":{"type":"simple"}}""") };
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, MapLibreMode);
         page.Find("[data-style-save]").Click();
         page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-style-save-block]")));
@@ -262,7 +258,7 @@ public sealed class SharedStyleSaveBlockTests
     public void SavingRefusesWhenTheDrawingSettingsCannotBeRead()
     {
         var server = new SharedStyleServer { Stored = PlainFill(), LayerDrawingReadable = false };
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, LayerStyle, MapLibreMode);
 
         page.Find("[data-style-save]").Click();
@@ -276,7 +272,7 @@ public sealed class SharedStyleSaveBlockTests
     {
         var server = new SharedStyleServer { Stored = PlainFill(), LayerDrawing = JsonNode.Parse("""{"renderer":{"type":"simple"}}""") };
         Layer(server.Stored)["minzoom"] = 9;
-        using var context = Context(server);
+        using var context = SharedStyleEditor.Context(server);
         var page = OpenAndEdit(context, CatalogStyle, MapLibreMode);
 
         page.Find("[data-style-save]").Click();
@@ -312,28 +308,9 @@ public sealed class SharedStyleSaveBlockTests
         owner[steps[^1]] = value;
     }
 
-    private static BunitContext Context(SharedStyleServer server)
-    {
-        var context = new BunitContext();
-        context.JSInterop.Mode = JSRuntimeMode.Loose;
-        context.JSInterop.SetupModule("./_content/Honua.Console.Shell/unsaved-changes-guard.js").Mode = JSRuntimeMode.Loose;
-        context.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
-        context.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new HonuaServerStudioMapStyleCatalogDataSource(
-            new HonuaOgcStylesHttpClient(new HttpClient(server), new HonuaOgcStylesClientOptions(new Uri("https://server.example"), AuthorityBindingSupported: true)),
-            new SingleOperatorValidator()));
-        var admin = new HonuaAdminOperateHttpClient(new HttpClient(server), new HonuaAdminOperateClientOptions(new Uri("https://server.example"), "test-key"));
-        context.Services.AddSingleton<IHonuaAdminOperateClient>(admin);
-        context.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(new ServerOperateLayerStyleOverrideDataSource(
-            new DatasetDataSource(layers: [new(3, "Parcels", "Polygon", SharedStyleServer.ConsoleLayerId, "Parcels")]),
-            admin));
-        return context;
-    }
-
     private static IRenderedComponent<StudioStyleEditorPage> OpenAndEdit(BunitContext context, string styleId, string mode)
     {
-        var page = context.Render<StudioStyleEditorPage>(parameters => parameters.Add(component => component.StyleId, styleId));
-        page.Find("[data-style-mode]").Change(mode);
-        page.WaitForAssertion(() => Assert.False(page.Find("[data-style-save]").HasAttribute("disabled")));
+        var page = SharedStyleEditor.Open(context, styleId, mode);
         page.Find("[data-style-content]").Input("""{"edited":true}""");
         return page;
     }
