@@ -415,13 +415,11 @@ public sealed class HttpConsoleProposalsClient : IConsoleProposalsClient
 
     internal static ConsoleProposalDetail MapDetail(ProposalDetailWire wire)
     {
-        using var payloadDocument = ParseStringPayload(wire.ExecutionPayload);
-        var payload = payloadDocument?.RootElement
-            ?? (wire.ExecutionPayload is { ValueKind: JsonValueKind.Object or JsonValueKind.Array } element ? element : null);
-        return MapDetail(wire, payload);
+        var parameters = ProposalParameters.From(wire.ExecutionPayload);
+        return MapDetail(wire, parameters);
     }
 
-    private static ConsoleProposalDetail MapDetail(ProposalDetailWire wire, JsonElement? payload) => new(
+    private static ConsoleProposalDetail MapDetail(ProposalDetailWire wire, ProposalParameters? parameters) => new(
         ProposalId: wire.ProposalId ?? string.Empty,
         Kind: ConsoleProposalPresentation.MapKind(wire.Kind),
         Status: ConsoleProposalPresentation.MapStatus(wire.Status),
@@ -451,103 +449,13 @@ public sealed class HttpConsoleProposalsClient : IConsoleProposalsClient
         ApprovalChannel = wire.ApprovalChannel,
         RequiresReproposal = wire.RequiresReproposal,
         ApprovalRemediation = wire.ApprovalRemediation,
-        ExecutionPayload = FormatExecutionPayload(wire.ExecutionPayload, payload),
-        ImportPreview = payload is { } root ? AgentImportPreview.FromExecutionPayload(root) : null,
+        ExecutionPayload = parameters?.Preview,
+        Parameters = parameters,
+        ImportPreview = AgentImportPreview.FromExecutionPayload(parameters?.Received),
         RequestedByName = wire.RequestedByName,
         RequestedByAgentName = wire.RequestedByAgentName,
         ResolvedByName = wire.ResolvedByName,
     };
-
-    // Long string values (inline import data) are cut so the approval page stays readable; everything else is shown as sent.
-    private const int PayloadStringLimit = 500;
-
-    private static JsonDocument? ParseStringPayload(JsonElement? payload)
-    {
-        if (payload is not { ValueKind: JsonValueKind.String } element)
-        {
-            return null;
-        }
-
-        var trimmed = element.GetString()?.Trim() ?? string.Empty;
-        if (!(trimmed.StartsWith('{') || trimmed.StartsWith('[')))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonDocument.Parse(trimmed);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static string? FormatExecutionPayload(JsonElement? wirePayload, JsonElement? parsedPayload)
-    {
-        if (parsedPayload is { } parsed)
-        {
-            return PrettyPrintElement(parsed);
-        }
-
-        return wirePayload is { ValueKind: JsonValueKind.String } text && !string.IsNullOrWhiteSpace(text.GetString())
-            ? BoundedPayloadString(text.GetString()!)
-            : null;
-    }
-
-    private static string PrettyPrintElement(JsonElement element)
-    {
-        using var stream = new MemoryStream();
-        var options = new JsonWriterOptions
-        {
-            Indented = true,
-            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        };
-        using (var writer = new Utf8JsonWriter(stream, options))
-        {
-            WriteBounded(writer, element);
-        }
-
-        return Encoding.UTF8.GetString(stream.ToArray());
-    }
-
-    private static void WriteBounded(Utf8JsonWriter writer, JsonElement element)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in element.EnumerateObject())
-                {
-                    writer.WritePropertyName(property.Name);
-                    WriteBounded(writer, property.Value);
-                }
-
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in element.EnumerateArray())
-                {
-                    WriteBounded(writer, item);
-                }
-
-                writer.WriteEndArray();
-                break;
-            case JsonValueKind.String:
-                writer.WriteStringValue(BoundedPayloadString(element.GetString() ?? string.Empty));
-                break;
-            default:
-                element.WriteTo(writer);
-                break;
-        }
-    }
-
-    private static string BoundedPayloadString(string value) =>
-        value.Length <= PayloadStringLimit
-            ? value
-            : string.Create(CultureInfo.InvariantCulture, $"{value.AsSpan(0, PayloadStringLimit)}… ({value.Length - PayloadStringLimit} more characters)");
 
     private static string MapErrorMessage(HttpStatusCode code, HttpMethod method, string relativePath) => code switch
     {

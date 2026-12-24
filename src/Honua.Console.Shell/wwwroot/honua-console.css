@@ -9193,6 +9193,13 @@ button.console-chip:focus-visible {
 /* First-class approval-card treatments (#193): the data-import card and the per-deliverable
    (map / analysis / dashboard / app) cards lead with a left accent so each kind reads distinctly,
    consistent with one panel family. */
+.proposal-approval-panel .console-code-block {
+    max-height: 32rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 .proposal-approval-panel.is-data-import {
     box-shadow: inset 4px 0 0 var(--honua-accent);
 }

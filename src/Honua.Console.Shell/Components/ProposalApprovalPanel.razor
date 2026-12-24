@@ -167,8 +167,14 @@
                     <div class="proposal-approval-payload" data-proposal-execution-payload>
                         <h4>Execution payload</h4>
                         <p class="console-muted">
-                            Exact server-sealed parameters bound to this proposal; verify before authorizing.
+                            The parameters bound to this proposal, as the server returned them.
                         </p>
+                        @if (detail.Parameters is { PreviewIsShortened: true })
+                        {
+                            <p class="console-state-warning" data-proposal-payload-shortened>
+                                This preview is shortened. Use &ldquo;Show complete parameters&rdquo; below to read all of it.
+                            </p>
+                        }
                         <pre class="console-code-block"><code class="console-mono">@detail.ExecutionPayload</code></pre>
                     </div>
                 }
@@ -178,6 +184,11 @@
                     @DiffLines(detail.Diff)
                 }
             </details>
+        }
+
+        @if (detail.Parameters is { } parameters)
+        {
+            <ProposalParametersReview Parameters="parameters" />
         }
 
         @if (detail.BlockingReasons.Count > 0)

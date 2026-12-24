@@ -151,7 +151,10 @@ public sealed record ConsoleProposalDetail(
 
     public string? ApprovalRemediation { get; init; }
 
+    // A readable preview: long values are shortened. Parameters holds all of them.
     public string? ExecutionPayload { get; init; }
+
+    public ProposalParameters? Parameters { get; init; }
 
     public AgentImportPreview? ImportPreview { get; init; }
 
