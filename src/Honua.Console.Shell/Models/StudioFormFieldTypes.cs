@@ -5,6 +5,8 @@ public static class StudioFormFieldTypes
     public static IReadOnlyList<string> All { get; } =
         ["text", "integer", "number", "boolean", "date", "datetime", "choice", "uuid", "json", "geometry", "attachment"];
 
+    public static bool TakesAttachments(string? type) => Normalize(type) is "attachment" or "media";
+
     public static bool IsBoolean(string? type) => ValueKindOf(type) == StudioFormValueKind.Boolean;
 
     public static bool IsNumeric(string? type) => ValueKindOf(type) is StudioFormValueKind.Integer or StudioFormValueKind.Number;

@@ -88,6 +88,18 @@ public sealed class StudioFormEditorState
 
     public bool IsPublished =>
         string.Equals(Status, HonuaFormStatuses.Published, StringComparison.OrdinalIgnoreCase);
+
+    public bool AcceptsAttachments => AllowAttachments && AttachmentsEnabled;
+
+    // The server refuses every submission with an attachment unless both settings are on.
+    public void AcceptAttachmentsOf(StudioFormFieldEditor field)
+    {
+        if (StudioFormFieldTypes.TakesAttachments(field.Type))
+        {
+            AllowAttachments = true;
+            AttachmentsEnabled = true;
+        }
+    }
 }
 
 public static class HonuaFormStatuses

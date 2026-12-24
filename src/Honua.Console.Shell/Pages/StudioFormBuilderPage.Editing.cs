@@ -81,6 +81,7 @@ public partial class StudioFormBuilderPage
     private void InsertNewField(int index, StudioFormFieldEditor field)
     {
         _editor!.Fields.Insert(index, field);
+        _editor.AcceptAttachmentsOf(field);
     }
 
     private void AddNewSection()
@@ -196,6 +197,7 @@ public partial class StudioFormBuilderPage
 
         var clone = FormBuilderTemplates.CloneField(_editor.Fields[index], _editor.Fields);
         _editor.Fields.Insert(index + 1, clone);
+        _editor.AcceptAttachmentsOf(clone);
         _selection = FormBuilderSelection.ForField(index + 1);
         OnEdit();
     }

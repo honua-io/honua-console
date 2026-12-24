@@ -280,7 +280,7 @@
     {
         <FormBuilderFieldLogicTab Field="Field"
                                   FieldIndex="FieldIndex"
-                                  AllFields="AllFields"
+                                  AllFields="Editor.Fields"
                                   Validation="Validation"
                                   Disabled="Disabled"
                                   ReadOnly="ReadOnly"
@@ -295,8 +295,8 @@
     [Parameter]
     public int FieldIndex { get; set; }
 
-    [Parameter]
-    public IReadOnlyList<StudioFormFieldEditor> AllFields { get; set; } = [];
+    [Parameter, EditorRequired]
+    public StudioFormEditorState Editor { get; set; } = default!;
 
     [Parameter, EditorRequired]
     public ValidationState Validation { get; set; } = new();
@@ -364,6 +364,7 @@
             Field.DomainKind = "none";
         }
 
+        Editor.AcceptAttachmentsOf(Field);
         return OnEdited.InvokeAsync();
     }
 

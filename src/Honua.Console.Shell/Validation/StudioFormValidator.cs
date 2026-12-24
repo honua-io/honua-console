@@ -9,6 +9,7 @@ public static class StudioFormFieldKeys
     public const string ServiceId = "form.serviceId";
     public const string SubmitOps = "form.submitOps";
     public const string MaxAttachmentsPerSubmission = "form.maxAttachmentsPerSubmission";
+    public const string AcceptsAttachments = "form.acceptsAttachments";
     public const string PrivacyRetentionDays = "form.privacyRetentionDays";
     public const string OfflineTransports = "form.offlineTransports";
 
@@ -83,6 +84,16 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
                 StudioFormFieldKeys.MaxAttachmentsPerSubmission,
                 "form.attachments.maxPerSubmission.min",
                 "Max attachments per submission must be at least 1."));
+        }
+
+        if (!state.AcceptsAttachments
+            && state.Fields.FirstOrDefault(field => StudioFormFieldTypes.TakesAttachments(field.Type)) is { } attachmentField)
+        {
+            var setting = state.AttachmentsEnabled ? "Allow attachments" : "Attachments enabled";
+            errors.Add(Warning(
+                StudioFormFieldKeys.AcceptsAttachments,
+                "form.attachments.disabled",
+                $"'{NameOf(attachmentField)}' takes attachments, but the form refuses every submission that has one. Turn on '{setting}' or remove the field."));
         }
     }
 

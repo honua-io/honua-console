@@ -123,6 +123,17 @@ public sealed class StudioFormUnchangedSaveTests
         Assert.Equal(Normalized(form), Normalized(saved));
     }
 
+    [Theory]
+    [InlineData("attachmentPolicy", "enabled")]
+    [InlineData("submitPolicy", "allowAttachments")]
+    public async Task AFormThatRefusesItsOwnAttachments_IsSavedAsItWasLoaded(string policy, string setting)
+    {
+        var form = Form();
+        form[policy]![setting] = false;
+
+        await AssertSavedAsLoadedAsync(form);
+    }
+
     [Fact]
     public async Task ValuesOfAnotherJsonTypeThanTheirField_AreSavedAsTheyWereLoaded()
     {

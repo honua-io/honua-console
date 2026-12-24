@@ -495,9 +495,7 @@ public static class StudioFormPackageMapper
             : (document.AttachmentPolicy?.Fields ?? []).FirstOrDefault(policy => IsSameId(policy.FieldId, field.FieldId));
     }
 
-    private static bool TakesAttachments(HonuaFormFieldDefinition field) =>
-        field.Type is { } type
-        && (type.Equals("attachment", StringComparison.OrdinalIgnoreCase) || type.Equals("media", StringComparison.OrdinalIgnoreCase));
+    private static bool TakesAttachments(HonuaFormFieldDefinition field) => StudioFormFieldTypes.TakesAttachments(field.Type);
 
     internal static bool IsSameId(string? left, string? right) =>
         !string.IsNullOrWhiteSpace(left) && string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
