@@ -944,7 +944,7 @@ internal sealed record UpdateProtocolsBody(
 // A null member leaves the stored policy unchanged.
 public sealed record HonuaAdminUpdateAccessPolicyRequest
 {
-    // The server answers 409 when its metadata no longer has this tag.
+    // The server answers 409 when its metadata has another tag.
     public string? ExpectedMetadataEtag { get; init; }
 
     public bool? AllowAnonymous { get; init; }

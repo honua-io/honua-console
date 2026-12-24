@@ -34,19 +34,7 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
                 AllowAnonymousWrite = settings.AccessPolicy?.AllowAnonymousWrite ?? false,
                 AllowedRoles = settings.AccessPolicy?.AllowedRoles ?? [],
                 AllowedWriteRoles = settings.AccessPolicy?.AllowedWriteRoles ?? [],
-                MapServer = settings.MapServer is { } map
-                    ? new ServiceMapServerSettingsView
-                    {
-                        MaxImageWidth = map.MaxImageWidth,
-                        MaxImageHeight = map.MaxImageHeight,
-                        DefaultImageWidth = map.DefaultImageWidth,
-                        DefaultImageHeight = map.DefaultImageHeight,
-                        DefaultDpi = map.DefaultDpi,
-                        DefaultFormat = map.DefaultFormat,
-                        DefaultTransparent = map.DefaultTransparent,
-                        MaxFeaturesPerLayer = map.MaxFeaturesPerLayer
-                    }
-                    : null
+                MapServer = MapServerView(settings.MapServer)
             };
         }
 
@@ -203,6 +191,21 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
 
         return Failure(result.Issue);
     }
+
+    private static ServiceMapServerSettingsView? MapServerView(HonuaAdminMapServerSettingsResponse? settings) =>
+        settings is null
+            ? null
+            : new ServiceMapServerSettingsView
+            {
+                MaxImageWidth = settings.MaxImageWidth,
+                MaxImageHeight = settings.MaxImageHeight,
+                DefaultImageWidth = settings.DefaultImageWidth,
+                DefaultImageHeight = settings.DefaultImageHeight,
+                DefaultDpi = settings.DefaultDpi,
+                DefaultFormat = settings.DefaultFormat,
+                DefaultTransparent = settings.DefaultTransparent,
+                MaxFeaturesPerLayer = settings.MaxFeaturesPerLayer
+            };
 
     // A compressing proxy marks the tag as weak; the server compares it with its own strong tag.
     private static string? StrongTag(string? etag) =>

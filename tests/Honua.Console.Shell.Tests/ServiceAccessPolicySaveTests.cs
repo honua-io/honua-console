@@ -22,16 +22,16 @@ public sealed class ServiceAccessPolicySaveTests
     };
 
     [Theory]
-    [InlineData("[data-allow-anonymous]", false, """{"expectedMetadataEtag":"\"v1\"","allowAnonymous":false}""")]
-    [InlineData("[data-allowed-role-option='editor']", true, """{"expectedMetadataEtag":"\"v1\"","allowedRoles":["editor","viewer"]}""")]
-    [InlineData("[data-allowed-write-role-option='editor']", false, """{"expectedMetadataEtag":"\"v1\"","allowedWriteRoles":[]}""")]
-    public void SaveSendsOnlyTheEditedFieldAndTheSettingsVersion(string control, bool value, string expected)
+    [InlineData("[data-allow-anonymous]", "off", """{"expectedMetadataEtag":"\"v1\"","allowAnonymous":false}""")]
+    [InlineData("[data-allowed-role-option='editor']", "on", """{"expectedMetadataEtag":"\"v1\"","allowedRoles":["editor","viewer"]}""")]
+    [InlineData("[data-allowed-write-role-option='editor']", "off", """{"expectedMetadataEtag":"\"v1\"","allowedWriteRoles":[]}""")]
+    public void SaveSendsOnlyTheEditedFieldAndTheSettingsVersion(string control, string edit, string expected)
     {
         using var server = new SettingsServer(StoredPolicy);
         using var context = CreateContext(server);
         var page = Render(context);
 
-        page.Find(control).Change(value);
+        page.Find(control).Change(edit == "on");
         page.Find("[data-save-access]").Click();
 
         page.WaitForAssertion(() => AssertJson(expected, Assert.Single(server.Saves)));
