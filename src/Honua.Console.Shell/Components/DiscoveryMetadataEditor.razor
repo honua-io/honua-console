@@ -257,13 +257,8 @@
         _checking = true;
         try
         {
-            await using var module = await JS.InvokeAsync<IJSObjectReference>(
-                "import", "./_content/Honua.Console.Shell/discovery-custom-fields.js");
-            return await module.InvokeAsync<string[]>("fieldsWithInvalidText", _fields);
-        }
-        catch (Exception ex) when (ConsoleJsInterop.IsBenignFailure(ex))
-        {
-            return null;
+            await using var validity = new InputValidity(JS);
+            return await validity.FindFieldsToCorrectAsync(_fields, "data-discovery-custom");
         }
         finally
         {
