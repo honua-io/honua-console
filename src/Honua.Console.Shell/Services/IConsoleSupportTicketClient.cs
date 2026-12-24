@@ -4,6 +4,9 @@ namespace Honua.Console.Shell.Services;
 
 public interface IConsoleSupportTicketClient
 {
+    // False when no support channel is connected, so that no page offers a ticket that cannot be sent.
+    bool IsConfigured => true;
+
     Task<SupportTicketResult> CreateTicketAsync(
         CreateSupportTicketRequest request,
         CancellationToken cancellationToken = default);

@@ -47,7 +47,10 @@
         </summary>
         <div class="console-navigation-items" role="group" aria-label="Help">
             <a href="@ConsoleDocumentation.Home" target="_blank" rel="noopener noreferrer" data-help-documentation>Documentation</a>
-            <a href="@Navigation.ToConsoleHref("/support")" data-help-support>Contact support</a>
+            @if (SupportTicketsAvailable)
+            {
+                <a href="@Navigation.ToConsoleHref("/support")" data-help-support>Contact support</a>
+            }
             <small class="console-muted" data-help-version>Console @ConsoleDocumentation.ConsoleVersion</small>
         </div>
     </details>
@@ -56,6 +59,7 @@
 
 @code {
     private bool ConversationEnabled => Services.GetService<ConsoleConversationOptions>()?.Enabled ?? true;
+    private bool SupportTicketsAvailable => Services.GetService<IConsoleSupportTicketClient>()?.IsConfigured == true;
     private string? _environmentName;
     private IConsoleEnvironmentProfileStore? _profiles;
 

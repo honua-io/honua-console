@@ -47,6 +47,11 @@ public partial class SupportPage
 
     protected override async Task OnInitializedAsync()
     {
+        if (!SupportClient.IsConfigured)
+        {
+            return;
+        }
+
         try
         {
             var context = await CaptureContextAsync();

@@ -5,10 +5,17 @@
 
 <section class="console-page console-support-page">
     <ConsolePageHeading Title="@($"Ticket {TicketId}")">
-        <p class="console-muted">Track the diagnosis, access, and validation for this ticket.</p>
+        @if (SupportClient.IsConfigured)
+        {
+            <p class="console-muted">Track the diagnosis, access, and validation for this ticket.</p>
+        }
     </ConsolePageHeading>
 
-    @if (_ticket is null && !_loaded)
+    @if (!SupportClient.IsConfigured)
+    {
+        <SupportNotAvailable />
+    }
+    else if (_ticket is null && !_loaded)
     {
         <article class="console-panel">
             <p class="console-muted">Loading ticket...</p>
@@ -141,7 +148,7 @@
     protected override async Task OnParametersSetAsync()
     {
         // Restart the poll loop when navigating between ticket ids.
-        if (_disposed || string.Equals(_polledTicketId, TicketId, StringComparison.Ordinal))
+        if (!SupportClient.IsConfigured || _disposed || string.Equals(_polledTicketId, TicketId, StringComparison.Ordinal))
         {
             return;
         }
