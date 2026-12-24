@@ -487,10 +487,10 @@
         }
     }
 
-    // A read that another action started leaves an open edit as the operator typed it.
+    // A new read leaves unsaved changes as the operator typed them.
     private void ShowDetail(ConsoleConnectionDetail? detail)
     {
-        var keepsEdit = _editing && !_savingEdit && _detail is not null;
+        var keepsEdit = _editing && _detail is not null && _draft != _stored;
         _detail = keepsEdit ? detail ?? _detail : detail;
         if (!keepsEdit) SeedEditDraft();
     }
@@ -532,12 +532,14 @@
                 return;
             }
 
-            var result = await ConnectionOps.UpdateAsync(_connection.Id, _draft.ChangesFrom(_stored));
+            var sent = _draft with { };
+            var result = await ConnectionOps.UpdateAsync(_connection.Id, sent.ChangesFrom(_stored));
             if (generation != _connectionGeneration) return;
             _editResult = result;
             if (result.Succeeded)
             {
-                _draft.Password = string.Empty;
+                _stored = sent with { Password = string.Empty };
+                if (_draft.Password == sent.Password) _draft.Password = string.Empty;
                 await LoadAsync();
             }
         }

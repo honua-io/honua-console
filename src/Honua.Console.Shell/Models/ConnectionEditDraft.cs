@@ -32,10 +32,11 @@ public sealed record ConnectionEditDraft
         IsActive = detail.IsActive
     };
 
-    // An update cannot remove a stored value: the server reads an empty field as "keep it".
+    // An update cannot remove a stored value: the server refuses an empty one and keeps one that is left out.
     public string? ProblemAgainst(ConnectionEditDraft stored) =>
         IsCleared(Host, stored.Host) || IsCleared(DatabaseName, stored.DatabaseName) || IsCleared(Username, stored.Username)
             ? "Host, database and username can be changed but not removed. Enter a value. Nothing was changed."
+        : Password.Length > 0 && string.IsNullOrWhiteSpace(Password) ? "A password cannot be only spaces. Nothing was changed."
         : Port == stored.Port ? null
         : Port is null ? "A stored port can be changed but not removed. Enter a port between 1 and 65535. Nothing was changed."
         : Port is < 1 or > HighestPort ? "Enter a port between 1 and 65535. Nothing was changed."
@@ -51,7 +52,7 @@ public sealed record ConnectionEditDraft
             Port = Port == stored.Port ? null : Port,
             DatabaseName = ChangedValue(DatabaseName, stored.DatabaseName),
             Username = ChangedValue(Username, stored.Username),
-            Password = string.IsNullOrWhiteSpace(Password) ? null : Password,
+            Password = Password.Length == 0 ? null : Password,
             SslRequired = sslMode is null ? null : ConsoleSslModes.Encrypts(sslMode),
             SslMode = sslMode,
             Description = Description == stored.Description ? null : Description.Trim(),

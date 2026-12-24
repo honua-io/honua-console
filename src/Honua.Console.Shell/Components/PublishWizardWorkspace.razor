@@ -255,17 +255,17 @@ else
 
         _unverifiedCommand = null;
         _publishAttempt++;
-        _publishResult = await PublishOperation.PublishAsync(command);
-        if (_publishResult.PendingJob is not null)
-            _publishResult = await new ServiceLayerPublishFollow(PublishOperation, ShowPublishProgressAsync).RunAsync(_publishResult, lifetime);
-        _published = _publishResult.Succeeded;
-        _requiresCatalogRead = _publishResult.State == Honua.Console.Contracts.ConsoleWriteOutcome.UnverifiedState;
+        var result = _publishResult = await PublishOperation.PublishAsync(command);
+        if (result.PendingJob is not null)
+            result = _publishResult = await new ServiceLayerPublishFollow(PublishOperation, ShowPublishProgressAsync).RunAsync(result, lifetime);
+        _published = result.Succeeded;
+        _requiresCatalogRead = result.State == Honua.Console.Contracts.ConsoleWriteOutcome.UnverifiedState;
         _unverifiedCommand = _requiresCatalogRead ? command : null;
 
-        if (_publishResult.Succeeded)
-            await AnnouncePublishedAsync(command, target.Validator);
+        if (result.Succeeded)
+            await AnnouncePublishedAsync(command, result, target.Validator);
         else
-            Notifications.Warning(_publishResult.Detail ?? "The publish did not complete.");
+            Notifications.Warning(result.Detail ?? "The publish did not complete.");
     }
 
     // Read again here: another person or tab can create the service while this wizard is open.
@@ -301,7 +301,7 @@ else
         Enabled = true
     };
 
-    private async Task AnnouncePublishedAsync(ServiceLayerPublishCommand command, IConsoleAuthorityBindingValidator? authority)
+    private async Task AnnouncePublishedAsync(ServiceLayerPublishCommand command, ServiceLayerPublishResult result, IConsoleAuthorityBindingValidator? authority)
     {
         _publishedServiceUrl = null;
         Services.GetService<ConsoleFolderChanges>()?.Notify();
@@ -313,10 +313,10 @@ else
             : null;
         if (binding is not null && authority is not null && await authority.IsCurrentAsync(binding))
             _publishedServiceUrl = currentServices?.Value?.Services
-                .SingleOrDefault(service => service.Name == _publishResult!.ServiceName)?.Endpoints
+                .SingleOrDefault(service => service.Name == result.ServiceName)?.Endpoints
                 .FirstOrDefault(slot => slot.Name == "FeatureServer")?.Url;
         Notifications.Success(
-            $"Published {_publishResult!.LayerName ?? command.LayerName} into {_publishResult.ServiceName ?? command.ServiceName}.");
+            $"Published {result.LayerName ?? command.LayerName} into {result.ServiceName ?? command.ServiceName}.");
     }
 
     private Task ShowPublishProgressAsync(ServiceLayerPublishResult progress)

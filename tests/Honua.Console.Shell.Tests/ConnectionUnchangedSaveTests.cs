@@ -52,6 +52,7 @@ public sealed class ConnectionUnchangedSaveTests
     [InlineData("[data-edit-port]", "")]
     [InlineData("[data-edit-port]", "0")]
     [InlineData("[data-edit-port]", "70000")]
+    [InlineData("[data-edit-password]", "  ")]
     [InlineData("[data-edit-host]", "")]
     [InlineData("[data-edit-database]", " ")]
     public void AValueThatCannotBeStoredIsRefusedInsteadOfDropped(string field, string value)
@@ -127,6 +128,29 @@ public sealed class ConnectionUnchangedSaveTests
 
         page.WaitForElement("[data-connection-test-result]");
         Assert.Equal("Parcels, read only", page.Find("[data-edit-description]").GetAttribute("value"));
+    }
+
+    [Fact]
+    public async Task ChangesTypedDuringASaveStayAndAreComparedWithWhatWasSaved()
+    {
+        var pendingUpdate = new TaskCompletionSource();
+        var server = new StoredConnectionServer(ManagedConnection()) { UpdateMayFinish = pendingUpdate.Task };
+        using var ctx = new BunitContext();
+        var page = OpenEditor(ctx, server);
+        page.Find("[data-edit-description]").Change("First");
+        var save = page.Find("[data-connection-edit-save]").ClickAsync(new());
+
+        await page.Find("[data-connection-test]").ClickAsync(new());
+        page.Find("[data-edit-description]").Change("Parcels");
+        page.Find("[data-edit-active]").Change(true);
+        pendingUpdate.SetResult();
+        await save;
+        Assert.Equal("First", server.Stored["description"]!.GetValue<string>());
+        Assert.Equal("Parcels", page.Find("[data-edit-description]").GetAttribute("value"));
+
+        await page.Find("[data-connection-edit-save]").ClickAsync(new());
+        Assert.Equal("Parcels", server.Stored["description"]!.GetValue<string>());
+        Assert.True(server.Stored["isActive"]!.GetValue<bool>());
     }
 
     private static IRenderedComponent<OperateConnectionDetailPage> SaveDescriptionAndCheckTheRest(BunitContext ctx, JsonObject connection)
@@ -209,11 +233,14 @@ public sealed class ConnectionUnchangedSaveTests
 
         public bool DetailUnavailable { get; set; }
 
+        public Task UpdateMayFinish { get; init; } = Task.CompletedTask;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath.TrimEnd('/');
             if (request.Method == HttpMethod.Put)
             {
+                await UpdateMayFinish;
                 LastUpdate = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsObject();
                 if (LastUpdate["port"]?.GetValue<int>() is < 1 or > 65535)
                 {

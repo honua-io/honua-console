@@ -11,7 +11,7 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed partial class PublishWizardWorkspaceRenderTests
 {
-    public static TheoryData<string> FailedServiceReads => ["request failed", "Services", "Layers"];
+    public static TheoryData<string> FailedServiceReads => ["request failed", "service list unavailable"];
 
     [Fact]
     public async Task Wizard_RefusesANewServiceNameInUseAndOffersThatService()
@@ -129,6 +129,25 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     }
 
     [Fact]
+    public async Task FirstServiceCanBeCreatedWhenOnlyTheLayersOfAConnectionCannotBeRead()
+    {
+        var data = StubOperateData.WithFixtures();
+        data.OnServicesReadAsync = () => Task.FromResult(new OperateServicesView(
+            [], [new OperateCapabilityState("Layers", "Unavailable", "GET", "Try again.")]));
+        var publish = new RecordingPublishOperation();
+        using var ctx = NewContext(data, publish);
+        var wizard = ctx.Render<PublishWizardWorkspace>();
+        NameNewService(wizard, "parcels");
+        await ContinueAsync(wizard);
+        await PublishStreamsAsync(wizard);
+        var quick = ctx.Render<OperatePublishLayerPage>();
+        ChooseStreams(quick, "streams");
+        await quick.Find("[data-workspace-publish]").ClickAsync(new MouseEventArgs());
+
+        Assert.Equal(["parcels", "streams"], publish.Commands.Select(command => command.ServiceName));
+    }
+
+    [Fact]
     public async Task Wizard_DropsARefusalWhenAnotherNameIsGiven()
     {
         var data = StubOperateData.WithFixtures();
@@ -152,7 +171,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     public async Task QuickPublish_SelectsTheLinkedServiceWhenTheListIsFirstReadAtPublish()
     {
         var data = StubOperateData.WithFixtures();
-        data.OnServicesReadAsync = () => FailedServiceRead("Services");
+        data.OnServicesReadAsync = () => FailedServiceRead("service list unavailable");
         var publish = new RecordingPublishOperation();
         using var ctx = NewContext(data, publish);
         ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/publishing/quick?service=hydrology-fs");
@@ -192,7 +211,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
 
     private static Task<OperateServicesView> FailedServiceRead(string failure) => failure == "request failed"
         ? Task.FromException<OperateServicesView>(new HttpRequestException("Read failed"))
-        : Task.FromResult(new OperateServicesView([], [new OperateCapabilityState(failure, "Unavailable", "GET", "Try again.")]));
+        : Task.FromResult(new OperateServicesView([], [new OperateCapabilityState("Services", "Unavailable", "GET", "Try again.")]));
 
     private static OperateServiceDetail ServiceNamed(string name) => new(name, name, "FeatureServer", "running", "server", [], [], []);
 }
