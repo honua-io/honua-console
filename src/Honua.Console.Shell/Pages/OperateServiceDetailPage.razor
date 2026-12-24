@@ -52,6 +52,7 @@
             </section>
             <section id="service-access-panel" @ref="_accessPanel" role="tabpanel" aria-labelledby="service-access-tab" hidden="@(_selectedTab != "service-access-tab")" tabindex="0">
                 @if (_selectedTab == "service-access-tab") { @ConfigurationState }
+                @if (_settings.Bound && _reviewCurrentAccess) { <CurrentAccessReview Settings="_settings" /> }
                 @if (_settings.Bound) { @AccessEditor }
             </section>
             <section id="service-limits-panel" @ref="_limitsPanel" role="tabpanel" aria-labelledby="service-limits-tab" hidden="@(_selectedTab != "service-limits-tab")" tabindex="0">

@@ -28,24 +28,13 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
                 ServiceName = settings.ServiceName ?? serviceName,
                 EnabledProtocols = settings.EnabledProtocols ?? [],
                 AvailableProtocols = settings.AvailableProtocols ?? [],
+                MetadataEtag = StrongTag(result.ETag),
                 HasAccessPolicy = settings.AccessPolicy is not null,
                 AllowAnonymous = settings.AccessPolicy?.AllowAnonymous ?? false,
                 AllowAnonymousWrite = settings.AccessPolicy?.AllowAnonymousWrite ?? false,
                 AllowedRoles = settings.AccessPolicy?.AllowedRoles ?? [],
                 AllowedWriteRoles = settings.AccessPolicy?.AllowedWriteRoles ?? [],
-                MapServer = settings.MapServer is { } map
-                    ? new ServiceMapServerSettingsView
-                    {
-                        MaxImageWidth = map.MaxImageWidth,
-                        MaxImageHeight = map.MaxImageHeight,
-                        DefaultImageWidth = map.DefaultImageWidth,
-                        DefaultImageHeight = map.DefaultImageHeight,
-                        DefaultDpi = map.DefaultDpi,
-                        DefaultFormat = map.DefaultFormat,
-                        DefaultTransparent = map.DefaultTransparent,
-                        MaxFeaturesPerLayer = map.MaxFeaturesPerLayer
-                    }
-                    : null
+                MapServer = MapServerView(settings.MapServer)
             };
         }
 
@@ -116,6 +105,7 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
 
         var request = new HonuaAdminUpdateAccessPolicyRequest
         {
+            ExpectedMetadataEtag = command.ExpectedMetadataEtag,
             AllowAnonymous = command.AllowAnonymous,
             AllowAnonymousWrite = command.AllowAnonymousWrite,
             AllowedRoles = command.AllowedRoles,
@@ -138,7 +128,13 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
             };
         }
 
-        return Failure(result.Issue);
+        return result.Issue is { StatusCode: (int)HttpStatusCode.Conflict }
+            ? Failure(result.Issue) with
+            {
+                ChangedSinceRead = true,
+                Detail = "honua-server has a newer version of its settings than this page read, so nothing was saved."
+            }
+            : Failure(result.Issue);
     }
 
     public async Task<ServiceConfigurationResult> UpdateMapServerSettingsAsync(
@@ -195,6 +191,25 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
 
         return Failure(result.Issue);
     }
+
+    private static ServiceMapServerSettingsView? MapServerView(HonuaAdminMapServerSettingsResponse? settings) =>
+        settings is null
+            ? null
+            : new ServiceMapServerSettingsView
+            {
+                MaxImageWidth = settings.MaxImageWidth,
+                MaxImageHeight = settings.MaxImageHeight,
+                DefaultImageWidth = settings.DefaultImageWidth,
+                DefaultImageHeight = settings.DefaultImageHeight,
+                DefaultDpi = settings.DefaultDpi,
+                DefaultFormat = settings.DefaultFormat,
+                DefaultTransparent = settings.DefaultTransparent,
+                MaxFeaturesPerLayer = settings.MaxFeaturesPerLayer
+            };
+
+    // A compressing proxy marks the tag as weak; the server compares it with its own strong tag.
+    private static string? StrongTag(string? etag) =>
+        etag?.StartsWith("W/", StringComparison.Ordinal) == true ? etag[2..] : etag;
 
     private static ServiceConfigurationResult Failure(HonuaAdminEndpointIssue? issue) => new()
     {

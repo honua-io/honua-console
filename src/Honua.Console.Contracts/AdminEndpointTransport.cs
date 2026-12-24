@@ -39,7 +39,8 @@ internal sealed class AdminEndpointTransport(HttpClient httpClient, string? apiK
             if (ConsoleWriteOutcome.IsUnverified(request))
                 return HonuaAdminEndpointResult<T>.FromIssue(new(ConsoleWriteOutcome.UnverifiedState, call.Contract, ConsoleWriteOutcome.UnverifiedDetail));
             var read = response.IsSuccessStatusCode ? call.Responses.ReadBody : call.Responses.ReadFailure;
-            return await read(call.Contract, response, cancellationToken).ConfigureAwait(false);
+            var result = await read(call.Contract, response, cancellationToken).ConfigureAwait(false);
+            return result with { ETag = response.Headers.TryGetValues("ETag", out var tags) ? tags.FirstOrDefault() : null };
         }
         catch (Exception ex) when (transportFailure.Matches(ex, cancellationToken))
         {
