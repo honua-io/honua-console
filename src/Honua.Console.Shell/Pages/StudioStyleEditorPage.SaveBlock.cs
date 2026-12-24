@@ -21,33 +21,98 @@ public partial class StudioStyleEditorPage
         public string? LayerReference { get; init; }
     }
 
-    private async Task<StyleSaveBlock?> FindSaveBlockAsync(Review review, string submitted, IReadOnlyList<HonuaSharedStyleAssociation> associations)
+    // The document to send, or the reason why nothing is sent.
+    private sealed record StyleSaveCheck(string Document, StyleSaveBlock? Block)
+    {
+        public static implicit operator StyleSaveCheck(StyleSaveBlock block) => new(string.Empty, block);
+    }
+
+    private async Task<StyleSaveCheck> CheckSaveAsync(Review review, string submitted, IReadOnlyList<HonuaSharedStyleAssociation> associations)
     {
         var isLayerStyle = LayerStyleReference.IsMirroredStyle(review.StyleId) || associations.Any(association => association.ResourceId == review.StyleId);
         if (!isLayerStyle && review.Mode == HonuaOgcStyleEncoding.MapLibre)
         {
-            return null;
+            return CheckCatalogStyleSave(submitted);
         }
 
-        var stored = await StyleData.GetStylesheetBoundAsync(review.StyleId, HonuaOgcStyleEncoding.MapLibre, review.Authority);
-        if (FindReadBlock(stored, review) is { } readBlock)
+        var served = await StyleData.GetStylesheetBoundAsync(review.StyleId, HonuaOgcStyleEncoding.MapLibre, review.Authority);
+        if (FindReadBlock(served, review) is { } readBlock)
         {
             return readBlock;
         }
 
-        var storedStyle = stored.Data!.Content;
-        if (isLayerStyle && await FindLayerDrawingBlockAsync(LayerStyleReference.FindLayerId(review.StyleId, storedStyle)) is { } drawingBlock)
+        var servedStyle = served.Data!.Content;
+        if (!isLayerStyle)
+        {
+            return await CheckRendererSaveAsync(review, new(submitted, servedStyle, new([review.StyleId])));
+        }
+
+        var layerId = LayerStyleReference.FindLayerId(review.StyleId, servedStyle);
+        if (await FindLayerDrawingBlockAsync(layerId) is { } drawingBlock)
         {
             return drawingBlock;
         }
 
         if (review.Mode == HonuaOgcStyleEncoding.MapLibre)
         {
-            return null;
+            return await CheckLayerStyleSaveAsync(layerId!.Value, review, submitted);
         }
 
-        var rewrite = isLayerStyle ? RewriteOfLayerStyle(review.StyleId, associations) : new StyleRewrite([review.StyleId]);
-        return await FindRendererModeBlockAsync(review, storedStyle, rewrite) ?? FindNextEditBlock(submitted);
+        var (storedStyle, block) = await ReadStoredLayerStyleAsync(layerId!.Value, new(review.StyleId, servedStyle));
+        var rewrite = storedStyle is null ? new([review.StyleId]) : RewriteOfLayerStyle(review.StyleId, associations);
+        return block ?? await CheckRendererSaveAsync(review, new(submitted, servedStyle, rewrite));
+    }
+
+    // Compares with the loaded style, because the edits were made on that one.
+    private async Task<StyleSaveCheck> CheckLayerStyleSaveAsync(int layerId, Review review, string submitted)
+    {
+        var (storedStyle, block) = await ReadStoredLayerStyleAsync(layerId, new(review.StyleId, _loadedContent));
+        if (block is not null)
+        {
+            return block;
+        }
+
+        return storedStyle is null
+            ? CheckCatalogStyleSave(submitted)
+            : new(ServedStyle.WithStoredAddresses(submitted, _loadedContent, storedStyle), null);
+    }
+
+    private StyleSaveCheck CheckCatalogStyleSave(string submitted) =>
+        new(StyleData.ServerBaseUri is { } server ? ServedStyle.WithRelativeAddresses(submitted, _loadedContent, server) : submitted, null);
+
+    private sealed record LoadedLayerStyle(string StyleId, string Content);
+
+    // Gives neither a stored style nor a block for a "style-layer-{id}" style while the layer is drawn with another
+    // one: the server then keeps it as a catalog style, and the layer's stored style is the other one.
+    private async Task<(string? StoredStyle, StyleSaveBlock? Block)> ReadStoredLayerStyleAsync(int layerId, LoadedLayerStyle loaded)
+    {
+        var read = await Services.GetRequiredService<IHonuaAdminOperateClient>().GetLayerStyleAsync(layerId);
+        if (read.Data is not { MapLibreStyle: { ValueKind: JsonValueKind.Object } style } layerStyle)
+        {
+            return (null, new($"Console could not read the stored style to check that it is complete here. Nothing was saved. {read.Issue?.Detail}", RetryStep));
+        }
+
+        var storedStyle = style.GetRawText();
+        var isCopy = ServedStyle.IsCopyOf(loaded.Content, storedStyle);
+        if (LayerStyleReference.IsMirroredStyle(loaded.StyleId) && (!isCopy || Math.Max(layerStyle.StyleVersion ?? 0, 1) != _impact!.StyleVersion))
+        {
+            return (null, null);
+        }
+
+        if (!isCopy)
+        {
+            return (null, new("The style that was loaded here is not the one the server stores for this layer, so Console cannot tell what this save would remove. Nothing was saved.",
+                "Your edits are kept here. Reload to review the current style."));
+        }
+
+        var missing = ServedStyle.FindMissingParts(loaded.Content, storedStyle);
+        return (storedStyle, missing.Count == 0
+            ? null
+            : new("The stored style has parts that were not loaded here, and saving would remove them. Nothing was saved. These parts would be lost:",
+                "Your edits are kept here until you leave or reload. Reload to see whether these parts are loaded now.")
+            {
+                Losses = missing
+            });
     }
 
     private static StyleSaveBlock? FindReadBlock(HonuaAdminEndpointResult<HonuaOgcStylesheet> read, Review review)
@@ -106,7 +171,9 @@ public partial class StudioStyleEditorPage
         _ => $"“{member}”"
     };
 
-    private async Task<StyleSaveBlock?> FindRendererModeBlockAsync(Review review, string storedStyle, StyleRewrite rewrite)
+    private sealed record RendererSave(string Submitted, string StoredStyle, StyleRewrite Rewrite);
+
+    private async Task<StyleSaveCheck> CheckRendererSaveAsync(Review review, RendererSave save)
     {
         var projected = await StyleData.GetStylesheetBoundAsync(review.StyleId, HonuaOgcStyleEncoding.Esri, review.Authority);
         if (FindReadBlock(projected, review) is { } readBlock)
@@ -114,15 +181,24 @@ public partial class StudioStyleEditorPage
             return readBlock;
         }
 
-        var losses = StyleRendererCoverage.FindLosses(storedStyle, projected.Data!.Content, rewrite);
-        return losses.Count == 0
-            ? null
-            : new(
+        if (!ServedStyle.IsSame(_loadedContent, projected.Data!.Content))
+        {
+            return new StyleSaveBlock("The server gives another renderer for this style than the one that was loaded here. Nothing was saved.",
+                "Your edits are kept here. Reload to review the current style.");
+        }
+
+        var losses = StyleRendererCoverage.FindLosses(save.StoredStyle, projected.Data.Content, save.Rewrite);
+        if (losses.Count > 0)
+        {
+            return new StyleSaveBlock(
                 "The GeoServices renderer mode replaces the whole stored style. These parts would be lost, or Console cannot confirm that they would be kept. Nothing was saved.",
                 "To change this style without losing them, discard your edits, set Edit mode to MapLibre JSON and make the change there.")
             {
                 Losses = losses
             };
+        }
+
+        return new(StyleRendererOpacity.WithStoredOpacity(save.Submitted, projected.Data.Content, save.StoredStyle), FindNextEditBlock(save.Submitted));
     }
 
     private static StyleSaveBlock? FindNextEditBlock(string submitted)
