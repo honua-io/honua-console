@@ -29,6 +29,7 @@ public sealed class ServiceAccessAndSignInTests
         cut.Find("[data-allowed-roles-custom]").Input("gis-analyst");
         cut.Find("[data-allowed-roles-add]").Click();
         cut.Find("[data-save-access]").Click();
+        cut.Find("[data-console-confirm-accept]").Click();
 
         cut.WaitForAssertion(() => Assert.Single(serviceConfig.SavedAccessPolicies));
         var saved = serviceConfig.SavedAccessPolicies[0];
@@ -245,7 +246,7 @@ public sealed class ServiceAccessAndSignInTests
     {
         public List<ServiceAccessPolicyCommand> SavedAccessPolicies { get; } = [];
         public Task<ServiceSettingsView> GetSettingsAsync(string serviceName, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ServiceSettingsView { Bound = true, MetadataEtag = "\"settings-1\"", ServiceName = serviceName, EnabledProtocols = ["FeatureServer", "OgcFeatures"], AvailableProtocols = ["FeatureServer", "OgcFeatures", "MapServer"], AllowedRoles = ["viewer"] });
+            Task.FromResult(new ServiceSettingsView { Bound = true, HasAccessPolicy = true, MetadataEtag = "\"settings-1\"", ServiceName = serviceName, EnabledProtocols = ["FeatureServer", "OgcFeatures"], AvailableProtocols = ["FeatureServer", "OgcFeatures", "MapServer"], AllowedRoles = ["viewer"] });
         public Task<ServiceConfigurationResult> SetLayerEnabledAsync(ServiceLayerEnableCommand command, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ServiceConfigurationResult { Succeeded = true, State = "Updated", Detail = "Layer updated." });
         public Task<ServiceConfigurationResult> UpdateProtocolsAsync(ServiceProtocolsCommand command, CancellationToken cancellationToken = default) =>

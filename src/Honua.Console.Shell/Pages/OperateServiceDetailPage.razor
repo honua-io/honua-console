@@ -98,8 +98,11 @@
             <dl class="console-service-kv">
                 <dt>Folder</dt>
                 <dd>@(_service!.FolderName ?? (_service.FolderId is null ? "No Folder" : "Folder name not reported")) · <a href="@SectionHref("service-folder-editor")" @onclick="() => FocusSection(_folderEditor)">Move…</a></dd>
-                <dt>Access</dt>
-                <dd>@AccessDetail</dd>
+                <dt>Service policy</dt>
+                <dd>
+                    <span data-service-policy>@AccessDetail</span>
+                    @if (_settings.Bound) { <small class="console-muted" data-service-policy-only>@ServiceReadAccess.PolicyOnly</small> }
+                </dd>
                 <dt>Render limits</dt>
                 <dd>@RenderLimits</dd>
                 <dt>Connection</dt>
@@ -251,6 +254,11 @@
     </text>;
 
     private RenderFragment AccessEditorContent => @<text>
+        @if (!_settings.HasAccessPolicy)
+        {
+            <p class="console-state-warning" role="status" data-no-access-policy>@ServiceReadAccess.NoServicePolicy Saving creates a policy for the service.</p>
+        }
+        <p class="console-state-warning" data-service-policy-only>@ServiceReadAccess.PolicyOnly</p>
         <label class="console-inline-check">
             <input type="checkbox" @bind="_allowAnonymous" data-allow-anonymous />
             <span>Allow anonymous read</span>
@@ -262,7 +270,7 @@
 
         <fieldset class="service-role-picker" data-allowed-roles-picker>
             <legend>Allowed read roles</legend>
-            <p class="console-muted">Select roles granted read access to this service. Leave empty to allow any signed-in user.</p>
+            <p class="console-muted">Select the read roles of the service policy.</p>
             @if (AllKnownRoleNames.Count > 0)
             {
                 <div class="console-check-grid">
@@ -303,7 +311,7 @@
                         @onclick="AddCustomReadRole"
                         data-allowed-roles-add>Add</button>
             </div>
-            @if (!_allowAnonymous && ServiceReadAccessWarning.Describe(SelectedReadRoles, _catalogRoleNames) is { } readWarning)
+            @if (!_allowAnonymous && ServiceReadAccessWarning.Describe(ReadRolesOnSave, _catalogRoleNames) is { } readWarning)
             {
                 <p class="console-state-warning" role="status" data-allowed-roles-warning>@readWarning</p>
             }
@@ -311,7 +319,7 @@
 
         <fieldset class="service-role-picker" data-allowed-write-roles-picker>
             <legend>Allowed write roles</legend>
-            <p class="console-muted">Select roles granted write/edit access to this service.</p>
+            <p class="console-muted">Select the write roles of the service policy.</p>
             @if (AllKnownRoleNames.Count > 0)
             {
                 <div class="console-check-grid">
@@ -360,41 +368,10 @@
                 @(_savingAccess ? "Saving…" : "Save access policy")
             </button>
         </div>
-        <ConsoleConfirmDialog @ref="_accessConfirm" />
+        <ConsoleConfirmDialog @key="ServiceName" @ref="_accessConfirm" />
     </text>;
 
     private RenderFragment RenderingLimits => @<text>
-        @if (_settings.MapServer is { } ms)
-        {
-            <ConsolePanel Title="MapServer render limits" HeadingId="service-mapserver-limits-heading">
-                <dl class="console-service-kv">
-                    @if (ms.MaxImageWidth is { } w && ms.MaxImageHeight is { } h)
-                    {
-                        <dt>Max image size</dt>
-                        <dd>@w × @h px</dd>
-                    }
-                    @if (ms.DefaultImageWidth is { } dw && ms.DefaultImageHeight is { } dh)
-                    {
-                        <dt>Default image size</dt>
-                        <dd>@dw × @dh px</dd>
-                    }
-                    @if (ms.DefaultDpi is { } dpi)
-                    {
-                        <dt>Default DPI</dt>
-                        <dd>@dpi</dd>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(ms.DefaultFormat))
-                    {
-                        <dt>Default format</dt>
-                        <dd>@ms.DefaultFormat</dd>
-                    }
-                    @if (ms.MaxFeaturesPerLayer is { } maxFeat)
-                    {
-                        <dt>Max features per layer</dt>
-                        <dd>@maxFeat.ToString("N0")</dd>
-                    }
-                </dl>
-            </ConsolePanel>
-        }
+        <ServiceRenderingLimits MapServer="_settings.MapServer" />
     </text>;
 }

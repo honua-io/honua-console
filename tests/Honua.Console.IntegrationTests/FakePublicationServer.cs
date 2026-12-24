@@ -32,6 +32,9 @@ internal sealed class FakePublicationServer : HttpMessageHandler
 
     public bool Embeddable { get; private set; } = true;
 
+    // The policy member that allows anonymous reads: share, access or none.
+    public string OpenThrough { get; init; } = "none";
+
     public JsonElement LastBody { get; private set; }
 
     private string Etag => $"etag-{_generation}";
@@ -90,7 +93,7 @@ internal sealed class FakePublicationServer : HttpMessageHandler
         activeRevision = 2,
         lifecycle = "active",
         etag = Etag,
-        policy = new { visibility = Visibility, embed = new { allowEmbedding = Embeddable } },
+        policy = new { visibility = Visibility, access = new { allowAnonymous = OpenThrough == "access" }, share = new { allowSharing = OpenThrough == "share", allowAnonymous = OpenThrough == "share" }, embed = new { allowEmbedding = Embeddable, futureLimit = 7 } },
     };
 
     private static object Version(int revision) => new

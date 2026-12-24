@@ -284,7 +284,7 @@ public sealed record HonuaContentPublicationProvenanceRef : HonuaContentPublicat
     public string? Rel { get; init; }
 }
 
-public sealed record HonuaContentSharePolicy
+public sealed record HonuaContentSharePolicy : HonuaContentPublicationContract
 {
     [JsonPropertyName("allowSharing")]
     public bool AllowSharing { get; init; }
@@ -296,7 +296,7 @@ public sealed record HonuaContentSharePolicy
     public string[]? AllowedScopes { get; init; }
 }
 
-public sealed record HonuaContentEmbedPolicy
+public sealed record HonuaContentEmbedPolicy : HonuaContentPublicationContract
 {
     [JsonPropertyName("allowEmbedding")]
     public bool AllowEmbedding { get; init; }
@@ -308,7 +308,7 @@ public sealed record HonuaContentEmbedPolicy
     public string[]? FrameAncestors { get; init; }
 }
 
-public sealed record HonuaContentServicePolicy
+public sealed record HonuaContentServicePolicy : HonuaContentPublicationContract
 {
     [JsonPropertyName("requireAuthenticatedServices")]
     public bool RequireAuthenticatedServices { get; init; }
@@ -317,7 +317,7 @@ public sealed record HonuaContentServicePolicy
     public string[]? AllowedServiceIds { get; init; }
 }
 
-public sealed record HonuaContentPublicationPolicy
+public sealed partial record HonuaContentPublicationPolicy : HonuaContentPublicationContract
 {
     [JsonPropertyName("visibility")]
     public string Visibility { get; init; } = HonuaContentPublicationVisibilities.Private;

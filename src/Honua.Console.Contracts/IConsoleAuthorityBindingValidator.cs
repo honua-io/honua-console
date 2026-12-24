@@ -4,6 +4,7 @@ namespace Honua.Console.Contracts;
 public interface IConsoleAuthorityBindingValidator
 {
     Task<bool> IsCurrentAsync(string binding, CancellationToken cancellationToken = default);
-    Task<bool> RevalidateAsync(string binding, CancellationToken cancellationToken = default) => IsCurrentAsync(binding, cancellationToken);
+    async Task<ConsoleAuthorityCheck> CheckWithServerAsync(string binding, CancellationToken cancellationToken = default) =>
+        await IsCurrentAsync(binding, cancellationToken) ? ConsoleAuthorityCheck.Current : ConsoleAuthorityCheck.Changed;
     Task<string?> CaptureAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
 }

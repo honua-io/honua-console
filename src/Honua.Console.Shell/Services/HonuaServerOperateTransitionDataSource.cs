@@ -767,16 +767,16 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
 
     private static string FormatAccessPolicy(HonuaAdminAccessPolicyResponse accessPolicy)
     {
-        var read = accessPolicy.AllowAnonymous == true ? "anonymous read" : "authenticated read";
-        var write = accessPolicy.AllowAnonymousWrite == true ? "anonymous write" : "authenticated write";
-        // AllowedRoles defaults to [] but the server can send an explicit JSON null, which overrides the
-        // initializer — guard against null so a service with a null role allow-list doesn't 500 the surface.
-        var allowedRoles = accessPolicy.AllowedRoles;
-        var roles = allowedRoles is null || allowedRoles.Count == 0
-            ? "no role allow-list"
-            : $"roles: {string.Join(", ", allowedRoles)}";
-
-        return $"{read}, {write}, {roles}";
+        // The server can send an explicit null instead of a role list.
+        var view = new ServiceSettingsView
+        {
+            ServiceName = string.Empty,
+            AllowAnonymous = accessPolicy.AllowAnonymous == true,
+            AllowAnonymousWrite = accessPolicy.AllowAnonymousWrite == true,
+            AllowedRoles = accessPolicy.AllowedRoles ?? [],
+            AllowedWriteRoles = accessPolicy.AllowedWriteRoles ?? [],
+        };
+        return string.Join(", ", ServiceReadAccess.PolicyValues(view));
     }
 
     private static void AddIssue(

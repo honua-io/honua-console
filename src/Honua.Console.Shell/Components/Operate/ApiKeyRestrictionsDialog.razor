@@ -1,0 +1,55 @@
+<div class="layer-domain-modal-backdrop" data-apikey-restrictions-modal @onclick="CloseAsync">
+    <div class="layer-domain-modal" role="dialog" aria-modal="true" aria-labelledby="apikey-restrictions-title" @onclick:stopPropagation="true">
+        <header class="layer-domain-modal-header">
+            <div>
+                <h2 id="apikey-restrictions-title">Edit restrictions · @Key.Name</h2>
+                <p class="console-muted">Restrict where this key can be used. Leave lists empty to allow any origin or IP.</p>
+            </div>
+            <button type="button" class="console-button console-button-secondary" disabled="@Busy" aria-label="Close restrictions editor" @onclick="CloseAsync">×</button>
+        </header>
+        <div class="layer-domain-modal-body">
+            @if (Issue is not null)
+            {
+                <div role="alert" data-edit-restrictions-issue>
+                    <ConsoleStateView Kind="error" HeadingLevel="3" Title="@Issue.State" Message="@Issue.Detail" />
+                </div>
+            }
+            <TypedEntryListField List="_referrers" Label="Allowed referrer origins" InputLabel="Add allowed referrer origin" Name="edit-referrer" Placeholder="https://app.example.com" Disabled="Busy" />
+            <TypedEntryListField List="_ipRanges" Label="Allowed IP / CIDR ranges" InputLabel="Add allowed IP or CIDR range" Name="edit-ip" Placeholder="203.0.113.0/24" Disabled="Busy" />
+        </div>
+        <footer class="layer-domain-modal-footer">
+            <button type="button" class="console-button console-button-secondary" disabled="@Busy" @onclick="CloseAsync">Cancel</button>
+            <button type="button" class="console-button" disabled="@Busy" data-edit-restrictions-save @onclick="SaveAsync">Save restrictions</button>
+        </footer>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AdminApiKeyResponse Key { get; set; } = default!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public HonuaAdminEndpointIssue? Issue { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+    [Parameter] public EventCallback<UpdateAdminApiKeyRestrictionsRequest> Saved { get; set; }
+
+    private readonly TypedEntryList _referrers = new();
+    private readonly TypedEntryList _ipRanges = new();
+
+    protected override void OnInitialized()
+    {
+        _referrers.Replace(Key.AllowedReferrers);
+        _ipRanges.Replace(Key.AllowedIpRanges);
+    }
+
+    private Task CloseAsync() => Busy ? Task.CompletedTask : Closed.InvokeAsync();
+
+    private Task SaveAsync()
+    {
+        _referrers.AddTyped();
+        _ipRanges.AddTyped();
+        return Saved.InvokeAsync(new()
+        {
+            AllowedReferrers = _referrers.Entries.ToArray(),
+            AllowedIpRanges = _ipRanges.Entries.ToArray()
+        });
+    }
+}

@@ -10,6 +10,10 @@
         }
     </select>
 </label>
+@if (Editor.AnonymousSharing && StudioReportAnonymousSharing.Describe(Editor.Visibility) is { } sharing)
+{
+    <p class="console-state-warning" role="status" data-report-anonymous-sharing>@sharing</p>
+}
 <ValidationMessageInline FieldKey="@StudioReportFieldKeys.Visibility" State="Validation" />
 <label class="studio-form-label-inline">
     <input disabled="@Disabled" type="checkbox" @bind="Editor.Embeddable" @bind:after="Changed.InvokeAsync" />

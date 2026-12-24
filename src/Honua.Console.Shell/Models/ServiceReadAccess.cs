@@ -2,27 +2,51 @@ namespace Honua.Console.Shell.Models;
 
 public static class ServiceReadAccess
 {
-    private const string Anyone = "anyone, no sign-in";
-    private const string AnySignedInUser = "any signed-in user";
+    public const string PolicyOnly =
+        "This is the service policy only. Layer policies, role grants, shared groups, API key permissions and administrator or editor roles also decide who can read or edit.";
+
+    public const string NoServicePolicy = "No service policy is set.";
+
+    private const string EditingNotice = "Write roles: none set. This change can also affect editing.";
+
+    public static string OfSaving(ServiceSettingsView edited) =>
+        $"The service policy will be set to:\n{string.Join('\n', PolicyValues(edited))}\n\n{PolicyOnly}";
+
+    public static IReadOnlyList<string> PolicyValues(ServiceSettingsView settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return
+        [
+            $"Anonymous reading: {AnonymousReading(settings)}",
+            $"Anonymous editing: {AnonymousEditing(settings)}",
+            $"Read roles: {Roles(settings.AllowedRoles)}",
+            $"Write roles: {Roles(settings.AllowedWriteRoles)}",
+        ];
+    }
+
+    public static string AnonymousReading(ServiceSettingsView settings) => settings is { AllowAnonymous: true } ? "on" : "off";
+
+    public static string AnonymousEditing(ServiceSettingsView settings) => settings is { AllowAnonymousWrite: true } ? "on" : "off";
+
+    public static string Roles(IReadOnlyCollection<string> roles) => roles.Count == 0 ? "none set" : string.Join(", ", roles);
 
     public static string Describe(ServiceSettingsView settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         return settings switch
         {
-            { Bound: false } => "not read from honua-server",
-            { HasAccessPolicy: false } => "no service policy, so each layer's own policy applies; without one, any signed-in user",
-            { AllowAnonymous: true } => Anyone,
-            { AllowedRoles.Count: > 0 } => $"only these roles: {string.Join(", ", settings.AllowedRoles)}",
-            _ => AnySignedInUser,
+            { Bound: false } => "Not read from honua-server.",
+            { HasAccessPolicy: false } => NoServicePolicy,
+            _ => $"Anonymous reading: {AnonymousReading(settings)} · Read roles: {Roles(settings.AllowedRoles)}",
         };
     }
 
+    // The values GoLivePublisher sends for each choice.
     public static string Describe(PublishVisibility visibility) => visibility switch
     {
-        PublishVisibility.Public => Anyone,
-        PublishVisibility.Org => AnySignedInUser,
-        _ => "admin role only",
+        PublishVisibility.Public => "Anonymous reading: on · Read roles: unchanged",
+        PublishVisibility.Org => "Anonymous reading: off · Read roles: none set",
+        _ => "Anonymous reading: off · Read roles: admin",
     };
 
     public static bool IsWidenedBy(this ServiceSettingsView settings, PublishVisibility visibility) => visibility switch
@@ -33,7 +57,6 @@ public static class ServiceReadAccess
         _ => false,
     };
 
-    // honua-server applies the read roles to writes while the service has no write roles of its own.
     private static bool ReadRolesLimitWrites(this ServiceSettingsView settings) =>
         !settings.AllowAnonymousWrite && settings.AllowedWriteRoles.Count == 0;
 
@@ -46,10 +69,8 @@ public static class ServiceReadAccess
 
         return visibility switch
         {
-            PublishVisibility.Org when settings.AllowedRoles.Count > 0 =>
-                "This service has no write roles, so its read roles also limit writes. This change removes that limit on writes too.",
-            PublishVisibility.Private =>
-                "This service has no write roles, so this change also limits writes to the admin role.",
+            PublishVisibility.Org when settings.AllowedRoles.Count > 0 => EditingNotice,
+            PublishVisibility.Private => EditingNotice,
             _ => null,
         };
     }

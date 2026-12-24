@@ -55,24 +55,22 @@ public partial class OperateServiceDetailPage
             : "This service has layers on more than one connection, so Console cannot tell which connection to delete it from."
     };
 
-    private string ReadAccess => _settings.AllowAnonymous ? "anonymous read"
-        : _settings.AllowedRoles.Count > 0 ? "read limited to roles" : "signed-in read";
-
-    private string? AccessSummary => !_settings.Bound ? null
-        : _settings.AllowAnonymousWrite ? $"{ReadAccess} · anonymous write" : ReadAccess;
-
-    private string AccessDetail
+    private string? AccessSummary => _settings switch
     {
-        get
-        {
-            if (!_settings.Bound) return SettingsNotRead;
-            var parts = new List<string> { char.ToUpperInvariant(ReadAccess[0]) + ReadAccess[1..] };
-            if (_settings.AllowedRoles.Count > 0) parts.Add("read: " + string.Join(", ", _settings.AllowedRoles));
-            if (_settings.AllowAnonymousWrite) parts.Add("anonymous write");
-            if (_settings.AllowedWriteRoles.Count > 0) parts.Add("write: " + string.Join(", ", _settings.AllowedWriteRoles));
-            return string.Join(" · ", parts);
-        }
-    }
+        { Bound: false } => null,
+        { HasAccessPolicy: false } => "no service policy",
+        { AllowAnonymousWrite: true } => $"{AnonymousReading} · anonymous editing on",
+        _ => AnonymousReading,
+    };
+
+    private string AnonymousReading => $"anonymous reading {ServiceReadAccess.AnonymousReading(_settings)}";
+
+    private string AccessDetail => _settings switch
+    {
+        { Bound: false } => SettingsNotRead,
+        { HasAccessPolicy: false } => ServiceReadAccess.NoServicePolicy,
+        _ => string.Join(" · ", ServiceReadAccess.PolicyValues(_settings)),
+    };
 
     private string RenderLimits
     {

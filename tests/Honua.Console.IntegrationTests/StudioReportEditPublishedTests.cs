@@ -195,6 +195,35 @@ public sealed class StudioReportEditPublishedTests
         Assert.False(view.IsDirty);
     }
 
+    [Theory]
+    [InlineData("share")]
+    [InlineData("access")]
+    public void AnonymousSharing_IsNamedOnTheReportInTheEditorAndAfterAPolicyUpdate(string member)
+    {
+        using var view = new ReportEditor(new() { OpenThrough = member });
+        Assert.Contains("anyone can open it", view.Page.Find("[data-report-open-to-anyone]").TextContent, StringComparison.Ordinal);
+        view.Click("Edit / republish");
+        view.Page.Find(VisibilityInput).Change("private");
+        Assert.Contains("visibility private", view.Page.Find("[data-report-anonymous-sharing]").TextContent, StringComparison.Ordinal);
+
+        view.Click("Update policy");
+
+        Assert.Equal("private", view.Server.Visibility);
+        Assert.Equal(7, view.Server.LastBody.GetProperty("embed").GetProperty("futureLimit").GetInt32());
+        Assert.Contains("(embed on). Anonymous sharing is on", view.Page.Markup, StringComparison.Ordinal);
+        view.Page.Find(VisibilityInput).Change("public");
+        Assert.Empty(view.Page.FindAll("[data-report-anonymous-sharing]"));
+    }
+
+    [Fact]
+    public void AReportWithoutAnonymousSharing_HasNoSuchNotice()
+    {
+        using var view = new ReportEditor();
+        view.Click("Edit / republish");
+
+        Assert.DoesNotContain("Anonymous sharing", view.Page.Markup, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AChangedEmbeddingSetting_CountsAsUnsavedAndMustBeApplied()
     {
@@ -268,8 +297,9 @@ public sealed class StudioReportEditPublishedTests
     {
         private readonly BunitContext _context = new();
 
-        public ReportEditor()
+        public ReportEditor(FakePublicationServer? server = null)
         {
+            Server = server ?? new();
             _context.JSInterop.Mode = JSRuntimeMode.Loose;
             var baseUri = new Uri("https://honua.test");
             var client = new HonuaContentPublicationHttpClient(new HttpClient(Server) { BaseAddress = baseUri }, new(baseUri));
@@ -280,7 +310,7 @@ public sealed class StudioReportEditPublishedTests
             Page.WaitForElement("[data-report-publication]");
         }
 
-        public FakePublicationServer Server { get; } = new();
+        public FakePublicationServer Server { get; }
 
         public IRenderedComponent<StudioReportBuilderPage> Page { get; }
 

@@ -4,7 +4,7 @@ namespace Honua.Console.Shell.Services;
 
 public sealed class GoLivePublisher(IServiceConfigurationOperation serviceConfiguration)
 {
-    // Matches honua-server's administrator role, so a private service stays readable by operators.
+    // honua-server's administrator role.
     private const string AdminRole = "admin";
 
     public async Task<GoLiveAttempt> ApplyAsync(GoLiveIntent intent, CancellationToken cancellationToken = default)
@@ -102,7 +102,7 @@ public sealed class GoLivePublisher(IServiceConfigurationOperation serviceConfig
         return ToStepResult(updated);
     }
 
-    // Public keeps the role list: anonymous reads ignore it, but honua-server still applies it to writes.
+    // Public leaves the read roles as they are.
     private static ServiceAccessPolicyCommand AccessPolicyFor(string serviceName, PublishVisibility visibility) =>
         new()
         {

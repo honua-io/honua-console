@@ -11,11 +11,11 @@ public sealed class ServiceReadAccessWarningTests
         Assert.Null(ServiceReadAccessWarning.Describe([], ExistingRoles));
 
     [Fact]
-    public void ARoleListNamesWhoKeepsReadAccess()
+    public void ARoleListIsNamed()
     {
         var warning = ServiceReadAccessWarning.Describe(["viewers", "gis-editors"], ExistingRoles);
 
-        Assert.Equal("Only administrators and users with gis-editors, viewers will be able to read this service. Other signed-in users lose access when you save.", warning);
+        Assert.Equal("Read roles: gis-editors, viewers.", warning);
     }
 
     [Fact]
@@ -23,6 +23,6 @@ public sealed class ServiceReadAccessWarningTests
     {
         var warning = ServiceReadAccessWarning.Describe(["gis-editor"], ExistingRoles);
 
-        Assert.Equal("None of these roles exists in Honua. Only administrators and users whose identity provider sends one of these roles will be able to read this service.", warning);
+        Assert.Equal("Read roles: gis-editor. None of these roles exists in Honua. Check that your identity provider sends one of them.", warning);
     }
 }

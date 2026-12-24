@@ -42,13 +42,13 @@ public sealed class OperateServiceNavigationTests
         var registry = context.Services.GetRequiredService<ConsoleAgentContextRegistry>();
         var page = context.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, "first"));
         if (enabled) page.Find($"#service-{editor}-tab").Click();
-        var firstSave = page.Find($"[data-save-{editor}]").ClickAsync(new());
+        var firstSave = SaveAsync(page, editor);
         Assert.True(page.Find($"[data-save-{editor}]").HasAttribute("disabled"));
         Assert.Equal(enabled ? 1 : 0, registry.Current.Unsaved.PendingOperationCount);
 
         page.Render(p => p.Add(c => c.ServiceName, "second"));
         Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount);
-        var secondSave = page.Find($"[data-save-{editor}]").ClickAsync(new());
+        var secondSave = SaveAsync(page, editor);
         Assert.True(page.Find($"[data-save-{editor}]").HasAttribute("disabled"));
         Assert.Equal(enabled ? 1 : 0, registry.Current.Unsaved.PendingOperationCount);
         await page.InvokeAsync(() => operation.FirstSave.SetResult(new()
@@ -74,6 +74,33 @@ public sealed class OperateServiceNavigationTests
         Assert.Contains("Current service saved", page.Markup);
     }
 
+    [Fact]
+    public async Task AnOpenAccessConfirmationClosesWhenAnotherServiceIsShown()
+    {
+        using var context = Context(true);
+        context.Services.AddSingleton<IServiceConfigurationOperation>(new DelayedSettingsOperation { DelayFirstSettings = false });
+        var page = context.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, "first"));
+        page.Find("#service-access-tab").Click();
+        await page.Find("[data-save-access]").ClickAsync(new());
+        Assert.Contains("first", page.Find("[data-console-confirm]").TextContent, StringComparison.Ordinal);
+
+        page.Render(p => p.Add(c => c.ServiceName, "second"));
+
+        Assert.Empty(page.FindAll("[data-console-confirm]"));
+    }
+
+    private static async Task SaveAsync(IRenderedComponent<OperateServiceDetailPage> page, string editor)
+    {
+        var save = page.Find($"[data-save-{editor}]").ClickAsync(new());
+        if (editor == "access")
+        {
+            await save;
+            save = page.Find("[data-console-confirm-accept]").ClickAsync(new());
+        }
+
+        await save;
+    }
+
     [Theory]
     [InlineData(false, "protocols")]
     [InlineData(true, "protocols")]
@@ -88,7 +115,7 @@ public sealed class OperateServiceNavigationTests
         ReplaceReadRoles(page, "unsaved-role");
         page.Find("[data-protocol='Wms']").Change(true);
         if (enabled) page.Find($"#service-{editor}-tab").Click();
-        var save = page.Find($"[data-save-{editor}]").ClickAsync(new());
+        var save = SaveAsync(page, editor);
 
         ReplaceReadRoles(page, "newer-role");
         page.Find("[data-protocol='FeatureServer']").Change(false);
@@ -118,7 +145,7 @@ public sealed class OperateServiceNavigationTests
         context.Services.AddSingleton<IServiceConfigurationOperation>(operation);
         var page = context.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, "first"));
         if (enabled) page.Find($"#service-{editor}-tab").Click();
-        var save = page.Find($"[data-save-{editor}]").ClickAsync(new());
+        var save = SaveAsync(page, editor);
         await page.InvokeAsync(() => operation.FirstSave.SetResult(new() { Succeeded = true, State = "Updated" }));
         await operation.RefreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -151,7 +178,8 @@ public sealed class OperateServiceNavigationTests
         if (enabled) page.Find("#service-access-tab").Click();
         ReplaceReadRoles(page, "reader,writer");
         ReplaceWriteRoles(page, "editor,admin");
-        var save = page.Find("[data-save-access]").ClickAsync(new());
+        await page.Find("[data-save-access]").ClickAsync(new());
+        var save = page.Find("[data-console-confirm-accept]").ClickAsync(new());
         await page.InvokeAsync(() => operation.FirstSave.SetResult(new() { Succeeded = true, State = "Updated" }));
         await operation.RefreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -184,7 +212,7 @@ public sealed class OperateServiceNavigationTests
         ReplaceReadRoles(page, "submitted-role");
         page.Find("[data-protocol='Wms']").Change(true);
         if (enabled) page.Find($"#service-{editor}-tab").Click();
-        var save = page.Find($"[data-save-{editor}]").ClickAsync(new());
+        var save = SaveAsync(page, editor);
         await page.InvokeAsync(() => operation.FirstSave.SetResult(new() { Succeeded = true, State = "Updated" }));
         await operation.RefreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var persisted = editor == "protocols"
@@ -213,7 +241,7 @@ public sealed class OperateServiceNavigationTests
         context.Services.AddSingleton<IServiceConfigurationOperation>(operation);
         var page = context.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, "first"));
         if (enabled) page.Find($"#service-{editor}-tab").Click();
-        var save = page.Find($"[data-save-{editor}]").ClickAsync(new());
+        var save = SaveAsync(page, editor);
 
         Assert.All(page.FindAll("[data-save-protocols], [data-save-access]"),
             button => Assert.True(button.HasAttribute("disabled")));
@@ -327,6 +355,7 @@ public sealed class OperateServiceNavigationTests
     private static ServiceSettingsView Settings(string serviceName) => new()
     {
         Bound = true,
+        HasAccessPolicy = true,
         MetadataEtag = "\"settings-1\"",
         ServiceName = serviceName,
         AvailableProtocols = ["FeatureServer", "Wms"],

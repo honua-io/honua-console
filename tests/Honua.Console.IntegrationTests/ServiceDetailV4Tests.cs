@@ -33,7 +33,7 @@ public sealed class ServiceDetailV4Tests
         var page = Render(ctx);
 
         var summary = page.Find("[data-service-summary]").TextContent;
-        Assert.Contains("Service public-safety/emergency · 2 layers · 3 protocols · anonymous read", summary, StringComparison.Ordinal);
+        Assert.Contains("Service public-safety/emergency · 2 layers · 3 protocols · anonymous reading on", summary, StringComparison.Ordinal);
         Assert.Equal("/console/operate/connections/conn-1", page.Find("[data-service-connection] a").GetAttribute("href"));
         Assert.Single(page.FindAll("[data-service-connection]"));
         Assert.Contains("Emergency Operations Center", page.Find(".console-service-description").TextContent, StringComparison.Ordinal);
@@ -140,7 +140,7 @@ public sealed class ServiceDetailV4Tests
 
         var values = page.FindAll(".console-service-administration .console-service-kv dd").Select(value => value.TextContent.Trim()).ToArray();
         Assert.StartsWith("public-safety · Move…", values[0], StringComparison.Ordinal);
-        Assert.Equal("Anonymous read · read: viewer · write: emd-editors", values[1]);
+        Assert.Equal("Anonymous reading: on · Anonymous editing: off · Read roles: viewer · Write roles: emd-editors", page.Find("[data-service-policy]").TextContent);
         Assert.Equal("4096 × 4096 px · 10,000 features per layer", values[2]);
         Assert.Equal("county-postgis", values[3]);
         Assert.EndsWith("#service-folder-editor", page.Find(".console-service-administration .console-service-kv a").GetAttribute("href"), StringComparison.Ordinal);
@@ -187,15 +187,31 @@ public sealed class ServiceDetailV4Tests
     }
 
     [Fact]
-    public void AccessWordingFollowsRoleLimitedReadAndAnonymousWrite()
+    public void AccessWordingFollowsThePolicySettings()
     {
         using var ctx = CreateContext(new BoundSettings(view => view with { AllowAnonymous = false, AllowAnonymousWrite = true }));
         var page = ctx.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, Emergency.Name));
         page.WaitForAssertion(() => Assert.NotNull(page.FindAll("[data-service-access-summary]").SingleOrDefault()));
 
-        Assert.Equal(" · read limited to roles · anonymous write", page.Find("[data-service-access-summary]").TextContent);
-        Assert.Equal("Read limited to roles · read: viewer · anonymous write · write: emd-editors",
-            page.FindAll(".console-service-administration .console-service-kv dd")[1].TextContent.Trim());
+        Assert.Equal(" · anonymous reading off · anonymous editing on", page.Find("[data-service-access-summary]").TextContent);
+        Assert.Equal("Anonymous reading: off · Anonymous editing: on · Read roles: viewer · Write roles: emd-editors",
+            page.Find("[data-service-policy]").TextContent);
+    }
+
+    [Fact]
+    public void ServiceWithoutItsOwnPolicySaysSo()
+    {
+        using var ctx = CreateContext(new BoundSettings(view => view with
+        {
+            HasAccessPolicy = false,
+            AllowAnonymous = false,
+            AllowedRoles = [],
+            AllowedWriteRoles = []
+        }));
+        var page = Render(ctx);
+
+        Assert.Equal(" · no service policy", page.Find("[data-service-access-summary]").TextContent);
+        Assert.Equal("No service policy is set.", page.Find("[data-service-policy]").TextContent);
     }
 
     private static BunitContext CreateContext(IServiceConfigurationOperation? settings = null, OperateServiceDetail? service = null)
@@ -222,6 +238,7 @@ public sealed class ServiceDetailV4Tests
                 ServiceName = serviceName,
                 AvailableProtocols = ["FeatureServer", "MapServer", "OgcFeatures"],
                 EnabledProtocols = ["FeatureServer", "MapServer", "OgcFeatures"],
+                HasAccessPolicy = true,
                 AllowAnonymous = true,
                 AllowedRoles = ["viewer"],
                 AllowedWriteRoles = ["emd-editors"],

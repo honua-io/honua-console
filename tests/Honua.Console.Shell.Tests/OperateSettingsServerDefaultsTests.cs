@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Tests;
 
-public sealed class OperateSettingsServerDefaultsTests
+public sealed partial class OperateSettingsServerDefaultsTests
 {
     private const string SettingsJson =
         """{"success":true,"data":{"publicCatalogEnabled":true,"defaultMaxRecordCount":2000,"maxRecordCountLimit":10000,"defaultBasemapUrl":"https://tiles.example.com/{z}/{x}/{y}.png?key={token}","basemapTokenConfigured":true,"source":"runtime"}}""";
@@ -316,6 +316,8 @@ public sealed class OperateSettingsServerDefaultsTests
 
     private sealed class StubServerSettingsOperation(ConsoleServerSettings settings) : IConsoleServerSettingsOperation
     {
+        public ConsoleServerSettings Current { get; set; } = settings;
+
         public ConsoleServerSettingsUpdate? LastUpdate { get; private set; }
 
         public ConsoleServerSettingsSaveResult? SaveResult { get; init; }
@@ -323,7 +325,7 @@ public sealed class OperateSettingsServerDefaultsTests
         public ConsoleServerSettings? SettingsAfterSave { get; init; }
 
         public Task<ConsoleServerSettings> GetServerSettingsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(LastUpdate is not null && SettingsAfterSave is not null ? SettingsAfterSave : settings);
+            Task.FromResult(LastUpdate is not null && SettingsAfterSave is not null ? SettingsAfterSave : Current);
 
         public Task<ConsoleServerSettingsSaveResult> SaveServerSettingsAsync(
             ConsoleServerSettingsUpdate update,
@@ -335,11 +337,11 @@ public sealed class OperateSettingsServerDefaultsTests
                 Succeeded = true,
                 State = "Saved",
                 Detail = "Saved server defaults.",
-                Settings = settings with
+                Settings = Current with
                 {
-                    PublicCatalogEnabled = update.PublicCatalogEnabled ?? settings.PublicCatalogEnabled,
-                    DefaultMaxRecordCount = update.DefaultMaxRecordCount ?? settings.DefaultMaxRecordCount,
-                    BasemapTokenConfigured = update.BasemapToken is null ? settings.BasemapTokenConfigured : update.BasemapToken.Length > 0
+                    PublicCatalogEnabled = update.PublicCatalogEnabled ?? Current.PublicCatalogEnabled,
+                    DefaultMaxRecordCount = update.DefaultMaxRecordCount ?? Current.DefaultMaxRecordCount,
+                    BasemapTokenConfigured = update.BasemapToken is null ? Current.BasemapTokenConfigured : update.BasemapToken.Length > 0
                 }
             });
         }

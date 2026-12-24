@@ -15,7 +15,7 @@
 {
     <div class="@AccessChangeClass(visibility)" data-access-change data-widens-access="@Widens(visibility)">
         <p>
-            Read access changes: @ServiceReadAccess.Describe(Flow.ReviewedSettings) →
+            Service policy changes: @ServiceReadAccess.Describe(Flow.ReviewedSettings) →
             <strong>@ServiceReadAccess.Describe(visibility)</strong>
         </p>
         @if (Flow.ReviewedSettings.WriteEffectOf(visibility) is { } writeEffect)
@@ -26,7 +26,7 @@
 }
 @if (!HasChanges)
 {
-    <p class="console-muted" data-no-changes>No changes: the protocols and access stay as they are.</p>
+    <p class="console-muted" data-no-changes>No changes: the protocols and the service policy stay as they are.</p>
 }
 
 @code {

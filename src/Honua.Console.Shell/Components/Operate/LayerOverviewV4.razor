@@ -111,12 +111,13 @@
             .Where(endpoint => ConsoleServiceKind.ServesLayer(endpoint.Name, exposure.Layer))
             .Select(endpoint => (exposure.Service, endpoint))).ToArray();
 
-    private string? AccessText => Exposures.Select(exposure => exposure.Service.AnonymousRead).Distinct().ToArray() switch
+    private string? AccessText => Exposures.Select(exposure => exposure.Service.AnonymousRead).Distinct().Order().ToArray() switch
     {
-        [true] => "Anyone can use these.",
-        [false] => "Requires sign-in or an API key.",
+        [true] => $"Service policy: anonymous reading is on. {ServiceReadAccess.PolicyOnly}",
+        [false] => $"Service policy: anonymous reading is off. {ServiceReadAccess.PolicyOnly}",
         [] or [null] => null,
-        _ => "Access differs by service; open each service's settings to check.",
+        [null, false, true] or [false, true] => $"The service policies differ. Open each service's settings to check. {ServiceReadAccess.PolicyOnly}",
+        _ => $"At least one service has no service policy, or its settings were not read. Open each service's settings to check. {ServiceReadAccess.PolicyOnly}",
     };
 
     private string OpenLabel(OperateServiceDetail service, OperateServiceEndpoint endpoint) =>

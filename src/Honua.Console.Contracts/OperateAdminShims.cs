@@ -513,7 +513,7 @@ public sealed record HonuaAdminEndpointResult<T>(T? Data, HonuaAdminEndpointIssu
     public static HonuaAdminEndpointResult<T> FromIssue(HonuaAdminEndpointIssue issue) => new(default, issue);
 }
 
-public sealed record HonuaAdminEndpointIssue(
+public sealed partial record HonuaAdminEndpointIssue(
     string State,
     string Contract,
     string Detail,

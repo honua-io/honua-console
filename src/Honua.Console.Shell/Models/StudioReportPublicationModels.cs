@@ -31,6 +31,19 @@ public sealed record StudioReportPublicationView(
     IReadOnlyList<StudioReportPublicationVersionView> Versions)
 {
     public string Etag { get; init; } = string.Empty;
+
+    public bool AnonymousSharing { get; init; }
+
+    public string? AnonymousSharingNotice => AnonymousSharing ? StudioReportAnonymousSharing.Describe(Visibility) : null;
+}
+
+public static class StudioReportAnonymousSharing
+{
+    // The page shows this next to any visibility that reads as narrower than anonymous sharing.
+    public static string? Describe(string visibility) =>
+        !string.Equals(visibility, StudioReportVisibilities.Public, StringComparison.OrdinalIgnoreCase)
+            ? $"Anonymous sharing is on for this report, so anyone can open it without signing in, even with visibility {visibility}. Console cannot turn anonymous sharing off."
+            : null;
 }
 
 public sealed record StudioReportPublicationVersionView(
@@ -99,7 +112,8 @@ public static class StudioReportPublicationMapper
             UpdatedAt: route.UpdatedAt,
             Versions: versions)
         {
-            Etag = route.Etag ?? string.Empty
+            Etag = route.Etag ?? string.Empty,
+            AnonymousSharing = route.Policy?.AllowsAnonymousRead ?? false
         };
     }
 }

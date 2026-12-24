@@ -127,10 +127,10 @@ public sealed class GoLiveStepTests
 
     public static TheoryData<ServiceSettingsView, string> CurrentAccess => new()
     {
-        { Settings with { HasAccessPolicy = true, AllowAnonymous = true }, "anyone, no sign-in" },
-        { Settings with { HasAccessPolicy = true }, "any signed-in user" },
-        { RestrictedSettings, "only these roles: police, fire" },
-        { Settings, "no service policy" },
+        { Settings with { HasAccessPolicy = true, AllowAnonymous = true }, "Anonymous reading: on · Read roles: none set" },
+        { Settings with { HasAccessPolicy = true }, "Anonymous reading: off · Read roles: none set" },
+        { RestrictedSettings, "Anonymous reading: off · Read roles: police, fire" },
+        { Settings, "No service policy is set." },
     };
 
     [Theory]
@@ -142,7 +142,7 @@ public sealed class GoLiveStepTests
 
         var cut = RenderGoLive(ctx, Flow(visibility: null, settings));
 
-        Assert.Contains(expected, cut.Find("[data-current-access]").TextContent, StringComparison.Ordinal);
+        Assert.Equal(expected, cut.Find("[data-current-access] strong").TextContent);
         Assert.True(cut.Find("input[value='Keep']").HasAttribute("checked"));
         Assert.Empty(cut.FindAll("[data-access-change]"));
 
@@ -153,7 +153,7 @@ public sealed class GoLiveStepTests
     }
 
     [Fact]
-    public void GoLive_OpeningARoleRestrictedServiceToSignedInUsers_WarnsAboutReadsAndWrites()
+    public void GoLive_ChoosingOrgOnARestrictedService_ListsTheOldAndNewReadRoles()
     {
         using var ctx = NewContext();
         Bind(ctx, new RecordingServiceConfiguration(RestrictedSettings));
@@ -163,9 +163,27 @@ public sealed class GoLiveStepTests
 
         var change = cut.Find("[data-access-change]");
         Assert.Equal("true", change.GetAttribute("data-widens-access"));
-        Assert.Contains("only these roles: police, fire", change.TextContent, StringComparison.Ordinal);
-        Assert.Contains("any signed-in user", change.TextContent, StringComparison.Ordinal);
-        Assert.Contains("removes that limit on writes", cut.Find("[data-write-effect]").TextContent, StringComparison.Ordinal);
+        Assert.Equal(
+            "Service policy changes: Anonymous reading: off · Read roles: police, fire → Anonymous reading: off · Read roles: none set",
+            string.Join(' ', change.QuerySelector("p")!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+        Assert.Equal("Write roles: none set. This change can also affect editing.", cut.Find("[data-write-effect]").TextContent);
+    }
+
+    [Theory]
+    [InlineData("Public", "Anonymous reading: on · Read roles: unchanged")]
+    [InlineData("Org", "Anonymous reading: off · Read roles: none set")]
+    [InlineData("Private", "Anonymous reading: off · Read roles: admin")]
+    public void GoLive_DescribesEachChoiceByThePolicyItSets(string choice, string expected)
+    {
+        using var ctx = NewContext();
+        Bind(ctx, new RecordingServiceConfiguration(RestrictedSettings));
+
+        var cut = RenderGoLive(ctx, Flow(visibility: null, RestrictedSettings));
+
+        Assert.Equal(expected, cut.Find($"input[value='{choice}']").ParentElement!.QuerySelector("small")!.TextContent);
+        Assert.Equal(
+            "This is the service policy only. Layer policies, role grants, shared groups, API key permissions and administrator or editor roles also decide who can read or edit.",
+            cut.Find("[data-service-policy-only]").TextContent);
     }
 
     [Fact]

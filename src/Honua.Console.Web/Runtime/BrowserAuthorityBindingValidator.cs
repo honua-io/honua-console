@@ -32,9 +32,10 @@ internal sealed class BrowserAuthorityBindingValidator : IConsoleAuthorityBindin
         Task.FromResult(!string.IsNullOrWhiteSpace(binding)
             && string.Equals(binding, _session.CaptureAuthority(_apiBaseUri), StringComparison.Ordinal));
 
-    public async Task<bool> RevalidateAsync(string binding, CancellationToken cancellationToken = default)
+    public async Task<ConsoleAuthorityCheck> CheckWithServerAsync(string binding, CancellationToken cancellationToken = default)
     {
-        if (_api is null || !await IsCurrentAsync(binding, cancellationToken)) return false;
+        if (!await IsCurrentAsync(binding, cancellationToken)) return ConsoleAuthorityCheck.Changed;
+        if (_api is null) return ConsoleAuthorityCheck.Unconfirmed;
         var claims = ClaimValues(_session.Principal);
         try
         {
@@ -42,12 +43,16 @@ internal sealed class BrowserAuthorityBindingValidator : IConsoleAuthorityBindin
             return fresh.Principal.Identity?.IsAuthenticated == true
                 && (fresh.Credentials?.ExpiresAt is not { } expiry || expiry > DateTimeOffset.UtcNow)
                 && claims.SequenceEqual(ClaimValues(fresh.Principal))
-                && await IsCurrentAsync(binding, cancellationToken);
+                && await IsCurrentAsync(binding, cancellationToken)
+                    ? ConsoleAuthorityCheck.Current
+                    : ConsoleAuthorityCheck.Changed;
         }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException or JsonException
             or InvalidOperationException or KeyNotFoundException or ArgumentException or FormatException)
         {
-            return false;
+            return await IsCurrentAsync(binding, CancellationToken.None)
+                ? ConsoleAuthorityCheck.Unconfirmed
+                : ConsoleAuthorityCheck.Changed;
         }
     }
 
