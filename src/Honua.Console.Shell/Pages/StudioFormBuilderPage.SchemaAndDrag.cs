@@ -31,6 +31,7 @@ public partial class StudioFormBuilderPage
     private bool TrySelectFieldWithErrors(int index)
     {
         if (_validation.Errors(StudioFormFieldKeys.FieldId(index)).Count > 0
+            || _validation.Errors(StudioFormFieldKeys.FieldDefaultValue(index)).Count > 0
             || _validation.Errors(StudioFormFieldKeys.FieldAttachmentMaxCount(index)).Count > 0)
         {
             _selection = FormBuilderSelection.ForField(index);
@@ -38,7 +39,8 @@ public partial class StudioFormBuilderPage
             return true;
         }
 
-        if (_validation.Errors(StudioFormFieldKeys.FieldRangeMin(index)).Count > 0)
+        if (_validation.Errors(StudioFormFieldKeys.FieldRangeMin(index)).Count > 0
+            || _validation.Errors(StudioFormFieldKeys.FieldChoices(index)).Count > 0)
         {
             _selection = FormBuilderSelection.ForField(index);
             _inspectorTab = FormBuilderInspectorTab.Choices;
@@ -210,12 +212,22 @@ public partial class StudioFormBuilderPage
         }
         else if (_dragLayerColumn is { } column)
         {
-            _editor.Fields.Insert(targetIndex, FormBuilderLayerMapper.FromLayerField(column, targetGroup, _editor.Fields));
-            _selection = FormBuilderSelection.ForField(targetIndex);
-            OnEdit();
+            InsertDraggedField(FormBuilderLayerMapper.FromLayerField(column, targetGroup, _editor.Fields), targetIndex);
         }
 
         ClearDragState();
+    }
+
+    private void InsertDraggedField(StudioFormFieldEditor? field, int targetIndex)
+    {
+        if (field is null)
+        {
+            return;
+        }
+
+        InsertNewField(targetIndex, field);
+        _selection = FormBuilderSelection.ForField(targetIndex);
+        OnEdit();
     }
 
     private void ReorderDraggedField(int sourceIndex, int targetIndex, string targetGroup)
@@ -242,9 +254,7 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        _editor!.Fields.Insert(targetIndex, preset.CreateField(targetGroup, _editor.Fields));
-        _selection = FormBuilderSelection.ForField(targetIndex);
-        OnEdit();
+        InsertDraggedField(preset.CreateField(targetGroup, _editor!.Fields), targetIndex);
     }
 
     private void DropIntoSection(string sectionName)
@@ -266,9 +276,10 @@ public partial class StudioFormBuilderPage
         {
             AppendField(preset.CreateField(sectionName, _editor.Fields));
         }
-        else if (_dragLayerColumn is { } column)
+        else if (_dragLayerColumn is { } column
+            && FormBuilderLayerMapper.FromLayerField(column, sectionName, _editor.Fields) is { } field)
         {
-            AppendField(FormBuilderLayerMapper.FromLayerField(column, sectionName, _editor.Fields));
+            AppendField(field);
         }
 
         ClearDragState();

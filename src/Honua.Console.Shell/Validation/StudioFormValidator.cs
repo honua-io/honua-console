@@ -19,6 +19,10 @@ public static class StudioFormFieldKeys
 
     public static string FieldId(int index) => $"form.field[{index}].id";
 
+    public static string FieldDefaultValue(int index) => $"form.field[{index}].defaultValue";
+
+    public static string FieldChoices(int index) => $"form.field[{index}].choices";
+
     public static string FieldAttachmentMaxCount(int index) => $"form.field[{index}].attachmentMaxCount";
 
     public static string FieldVisibilityDependsOn(int index) => $"form.field[{index}].visibilityDependsOn";
@@ -124,6 +128,7 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
 
             EvaluateFieldId(field, index, seenFieldIds, errors);
             EvaluateFieldRange(field, index, errors);
+            EvaluateFieldValues(field, index, errors);
             EvaluateFieldAttachment(field, index, errors);
             EvaluateFieldVisibility(field, index, knownFieldIds, errors);
         }
@@ -168,6 +173,31 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
         }
     }
 
+    private static void EvaluateFieldValues(StudioFormFieldEditor field, int index, List<ConsoleFieldError> errors)
+    {
+        if (!string.IsNullOrWhiteSpace(field.DefaultValue)
+            && !StudioFormFieldValue.IsDynamicToken(field.DefaultValue)
+            && !StudioFormFieldValue.IsValid(field.Type, field.DefaultValue))
+        {
+            errors.Add(Warning(
+                StudioFormFieldKeys.FieldDefaultValue(index),
+                "form.field.defaultValue.type",
+                $"The default value of '{NameOf(field)}' must be {StudioFormFieldValue.DescribeKind(field.Type)}."));
+        }
+
+        if (string.Equals(field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase)
+            && FormBuilderDesignerCatalog.ParseChoiceRows(field.Choices).Find(row => !StudioFormFieldValue.IsValid(field.Type, row.Code)) is { } choice)
+        {
+            errors.Add(Warning(
+                StudioFormFieldKeys.FieldChoices(index),
+                "form.field.choices.type",
+                $"The choice code '{choice.Code}' of '{NameOf(field)}' must be {StudioFormFieldValue.DescribeKind(field.Type)}."));
+        }
+    }
+
+    private static string NameOf(StudioFormFieldEditor field) =>
+        string.IsNullOrWhiteSpace(field.Label) ? field.FieldId : field.Label;
+
     private static void EvaluateFieldAttachment(StudioFormFieldEditor field, int index, List<ConsoleFieldError> errors)
     {
         if (!field.IsAttachment)
@@ -207,6 +237,10 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
 
     private static ConsoleFieldError Blocker(string key, string code, string message) =>
         new(key, code, ConsoleValidationSeverity.Blocker, message);
+
+    // Keeps the draft savable; publishing waits until it is resolved.
+    private static ConsoleFieldError Warning(string key, string code, string message) =>
+        new(key, code, ConsoleValidationSeverity.Warning, message);
 
     private static ConsoleFieldError Error(string key, string code, string message) =>
         new(key, code, ConsoleValidationSeverity.Error, message);

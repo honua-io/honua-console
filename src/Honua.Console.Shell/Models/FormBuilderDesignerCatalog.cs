@@ -17,11 +17,11 @@ public static class FormBuilderDesignerCatalog
     [
         new() { Id = "text", Label = "Text", Subtitle = "Single-line text", Category = "Basic", IconKey = "text", WireType = "text", Appearance = "text", DefaultFieldPrefix = "text_field", DefaultLabel = "Text field" },
         new() { Id = "longtext", Label = "Long Text", Subtitle = "Multi-line notes", Category = "Basic", IconKey = "multiline", WireType = "text", Appearance = "multiline", DefaultFieldPrefix = "notes", DefaultLabel = "Notes" },
-        new() { Id = "number", Label = "Number", Subtitle = "Whole integer", Category = "Basic", IconKey = "number", WireType = "number", Appearance = "number", DefaultFieldPrefix = "count", DefaultLabel = "Count" },
+        new() { Id = "number", Label = "Number", Subtitle = "Whole number", Category = "Basic", IconKey = "number", WireType = "integer", Appearance = "number", DefaultFieldPrefix = "count", DefaultLabel = "Count" },
         new() { Id = "decimal", Label = "Decimal", Subtitle = "Measurement / float", Category = "Basic", IconKey = "decimal", WireType = "number", Appearance = "decimal", DefaultFieldPrefix = "measurement", DefaultLabel = "Measurement" },
         new() { Id = "date", Label = "Date", Subtitle = "Calendar date", Category = "Basic", IconKey = "date", WireType = "date", Appearance = "date", DefaultFieldPrefix = "inspection_date", DefaultLabel = "Inspection date" },
-        new() { Id = "datetime", Label = "Date & Time", Subtitle = "Timestamp capture", Category = "Basic", IconKey = "datetime", WireType = "date", Appearance = "datetime", DefaultFieldPrefix = "recorded_at", DefaultLabel = "Recorded at" },
-        new() { Id = "toggle", Label = "Yes / No", Subtitle = "Boolean switch", Category = "Basic", IconKey = "toggle", WireType = "choice", Appearance = "toggle", DefaultFieldPrefix = "verified", DefaultLabel = "Verified", DefaultDomainKind = "coded", DefaultChoices = "yes=Yes\nno=No" },
+        new() { Id = "datetime", Label = "Date & Time", Subtitle = "Timestamp capture", Category = "Basic", IconKey = "datetime", WireType = "datetime", Appearance = "datetime", DefaultFieldPrefix = "recorded_at", DefaultLabel = "Recorded at" },
+        new() { Id = "toggle", Label = "Yes / No", Subtitle = "Boolean switch", Category = "Basic", IconKey = "toggle", WireType = "boolean", Appearance = "toggle", DefaultFieldPrefix = "verified", DefaultLabel = "Verified" },
         new() { Id = "single-choice", Label = "Single Choice", Subtitle = "Dropdown or radio", Category = "Choices", IconKey = "select", WireType = "choice", Appearance = "dropdown", DefaultFieldPrefix = "status", DefaultLabel = "Status", DefaultDomainKind = "coded", DefaultChoices = "good=Good\nfair=Fair\npoor=Poor" },
         new() { Id = "multi-choice", Label = "Multiple Choice", Subtitle = "Checkboxes", Category = "Choices", IconKey = "checkboxes", WireType = "choice", Appearance = "checkboxes", DefaultFieldPrefix = "defects", DefaultLabel = "Observed defects", DefaultDomainKind = "coded", DefaultChoices = "corrosion=Corrosion\nleak=Leak\nobstructed=Obstructed" },
         new() { Id = "photo", Label = "Photo / Media", Subtitle = "Camera or file", Category = "Field Capture", IconKey = "photo", WireType = "attachment", Appearance = "photo", DefaultFieldPrefix = "site_photo", DefaultLabel = "Site photo", DefaultHint = "Capture a clear photo of the asset" },
@@ -66,6 +66,18 @@ public static class FormBuilderDesignerCatalog
         new("@gps_accuracy", "GPS accuracy (m)", "3.2"),
         new("@uuid", "Unique ID", "a4f9c2e1-7b30-4c9a-9f12-08d2e1b4c9a0")
     ];
+
+    public static IReadOnlyList<FormBuilderDynamicDefaultToken> DynamicDefaultTokensFor(string? fieldType)
+    {
+        if (StudioFormFieldTypes.IsUuid(fieldType))
+        {
+            return DynamicDefaultTokens.Where(token => token.Token == "@uuid").ToArray();
+        }
+
+        return StudioFormFieldTypes.ValueKindOf(fieldType) is StudioFormValueKind.Integer or StudioFormValueKind.Boolean
+            ? []
+            : DynamicDefaultTokens;
+    }
 
     public static string ResolveDefaultForPreview(string? rawDefault)
     {
@@ -146,9 +158,10 @@ public static class FormBuilderDesignerCatalog
 
     public static string ResolveEffectiveAppearance(StudioFormFieldEditor field)
     {
-        if (!string.IsNullOrWhiteSpace(field.Appearance))
+        var chosen = (field.Appearance ?? string.Empty).Trim().ToLowerInvariant();
+        if (chosen.Length > 0 && (!HasTypedValue(field) || AppearanceOptionsFor(field).Any(option => option.Value == chosen)))
         {
-            return field.Appearance.Trim().ToLowerInvariant();
+            return chosen;
         }
 
         if (field.IsAttachment)
@@ -161,12 +174,46 @@ public static class FormBuilderDesignerCatalog
         {
             "geometry" => "gps",
             "date" => "date",
-            "number" => "number",
+            "datetime" => "datetime",
             "choice" => InferChoiceAppearance(field),
-            _ when string.Equals(field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase) => InferChoiceAppearance(field),
+            _ when IsCoded(field) => InferChoiceAppearance(field),
+            _ when StudioFormFieldTypes.IsNumeric(type) => "number",
+            _ when StudioFormFieldTypes.IsBoolean(type) => "toggle",
+            "uuid" => "uuid",
+            "json" => "json",
             _ => InferTextAppearance(field)
         };
     }
+
+    public static IReadOnlyList<(string Value, string Label)> AppearanceOptionsFor(StudioFormFieldEditor field)
+    {
+        var type = (field.Type ?? "text").Trim().ToLowerInvariant();
+        if (HasTypedValue(field) && IsCoded(field))
+        {
+            return [("dropdown", "Dropdown menu"), ("radio", "Radio buttons"), ("toggle", "Yes / No switch")];
+        }
+
+        return type switch
+        {
+            "choice" => [("dropdown", "Dropdown menu"), ("radio", "Radio buttons"), ("checkboxes", "Multiple choice (checkboxes)"), ("toggle", "Yes / No switch")],
+            "integer" or "int" => [("number", "Whole number")],
+            "number" or "decimal" or "double" => [("number", "Number"), ("decimal", "Decimal / measurement")],
+            "boolean" or "bool" => [("toggle", "Yes / No switch")],
+            "date" => [("date", "Calendar date"), ("datetime", "Date & time")],
+            "datetime" => [("datetime", "Date & time")],
+            "uuid" or "guid" => [("uuid", "Unique ID")],
+            "json" => [("json", "JSON text")],
+            "attachment" => [("photo", "Photo / media"), ("signature", "Signature pad")],
+            "geometry" => [("gps", "GPS location point")],
+            _ => [("text", "Single-line text"), ("multiline", "Long text / notes"), ("barcode", "Barcode / QR scan"), ("calculated", "Calculated (read-only)"), ("info", "Info / hint banner")]
+        };
+    }
+
+    // The values a person can pick for a field; empty for free entry.
+    public static IReadOnlyList<FormBuilderChoiceRow> AnswersOf(StudioFormFieldEditor field) =>
+        StudioFormFieldTypes.IsBoolean(field.Type) && !IsCoded(field)
+            ? [new FormBuilderChoiceRow { Code = "true", Label = "Yes" }, new FormBuilderChoiceRow { Code = "false", Label = "No" }]
+            : ParseChoiceRows(field.Choices);
 
     public static string DisplayTypeLabel(StudioFormFieldEditor field) =>
         ResolveEffectiveAppearance(field) switch
@@ -184,6 +231,8 @@ public static class FormBuilderDesignerCatalog
             "signature" => "Signature",
             "barcode" => "Barcode / QR",
             "gps" => "GPS Location",
+            "uuid" => "Unique ID",
+            "json" => "JSON",
             "calculated" => "Calculated",
             "info" => "Info Banner",
             _ => "Text"
@@ -284,6 +333,12 @@ public static class FormBuilderDesignerCatalog
             ? columnName
             : string.Join(' ', words.Select((w, i) => i == 0 ? char.ToUpperInvariant(w[0]) + w[1..] : w));
     }
+
+    private static bool IsCoded(StudioFormFieldEditor field) =>
+        string.Equals(field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasTypedValue(StudioFormFieldEditor field) =>
+        StudioFormFieldTypes.IsNumeric(field.Type) || StudioFormFieldTypes.IsBoolean(field.Type);
 
     private static bool IsSignatureName(StudioFormFieldEditor field) =>
         field.FieldId.Contains("sign", StringComparison.OrdinalIgnoreCase)

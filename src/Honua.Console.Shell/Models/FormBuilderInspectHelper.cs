@@ -111,8 +111,10 @@ public static class FormBuilderInspectHelper
             "dropdown" or "radio" or "toggle" when choiceListName is not null => $"select_one {choiceListName}",
             _ => field.Type switch
             {
+                "integer" => "integer",
                 "number" => "decimal",
                 "date" => "date",
+                "datetime" => "dateTime",
                 "geometry" => "geopoint",
                 "attachment" => "image",
                 "choice" when choiceListName is not null => $"select_one {choiceListName}",

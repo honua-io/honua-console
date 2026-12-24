@@ -122,6 +122,8 @@
                 <span>Add option</span>
             </button>
         }
+
+        <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldChoices(FieldIndex)" State="Validation" />
     }
     else if (string.Equals(Field.DomainKind, "range", StringComparison.OrdinalIgnoreCase))
     {
@@ -226,7 +228,12 @@
     private Task AddChoiceRow(List<FormBuilderChoiceRow> rows)
     {
         var n = rows.Count + 1;
-        rows.Add(new FormBuilderChoiceRow { Code = $"option_{n}", Label = $"Option {n}" });
+        while (StudioFormFieldTypes.IsNumeric(Field.Type) && rows.Exists(row => row.Code == $"{n}"))
+        {
+            n++;
+        }
+
+        rows.Add(new FormBuilderChoiceRow { Code = StudioFormFieldTypes.IsNumeric(Field.Type) ? $"{n}" : $"option_{n}", Label = $"Option {n}" });
         Field.Choices = FormBuilderDesignerCatalog.SerializeChoiceRows(rows);
         return OnEdited.InvokeAsync();
     }

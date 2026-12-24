@@ -16,7 +16,7 @@
             aria-selected="@(FieldTab == FormBuilderInspectorTab.Choices ? "true" : "false")"
             data-inspector-tab="choices"
             @onclick="() => SelectTab(FormBuilderInspectorTab.Choices)">
-        @(string.Equals(Field.Type, "number", StringComparison.OrdinalIgnoreCase) ? "Range" : "Choices")
+        @(StudioFormFieldTypes.IsNumeric(Field.Type) && !string.Equals(Field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase) ? "Range" : "Choices")
     </button>
     <button type="button"
             role="tab"
@@ -130,6 +130,10 @@
                         {
                             <option value="@type">@type</option>
                         }
+                        @if (!StudioFormFieldTypes.All.Contains(Field.Type))
+                        {
+                            <option value="@Field.Type">@Field.Type</option>
+                        }
                     </select>
                 </label>
 
@@ -140,7 +144,7 @@
                             disabled="@(Disabled || ReadOnly)"
                             data-sfb-prop="appearance"
                             @onchange="e => OnAppearanceChanged(e.Value?.ToString())">
-                        @foreach (var opt in AppearanceOptionsFor(Field))
+                        @foreach (var opt in FormBuilderDesignerCatalog.AppearanceOptionsFor(Field))
                         {
                             <option value="@opt.Value">@opt.Label</option>
                         }
@@ -167,17 +171,39 @@
 
             @if (!Field.IsAttachment)
             {
+                var dynamicTokens = FormBuilderDesignerCatalog.DynamicDefaultTokensFor(Field.Type);
                 <div class="sfb-field-group">
                     <label class="sfb-field-label" for="sfb-default-val">Default value</label>
-                    <input id="sfb-default-val"
-                           class="sfb-input"
-                           @bind="Field.DefaultValue"
-                           @bind:after="NotifyEdited"
-                           disabled="@(Disabled || ReadOnly)"
-                           placeholder="@("Static value or dynamic token (e.g. @now)")"
-                           data-sfb-prop="defaultValue" />
+                    @if (StudioFormFieldTypes.IsBoolean(Field.Type))
+                    {
+                        <select id="sfb-default-val"
+                                class="sfb-input"
+                                @bind="Field.DefaultValue"
+                                @bind:after="NotifyEdited"
+                                disabled="@(Disabled || ReadOnly)"
+                                data-sfb-prop="defaultValue">
+                            <option value="">No default</option>
+                            <option value="true">Yes</option>
+                            <option value="false">No</option>
+                            @if (Field.DefaultValue is not ("" or "true" or "false"))
+                            {
+                                <option value="@Field.DefaultValue">@Field.DefaultValue</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <input id="sfb-default-val"
+                               class="sfb-input"
+                               @bind="Field.DefaultValue"
+                               @bind:after="NotifyEdited"
+                               disabled="@(Disabled || ReadOnly)"
+                               placeholder="@(dynamicTokens.Count > 0 ? "Static value or dynamic token (e.g. @now)" : "Static value")"
+                               data-sfb-prop="defaultValue" />
+                    }
+                    <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldDefaultValue(FieldIndex)" State="Validation" />
                     <div class="sfb-token-chips" aria-label="Insert dynamic default">
-                        @foreach (var token in FormBuilderDesignerCatalog.DynamicDefaultTokens)
+                        @foreach (var token in dynamicTokens)
                         {
                             <button type="button"
                                     class="sfb-token-chip"
@@ -332,6 +358,11 @@
         {
             Field.DomainKind = "coded";
         }
+        else if (StudioFormFieldTypes.IsBoolean(Field.Type)
+            && FormBuilderDesignerCatalog.LooksBoolean(FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices)))
+        {
+            Field.DomainKind = "none";
+        }
 
         return OnEdited.InvokeAsync();
     }
@@ -339,14 +370,11 @@
     private Task OnAppearanceChanged(string? appearance)
     {
         Field.Appearance = appearance ?? string.Empty;
-        if (appearance is "dropdown" or "radio" or "checkboxes" or "toggle")
+        if (appearance == "toggle" && string.Equals(Field.Type, "choice", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(Field.Choices))
         {
-            Field.Type = "choice";
             Field.DomainKind = "coded";
-            if (appearance == "toggle" && string.IsNullOrWhiteSpace(Field.Choices))
-            {
-                Field.Choices = "yes=Yes\nno=No";
-            }
+            Field.Choices = "yes=Yes\nno=No";
         }
         else if (appearance is "info" or "calculated")
         {
@@ -361,15 +389,4 @@
         Field.DefaultValue = token;
         return OnEdited.InvokeAsync();
     }
-
-    private static IReadOnlyList<(string Value, string Label)> AppearanceOptionsFor(StudioFormFieldEditor field) =>
-        (field.Type ?? "text").Trim().ToLowerInvariant() switch
-        {
-            "choice" => [("dropdown", "Dropdown menu"), ("radio", "Radio buttons"), ("checkboxes", "Multiple choice (checkboxes)"), ("toggle", "Yes / No switch")],
-            "number" => [("number", "Whole number"), ("decimal", "Decimal / measurement")],
-            "date" => [("date", "Calendar date"), ("datetime", "Date & time")],
-            "attachment" => [("photo", "Photo / media"), ("signature", "Signature pad")],
-            "geometry" => [("gps", "GPS location point")],
-            _ => [("text", "Single-line text"), ("multiline", "Long text / notes"), ("barcode", "Barcode / QR scan"), ("calculated", "Calculated (read-only)"), ("info", "Info / hint banner")]
-        };
 }

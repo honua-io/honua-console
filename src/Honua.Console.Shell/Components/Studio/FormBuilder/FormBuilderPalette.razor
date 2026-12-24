@@ -130,7 +130,7 @@
             }
             else
             {
-                var unplacedCount = LayerFields.Count(col => !IsColumnPlaced(col.Name));
+                var unplacedCount = LayerFields.Count(col => !IsColumnPlaced(col.Name) && FormBuilderLayerMapper.CanFillIn(col));
                 @if (unplacedCount > 0 && !ReadOnly)
                 {
                     <div class="sfb-layer-bulk">
@@ -148,12 +148,13 @@
                     @foreach (var col in FilteredLayerFields)
                     {
                         var placed = IsColumnPlaced(col.Name);
+                        var unavailable = !placed && !FormBuilderLayerMapper.CanFillIn(col);
                         <li class="sfb-layer-item @(placed ? "is-placed" : null)" data-layer-column="@col.Name" data-placed="@(placed ? "true" : "false")">
                             <button type="button"
                                     class="sfb-layer-col-btn"
-                                    draggable="@((!Disabled && !ReadOnly && !placed).ToString().ToLowerInvariant())"
-                                    disabled="@(Disabled || ReadOnly)"
-                                    title="@(placed ? $"Already on form — click to select {col.Name}" : $"Add {col.Name} to form")"
+                                    draggable="@((!Disabled && !ReadOnly && !placed && !unavailable).ToString().ToLowerInvariant())"
+                                    disabled="@(Disabled || ReadOnly || unavailable)"
+                                    title="@LayerColumnHint(col, placed, unavailable)"
                                     @onclick="() => OnLayerFieldClicked.InvokeAsync(col)"
                                     @ondragstart="() => OnDragLayerFieldStart.InvokeAsync(col)">
                                 <span class="sfb-layer-col-main">
@@ -169,6 +170,10 @@
                                     else if (col.DomainKind == ConsoleDomainKind.Range)
                                     {
                                         <span class="sfb-domain-chip">Range</span>
+                                    }
+                                    @if (unavailable)
+                                    {
+                                        <span class="sfb-domain-chip" data-sfb-unavailable>Not for forms</span>
                                     }
                                     @if (placed)
                                     {
@@ -278,6 +283,11 @@
                 .ToArray();
         }
     }
+
+    private static string LayerColumnHint(ConsoleLayerField column, bool placed, bool unavailable) =>
+        placed ? $"Already on form — click to select {column.Name}"
+        : unavailable ? $"A form field cannot fill in {column.Name}, because the server accepts no form field type for this attribute type"
+        : $"Add {column.Name} to form";
 
     private bool IsColumnPlaced(string columnName) =>
         PlacedFields.Any(f =>

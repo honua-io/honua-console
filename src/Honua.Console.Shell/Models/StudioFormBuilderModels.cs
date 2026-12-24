@@ -1,4 +1,5 @@
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Validation;
 
 namespace Honua.Console.Shell.Models;
 
@@ -174,12 +175,6 @@ public sealed record StudioFormLoadedField(
     public bool IsPrivate => Definition.Private || PrivateListEntry is not null;
 }
 
-public static class StudioFormFieldTypes
-{
-    public static IReadOnlyList<string> All { get; } =
-        ["text", "number", "date", "choice", "geometry", "attachment"];
-}
-
 public static class StudioFormVisibilityOperators
 {
     public static IReadOnlyList<string> All { get; } =
@@ -282,6 +277,10 @@ public static class StudioFormPublishEvaluator
         {
             unmet.Add("Enable at least one offline sync transport, or turn offline use off.");
         }
+
+        unmet.AddRange(StudioFormValidator.Instance.Evaluate(state)
+            .Where(finding => finding.Severity == ConsoleValidationSeverity.Warning)
+            .Select(finding => finding.Message));
 
         // AC#3: the submit target must validate against the live server before publish, and that
         // validation must still match what is in the editor. Edits after the validated save move the

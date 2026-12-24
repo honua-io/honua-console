@@ -71,11 +71,16 @@ public partial class StudioFormBuilderPage
 
     private void AppendField(StudioFormFieldEditor field)
     {
-        _editor!.Fields.Add(field);
+        InsertNewField(_editor!.Fields.Count, field);
         CleanupEmptySection(field.Group);
         _selection = FormBuilderSelection.ForField(_editor.Fields.Count - 1);
         _inspectorTab = FormBuilderInspectorTab.Basics;
         OnEdit();
+    }
+
+    private void InsertNewField(int index, StudioFormFieldEditor field)
+    {
+        _editor!.Fields.Insert(index, field);
     }
 
     private void AddNewSection()
@@ -101,7 +106,7 @@ public partial class StudioFormBuilderPage
         foreach (var field in FormBuilderTemplates.CreateInspectionTemplateFields())
         {
             field.FieldId = FormBuilderDesignerCatalog.GenerateUniqueFieldId(field.FieldId, _editor.Fields);
-            _editor.Fields.Add(field);
+            InsertNewField(_editor.Fields.Count, field);
         }
 
         _selection = FormBuilderSelection.ForField(0);
@@ -124,7 +129,10 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        AppendField(FormBuilderLayerMapper.FromLayerField(column, CurrentTargetSection(), _editor.Fields));
+        if (FormBuilderLayerMapper.FromLayerField(column, CurrentTargetSection(), _editor.Fields) is { } field)
+        {
+            AppendField(field);
+        }
     }
 
     private void AddAllUnplacedLayerColumns()
@@ -138,8 +146,11 @@ public partial class StudioFormBuilderPage
         var section = CurrentTargetSection();
         foreach (var col in _layerFields.Where(c => !c.Removed && FindFieldIndexByColumn(c.Name) < 0))
         {
-            _editor.Fields.Add(FormBuilderLayerMapper.FromLayerField(col, section, _editor.Fields));
-            added++;
+            if (FormBuilderLayerMapper.FromLayerField(col, section, _editor.Fields) is { } field)
+            {
+                InsertNewField(_editor.Fields.Count, field);
+                added++;
+            }
         }
 
         if (added > 0)

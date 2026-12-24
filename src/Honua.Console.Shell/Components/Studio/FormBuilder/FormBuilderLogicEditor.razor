@@ -169,7 +169,7 @@
 
             var trigger = AllFields.FirstOrDefault(f =>
                 string.Equals(f.FieldId?.Trim(), DependsOn.Trim(), StringComparison.OrdinalIgnoreCase));
-            return trigger is null ? [] : FormBuilderDesignerCatalog.ParseChoiceRows(trigger.Choices);
+            return trigger is null ? [] : FormBuilderDesignerCatalog.AnswersOf(trigger);
         }
     }
 

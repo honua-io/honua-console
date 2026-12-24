@@ -1,24 +1,77 @@
-
 namespace Honua.Console.Shell.Models;
 
 public static class FormBuilderLayerMapper
 {
-    public static StudioFormFieldEditor FromLayerField(
+    private const string GeoServicesTypePrefix = "esriFieldType";
+
+    private static readonly (string WireType, string Appearance) Text = ("text", "text");
+    private static readonly (string WireType, string Appearance) WholeNumber = ("integer", "number");
+    private static readonly (string WireType, string Appearance) DecimalNumber = ("number", "decimal");
+    private static readonly (string WireType, string Appearance) YesNo = ("boolean", "toggle");
+    private static readonly (string WireType, string Appearance) CalendarDate = ("date", "date");
+    private static readonly (string WireType, string Appearance) Timestamp = ("datetime", "datetime");
+    private static readonly (string WireType, string Appearance) UniqueId = ("uuid", "uuid");
+    private static readonly (string WireType, string Appearance) JsonDocument = ("json", "json");
+
+    // The form field type that honua-server accepts for each attribute type. A type that is not listed cannot be
+    // filled in by a form: honua-server refuses every form field type for it.
+    private static readonly Dictionary<string, (string WireType, string Appearance)> FieldTypeByAttributeType =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["String"] = Text,
+            ["text"] = Text,
+            ["varchar"] = Text,
+            ["Integer"] = WholeNumber,
+            ["SmallInteger"] = WholeNumber,
+            ["BigInteger"] = WholeNumber,
+            ["OID"] = WholeNumber,
+            ["int2"] = WholeNumber,
+            ["int4"] = WholeNumber,
+            ["int8"] = WholeNumber,
+            ["Double"] = DecimalNumber,
+            ["Float"] = DecimalNumber,
+            ["Single"] = DecimalNumber,
+            ["Decimal"] = DecimalNumber,
+            ["float4"] = DecimalNumber,
+            ["float8"] = DecimalNumber,
+            ["numeric"] = DecimalNumber,
+            ["Boolean"] = YesNo,
+            ["bool"] = YesNo,
+            ["Date"] = CalendarDate,
+            ["DateOnly"] = CalendarDate,
+            ["DateTime"] = Timestamp,
+            ["TimestampOffset"] = Timestamp,
+            ["timestamp"] = Timestamp,
+            ["timestamptz"] = Timestamp,
+            ["Uuid"] = UniqueId,
+            ["GUID"] = UniqueId,
+            ["GlobalID"] = UniqueId,
+            ["Json"] = JsonDocument,
+            ["jsonb"] = JsonDocument
+        };
+
+    public static bool CanFillIn(ConsoleLayerField column) => FieldTypeFor(column) is not null;
+
+    // Null for an attribute that no form field can fill in.
+    public static StudioFormFieldEditor? FromLayerField(
         ConsoleLayerField column,
         string? sectionName,
         IReadOnlyList<StudioFormFieldEditor> existingFields)
     {
-        var fieldId = FormBuilderDesignerCatalog.GenerateUniqueFieldId(column.Name, existingFields);
-        var (wireType, appearance) = MapLayerColumnType(column);
+        if (FieldTypeFor(column) is not { } fieldType)
+        {
+            return null;
+        }
+
         var field = new StudioFormFieldEditor
         {
-            FieldId = fieldId,
+            FieldId = FormBuilderDesignerCatalog.GenerateUniqueFieldId(column.Name, existingFields),
             Label = !string.IsNullOrWhiteSpace(column.Alias)
                 ? column.Alias
                 : FormBuilderDesignerCatalog.HumanizeColumnName(column.Name),
             Group = sectionName ?? string.Empty,
-            Type = wireType,
-            Appearance = appearance,
+            Type = fieldType.WireType,
+            Appearance = fieldType.Appearance,
             TargetField = column.Name,
             DefaultValue = column.DefaultValueText ?? string.Empty
         };
@@ -29,9 +82,9 @@ public static class FormBuilderLayerMapper
 
     public static void ApplyLayerDomain(StudioFormFieldEditor field, ConsoleLayerField column)
     {
-        if (column.DomainKind == ConsoleDomainKind.CodedValue && column.CodedValues.Count > 0)
+        if (HasCodedValues(column))
         {
-            field.Type = "choice";
+            field.Type = FieldTypeFor(column)?.WireType ?? "choice";
             field.DomainKind = "coded";
             field.Choices = string.Join(
                 '\n',
@@ -39,9 +92,9 @@ public static class FormBuilderLayerMapper
                     string.IsNullOrWhiteSpace(v.Label) || string.Equals(v.Code, v.Label, StringComparison.Ordinal)
                         ? v.Code
                         : $"{v.Code}={v.Label}"));
-            if (string.IsNullOrWhiteSpace(field.Appearance) || field.Appearance == "text")
+            if (field.Appearance is not ("dropdown" or "radio" or "checkboxes" or "toggle"))
             {
-                field.Appearance = column.CodedValues.Count <= 4 ? "radio" : "dropdown";
+                field.Appearance = ChoiceAppearanceOf(column);
             }
         }
         else if (column.DomainKind == ConsoleDomainKind.Range
@@ -53,79 +106,47 @@ public static class FormBuilderLayerMapper
         }
     }
 
-    public static (string WireType, string Appearance) MapLayerColumnType(ConsoleLayerField column)
-    {
-        if (column.DomainKind == ConsoleDomainKind.CodedValue && column.CodedValues.Count > 0)
-        {
-            return ("choice", column.CodedValues.Count <= 4 ? "radio" : "dropdown");
-        }
-
-        var normalized = (column.Type ?? string.Empty).Trim().ToLowerInvariant();
-        if (normalized.Contains("geom", StringComparison.Ordinal) || normalized.Contains("point", StringComparison.Ordinal))
-        {
-            return ("geometry", "gps");
-        }
-
-        if (normalized.Contains("timestamp", StringComparison.Ordinal) || normalized.Contains("datetime", StringComparison.Ordinal))
-        {
-            return ("date", "datetime");
-        }
-
-        if (normalized.Contains("date", StringComparison.Ordinal))
-        {
-            return ("date", "date");
-        }
-
-        if (IsDecimalType(normalized))
-        {
-            return ("number", "decimal");
-        }
-
-        if (IsIntegerType(normalized))
-        {
-            return ("number", "number");
-        }
-
-        if (normalized.Contains("bool", StringComparison.Ordinal))
-        {
-            return ("choice", "toggle");
-        }
-
-        return ("text", "text");
-    }
-
     public static string ShortLayerTypeLabel(string? rawType)
     {
-        if (string.IsNullOrWhiteSpace(rawType))
+        var attributeType = AttributeTypeOf(rawType);
+        if (attributeType.Equals("OID", StringComparison.OrdinalIgnoreCase))
         {
-            return "Text";
+            return "OID";
         }
 
-        var cleaned = rawType.Replace("esriFieldType", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
-        return cleaned switch
-        {
-            "String" or "varchar" or "text" => "Text",
-            "Integer" or "SmallInteger" or "BigInteger" or "int4" or "int8" => "Integer",
-            "Double" or "Single" or "float8" or "numeric" => "Decimal",
-            "Date" or "DateOnly" => "Date",
-            "TimestampOffset" or "timestamptz" or "DateTime" => "DateTime",
-            "Geometry" => "Geometry",
-            "OID" => "OID",
-            "GlobalID" or "GUID" => "GUID",
-            _ => cleaned
-        };
+        return FieldTypeByAttributeType.TryGetValue(attributeType, out var fieldType)
+            ? fieldType.WireType switch
+            {
+                "integer" => "Integer",
+                "number" => "Decimal",
+                "boolean" => "Yes / No",
+                "date" => "Date",
+                "datetime" => "DateTime",
+                "uuid" => "GUID",
+                "json" => "JSON",
+                _ => "Text"
+            }
+            : attributeType.Length == 0 ? "Unknown" : attributeType;
     }
 
-    private static bool IsDecimalType(string normalized) =>
-        normalized.Contains("double", StringComparison.Ordinal)
-        || normalized.Contains("float", StringComparison.Ordinal)
-        || normalized.Contains("single", StringComparison.Ordinal)
-        || normalized.Contains("numeric", StringComparison.Ordinal)
-        || normalized.Contains("decimal", StringComparison.Ordinal);
+    // Coded values keep the type of the attribute; only text attributes take the choice type.
+    private static (string WireType, string Appearance)? FieldTypeFor(ConsoleLayerField column)
+    {
+        if (!FieldTypeByAttributeType.TryGetValue(AttributeTypeOf(column.Type), out var fieldType))
+        {
+            return null;
+        }
 
-    private static bool IsIntegerType(string normalized) =>
-        normalized.Contains("int", StringComparison.Ordinal)
-        || normalized.Contains("small", StringComparison.Ordinal)
-        || normalized.Contains("oid", StringComparison.Ordinal)
-        || normalized.Contains("number", StringComparison.Ordinal);
+        return HasCodedValues(column)
+            ? (fieldType == Text ? "choice" : fieldType.WireType, ChoiceAppearanceOf(column))
+            : fieldType;
+    }
+
+    private static bool HasCodedValues(ConsoleLayerField column) =>
+        column.DomainKind == ConsoleDomainKind.CodedValue && column.CodedValues.Count > 0;
+
+    private static string ChoiceAppearanceOf(ConsoleLayerField column) => column.CodedValues.Count <= 4 ? "radio" : "dropdown";
+
+    private static string AttributeTypeOf(string? rawType) =>
+        (rawType ?? string.Empty).Replace(GeoServicesTypePrefix, string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
 }

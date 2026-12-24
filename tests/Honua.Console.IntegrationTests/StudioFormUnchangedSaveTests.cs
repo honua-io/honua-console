@@ -122,4 +122,16 @@ public sealed class StudioFormUnchangedSaveTests
         FieldOf(form, "species")["visibility"]!["value"] = "P-9";
         Assert.Equal(Normalized(form), Normalized(saved));
     }
+
+    [Fact]
+    public async Task ValuesOfAnotherJsonTypeThanTheirField_AreSavedAsTheyWereLoaded()
+    {
+        var form = Form();
+        var height = FieldOf(form, "height");
+        height["type"] = "integer";
+        height["defaultValue"] = "12";
+        height["domain"] = JsonNode.Parse("""{ "type": "codedValue", "choices": [ { "code": "1", "label": "Low" }, { "code": 2, "label": "High" } ] }""");
+
+        await AssertSavedAsLoadedAsync(form);
+    }
 }

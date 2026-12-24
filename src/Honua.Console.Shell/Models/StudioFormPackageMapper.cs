@@ -74,7 +74,7 @@ public static class StudioFormPackageMapper
                 LayerId = state.LayerId
             },
             Sections = sections.BuildSections(),
-            Fields = state.Fields.Select(field => ToFieldDefinition(field, sections)).ToArray(),
+            Fields = state.Fields.Select(field => ToFieldDefinition(field, state.Fields, sections)).ToArray(),
             SubmitPolicy = baseDocument.SubmitPolicy with
             {
                 AllowedOperations = BuildOperations(state),
@@ -236,11 +236,18 @@ public static class StudioFormPackageMapper
             summary.CurrentPublishedVersion,
             summary.UpdatedAt);
 
-    private static HonuaFormFieldDefinition ToFieldDefinition(StudioFormFieldEditor field, StudioFormSectionLayout sections)
+    private static HonuaFormFieldDefinition ToFieldDefinition(
+        StudioFormFieldEditor field,
+        IReadOnlyList<StudioFormFieldEditor> allFields,
+        StudioFormSectionLayout sections)
     {
         var loadedField = field.Loaded;
         var original = loadedField?.Definition;
         var loaded = loadedField is null ? new StudioFormFieldEditor() : ToFieldEditor(loadedField);
+        var keepsValueKind = StudioFormFieldTypes.ValueKindOf(field.Type) == StudioFormFieldTypes.ValueKindOf(loaded.Type);
+        var domain = original is not null && DomainOf(field) == DomainOf(loaded)
+            ? original.Domain
+            : ToDomain(field, field.DomainKind == loaded.DomainKind ? original?.Domain : null);
 
         // Merge onto the original field so that what the builder does not show survives. SectionId resolves through
         // the same shared lookup the sections use, so the field references the section's preserved server id.
@@ -255,24 +262,32 @@ public static class StudioFormPackageMapper
             Required = field.Required,
             ReadOnly = field.ReadOnly,
             Private = loadedField is not null && field.Private == loadedField.IsPrivate ? loadedField.Definition.Private : field.Private,
-            DefaultValue = original is not null && field.DefaultValue == loaded.DefaultValue
+            DefaultValue = original is not null && keepsValueKind && field.DefaultValue == loaded.DefaultValue
                 ? original.DefaultValue
-                : ToDefaultValue(field, original?.DefaultValue),
+                : ToDefaultValue(field, keepsValueKind ? original?.DefaultValue : null),
             // The builder cannot show every rule the server stores, so one that was not edited is sent back as it came.
-            Domain = original is not null && DomainOf(field) == DomainOf(loaded)
-                ? original.Domain
-                : ToDomain(field, field.DomainKind == loaded.DomainKind ? original?.Domain : null),
+            Domain = keepsValueKind ? domain : WithCodesOfType(domain, field.Type),
             Validation = original is not null && ValidationOf(field) == ValidationOf(loaded)
                 ? original.Validation ?? []
                 : ToValidationRules(field, original?.Validation ?? []),
             Visibility = original is not null && VisibilityOf(field) == VisibilityOf(loaded)
                 ? original.Visibility
-                : ToVisibility(field, original?.Visibility)
+                : ToVisibility(field, allFields, original?.Visibility)
         };
     }
 
     private static JsonElement? ToDefaultValue(StudioFormFieldEditor field, JsonElement? original) =>
-        string.IsNullOrWhiteSpace(field.DefaultValue) ? null : ParseValueElement(field.DefaultValue, original);
+        string.IsNullOrWhiteSpace(field.DefaultValue) ? null : ParseTypedValue(field.Type, field.DefaultValue, original);
+
+    private static HonuaFormFieldDomainDefinition? WithCodesOfType(HonuaFormFieldDomainDefinition? domain, string fieldType) =>
+        domain is null || StudioFormFieldTypes.ValueKindOf(fieldType) == StudioFormValueKind.Unspecified
+            ? domain
+            : domain with
+            {
+                Choices = (domain.Choices ?? [])
+                    .Select(choice => choice with { Code = StudioFormFieldValue.ParseOrText(fieldType, JsonElementToString(choice.Code)) })
+                    .ToArray()
+            };
 
     private static (string, string, string, string) DomainOf(StudioFormFieldEditor field) =>
         (field.DomainKind, field.Choices, field.RangeMin, field.RangeMax);
@@ -352,7 +367,7 @@ public static class StudioFormPackageMapper
     {
         if (string.Equals(field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase))
         {
-            var choices = ParseChoices(field.Choices, original?.Choices ?? []);
+            var choices = ParseChoices(field, original?.Choices ?? []);
             return choices.Length == 0
                 ? null
                 : (original ?? new HonuaFormFieldDomainDefinition()) with { Type = original?.Type ?? "codedValue", Choices = choices };
@@ -448,6 +463,7 @@ public static class StudioFormPackageMapper
 
     private static HonuaFormConditionalRule? ToVisibility(
         StudioFormFieldEditor field,
+        IReadOnlyList<StudioFormFieldEditor> allFields,
         HonuaFormConditionalRule? original)
     {
         if (string.IsNullOrWhiteSpace(field.VisibilityDependsOn))
@@ -457,12 +473,15 @@ public static class StudioFormPackageMapper
 
         var op = NullIfBlank(field.VisibilityOperator) ?? "equals";
         var needsValue = op is not ("isEmpty" or "isNotEmpty");
+        var comparedType = op is "in" or "contains"
+            ? null
+            : allFields.FirstOrDefault(other => IsSameId(other.FieldId?.Trim(), field.VisibilityDependsOn.Trim()))?.Type;
         return (original ?? new HonuaFormConditionalRule()) with
         {
             DependsOnFieldId = field.VisibilityDependsOn.Trim(),
             Operator = op,
             Value = needsValue && !string.IsNullOrWhiteSpace(field.VisibilityValue)
-                ? ParseValueElement(field.VisibilityValue, original?.Value)
+                ? ParseTypedValue(comparedType, field.VisibilityValue, original?.Value)
                 : null
         };
     }
@@ -551,9 +570,10 @@ public static class StudioFormPackageMapper
     }
 
     private static HonuaFormDomainChoice[] ParseChoices(
-        string raw,
+        StudioFormFieldEditor field,
         IReadOnlyList<HonuaFormDomainChoice> originalChoices)
     {
+        var raw = field.Choices;
         if (string.IsNullOrWhiteSpace(raw))
         {
             return [];
@@ -597,7 +617,7 @@ public static class StudioFormPackageMapper
                 var (code, label) = SplitChoiceLine(line, knownCodes);
                 return originalByCode.TryGetValue(code, out var relabelled)
                     ? relabelled with { Label = label }
-                    : new HonuaFormDomainChoice { Code = JsonSerializer.SerializeToElement(code), Label = label };
+                    : new HonuaFormDomainChoice { Code = StudioFormFieldValue.ParseOrText(field.Type, code), Label = label };
             })
             .ToArray();
     }
@@ -635,6 +655,12 @@ public static class StudioFormPackageMapper
             ? (line[..separator], line[(separator + 1)..])
             : (line, line);
     }
+
+    private static JsonElement ParseTypedValue(string? fieldType, string raw, JsonElement? original) =>
+        StudioFormFieldTypes.ValueKindOf(fieldType) is StudioFormValueKind.Integer or StudioFormValueKind.Number or StudioFormValueKind.Boolean
+            && StudioFormFieldValue.Parse(fieldType, raw) is { } typed
+            ? typed
+            : ParseValueElement(raw, original);
 
     private static JsonElement ParseValueElement(string raw, JsonElement? original)
     {
