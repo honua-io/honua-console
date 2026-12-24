@@ -28,6 +28,7 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
                 ServiceName = settings.ServiceName ?? serviceName,
                 EnabledProtocols = settings.EnabledProtocols ?? [],
                 AvailableProtocols = settings.AvailableProtocols ?? [],
+                MetadataEtag = StrongTag(result.ETag),
                 HasAccessPolicy = settings.AccessPolicy is not null,
                 AllowAnonymous = settings.AccessPolicy?.AllowAnonymous ?? false,
                 AllowAnonymousWrite = settings.AccessPolicy?.AllowAnonymousWrite ?? false,
@@ -116,6 +117,7 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
 
         var request = new HonuaAdminUpdateAccessPolicyRequest
         {
+            ExpectedMetadataEtag = command.ExpectedMetadataEtag,
             AllowAnonymous = command.AllowAnonymous,
             AllowAnonymousWrite = command.AllowAnonymousWrite,
             AllowedRoles = command.AllowedRoles,
@@ -138,7 +140,13 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
             };
         }
 
-        return Failure(result.Issue);
+        return result.Issue is { StatusCode: (int)HttpStatusCode.Conflict }
+            ? Failure(result.Issue) with
+            {
+                ChangedSinceRead = true,
+                Detail = "The settings on honua-server changed after this page read them, so nothing was saved."
+            }
+            : Failure(result.Issue);
     }
 
     public async Task<ServiceConfigurationResult> UpdateMapServerSettingsAsync(
@@ -195,6 +203,10 @@ public sealed class HonuaServerServiceConfigurationOperation : IServiceConfigura
 
         return Failure(result.Issue);
     }
+
+    // A compressing proxy marks the tag as weak; the server compares it with its own strong tag.
+    private static string? StrongTag(string? etag) =>
+        etag?.StartsWith("W/", StringComparison.Ordinal) == true ? etag[2..] : etag;
 
     private static ServiceConfigurationResult Failure(HonuaAdminEndpointIssue? issue) => new()
     {

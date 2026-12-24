@@ -75,8 +75,6 @@ public partial class OperateServiceDetailPage
     private string _customWriteRoleInput = string.Empty;
     private string? _copiedEndpoint;
     private bool _savingProtocols;
-    private bool _savingAccess;
-    private Honua.Console.Shell.Components.ConsoleConfirmDialog? _accessConfirm;
     private ServiceConfigurationResult? _configResult;
     private string? _loadedServiceName;
     private int _serviceGeneration;
@@ -130,6 +128,7 @@ public partial class OperateServiceDetailPage
         _configResult = null;
         _savingProtocols = false;
         _savingAccess = false;
+        _reviewCurrentAccess = false;
         _folderUnsaved = new();
         _metadataUnsaved = new();
         _copiedEndpoint = null;
@@ -337,77 +336,5 @@ public partial class OperateServiceDetailPage
                 }
             },
             failureMessage: "Couldn't save protocols");
-    }
-
-    private Task RequestSaveAccessAsync()
-    {
-        if (_savingProtocols || _savingAccess)
-        {
-            return Task.CompletedTask;
-        }
-
-        if (_allowAnonymousWrite && !_settings.AllowAnonymousWrite && _accessConfirm is not null)
-        {
-            _accessConfirm.Open(
-                "Allow anonymous write access?",
-                SaveAccessAsync,
-                body: $"Unauthenticated visitors will be able to add, modify, or delete features in {ServiceName}. Confirm only if this service is intentionally open for public writes.",
-                confirmLabel: "Allow anonymous write",
-                cancelLabel: "Cancel");
-            return Task.CompletedTask;
-        }
-
-        return SaveAccessAsync();
-    }
-
-    private Task SaveAccessAsync()
-    {
-        if (_savingProtocols || _savingAccess)
-        {
-            return Task.CompletedTask;
-        }
-
-        var serviceName = ServiceName;
-        var generation = _serviceGeneration;
-        var command = new ServiceAccessPolicyCommand
-        {
-            ServiceName = serviceName,
-            AllowAnonymous = _allowAnonymous,
-            AllowAnonymousWrite = _allowAnonymousWrite,
-            AllowedRoles = SelectedReadRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToArray(),
-            AllowedWriteRoles = SelectedWriteRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToArray()
-        };
-        var expected = _settings with
-        {
-            AllowAnonymous = _allowAnonymous,
-            AllowAnonymousWrite = _allowAnonymousWrite,
-            AllowedRoles = command.AllowedRoles,
-            AllowedWriteRoles = command.AllowedWriteRoles
-        };
-        _configResult = null;
-        return Notifications.RunGuardedAsync(
-            async () =>
-            {
-                var result = await ServiceConfig.UpdateAccessPolicyAsync(command);
-                if (generation != _serviceGeneration)
-                {
-                    return;
-                }
-
-                _configResult = result;
-                if (result.Succeeded)
-                {
-                    await LoadSettingsAsync(serviceName, generation, expected);
-                }
-            },
-            setBusy: busy =>
-            {
-                if (generation == _serviceGeneration)
-                {
-                    _savingAccess = busy;
-                    StateHasChanged();
-                }
-            },
-            failureMessage: "Couldn't save access policy");
     }
 }

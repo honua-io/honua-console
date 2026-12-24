@@ -327,6 +327,7 @@ public sealed class OperateServiceNavigationTests
     private static ServiceSettingsView Settings(string serviceName) => new()
     {
         Bound = true,
+        MetadataEtag = "\"settings-1\"",
         ServiceName = serviceName,
         AvailableProtocols = ["FeatureServer", "Wms"],
         EnabledProtocols = ["FeatureServer"],

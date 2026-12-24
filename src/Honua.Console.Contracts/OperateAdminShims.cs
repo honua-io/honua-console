@@ -290,7 +290,10 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
         ArgumentNullException.ThrowIfNull(request);
 
         return SendEnvelopeAsync<HonuaAdminServiceSettingsResponse>(
-            () => JsonRequest(HttpMethod.Put, $"/api/v1/admin/services/{Uri.EscapeDataString(serviceName)}/access-policy", request),
+            () => Request(
+                HttpMethod.Put,
+                $"/api/v1/admin/services/{Uri.EscapeDataString(serviceName)}/access-policy",
+                JsonContent.Create(request, options: PublishingJsonOptions)),
             "PUT /api/v1/admin/services/{serviceName}/access-policy",
             cancellationToken);
     }
@@ -502,6 +505,9 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
 
 public sealed record HonuaAdminEndpointResult<T>(T? Data, HonuaAdminEndpointIssue? Issue)
 {
+    // The response's ETag header as sent, when there was one.
+    public string? ETag { get; init; }
+
     public static HonuaAdminEndpointResult<T> FromData(T data) => new(data, null);
 
     public static HonuaAdminEndpointResult<T> FromIssue(HonuaAdminEndpointIssue issue) => new(default, issue);
@@ -938,6 +944,9 @@ internal sealed record UpdateProtocolsBody(
 // A null member leaves the stored policy unchanged.
 public sealed record HonuaAdminUpdateAccessPolicyRequest
 {
+    // The server answers 409 when its metadata no longer has this tag.
+    public string? ExpectedMetadataEtag { get; init; }
+
     public bool? AllowAnonymous { get; init; }
 
     public bool? AllowAnonymousWrite { get; init; }
