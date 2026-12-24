@@ -1,0 +1,25 @@
+@using Honua.Console.Shell.Models
+
+<section class="console-panel console-state-warning" role="status" aria-labelledby="current-access-heading" data-current-access>
+    <h3 id="current-access-heading">Current access on honua-server</h3>
+    <dl class="console-service-kv">
+        <dt>Anonymous read</dt>
+        <dd data-current-anonymous-read>@Allowed(Settings.AllowAnonymous)</dd>
+        <dt>Anonymous write</dt>
+        <dd data-current-anonymous-write>@Allowed(Settings.AllowAnonymousWrite)</dd>
+        <dt>Read roles</dt>
+        <dd data-current-read-roles>@Roles(Settings.AllowedRoles)</dd>
+        <dt>Write roles</dt>
+        <dd data-current-write-roles>@Roles(Settings.AllowedWriteRoles)</dd>
+    </dl>
+    <p>The form shows these values with your unsaved changes applied. Review it, then save again.</p>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public required ServiceSettingsView Settings { get; set; }
+
+    private static string Allowed(bool allowed) => allowed ? "Allowed" : "Not allowed";
+
+    private static string Roles(IReadOnlyList<string> roles) => roles.Count == 0 ? "None" : string.Join(", ", roles);
+}

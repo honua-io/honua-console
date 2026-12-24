@@ -245,7 +245,7 @@ public sealed class ServiceAccessAndSignInTests
     {
         public List<ServiceAccessPolicyCommand> SavedAccessPolicies { get; } = [];
         public Task<ServiceSettingsView> GetSettingsAsync(string serviceName, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ServiceSettingsView { Bound = true, ServiceName = serviceName, EnabledProtocols = ["FeatureServer", "OgcFeatures"], AvailableProtocols = ["FeatureServer", "OgcFeatures", "MapServer"], AllowedRoles = ["viewer"] });
+            Task.FromResult(new ServiceSettingsView { Bound = true, MetadataEtag = "\"settings-1\"", ServiceName = serviceName, EnabledProtocols = ["FeatureServer", "OgcFeatures"], AvailableProtocols = ["FeatureServer", "OgcFeatures", "MapServer"], AllowedRoles = ["viewer"] });
         public Task<ServiceConfigurationResult> SetLayerEnabledAsync(ServiceLayerEnableCommand command, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ServiceConfigurationResult { Succeeded = true, State = "Updated", Detail = "Layer updated." });
         public Task<ServiceConfigurationResult> UpdateProtocolsAsync(ServiceProtocolsCommand command, CancellationToken cancellationToken = default) =>

@@ -75,8 +75,6 @@ public partial class OperateServiceDetailPage
     private string _customWriteRoleInput = string.Empty;
     private string? _copiedEndpoint;
     private bool _savingProtocols;
-    private bool _savingAccess;
-    private Honua.Console.Shell.Components.ConsoleConfirmDialog? _accessConfirm;
     private ServiceConfigurationResult? _configResult;
     private string? _loadedServiceName;
     private int _serviceGeneration;
@@ -130,6 +128,7 @@ public partial class OperateServiceDetailPage
         _configResult = null;
         _savingProtocols = false;
         _savingAccess = false;
+        _reviewCurrentAccess = false;
         _folderUnsaved = new();
         _metadataUnsaved = new();
         _copiedEndpoint = null;
@@ -179,12 +178,7 @@ public partial class OperateServiceDetailPage
 
     private void ApplySettings(ServiceSettingsView settings, ServiceSettingsView? expected)
     {
-        if (expected is null || _selectedProtocols.SetEquals(expected.EnabledProtocols))
-        {
-            _selectedProtocols.Clear();
-            _selectedProtocols.UnionWith(settings.EnabledProtocols);
-        }
-
+        Select(_selectedProtocols, expected?.EnabledProtocols, settings.EnabledProtocols);
         if (expected is null || _allowAnonymous == expected.AllowAnonymous)
         {
             _allowAnonymous = settings.AllowAnonymous;
@@ -193,21 +187,25 @@ public partial class OperateServiceDetailPage
         {
             _allowAnonymousWrite = settings.AllowAnonymousWrite;
         }
-        if (expected is null || SelectedReadRoles.SetEquals(expected.AllowedRoles))
-        {
-            SelectedReadRoles.Clear();
-            SelectedReadRoles.UnionWith(settings.AllowedRoles);
-        }
-        if (expected is null || SelectedWriteRoles.SetEquals(expected.AllowedWriteRoles))
-        {
-            SelectedWriteRoles.Clear();
-            SelectedWriteRoles.UnionWith(settings.AllowedWriteRoles);
-        }
+        Select(SelectedReadRoles, expected?.AllowedRoles, settings.AllowedRoles);
+        Select(SelectedWriteRoles, expected?.AllowedWriteRoles, settings.AllowedWriteRoles);
 
         _settings = settings;
         _availableProtocols = settings.AvailableProtocols.Count > 0
             ? settings.AvailableProtocols
             : FallbackProtocols;
+        _reviewCurrentAccess = expected is not null && HasAccessEdits && (_reviewCurrentAccess || !settings.HasSameAccess(expected));
+    }
+
+    // Selects the current values and repeats on them what the operator added to and removed from the expected ones.
+    private static void Select(HashSet<string> selection, IReadOnlyList<string>? expected, IReadOnlyList<string> current)
+    {
+        var added = expected is null ? [] : selection.Except(expected, selection.Comparer).ToArray();
+        var removed = expected is null ? [] : expected.Except(selection, selection.Comparer).ToArray();
+        selection.Clear();
+        selection.UnionWith(current);
+        selection.UnionWith(added);
+        selection.ExceptWith(removed);
     }
 
     private static string RuntimeSettingScope(OperateRuntimeSetting setting) =>
@@ -337,77 +335,5 @@ public partial class OperateServiceDetailPage
                 }
             },
             failureMessage: "Couldn't save protocols");
-    }
-
-    private Task RequestSaveAccessAsync()
-    {
-        if (_savingProtocols || _savingAccess)
-        {
-            return Task.CompletedTask;
-        }
-
-        if (_allowAnonymousWrite && !_settings.AllowAnonymousWrite && _accessConfirm is not null)
-        {
-            _accessConfirm.Open(
-                "Allow anonymous write access?",
-                SaveAccessAsync,
-                body: $"Unauthenticated visitors will be able to add, modify, or delete features in {ServiceName}. Confirm only if this service is intentionally open for public writes.",
-                confirmLabel: "Allow anonymous write",
-                cancelLabel: "Cancel");
-            return Task.CompletedTask;
-        }
-
-        return SaveAccessAsync();
-    }
-
-    private Task SaveAccessAsync()
-    {
-        if (_savingProtocols || _savingAccess)
-        {
-            return Task.CompletedTask;
-        }
-
-        var serviceName = ServiceName;
-        var generation = _serviceGeneration;
-        var command = new ServiceAccessPolicyCommand
-        {
-            ServiceName = serviceName,
-            AllowAnonymous = _allowAnonymous,
-            AllowAnonymousWrite = _allowAnonymousWrite,
-            AllowedRoles = SelectedReadRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToArray(),
-            AllowedWriteRoles = SelectedWriteRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToArray()
-        };
-        var expected = _settings with
-        {
-            AllowAnonymous = _allowAnonymous,
-            AllowAnonymousWrite = _allowAnonymousWrite,
-            AllowedRoles = command.AllowedRoles,
-            AllowedWriteRoles = command.AllowedWriteRoles
-        };
-        _configResult = null;
-        return Notifications.RunGuardedAsync(
-            async () =>
-            {
-                var result = await ServiceConfig.UpdateAccessPolicyAsync(command);
-                if (generation != _serviceGeneration)
-                {
-                    return;
-                }
-
-                _configResult = result;
-                if (result.Succeeded)
-                {
-                    await LoadSettingsAsync(serviceName, generation, expected);
-                }
-            },
-            setBusy: busy =>
-            {
-                if (generation == _serviceGeneration)
-                {
-                    _savingAccess = busy;
-                    StateHasChanged();
-                }
-            },
-            failureMessage: "Couldn't save access policy");
     }
 }

@@ -1,0 +1,98 @@
+@using System.Globalization
+@using Honua.Console.Shell.Models
+
+<div class="proposal-approval-parameters" data-proposal-parameters>
+    @if (Parameters.Access.Values.Count > 0)
+    {
+        <h4>Access values in this request</h4>
+        <dl class="console-definition-list proposal-approval-facts" data-proposal-access-values>
+            @foreach (var value in Parameters.Access.Values)
+            {
+                <dt class="console-mono">@value.Path</dt>
+                <dd class="console-mono">@value.Value</dd>
+            }
+        </dl>
+    }
+    @if (Parameters.Access.Coverage == ProposalAccessCoverage.ArgumentsWithheld)
+    {
+        <p class="console-state-warning" data-proposal-arguments-withheld>
+            The server withheld this call's arguments because they appear to hold a credential. This page cannot show what they
+            contain or who will get access. To see them, ask for a new proposal without the credential.
+        </p>
+    }
+    else if (Parameters.Access.Coverage == ProposalAccessCoverage.Partial)
+    {
+        <p class="console-state-warning" data-proposal-access-incomplete>
+            This request can hold access values that are not listed here. Read the complete parameters before you decide.
+        </p>
+    }
+    <button type="button" class="console-button console-button-secondary" aria-expanded="@(_text is null ? "false" : "true")"
+            data-proposal-show-parameters @onclick="Toggle">
+        @(_text is null ? "Show complete parameters" : "Hide complete parameters")
+    </button>
+    @if (_text is { } text)
+    {
+        <p class="console-muted">
+            All parameters as the server returned them. The server replaces values it treats as credentials with [REDACTED].
+        </p>
+        @if (_parts.Count > 1)
+        {
+            <div class="proposal-approval-action-row">
+                <button type="button" class="console-button console-button-secondary" disabled="@(_part == 0)"
+                        data-proposal-parameters-previous @onclick="() => _part--">Previous part</button>
+                <span role="status" data-proposal-parameters-part>Part @(_part + 1) of @_parts.Count (@text.Length.ToString("N0", CultureInfo.InvariantCulture) characters in all)</span>
+                <button type="button" class="console-button console-button-secondary" disabled="@(_part == _parts.Count - 1)"
+                        data-proposal-parameters-next @onclick="() => _part++">Next part</button>
+            </div>
+        }
+        <pre class="console-code-block" tabindex="0" aria-label="Complete parameters"><code class="console-mono" data-proposal-complete-parameters>@_parts[_part]</code></pre>
+    }
+</div>
+
+@code {
+    // Bounds what the browser lays out at once.
+    private const int PartLength = 50_000;
+
+    private string? _received;
+    private string? _text;
+    private IReadOnlyList<string> _parts = [];
+    private int _part;
+
+    [Parameter, EditorRequired]
+    public required ProposalParameters Parameters { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (string.Equals(_received, Parameters.Received, StringComparison.Ordinal)) return;
+
+        _received = Parameters.Received;
+        if (_text is not null) Show();
+    }
+
+    private void Toggle()
+    {
+        if (_text is null) Show();
+        else _text = null;
+    }
+
+    private void Show()
+    {
+        _text = Parameters.LayOutComplete();
+        _parts = Split(_text);
+        _part = 0;
+    }
+
+    private static List<string> Split(string text)
+    {
+        var parts = new List<string>();
+        for (var start = 0; start < text.Length;)
+        {
+            var end = Math.Min(start + PartLength, text.Length);
+            if (end < text.Length && char.IsHighSurrogate(text[end - 1])) end--;
+            parts.Add(text[start..end]);
+            start = end;
+        }
+
+        return parts;
+    }
+}

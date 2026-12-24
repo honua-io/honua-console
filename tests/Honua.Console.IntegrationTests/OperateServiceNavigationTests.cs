@@ -327,6 +327,7 @@ public sealed class OperateServiceNavigationTests
     private static ServiceSettingsView Settings(string serviceName) => new()
     {
         Bound = true,
+        MetadataEtag = "\"settings-1\"",
         ServiceName = serviceName,
         AvailableProtocols = ["FeatureServer", "Wms"],
         EnabledProtocols = ["FeatureServer"],
@@ -339,6 +340,7 @@ public sealed class OperateServiceNavigationTests
         public bool DelayFirstSettings { get; init; } = true;
         public bool DelayRefresh { get; init; }
         private int _settingsReads;
+        private ServiceSettingsView? _saved;
         public TaskCompletionSource RefreshStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<ServiceSettingsView> Refresh { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<ServiceSettingsView> First { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -351,14 +353,21 @@ public sealed class OperateServiceNavigationTests
                 RefreshStarted.SetResult();
                 return Refresh.Task;
             }
-            return serviceName == "first" && DelayFirstSettings ? First.Task : Task.FromResult(Settings(serviceName));
+            return serviceName == "first" && DelayFirstSettings ? First.Task : Task.FromResult(_saved?.ServiceName == serviceName ? _saved : Settings(serviceName));
         }
         public Task<ServiceConfigurationResult> SetLayerEnabledAsync(ServiceLayerEnableCommand command, CancellationToken cancellationToken = default) =>
             _unsupported.SetLayerEnabledAsync(command, cancellationToken);
-        public Task<ServiceConfigurationResult> UpdateProtocolsAsync(ServiceProtocolsCommand command, CancellationToken cancellationToken = default) =>
-            command.ServiceName == "first" ? FirstSave.Task : SecondSave.Task;
-        public Task<ServiceConfigurationResult> UpdateAccessPolicyAsync(ServiceAccessPolicyCommand command, CancellationToken cancellationToken = default) =>
-            command.ServiceName == "first" ? FirstSave.Task : SecondSave.Task;
+        public Task<ServiceConfigurationResult> UpdateProtocolsAsync(ServiceProtocolsCommand command, CancellationToken cancellationToken = default)
+        {
+            _saved = Settings(command.ServiceName) with { EnabledProtocols = command.EnabledProtocols };
+            return command.ServiceName == "first" ? FirstSave.Task : SecondSave.Task;
+        }
+        public Task<ServiceConfigurationResult> UpdateAccessPolicyAsync(ServiceAccessPolicyCommand command, CancellationToken cancellationToken = default)
+        {
+            var stored = Settings(command.ServiceName);
+            _saved = stored with { AllowedRoles = command.AllowedRoles ?? stored.AllowedRoles };
+            return command.ServiceName == "first" ? FirstSave.Task : SecondSave.Task;
+        }
         public Task<ServiceConfigurationResult> UpdateMapServerSettingsAsync(ServiceMapServerSettingsCommand command, CancellationToken cancellationToken = default) =>
             _unsupported.UpdateMapServerSettingsAsync(command, cancellationToken);
     }

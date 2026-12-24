@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import { signInWithFixturePassword } from './fixture-sign-in';
 
 const origin = 'http://127.0.0.1:5185';
+const settingsVersion = { etag: '"settings-1"' };
 
 function serviceSettingsReadOnly() {
   return {
@@ -66,6 +67,7 @@ function createdApiKeyPayload() {
 
 class HighStakesApiFixture {
   accessPutCount = 0;
+  savedAccess: unknown;
   createdKeyPermissions: string[] = [];
 
   async attach(page: Page) {
@@ -81,11 +83,12 @@ class HighStakesApiFixture {
     const { pathname } = new URL(route.request().url());
     if (pathname.endsWith('/access-policy') && route.request().method() === 'PUT') {
       this.accessPutCount++;
-      await route.fulfill({ json: serviceSettingsAnonymousWrite() });
+      this.savedAccess = route.request().postDataJSON();
+      await route.fulfill({ json: serviceSettingsAnonymousWrite(), headers: settingsVersion });
       return;
     }
     if (pathname.endsWith('/settings')) {
-      await route.fulfill({ json: serviceSettingsReadOnly() });
+      await route.fulfill({ json: serviceSettingsReadOnly(), headers: settingsVersion });
       return;
     }
     await route.fulfill({ json: serviceListPayload() });
@@ -112,6 +115,7 @@ async function verifyAnonymousWriteConfirmation(page: Page, api: HighStakesApiFi
   await page.locator('[data-save-access]').click();
   await page.locator('[data-console-confirm-accept]').click();
   await expect.poll(() => api.accessPutCount).toBe(1);
+  expect(api.savedAccess).toEqual({ expectedMetadataEtag: settingsVersion.etag, allowAnonymousWrite: true });
 }
 
 async function verifyApiKeyCopyReveal(page: Page, api: HighStakesApiFixture) {

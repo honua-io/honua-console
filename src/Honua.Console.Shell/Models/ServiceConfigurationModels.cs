@@ -23,6 +23,9 @@ public sealed record ServiceAccessPolicyCommand
 {
     public required string ServiceName { get; init; }
 
+    // The settings version the change was made against; the server refuses the change when it has a newer one.
+    public string? ExpectedMetadataEtag { get; init; }
+
     public bool? AllowAnonymous { get; init; }
 
     public bool? AllowAnonymousWrite { get; init; }
@@ -62,6 +65,8 @@ public sealed record ServiceConfigurationResult
 
     public string? Detail { get; init; }
 
+    public bool ChangedSinceRead { get; init; }
+
     public int? LayerId { get; init; }
 
     public string? ServiceName { get; init; }
@@ -92,6 +97,8 @@ public sealed record ServiceSettingsView
     public IReadOnlyList<string> EnabledProtocols { get; init; } = [];
 
     public IReadOnlyList<string> AvailableProtocols { get; init; } = [];
+
+    public string? MetadataEtag { get; init; }
 
     // Without a policy on the service, each layer's own policy decides who can read it.
     public bool HasAccessPolicy { get; init; }
@@ -129,9 +136,15 @@ public sealed record ServiceSettingsView
         ArgumentNullException.ThrowIfNull(other);
         return Bound == other.Bound
             && HasAccessPolicy == other.HasAccessPolicy
-            && AllowAnonymous == other.AllowAnonymous
-            && AllowAnonymousWrite == other.AllowAnonymousWrite
             && EnabledProtocols.ToHashSet(StringComparer.Ordinal).SetEquals(other.EnabledProtocols)
+            && HasSameAccess(other);
+    }
+
+    public bool HasSameAccess(ServiceSettingsView other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return AllowAnonymous == other.AllowAnonymous
+            && AllowAnonymousWrite == other.AllowAnonymousWrite
             && AllowedRoles.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.AllowedRoles)
             && AllowedWriteRoles.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.AllowedWriteRoles);
     }
