@@ -248,11 +248,11 @@
 
     private string BuildSamplePayload()
     {
-        var payload = new Dictionary<string, string>(StringComparer.Ordinal);
+        var payload = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var field in Editor.Fields.Where(f => FormBuilderLogicEvaluator.IsFieldVisible(f, _values)))
         {
             var key = FieldKey(field);
-            payload[key] = GetValue(key);
+            payload[key] = StudioFormFieldValue.ParseOrText(field.Type, GetValue(key));
         }
 
         return JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });

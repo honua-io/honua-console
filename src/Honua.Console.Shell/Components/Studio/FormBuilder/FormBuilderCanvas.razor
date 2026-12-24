@@ -308,16 +308,9 @@
 
     private string ResolveSectionRuleSummary(string sectionName)
     {
-        if (string.IsNullOrWhiteSpace(sectionName)
-            || !SectionMetadata.TryGetValue(sectionName, out var meta)
-            || string.IsNullOrWhiteSpace(meta.VisibilityDependsOn))
-        {
-            return string.Empty;
-        }
-
-        return FormBuilderLogicEvaluator.FormatRuleSummary(
-            new FormBuilderVisibilitySpec(meta.VisibilityDependsOn, meta.VisibilityOperator, meta.VisibilityValue),
-            Editor.Fields);
+        return StudioFormSectionRule.Of(Editor.Fields, sectionName) is { } rule
+            ? FormBuilderLogicEvaluator.FormatRuleSummary(rule, Editor.Fields)
+            : string.Empty;
     }
 
     private IReadOnlyList<CanvasGroup> BuildCanvasGroups()

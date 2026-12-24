@@ -111,6 +111,7 @@
                     <input type="checkbox" @bind="Editor.AllowAttachments" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
                 </label>
             </div>
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.AcceptsAttachments" State="Validation" />
             <ValidationMessageInline FieldKey="@StudioFormFieldKeys.SubmitOps" State="Validation" />
         </div>
     }
@@ -172,6 +173,7 @@
                     <input type="checkbox" @bind="Editor.RequireRedaction" @bind:after="NotifyEdited" disabled="@(Disabled || ReadOnly)" />
                 </label>
             </div>
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.AcceptsAttachments" State="Validation" />
 
             <label class="sfb-field-group">
                 <span class="sfb-field-label">Max attachments / submission</span>

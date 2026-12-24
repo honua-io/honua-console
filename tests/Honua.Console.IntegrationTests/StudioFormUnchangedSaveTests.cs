@@ -7,6 +7,11 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class StudioFormUnchangedSaveTests
 {
+    private const string FieldSettingsKey = "honua.formBuilder.fieldUi";
+
+    private const string StoredFieldSettings =
+        """{ "species": { "placeholder": "Oak", "addedByALaterConsole": 1 }, "removed_field": { "hidden": true } }""";
+
     [Fact]
     public async Task ARepeatGroup_KeepsItsSettings()
     {
@@ -121,5 +126,100 @@ public sealed class StudioFormUnchangedSaveTests
         FieldOf(form, "height")["domain"]!["max"] = 90;
         FieldOf(form, "species")["visibility"]!["value"] = "P-9";
         Assert.Equal(Normalized(form), Normalized(saved));
+    }
+
+    [Theory]
+    [InlineData("attachmentPolicy", "enabled")]
+    [InlineData("submitPolicy", "allowAttachments")]
+    public async Task AFormThatRefusesItsOwnAttachments_IsSavedAsItWasLoaded(string policy, string setting)
+    {
+        var form = Form();
+        form[policy]![setting] = false;
+
+        await AssertSavedAsLoadedAsync(form);
+    }
+
+    [Fact]
+    public async Task ValuesOfAnotherJsonTypeThanTheirField_AreSavedAsTheyWereLoaded()
+    {
+        var form = Form();
+        var height = FieldOf(form, "height");
+        height["type"] = "integer";
+        height["defaultValue"] = "12";
+        height["domain"] = JsonNode.Parse("""{ "type": "codedValue", "choices": [ { "code": "1", "label": "Low" }, { "code": 2, "label": "High" } ] }""");
+
+        await AssertSavedAsLoadedAsync(form);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{ "species": { "hidden": "yes" }, "height": 5, "photo": {} }""")]
+    [InlineData(StoredFieldSettings)]
+    public async Task FieldSettingsInTheFormMetadata_AreSavedAsTheyWereLoaded(string settings)
+    {
+        var form = Form();
+        form["metadata"]![FieldSettingsKey] = settings;
+
+        await AssertSavedAsLoadedAsync(form);
+    }
+
+    [Fact]
+    public async Task EditingTheSettingsOfAField_KeepsTheStoredSettingsTheBuilderDoesNotKnow()
+    {
+        var form = Form();
+        form["metadata"]![FieldSettingsKey] = StoredFieldSettings;
+
+        var saved = await LoadAndSaveAsync(form, state =>
+        {
+            state.Fields.Single(field => field.FieldId == "height").Hidden = true;
+            state.Fields.Single(field => field.FieldId == "species").FieldId = "tree_species";
+        });
+
+        var expected = JsonNode.Parse(StoredFieldSettings)!.AsObject();
+        expected["tree_species"] = expected["species"]!.DeepClone();
+        expected.Remove("species");
+        expected["height"] = new JsonObject { ["hidden"] = true };
+        Assert.Equal(Normalized(expected), Normalized(JsonNode.Parse((string)saved["metadata"]![FieldSettingsKey]!)));
+    }
+
+    [Fact]
+    public async Task AFieldThatTakesAnotherId_DoesNotTakeTheSettingsStoredForThatId()
+    {
+        var form = Form();
+        form["metadata"]![FieldSettingsKey] = StoredFieldSettings;
+
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.Single(field => field.FieldId == "height").FieldId = "removed_field");
+
+        var settings = JsonNode.Parse((string)saved["metadata"]![FieldSettingsKey]!)!.AsObject();
+        Assert.Equal(["species"], settings.Select(entry => entry.Key));
+    }
+
+    [Fact]
+    public async Task EditingARuleOfAField_RemovesAnOutdatedSectionRuleMark()
+    {
+        var form = Form();
+        form["metadata"]![FieldSettingsKey] =
+            """{ "height": { "sectionRule": { "dependsOnFieldId": "plot_id", "operator": "equals", "value": "P-1" } } }""";
+
+        var saved = await LoadAndSaveAsync(form, state =>
+        {
+            var height = state.Fields.Single(field => field.FieldId == "height");
+            height.VisibilityDependsOn = "plot_id";
+            height.VisibilityValue = "P-1";
+        });
+
+        Assert.Null(saved["metadata"]![FieldSettingsKey]);
+    }
+
+    [Fact]
+    public async Task DeletingAField_RemovesItsStoredSettings()
+    {
+        var form = Form();
+        form["metadata"]![FieldSettingsKey] = StoredFieldSettings;
+
+        var saved = await LoadAndSaveAsync(form, state => state.Fields.RemoveAll(field => field.FieldId == "species"));
+
+        var settings = JsonNode.Parse((string)saved["metadata"]![FieldSettingsKey]!)!.AsObject();
+        Assert.Equal(["removed_field"], settings.Select(entry => entry.Key));
     }
 }

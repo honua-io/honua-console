@@ -71,7 +71,7 @@ public static class FormBuilderInspectHelper
         StudioFormFieldEditor field)
     {
         var appearance = FormBuilderDesignerCatalog.ResolveEffectiveAppearance(field);
-        var parsedChoices = FormBuilderDesignerCatalog.ParseChoiceRows(field.Choices);
+        var parsedChoices = FormBuilderDesignerCatalog.AnswersOf(field);
         var listName = parsedChoices.Count > 0
             ? $"{FormBuilderDesignerCatalog.SanitizeSlug(field.FieldId, "choices")}_list"
             : null;
@@ -111,8 +111,10 @@ public static class FormBuilderInspectHelper
             "dropdown" or "radio" or "toggle" when choiceListName is not null => $"select_one {choiceListName}",
             _ => field.Type switch
             {
+                "integer" => "integer",
                 "number" => "decimal",
                 "date" => "date",
+                "datetime" => "dateTime",
                 "geometry" => "geopoint",
                 "attachment" => "image",
                 "choice" when choiceListName is not null => $"select_one {choiceListName}",

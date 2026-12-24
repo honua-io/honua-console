@@ -1,4 +1,6 @@
+using System.Text.Json.Nodes;
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Validation;
 
 namespace Honua.Console.Shell.Models;
 
@@ -87,6 +89,18 @@ public sealed class StudioFormEditorState
 
     public bool IsPublished =>
         string.Equals(Status, HonuaFormStatuses.Published, StringComparison.OrdinalIgnoreCase);
+
+    public bool AcceptsAttachments => AllowAttachments && AttachmentsEnabled;
+
+    // The server refuses every submission with an attachment unless both settings are on.
+    public void AcceptAttachmentsOf(StudioFormFieldEditor field)
+    {
+        if (StudioFormFieldTypes.TakesAttachments(field.Type))
+        {
+            AllowAttachments = true;
+            AttachmentsEnabled = true;
+        }
+    }
 }
 
 public static class HonuaFormStatuses
@@ -103,7 +117,12 @@ public sealed class StudioFormFieldEditor
     // Null for a field that was added in the builder.
     public StudioFormLoadedField? Loaded { get; init; }
 
+    // Null for a field without settings in the form metadata.
+    internal StudioFormLoadedFieldUi? LoadedUi { get; set; }
+
     public string Label { get; set; } = string.Empty;
+
+    public string DisplayName => string.IsNullOrWhiteSpace(Label) ? FieldId : Label;
 
     public string Group { get; set; } = string.Empty;
 
@@ -159,6 +178,12 @@ public sealed class StudioFormFieldEditor
 
     public string VisibilityValue { get; set; } = string.Empty;
 
+    // Null unless a type change replaced the domain kind.
+    internal StudioFormReplacedDomain? ReplacedDomain { get; set; }
+
+    // The section whose rule this field has; empty for a field with a rule of its own or none.
+    public string FollowedSection { get; set; } = string.Empty;
+
     public int? AttachmentMaxCount { get; set; }
 
     public bool IsAttachment =>
@@ -174,10 +199,15 @@ public sealed record StudioFormLoadedField(
     public bool IsPrivate => Definition.Private || PrivateListEntry is not null;
 }
 
-public static class StudioFormFieldTypes
+// Entry is what the metadata holds for the field; Settings is the part of it that the builder shows.
+internal sealed record StudioFormLoadedFieldUi(JsonObject Entry, JsonObject Settings);
+
+// The domain of a field at the moment a type change replaced its kind.
+internal sealed record StudioFormReplacedDomain(string Type, string Kind, StudioFormDomainValues Values);
+
+internal sealed record StudioFormDomainValues(string Choices, string RangeMin, string RangeMax)
 {
-    public static IReadOnlyList<string> All { get; } =
-        ["text", "number", "date", "choice", "geometry", "attachment"];
+    public static StudioFormDomainValues Of(StudioFormFieldEditor field) => new(field.Choices, field.RangeMin, field.RangeMax);
 }
 
 public static class StudioFormVisibilityOperators
@@ -282,6 +312,10 @@ public static class StudioFormPublishEvaluator
         {
             unmet.Add("Enable at least one offline sync transport, or turn offline use off.");
         }
+
+        unmet.AddRange(StudioFormValidator.Instance.Evaluate(state)
+            .Where(finding => finding.Severity == ConsoleValidationSeverity.Warning)
+            .Select(finding => finding.Message));
 
         // AC#3: the submit target must validate against the live server before publish, and that
         // validation must still match what is in the editor. Edits after the validated save move the

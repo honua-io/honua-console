@@ -115,13 +115,15 @@
 
             <button type="button"
                     class="sfb-btn sfb-btn-secondary sfb-btn-sm sfb-btn-block"
-                    disabled="@(Disabled || ReadOnly)"
+                    disabled="@(Disabled || ReadOnly || HasEveryBooleanCode(rows))"
                     data-sfb-add-choice
                     @onclick="() => AddChoiceRow(rows)">
                 <FormBuilderIcon Name="plus" Size="13" />
                 <span>Add option</span>
             </button>
         }
+
+        <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldChoices(FieldIndex)" State="Validation" />
     }
     else if (string.Equals(Field.DomainKind, "range", StringComparison.OrdinalIgnoreCase))
     {
@@ -223,10 +225,33 @@
         return OnEdited.InvokeAsync();
     }
 
+    private bool HasEveryBooleanCode(List<FormBuilderChoiceRow> rows) =>
+        StudioFormFieldTypes.IsBoolean(Field.Type) && rows.Exists(row => row.Code == "true") && rows.Exists(row => row.Code == "false");
+
+    private string NextChoiceCode(List<FormBuilderChoiceRow> rows)
+    {
+        var number = rows.Count + 1;
+        if (StudioFormFieldTypes.IsBoolean(Field.Type))
+        {
+            return rows.Exists(row => row.Code == "true") ? "false" : "true";
+        }
+
+        if (!StudioFormFieldTypes.IsNumeric(Field.Type))
+        {
+            return $"option_{number}";
+        }
+
+        while (rows.Exists(row => row.Code == $"{number}"))
+        {
+            number++;
+        }
+
+        return $"{number}";
+    }
+
     private Task AddChoiceRow(List<FormBuilderChoiceRow> rows)
     {
-        var n = rows.Count + 1;
-        rows.Add(new FormBuilderChoiceRow { Code = $"option_{n}", Label = $"Option {n}" });
+        rows.Add(new FormBuilderChoiceRow { Code = NextChoiceCode(rows), Label = $"Option {rows.Count + 1}" });
         Field.Choices = FormBuilderDesignerCatalog.SerializeChoiceRows(rows);
         return OnEdited.InvokeAsync();
     }

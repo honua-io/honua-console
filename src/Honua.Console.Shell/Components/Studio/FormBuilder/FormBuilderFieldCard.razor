@@ -218,6 +218,8 @@
         <div class="sfb-field-card-errors">
             <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldId(FieldIndex)" State="Validation" />
             <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldRangeMin(FieldIndex)" State="Validation" />
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldChoices(FieldIndex)" State="Validation" />
+            <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldDefaultValue(FieldIndex)" State="Validation" />
             <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldAttachmentMaxCount(FieldIndex)" State="Validation" />
             <ValidationMessageInline FieldKey="@StudioFormFieldKeys.FieldVisibilityDependsOn(FieldIndex)" State="Validation" />
         </div>
@@ -324,6 +326,8 @@
         Validation.Errors(StudioFormFieldKeys.FieldId(FieldIndex)).Count > 0
         || Validation.Errors(StudioFormFieldKeys.FieldRangeMin(FieldIndex)).Count > 0
         || Validation.Errors(StudioFormFieldKeys.FieldRangeMax(FieldIndex)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldChoices(FieldIndex)).Count > 0
+        || Validation.Errors(StudioFormFieldKeys.FieldDefaultValue(FieldIndex)).Count > 0
         || Validation.Errors(StudioFormFieldKeys.FieldAttachmentMaxCount(FieldIndex)).Count > 0
         || Validation.Errors(StudioFormFieldKeys.FieldVisibilityDependsOn(FieldIndex)).Count > 0;
 

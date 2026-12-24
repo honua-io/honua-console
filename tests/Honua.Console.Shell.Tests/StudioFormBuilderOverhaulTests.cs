@@ -49,7 +49,7 @@ public sealed class StudioFormBuilderOverhaulTests
         Assert.Equal("photo", editor.Fields[1].Appearance);
         Assert.Equal("geometry", editor.Fields[2].Type);
         Assert.Equal("gps", editor.Fields[2].Appearance);
-        Assert.Equal("choice", editor.Fields[3].Type);
+        Assert.Equal("boolean", editor.Fields[3].Type);
         Assert.Equal("toggle", editor.Fields[3].Appearance);
         Assert.Equal("true", page.Find("[data-canvas-field-index='3']").GetAttribute("data-selected"));
         Assert.Contains("Unsaved", page.Markup, StringComparison.Ordinal);

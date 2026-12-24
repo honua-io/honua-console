@@ -28,7 +28,7 @@
                     disabled="@(Disabled || ReadOnly)"
                     data-sfb-logic-field
                     @onchange="OnDependsOnChanged">
-                <option value="">Always visible (no condition)</option>
+                <option value="">@NoRuleLabel</option>
                 @foreach (var candidate in CandidateFields)
                 {
                     var label = string.IsNullOrWhiteSpace(candidate.Label) ? candidate.FieldId : $"{candidate.Label} ({candidate.FieldId})";
@@ -116,6 +116,9 @@
     public string TargetNoun { get; set; } = "field";
 
     [Parameter]
+    public string NoRuleLabel { get; set; } = "Always visible (no condition)";
+
+    [Parameter]
     public string? ExcludeFieldId { get; set; }
 
     [Parameter]
@@ -169,7 +172,7 @@
 
             var trigger = AllFields.FirstOrDefault(f =>
                 string.Equals(f.FieldId?.Trim(), DependsOn.Trim(), StringComparison.OrdinalIgnoreCase));
-            return trigger is null ? [] : FormBuilderDesignerCatalog.ParseChoiceRows(trigger.Choices);
+            return trigger is null ? [] : FormBuilderDesignerCatalog.AnswersOf(trigger);
         }
     }
 

@@ -35,8 +35,15 @@ internal sealed class StudioFormSectionLayout
         var savedSections = SavedSections(state);
         var joinsAnotherSection = state.Fields.Any(field => GroupOf(field) == newLabel)
             || savedSections.Any(section => LabelOf(section) == newLabel && !HadFieldsWhenLoaded(state, section));
-        foreach (var field in state.Fields.Where(field => GroupOf(field) == oldLabel))
+        foreach (var field in state.Fields.Where(field => GroupOf(field) == oldLabel).ToArray())
         {
+            if (joinsAnotherSection)
+            {
+                StudioFormSectionRule.Move(state.Fields, field, newLabel);
+                continue;
+            }
+
+            field.FollowedSection = StudioFormSectionRule.IsMarkedAsFollowing(field) ? newLabel : string.Empty;
             field.Group = newLabel;
         }
 
@@ -59,7 +66,7 @@ internal sealed class StudioFormSectionLayout
         RetireSections(state, label);
         foreach (var field in state.Fields.Where(field => GroupOf(field) == label))
         {
-            field.Group = string.Empty;
+            StudioFormSectionRule.Move(state.Fields, field, sectionName: null);
         }
     }
 

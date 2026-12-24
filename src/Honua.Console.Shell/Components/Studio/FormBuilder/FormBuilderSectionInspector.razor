@@ -4,6 +4,10 @@
     var sectionMeta = SectionMetadata.TryGetValue(SectionName, out var existingMeta)
         ? existingMeta
         : new FormBuilderSectionMeta { Name = SectionName };
+    var members = StudioFormSectionRule.MembersOf(Editor.Fields, SectionName);
+    var fieldsWithOwnRule = members.Where(field => StudioFormSectionRule.HasOwnRule(field, Editor.Fields)).ToArray();
+    var sectionRule = StudioFormSectionRule.Of(Editor.Fields, SectionName);
+    var canHaveRule = fieldsWithOwnRule.Length < members.Count;
     var sectionDesc = Editor.SectionDescriptions.TryGetValue(SectionName, out var desc) ? desc : string.Empty;
 }
 
@@ -57,13 +61,38 @@
 
         <FormBuilderLogicEditor Heading="Section visibility rule"
                                 TargetNoun="section"
-                                AllFields="Editor.Fields.Where(f => !string.Equals(f.Group?.Trim(), SectionName, StringComparison.Ordinal)).ToArray()"
-                                DependsOn="@sectionMeta.VisibilityDependsOn"
-                                Operator="@sectionMeta.VisibilityOperator"
-                                Value="@sectionMeta.VisibilityValue"
-                                Disabled="@Disabled"
+                                NoRuleLabel="No section rule"
+                                AllFields="Editor.Fields.Except(members.Where(field => !StudioFormSectionRule.IsTriggerOf(sectionRule, field))).ToArray()"
+                                DependsOn="@(sectionRule?.DependsOn ?? string.Empty)"
+                                Operator="@(sectionRule?.Operator ?? "equals")"
+                                Value="@(sectionRule?.Value ?? string.Empty)"
+                                Disabled="@(Disabled || !canHaveRule)"
                                 ReadOnly="@ReadOnly"
                                 OnRuleChanged="rule => OnUpdateSectionVisibility.InvokeAsync((SectionName, rule.DependsOn, rule.Operator, rule.Value))" />
+
+        <div class="sfb-help-text" data-sfb-section-rule-state>
+            @if (members.Count == 0)
+            {
+                <p>Add a field to the section first. A section rule is saved on the fields it applies to.</p>
+            }
+            else
+            {
+                var followers = members.Count(field => StudioFormSectionRule.IsFollowedBy(field, Editor.Fields));
+                var fieldsWithoutRule = members.Where(field => string.IsNullOrWhiteSpace(field.VisibilityDependsOn)).ToArray();
+                @if (sectionRule is not null)
+                {
+                    <p>The section rule applies to @followers of @members.Count fields.</p>
+                }
+                @if (fieldsWithOwnRule.Length > 0)
+                {
+                    <p>Keeps its own rule: @NamesOf(fieldsWithOwnRule).@(canHaveRule ? null : " Clear the rule of a field to let it follow the section.")</p>
+                }
+                @if (fieldsWithoutRule.Length > 0)
+                {
+                    <p>Always visible: @NamesOf(fieldsWithoutRule).</p>
+                }
+            }
+        </div>
 
         @if (!ReadOnly)
         {
@@ -110,4 +139,7 @@
 
     [Parameter]
     public EventCallback<string> OnDeleteSection { get; set; }
+
+    private static string NamesOf(IEnumerable<StudioFormFieldEditor> fields) =>
+        string.Join(", ", fields.Select(field => field.DisplayName));
 }

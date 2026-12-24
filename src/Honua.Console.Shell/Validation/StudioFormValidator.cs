@@ -9,6 +9,7 @@ public static class StudioFormFieldKeys
     public const string ServiceId = "form.serviceId";
     public const string SubmitOps = "form.submitOps";
     public const string MaxAttachmentsPerSubmission = "form.maxAttachmentsPerSubmission";
+    public const string AcceptsAttachments = "form.acceptsAttachments";
     public const string PrivacyRetentionDays = "form.privacyRetentionDays";
     public const string OfflineTransports = "form.offlineTransports";
 
@@ -18,6 +19,10 @@ public static class StudioFormFieldKeys
     public static string FieldRangeMax(int index) => $"form.field[{index}].rangeMax";
 
     public static string FieldId(int index) => $"form.field[{index}].id";
+
+    public static string FieldDefaultValue(int index) => $"form.field[{index}].defaultValue";
+
+    public static string FieldChoices(int index) => $"form.field[{index}].choices";
 
     public static string FieldAttachmentMaxCount(int index) => $"form.field[{index}].attachmentMaxCount";
 
@@ -80,6 +85,16 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
                 "form.attachments.maxPerSubmission.min",
                 "Max attachments per submission must be at least 1."));
         }
+
+        if (!state.AcceptsAttachments
+            && state.Fields.FirstOrDefault(field => StudioFormFieldTypes.TakesAttachments(field.Type)) is { } attachmentField)
+        {
+            var setting = state.AttachmentsEnabled ? "Allow attachments" : "Attachments enabled";
+            errors.Add(Warning(
+                StudioFormFieldKeys.AcceptsAttachments,
+                "form.attachments.disabled",
+                $"'{attachmentField.DisplayName}' takes attachments, but the form refuses every submission that has one. Turn on '{setting}' or remove the field."));
+        }
     }
 
     private static void EvaluatePrivacy(StudioFormEditorState state, List<ConsoleFieldError> errors)
@@ -124,6 +139,7 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
 
             EvaluateFieldId(field, index, seenFieldIds, errors);
             EvaluateFieldRange(field, index, errors);
+            EvaluateFieldValues(field, index, errors);
             EvaluateFieldAttachment(field, index, errors);
             EvaluateFieldVisibility(field, index, knownFieldIds, errors);
         }
@@ -168,6 +184,28 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
         }
     }
 
+    private static void EvaluateFieldValues(StudioFormFieldEditor field, int index, List<ConsoleFieldError> errors)
+    {
+        if (!string.IsNullOrWhiteSpace(field.DefaultValue)
+            && !StudioFormFieldValue.IsValid(field.Type, field.DefaultValue)
+            && !FormBuilderDesignerCatalog.IsDefaultToken(field.Type, field.DefaultValue))
+        {
+            errors.Add(Warning(
+                StudioFormFieldKeys.FieldDefaultValue(index),
+                "form.field.defaultValue.type",
+                $"The default value of '{field.DisplayName}' must be {StudioFormFieldValue.DescribeKind(field.Type)}."));
+        }
+
+        if (string.Equals(field.DomainKind, "coded", StringComparison.OrdinalIgnoreCase)
+            && FormBuilderDesignerCatalog.ParseChoiceRows(field.Choices).Find(row => !StudioFormFieldValue.IsValid(field.Type, row.Code)) is { } choice)
+        {
+            errors.Add(Warning(
+                StudioFormFieldKeys.FieldChoices(index),
+                "form.field.choices.type",
+                $"The choice code '{choice.Code}' of '{field.DisplayName}' must be {StudioFormFieldValue.DescribeKind(field.Type)}."));
+        }
+    }
+
     private static void EvaluateFieldAttachment(StudioFormFieldEditor field, int index, List<ConsoleFieldError> errors)
     {
         if (!field.IsAttachment)
@@ -207,6 +245,10 @@ public sealed class StudioFormValidator : IFieldValidator<StudioFormEditorState>
 
     private static ConsoleFieldError Blocker(string key, string code, string message) =>
         new(key, code, ConsoleValidationSeverity.Blocker, message);
+
+    // Keeps the draft savable; publishing waits until it is resolved.
+    private static ConsoleFieldError Warning(string key, string code, string message) =>
+        new(key, code, ConsoleValidationSeverity.Warning, message);
 
     private static ConsoleFieldError Error(string key, string code, string message) =>
         new(key, code, ConsoleValidationSeverity.Error, message);

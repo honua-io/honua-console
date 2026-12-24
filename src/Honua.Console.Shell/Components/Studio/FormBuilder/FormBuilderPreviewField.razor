@@ -203,7 +203,7 @@
 
     private IReadOnlyList<FormBuilderChoiceRow> ToggleOptions()
     {
-        var parsed = FormBuilderDesignerCatalog.ParseChoiceRows(Field.Choices);
+        var parsed = FormBuilderDesignerCatalog.AnswersOf(Field);
         return parsed.Count >= 2
             ? parsed
             : [new FormBuilderChoiceRow { Code = "yes", Label = "Yes" }, new FormBuilderChoiceRow { Code = "no", Label = "No" }];

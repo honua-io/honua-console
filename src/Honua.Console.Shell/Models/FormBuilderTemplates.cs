@@ -35,6 +35,7 @@ public static class FormBuilderTemplates
             VisibilityDependsOn = source.VisibilityDependsOn,
             VisibilityOperator = source.VisibilityOperator,
             VisibilityValue = source.VisibilityValue,
+            FollowedSection = source.FollowedSection,
             AttachmentMaxCount = source.AttachmentMaxCount
         };
     }
