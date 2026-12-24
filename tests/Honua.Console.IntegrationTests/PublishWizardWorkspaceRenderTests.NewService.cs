@@ -10,6 +10,8 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed partial class PublishWizardWorkspaceRenderTests
 {
+    public static TheoryData<string> FailedServiceReads => ["request failed", "service list unavailable"];
+
     [Fact]
     public async Task Wizard_RefusesANewServiceNameInUseAndOffersThatService()
     {
@@ -53,9 +55,8 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Wizard_CreatesNoServiceWhileTheListCannotBeRead(bool throws)
+    [MemberData(nameof(FailedServiceReads))]
+    public async Task Wizard_CreatesNoServiceWhileTheListCannotBeRead(string failure)
     {
         var data = StubOperateData.WithFixtures();
         var publish = new RecordingPublishOperation();
@@ -64,7 +65,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         NameNewService(cut, "parcels");
         await ContinueAsync(cut);
 
-        data.OnServicesReadAsync = () => UnreadableServices(throws);
+        data.OnServicesReadAsync = () => FailedServiceRead(failure);
         await PublishStreamsAsync(cut);
 
         Assert.Empty(publish.Commands);
@@ -102,12 +103,11 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task QuickPublish_CreatesNoServiceWhileTheListCannotBeRead(bool throws)
+    [MemberData(nameof(FailedServiceReads))]
+    public async Task QuickPublish_CreatesNoServiceWhileTheListCannotBeRead(string failure)
     {
         var data = StubOperateData.WithFixtures();
-        data.OnServicesReadAsync = () => UnreadableServices(throws);
+        data.OnServicesReadAsync = () => FailedServiceRead(failure);
         var publish = new RecordingPublishOperation();
         using var ctx = NewContext(data, publish);
         var cut = ctx.Render<OperatePublishLayerPage>();
@@ -148,7 +148,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         cut.Find("[data-workspace-field='serviceName']").Input(serviceName);
     }
 
-    private static Task<OperateServicesView> UnreadableServices(bool throws) => throws
+    private static Task<OperateServicesView> FailedServiceRead(string failure) => failure == "request failed"
         ? Task.FromException<OperateServicesView>(new HttpRequestException("Read failed"))
         : Task.FromResult(new OperateServicesView([], [new OperateCapabilityState("Services", "Unavailable", "GET", "Try again.")]));
 

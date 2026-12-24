@@ -1,27 +1,30 @@
 import { expect, test } from '@playwright/test';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { startStaticBundleServer } from '../static-bundle-server.mjs';
 import { applyTextMode, textModes } from './reflow-typography';
 
 const bundle = fileURLToPath(new URL('../../../artifacts/static-publish/wwwroot/console', import.meta.url));
 
+async function answerAsSignedInAdministrator(request: IncomingMessage, response: ServerResponse) {
+  response.setHeader('Content-Type', 'application/json');
+  const path = new URL(request.url!, 'http://localhost').pathname;
+  if (path.endsWith('/auth/session')) {
+    response.end(JSON.stringify({ isAuthenticated: true, claims: [
+      { type: 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier', value: 'fixture-operator' },
+      { type: 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role', value: 'admin' },
+    ] }));
+  } else if (path.endsWith('/auth/csrf')) {
+    response.end(JSON.stringify({ requestToken: 'fixture-only' }));
+  } else {
+    response.writeHead(404).end('{}');
+  }
+}
+
 test('the shipped Console offers no support ticket and points to the documentation', async ({ page }) => {
   const server = await startStaticBundleServer(bundle, 0, {
     configuration: { apiBaseUrl: '/', auth: { mode: 'builtin' } },
-    handleApi: async (request, response) => {
-      response.setHeader('Content-Type', 'application/json');
-      const path = new URL(request.url!, 'http://localhost').pathname;
-      if (path.endsWith('/auth/session')) {
-        response.end(JSON.stringify({ isAuthenticated: true, claims: [
-          { type: 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier', value: 'fixture-operator' },
-          { type: 'http://schemas.microsoft.com/ws/2008/06/identity/claims/role', value: 'admin' },
-        ] }));
-      } else if (path.endsWith('/auth/csrf')) {
-        response.end(JSON.stringify({ requestToken: 'fixture-only' }));
-      } else {
-        response.writeHead(404).end('{}');
-      }
-    },
+    handleApi: answerAsSignedInAdministrator,
   });
   try {
     const address = server.address();

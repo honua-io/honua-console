@@ -30,20 +30,22 @@ public sealed class ConnectionUnchangedSaveTests
         Assert.DoesNotContain("reference):0", page.Markup, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AConnectionKeepsEveryOtherStoredFieldWhenOneIsEdited(bool usesSecret)
+    [Fact]
+    public void AManagedConnectionKeepsEveryOtherStoredFieldWhenOneIsEdited()
     {
-        var server = new StoredConnectionServer(usesSecret ? SecretConnection(port: 6432) : ManagedConnection());
         using var ctx = new BunitContext();
-        var page = OpenEditor(ctx, server);
+        var page = SaveDescriptionAndCheckTheRest(ctx, ManagedConnection());
 
-        page.Find("[data-edit-description]").Change("Parcels, read only");
-        page.Find("[data-connection-edit-save]").Click();
+        Assert.Empty(page.FindAll("[data-edit-port-must-match]"));
+    }
 
-        AssertOnlyDescriptionChanged(server);
-        Assert.Equal(usesSecret ? 1 : 0, page.FindAll("[data-edit-port-must-match]").Count);
+    [Fact]
+    public void ASecretConnectionWithItsOwnPortKeepsItAndSaysThatItMustMatch()
+    {
+        using var ctx = new BunitContext();
+        var page = SaveDescriptionAndCheckTheRest(ctx, SecretConnection(port: 6432));
+
+        Assert.Contains("same as the port in the secret", page.Find("[data-edit-port-must-match]").TextContent, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -95,6 +97,18 @@ public sealed class ConnectionUnchangedSaveTests
             ["isActive"] = true
         };
         Assert.True(JsonNode.DeepEquals(expected, server.LastUpdate), server.LastUpdate?.ToJsonString());
+    }
+
+    private static IRenderedComponent<OperateConnectionDetailPage> SaveDescriptionAndCheckTheRest(BunitContext ctx, JsonObject connection)
+    {
+        var server = new StoredConnectionServer(connection);
+        var page = OpenEditor(ctx, server);
+
+        page.Find("[data-edit-description]").Change("Parcels, read only");
+        page.Find("[data-connection-edit-save]").Click();
+
+        AssertOnlyDescriptionChanged(server);
+        return page;
     }
 
     private static void AssertOnlyDescriptionChanged(StoredConnectionServer server)
