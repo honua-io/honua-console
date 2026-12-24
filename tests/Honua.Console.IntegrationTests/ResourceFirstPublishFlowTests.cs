@@ -476,7 +476,7 @@ public sealed class ResourceFirstPublishFlowTests
         var cut = ApplyFromStyleLink(ctx);
 
         Assert.Null(services.LastAccessPolicy);
-        Assert.Contains("only these roles: police", cut.Find("[data-current-access]").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Read roles: police", cut.Find("[data-current-access]").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]

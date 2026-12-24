@@ -100,7 +100,7 @@ public sealed record ServiceSettingsView
 
     public string? MetadataEtag { get; init; }
 
-    // Without a policy on the service, each layer's own policy decides who can read it.
+    // False when honua-server reports no policy for the service.
     public bool HasAccessPolicy { get; init; }
 
     public bool AllowAnonymous { get; init; }
