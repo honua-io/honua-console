@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
@@ -49,6 +51,35 @@ public sealed class PublishingWorkspaceMapperTests
         Assert.Null(review.CatalogRegistration.CatalogEntryId);
         Assert.Equal("irreversible", review.RollbackClass);
         Assert.Null(review.Links.JobHref);
+    }
+
+    public static TheoryData<string> PoliciesWithAnonymousSharing => new()
+    {
+        """{"visibility":"private","share":{"allowSharing":true,"allowAnonymous":true,"allowedScopes":["read"],"futureLimit":1}}""",
+        """{"visibility":"private","access":{"allowAnonymous":true,"allowedRoles":["viewer"]},"futureMember":1}""",
+    };
+
+    [Theory]
+    [MemberData(nameof(PoliciesWithAnonymousSharing))]
+    public void ToReview_NamesAnonymousSharingFromEitherPolicyMember(string stored)
+    {
+        var detail = PublicDetail(rollbackTarget: null, previousVersion: "ver-1");
+        var policy = JsonSerializer.Deserialize<HonuaContentPublicationPolicy>(stored)!;
+
+        var review = PublishingWorkspaceMapper.ToReview(detail with { Route = detail.Route with { Policy = policy } });
+
+        Assert.Contains("sharing: anonymous", review.Policy, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(PoliciesWithAnonymousSharing))]
+    public void PublicationPolicyContract_WritesEveryMemberItRead(string stored)
+    {
+        var policy = JsonSerializer.Deserialize<HonuaContentPublicationPolicy>(stored)!;
+
+        var sent = JsonSerializer.SerializeToNode(policy)!.AsObject();
+        var expected = JsonNode.Parse(stored)!.AsObject();
+        Assert.All(expected, member => Assert.True(JsonNode.DeepEquals(member.Value, sent[member.Key])));
     }
 
     [Fact]

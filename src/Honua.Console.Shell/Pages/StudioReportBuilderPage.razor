@@ -407,7 +407,7 @@
                         <dt>Active revision</dt>
                         <dd>@($"r{publication.ActiveRevision}")</dd>
                         <dt>Visibility</dt>
-                        <dd>@publication.Visibility</dd>
+                        <dd>@publication.Visibility@if (publication.AnonymousSharingNotice is { } sharing) { <p class="console-state-warning" data-report-open-to-anyone>@sharing</p> }</dd>
                         <dt>Embeddable</dt>
                         <dd>@(publication.Embeddable ? "yes" : "no")</dd>
                         @if (!string.IsNullOrWhiteSpace(publication.RollbackTargetVersionId))

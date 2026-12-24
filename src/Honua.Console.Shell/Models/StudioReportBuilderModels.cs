@@ -25,6 +25,8 @@ public sealed class StudioReportEditorState
 
     public bool Embeddable { get; set; }
 
+    public bool AnonymousSharing { get; private set; }
+
     public List<StudioReportBindingEditor> Bindings { get; } = [];
 
     public List<StudioReportPanelEditor> Panels { get; } = [];
@@ -59,6 +61,7 @@ public sealed class StudioReportEditorState
         ETag = publication.Etag;
         Visibility = publication.Visibility;
         Embeddable = publication.Embeddable;
+        AnonymousSharing = publication.AnonymousSharing;
         StoredAccess = new StudioReportAccess { Visibility = publication.Visibility, Embeddable = publication.Embeddable };
     }
 }

@@ -132,9 +132,9 @@ public static class PublishingWorkspaceMapper
         var service = policy.Service ?? new();
 
         var parts = new List<string> { $"visibility: {policy.Visibility}" };
-        if (share.AllowSharing)
+        if (policy.AllowsAnonymousRead || share.AllowSharing)
         {
-            parts.Add(share.AllowAnonymous ? "sharing: anonymous" : "sharing: authenticated");
+            parts.Add(policy.AllowsAnonymousRead ? "sharing: anonymous" : "sharing: authenticated");
         }
 
         if (embed.AllowEmbedding)

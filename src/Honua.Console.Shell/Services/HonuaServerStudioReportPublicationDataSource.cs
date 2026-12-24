@@ -251,7 +251,7 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             current.Data with { Route = result.Data!.Route ?? current.Data.Route });
         return new StudioReportCommandResult(
             true,
-            $"Updated visibility to {publication.Visibility} (embed {(publication.Embeddable ? "on" : "off")}).",
+            $"Updated visibility to {publication.Visibility} (embed {(publication.Embeddable ? "on" : "off")}). {publication.AnonymousSharingNotice}".TrimEnd(),
             publication);
     }
 
