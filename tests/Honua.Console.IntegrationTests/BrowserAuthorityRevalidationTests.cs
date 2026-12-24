@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Honua.Console.Contracts;
 using Honua.Console.Web.Runtime;
 
 namespace Honua.Console.IntegrationTests;
@@ -18,7 +19,7 @@ public sealed class BrowserAuthorityRevalidationTests
         using var authority = Validator(session, handler);
         var binding = (await authority.CaptureAsync())!;
 
-        Assert.True(await authority.RevalidateAsync(binding));
+        Assert.Equal(ConsoleAuthorityCheck.Current, await authority.CheckWithServerAsync(binding));
         Assert.Equal(binding, await authority.CaptureAsync());
         Assert.True(handler.NoCache);
     }
@@ -30,20 +31,19 @@ public sealed class BrowserAuthorityRevalidationTests
         var session = SignedIn();
         using var handler = new Handler(_ => response.Task);
         using var authority = Validator(session, handler);
-        var pending = authority.RevalidateAsync((await authority.CaptureAsync())!);
+        var pending = authority.CheckWithServerAsync((await authority.CaptureAsync())!);
         session.Set(session.Principal);
         response.SetResult(Response());
 
-        Assert.False(await pending);
+        Assert.Equal(ConsoleAuthorityCheck.Changed, await pending);
     }
 
     [Theory]
     [InlineData("{", HttpStatusCode.OK)]
     [InlineData("{\"isAuthenticated\":true}", HttpStatusCode.OK)]
     [InlineData("{\"isAuthenticated\":42}", HttpStatusCode.OK)]
-    [InlineData("{}", HttpStatusCode.Unauthorized)]
     [InlineData("{}", HttpStatusCode.ServiceUnavailable)]
-    public async Task UnusableServerResponseRejectsTheBinding(string json, HttpStatusCode status)
+    public async Task UnusableServerResponseLeavesTheSessionUnconfirmed(string json, HttpStatusCode status)
     {
         var session = SignedIn();
         using var handler = new Handler(_ => Task.FromResult(new HttpResponseMessage(status)
@@ -52,17 +52,26 @@ public sealed class BrowserAuthorityRevalidationTests
         }));
         using var authority = Validator(session, handler);
 
-        Assert.False(await authority.RevalidateAsync((await authority.CaptureAsync())!));
+        Assert.Equal(ConsoleAuthorityCheck.Unconfirmed, await authority.CheckWithServerAsync((await authority.CaptureAsync())!));
     }
 
     [Fact]
-    public async Task NetworkFailureRejectsTheBinding()
+    public async Task NetworkFailureLeavesTheSessionUnconfirmed()
     {
         var session = SignedIn();
         using var handler = new Handler(_ => throw new HttpRequestException("Offline"));
         using var authority = Validator(session, handler);
 
-        Assert.False(await authority.RevalidateAsync((await authority.CaptureAsync())!));
+        Assert.Equal(ConsoleAuthorityCheck.Unconfirmed, await authority.CheckWithServerAsync((await authority.CaptureAsync())!));
+    }
+
+    [Fact]
+    public async Task RefusedServerSessionRejectsTheBinding()
+    {
+        using var handler = new Handler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)));
+        using var authority = Validator(SignedIn(), handler);
+
+        Assert.Equal(ConsoleAuthorityCheck.Changed, await authority.CheckWithServerAsync((await authority.CaptureAsync())!));
     }
 
     [Fact]
@@ -72,14 +81,14 @@ public sealed class BrowserAuthorityRevalidationTests
         using var handler = new Handler(_ => Task.FromResult(Response(DateTimeOffset.UtcNow.AddMinutes(-1))));
         using var authority = Validator(session, handler);
 
-        Assert.False(await authority.RevalidateAsync((await authority.CaptureAsync())!));
+        Assert.Equal(ConsoleAuthorityCheck.Changed, await authority.CheckWithServerAsync((await authority.CaptureAsync())!));
     }
 
     [Fact]
-    public async Task MissingServerClientRejectsTheBinding()
+    public async Task MissingServerClientLeavesTheSessionUnconfirmed()
     {
         using var authority = new BrowserAuthorityBindingValidator(SignedIn(), Api);
-        Assert.False(await authority.RevalidateAsync((await authority.CaptureAsync())!));
+        Assert.Equal(ConsoleAuthorityCheck.Unconfirmed, await authority.CheckWithServerAsync((await authority.CaptureAsync())!));
     }
 
     private static BrowserAuthorityBindingValidator Validator(ConsoleBrowserSession session, HttpMessageHandler handler) =>

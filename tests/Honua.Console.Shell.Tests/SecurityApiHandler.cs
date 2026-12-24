@@ -13,6 +13,7 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
     private static readonly string[] OfficeRange = ["203.0.113.0/24"];
 
     private bool _oidcCreated;
+    private AdminApiKeyResponse? _storedKey;
 
     public IReadOnlyList<AdminOAuthScopeResponse> DefinedScopes { get; init; } =
     [
@@ -21,6 +22,18 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
     ];
 
     public IReadOnlyList<AdminOAuthClientResponse> RegisteredClients { get; init; } = [];
+
+    public IReadOnlyList<AdminOidcProviderResponse> StoredProviders { get; init; } = [];
+
+    public AdminIdentityProvidersResponse? ConfiguredProviders { get; init; } = new();
+
+    public IReadOnlyList<AdminRlsPolicyResponse> StoredRlsPolicies { get; set; } = [];
+
+    public IReadOnlyList<AdminFieldMaskPolicyResponse> StoredMasks { get; set; } = [];
+
+    public bool RefusesPolicyReads { get; set; }
+
+    public int Writes { get; private set; }
 
     public HttpMethod? LastRequestMethod { get; private set; }
 
@@ -33,6 +46,7 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
         LastRequestMethod = request.Method;
         LastRequestPath = request.RequestUri!.AbsolutePath;
         LastRequestBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+        if (request.Method != HttpMethod.Get) Writes++;
         var path = LastRequestPath;
         var method = request.Method;
 
@@ -40,6 +54,7 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
         {
             _ when path.StartsWith("/api/v1/admin/api-keys", StringComparison.Ordinal) => ApiKeys(path, method),
             _ when path.StartsWith("/api/v1/admin/oidc/providers", StringComparison.Ordinal) => OidcProviders(path, method),
+            "/api/v1/admin/identity/providers" => ConfiguredProviders is null ? new(HttpStatusCode.ServiceUnavailable) : Json(ConfiguredProviders),
             _ when path.StartsWith("/api/v1/admin/oauth-clients", StringComparison.Ordinal) => OAuthClients(method),
             _ when path.StartsWith("/api/v1/admin/oauth-scopes", StringComparison.Ordinal) => Json(DefinedScopes),
             _ when path.StartsWith("/api/v1/admin/roles", StringComparison.Ordinal) => Roles(),
@@ -53,17 +68,16 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
     {
         if (method == HttpMethod.Get)
         {
-            return Json(Array.Empty<AdminApiKeyResponse>());
+            return Json(_storedKey is null ? [] : new[] { _storedKey });
         }
 
-        if (path.EndsWith("/rotate", StringComparison.Ordinal))
+        if (path.EndsWith("/restrictions", StringComparison.Ordinal))
         {
-            return Json(new AdminApiKeySecretResponse { ApiKey = FieldCopilotKey(OfficeRange), Key = "hn_live_rotated_secret" });
+            return Json(_storedKey = FieldCopilotKey(["203.0.113.0/24", "198.51.100.0/24"]));
         }
 
-        return path.EndsWith("/restrictions", StringComparison.Ordinal)
-            ? Json(FieldCopilotKey(["203.0.113.0/24", "198.51.100.0/24"]))
-            : Json(new AdminApiKeySecretResponse { ApiKey = FieldCopilotKey(OfficeRange), Key = "hn_live_created_secret" });
+        var secret = path.EndsWith("/rotate", StringComparison.Ordinal) ? "hn_live_rotated_secret" : "hn_live_created_secret";
+        return Json(new AdminApiKeySecretResponse { ApiKey = _storedKey = FieldCopilotKey(OfficeRange), Key = secret });
     }
 
     private HttpResponseMessage OidcProviders(string path, HttpMethod method)
@@ -106,7 +120,7 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
 
         if (method == HttpMethod.Get)
         {
-            return Json(_oidcCreated ? new[] { CorporateEntra() } : Array.Empty<AdminOidcProviderResponse>());
+            return Json(_oidcCreated ? [CorporateEntra()] : StoredProviders);
         }
 
         _oidcCreated = true;
@@ -151,7 +165,7 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
     private HttpResponseMessage RlsPolicies(HttpMethod method)
     {
         if (method == HttpMethod.Delete) return new HttpResponseMessage(HttpStatusCode.NoContent);
-        if (method == HttpMethod.Get) return Json(Array.Empty<AdminRlsPolicyResponse>());
+        if (method == HttpMethod.Get) return RefusesPolicyReads ? new(HttpStatusCode.ServiceUnavailable) : Json(StoredRlsPolicies);
         return Json(new AdminRlsPolicyResponse
         {
             PolicyId = fixedId,
@@ -167,7 +181,7 @@ internal sealed class SecurityApiHandler(Guid fixedId) : HttpMessageHandler
     private HttpResponseMessage FieldMaskPolicies(HttpMethod method)
     {
         if (method == HttpMethod.Delete) return new HttpResponseMessage(HttpStatusCode.NoContent);
-        if (method == HttpMethod.Get) return Json(Array.Empty<AdminFieldMaskPolicyResponse>());
+        if (method == HttpMethod.Get) return RefusesPolicyReads ? new(HttpStatusCode.ServiceUnavailable) : Json(StoredMasks);
         return Json(new AdminFieldMaskPolicyResponse
         {
             PolicyId = fixedId,

@@ -1,0 +1,43 @@
+@if (Issue is not null)
+{
+    <div class="console-state console-state-warning" role="status" data-configured-idp-issue>
+        <p>Providers set in the server configuration could not be read, so they are not listed here. @Issue.Detail</p>
+    </div>
+}
+@if (Configured is { Enabled: false })
+{
+    <p class="console-state-warning" role="status" data-configured-idp-off>Sign-in with OpenID Connect providers is turned off in the server configuration.</p>
+}
+@if (Configured?.Providers is { Count: > 0 } providers)
+{
+    <ConsolePanel Title="Providers from the server configuration" HeadingId="configured-idp-heading">
+        <p class="console-muted">These are set in the server configuration. Change them there; this page shows them only.</p>
+        <ConsoleTableRegion Class="console-table-wrap" Label="Identity providers from the server configuration">
+            <table class="console-table">
+                <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Authority</th><th scope="col">Status</th></tr></thead>
+                <tbody>
+                    @foreach (var provider in providers)
+                    {
+                        <tr data-configured-idp-row="@provider.Type">
+                            <td><strong>@provider.DisplayName</strong></td>
+                            <td>@provider.Type</td>
+                            <td class="console-mono">@(provider.Authority ?? "Not set")</td>
+                            <td>
+                                <span class="console-status @(provider.Enabled ? "console-status-ok" : "console-status-neutral")">@(provider.Enabled ? "Enabled" : "Disabled")</span>
+                                @if (!provider.IsConfigurationValid)
+                                {
+                                    <span class="console-status console-status-warn">Incomplete configuration</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </ConsoleTableRegion>
+    </ConsolePanel>
+}
+
+@code {
+    [Parameter] public AdminIdentityProvidersResponse? Configured { get; set; }
+    [Parameter] public HonuaAdminEndpointIssue? Issue { get; set; }
+}

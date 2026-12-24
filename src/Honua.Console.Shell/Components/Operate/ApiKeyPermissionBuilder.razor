@@ -49,7 +49,7 @@
                            @onchange="e => TogglePermissionAsync(grant.Code, e)" />
                     <span>
                         <strong><code>@grant.Code</code></strong>
-                        <small class="console-muted">@grant.Description</small>
+                        <small class="console-muted">@DescriptionOf(grant)</small>
                     </span>
                 </label>
             }

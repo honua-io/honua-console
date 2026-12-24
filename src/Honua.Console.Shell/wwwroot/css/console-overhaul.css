@@ -377,6 +377,11 @@
     font-weight: var(--weight-medium);
 }
 
+.apikey-permission-pill code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .apikey-pill-remove {
     display: inline-grid;
     place-items: center;

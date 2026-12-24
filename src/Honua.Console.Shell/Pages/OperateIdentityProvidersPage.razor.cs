@@ -9,11 +9,20 @@ namespace Honua.Console.Shell.Pages;
 
 public partial class OperateIdentityProvidersPage
 {
+    private sealed record ProviderCheck
+    {
+        public required DateTimeOffset At { get; init; }
+        public required bool Reachable { get; init; }
+    }
+
     [Inject] private IServiceProvider Services { get; set; } = default!;
 
     private IHonuaAdminOperateClient? _client;
     private ConsoleConfirmDialog? _confirm;
     private IReadOnlyList<AdminOidcProviderResponse> _providers = [];
+    private AdminIdentityProvidersResponse? _configured;
+    private HonuaAdminEndpointIssue? _configuredIssue;
+    private readonly Dictionary<Guid, ProviderCheck> _checks = [];
     private IReadOnlyList<AdminSettingsRevisionResponse> _revisions = [];
     private AdminOidcProviderResponse? _revisionsProvider;
     private AdminOidcProviderTestResponse? _testResult;
@@ -24,7 +33,7 @@ public partial class OperateIdentityProvidersPage
     private bool _loading;
     private bool _busy;
     private bool _showForm;
-    private Guid? _editingId;
+    private AdminOidcProviderResponse? _editing;
     private string _formName = string.Empty;
     private string _formType = "entra-id";
     private string _formAuthority = string.Empty;
@@ -53,6 +62,7 @@ public partial class OperateIdentityProvidersPage
             var result = await _client.ListOidcProviderConfigsAsync();
             _readIssue = result.Issue;
             _providers = result.Data ?? [];
+            await LoadConfiguredProvidersAsync(_client);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
@@ -64,9 +74,22 @@ public partial class OperateIdentityProvidersPage
         }
     }
 
+    private async Task LoadConfiguredProvidersAsync(IHonuaAdminOperateClient client)
+    {
+        var result = await client.ListIdentityProvidersAsync();
+        _configuredIssue = result.Issue;
+        _configured = result.Data is not { } status ? null : new()
+        {
+            Enabled = status.Enabled,
+            // The server also lists providers added in Console here, without a callback path of their own.
+            Providers = (status.Providers ?? []).Where(provider => provider.CallbackPath is not null
+                && (provider.Enabled || provider.IsConfigurationValid)).ToArray()
+        };
+    }
+
     private void StartCreate()
     {
-        _editingId = null;
+        _editing = null;
         _formName = _formAuthority = _formClientId = _formClientSecret = string.Empty;
         _formType = "entra-id";
         _formEnabled = true;
@@ -77,7 +100,7 @@ public partial class OperateIdentityProvidersPage
 
     private void StartEdit(AdminOidcProviderResponse provider)
     {
-        _editingId = provider.ProviderId;
+        _editing = provider;
         _formName = provider.Name;
         _formType = provider.ProviderType;
         _formAuthority = provider.Authority;
@@ -100,23 +123,25 @@ public partial class OperateIdentityProvidersPage
             return;
         }
 
+        var changes = _editing is { } original ? ChangesTo(original) : null;
+        if (changes is { Name: null, Authority: null, ClientId: null, ClientSecret: null, Enabled: null })
+        {
+            _showForm = false;
+            _issue = null;
+            _statusMessage = $"Nothing changed in identity provider '{_formName}', so nothing was saved.";
+            return;
+        }
+
         _busy = true;
         _issue = null;
         _statusMessage = null;
         try
         {
-            var result = await SubmitProviderMutationAsync(_client);
+            var result = _editing is { } edited
+                ? await _client.UpdateOidcProviderAsync(edited.ProviderId, changes!)
+                : await _client.CreateOidcProviderAsync(NewProvider());
             _issue = result.Issue;
-            if (result.Issue is null && result.Data is { } saved)
-            {
-                _providers = _editingId is null
-                    ? [saved, .. _providers]
-                    : _providers.Select(p => p.ProviderId == saved.ProviderId ? saved : p).ToArray();
-                _showForm = false;
-                _statusMessage = _editingId is null
-                    ? $"Added identity provider '{saved.Name}'."
-                    : $"Updated identity provider '{saved.Name}'.";
-            }
+            if (result.Issue is null && result.Data is { } saved) ShowSaved(saved);
         }
         finally
         {
@@ -124,31 +149,42 @@ public partial class OperateIdentityProvidersPage
         }
     }
 
-    private Task<HonuaAdminEndpointResult<AdminOidcProviderResponse>> SubmitProviderMutationAsync(IHonuaAdminOperateClient client)
+    private void ShowSaved(AdminOidcProviderResponse saved)
     {
-        var secret = string.IsNullOrWhiteSpace(_formClientSecret) ? null : _formClientSecret;
-        if (_editingId is null)
-        {
-            return client.CreateOidcProviderAsync(new CreateAdminOidcProviderRequest
-            {
-                Name = _formName.Trim(),
-                ProviderType = _formType,
-                Authority = _formAuthority.Trim(),
-                ClientId = _formClientId.Trim(),
-                ClientSecret = secret,
-                Enabled = _formEnabled,
-            });
-        }
-
-        return client.UpdateOidcProviderAsync(_editingId.Value, new UpdateAdminOidcProviderRequest
-        {
-            Name = _formName.Trim(),
-            Authority = _formAuthority.Trim(),
-            ClientId = _formClientId.Trim(),
-            ClientSecret = secret,
-            Enabled = _formEnabled,
-        });
+        _checks.Remove(saved.ProviderId);
+        _providers = _editing is null
+            ? [saved, .. _providers]
+            : _providers.Select(p => p.ProviderId == saved.ProviderId ? saved : p).ToArray();
+        _showForm = false;
+        _statusMessage = _editing is null
+            ? $"Added identity provider '{saved.Name}'."
+            : $"Updated identity provider '{saved.Name}'.";
     }
+
+    private CreateAdminOidcProviderRequest NewProvider() => new()
+    {
+        Name = _formName.Trim(),
+        ProviderType = _formType,
+        Authority = _formAuthority.Trim(),
+        ClientId = _formClientId.Trim(),
+        ClientSecret = TypedSecret,
+        Enabled = _formEnabled,
+    };
+
+    // The server keeps a field left out, so a change made elsewhere to another field stands.
+    private UpdateAdminOidcProviderRequest ChangesTo(AdminOidcProviderResponse original) => new()
+    {
+        Name = ChangedFrom(original.Name, _formName),
+        Authority = ChangedFrom(original.Authority, _formAuthority),
+        ClientId = ChangedFrom(original.ClientId, _formClientId),
+        ClientSecret = TypedSecret,
+        Enabled = _formEnabled == original.Enabled ? null : _formEnabled,
+    };
+
+    private string? TypedSecret => string.IsNullOrWhiteSpace(_formClientSecret) ? null : _formClientSecret;
+
+    private static string? ChangedFrom(string original, string typed) =>
+        string.Equals(original, typed.Trim(), StringComparison.Ordinal) ? null : typed.Trim();
 
     private async Task TestProviderAsync(AdminOidcProviderResponse provider)
     {
@@ -163,7 +199,7 @@ public partial class OperateIdentityProvidersPage
             if (result.Issue is null && result.Data is { } tested)
             {
                 _testResult = tested;
-                _providers = _providers.Select(p => p.ProviderId == provider.ProviderId ? WithHealth(p, tested) : p).ToArray();
+                _checks[provider.ProviderId] = new() { At = tested.TestedAt, Reachable = tested.IsReachable };
             }
         }
         finally
@@ -172,19 +208,10 @@ public partial class OperateIdentityProvidersPage
         }
     }
 
-    private static AdminOidcProviderResponse WithHealth(AdminOidcProviderResponse provider, AdminOidcProviderTestResponse tested) => new()
-    {
-        ProviderId = provider.ProviderId,
-        Name = provider.Name,
-        ProviderType = provider.ProviderType,
-        Authority = provider.Authority,
-        ClientId = provider.ClientId,
-        Enabled = provider.Enabled,
-        IsHealthy = tested.IsReachable,
-        CreatedAt = provider.CreatedAt,
-        UpdatedAt = provider.UpdatedAt,
-        LastHealthCheck = tested.TestedAt,
-    };
+    private ProviderCheck? LastCheck(AdminOidcProviderResponse provider) =>
+        _checks.TryGetValue(provider.ProviderId, out var check) ? check
+            : provider.LastHealthCheck is { } at ? new() { At = at, Reachable = provider.IsHealthy }
+            : null;
 
     private async Task LoadRevisionsAsync(AdminOidcProviderResponse provider)
     {
@@ -239,6 +266,7 @@ public partial class OperateIdentityProvidersPage
             _issue = result.Issue;
             if (result.Issue is null && result.Data is { } restored)
             {
+                _checks.Remove(providerId);
                 _statusMessage = $"Undid latest change (created revision #{restored.RevisionId}).";
                 var refreshed = await _client.ListOidcProviderConfigsAsync();
                 if (refreshed.Data is not null) _providers = refreshed.Data;

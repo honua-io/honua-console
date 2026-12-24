@@ -1,6 +1,7 @@
 @page "/operate/settings/identity"
 @using System.Globalization
 @using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Components.Operate
 @inject NavigationManager Navigation
 
 <section class="console-page" data-identity-providers-page>
@@ -43,13 +44,16 @@
     }
     else if (_readIssue is null && _client is not null)
     {
+        <p class="console-muted" data-idp-scope>This page lists OpenID Connect providers only. SAML sign-in is not shown on this page.</p>
+        <ConfiguredIdentityProviders Configured="_configured" Issue="_configuredIssue" />
         @if (_providers.Count == 0)
         {
-            <ConsoleStateView HeadingLevel="2" Title="No identity providers configured" Message="Add an OIDC provider to enable enterprise SSO for Console and GIS clients." />
+            <ConsoleStateView HeadingLevel="2" Title="@(_configured is { Providers.Count: 0 } ? "No OpenID Connect providers configured" : "No OpenID Connect providers added in Console")" Message="Providers added here are listed on this page. Whether sign-in uses them also depends on the server configuration." />
         }
         else
         {
-            <ConsolePanel Title="Configured providers" HeadingId="oidc-list-heading">
+            <ConsolePanel Title="Providers added in Console" HeadingId="oidc-list-heading">
+                <p class="console-muted">The server does not keep the result of a test. Last check shows tests you run on this page until you leave it.</p>
                 <ConsoleTableRegion Class="console-table-wrap" Label="OIDC identity providers">
                     <table class="console-table" data-oidc-table>
                         <thead>
@@ -66,6 +70,7 @@
                         <tbody>
                             @foreach (var provider in _providers)
                             {
+                                var check = LastCheck(provider);
                                 <tr @key="provider.ProviderId" data-oidc-row="@provider.ProviderId">
                                     <td><strong>@provider.Name</strong></td>
                                     <td>@FormatProviderType(provider.ProviderType)</td>
@@ -75,14 +80,14 @@
                                         <span class="console-status @(provider.Enabled ? "console-status-ok" : "console-status-neutral")">
                                             @(provider.Enabled ? "Enabled" : "Disabled")
                                         </span>
-                                        @if (provider.LastHealthCheck is not null)
+                                        @if (check is { } result)
                                         {
-                                            <span class="console-status @(provider.IsHealthy ? "console-status-ok" : "console-status-warn")">
-                                                @(provider.IsHealthy ? "Healthy" : "Unreachable")
+                                            <span class="console-status @(result.Reachable ? "console-status-ok" : "console-status-warn")">
+                                                @(result.Reachable ? "Healthy" : "Unreachable")
                                             </span>
                                         }
                                     </td>
-                                    <td>@(provider.LastHealthCheck?.ToLocalTime().ToString("g", CultureInfo.InvariantCulture) ?? "Never")</td>
+                                    <td data-oidc-last-check>@(check?.At.ToLocalTime().ToString("g", CultureInfo.InvariantCulture) ?? "Not recorded")</td>
                                     <td>
                                         <div class="console-action-row">
                                             <button type="button" class="console-button console-button-secondary" disabled="@_busy"
@@ -105,7 +110,7 @@
 
         @if (_showForm)
         {
-            <ConsolePanel Title="@(_editingId is null ? "Add identity provider" : $"Edit {_formName}")" HeadingId="oidc-form-heading">
+            <ConsolePanel Title="@(_editing is null ? "Add identity provider" : $"Edit {_formName}")" HeadingId="oidc-form-heading">
                 <form @onsubmit="SaveAsync" @onsubmit:preventDefault data-oidc-form>
                     <div class="studio-field-grid">
                         <label class="console-field" for="oidc-name">
@@ -115,7 +120,7 @@
 
                         <label class="console-field" for="oidc-type">
                             <span class="console-label">Provider type</span>
-                            <select id="oidc-type" class="console-input" @bind="_formType" disabled="@(_busy || _editingId is not null)" data-oidc-type>
+                            <select id="oidc-type" class="console-input" @bind="_formType" disabled="@(_busy || _editing is not null)" data-oidc-type>
                                 <option value="entra-id">Microsoft Entra ID (Azure AD)</option>
                                 <option value="okta">Okta</option>
                                 <option value="auth0">Auth0</option>
@@ -135,7 +140,7 @@
                         </label>
 
                         <label class="console-field" for="oidc-client-secret">
-                            <span class="console-label">Client secret @(_editingId is null ? "(optional)" : "(leave blank to keep existing)")</span>
+                            <span class="console-label">Client secret @(_editing is null ? "(optional)" : "(leave blank to keep existing)")</span>
                             <input id="oidc-client-secret" class="console-input console-mono" type="password" @bind="_formClientSecret" disabled="@_busy" autocomplete="new-password" data-oidc-client-secret />
                         </label>
 
@@ -146,7 +151,7 @@
                     </div>
 
                     <div class="console-action-row">
-                        <button type="submit" class="console-button" disabled="@_busy" data-oidc-save>@(_editingId is null ? "Add provider" : "Save changes")</button>
+                        <button type="submit" class="console-button" disabled="@_busy" data-oidc-save>@(_editing is null ? "Add provider" : "Save changes")</button>
                         <button type="button" class="console-button console-button-secondary" disabled="@_busy" @onclick="CancelForm" data-oidc-cancel>Cancel</button>
                     </div>
                 </form>

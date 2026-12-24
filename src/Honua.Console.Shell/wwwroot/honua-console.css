@@ -334,6 +334,7 @@ p {
     border-color: color-mix(in srgb, var(--c-warn, #b45f06) 35%, transparent);
     background: var(--c-warn-soft, #fff8e6);
     color: var(--c-warn-ink, #7a5300);
+    overflow-wrap: anywhere;
 }
 
 .console-state-danger {
@@ -9376,6 +9377,7 @@ button.console-chip:focus-visible {
 
 .console-confirm-body {
     margin: 0 0 1.1rem;
+    white-space: pre-line;
     color: var(--honua-muted);
     line-height: 1.45;
 }

@@ -523,6 +523,10 @@ public sealed record HonuaAdminEndpointIssue(
 
     // Filled from an RFC 7807 errors list; empty when the rejection named no fields.
     public IReadOnlyList<HonuaFieldValidationError> FieldErrors { get; init; } = [];
+
+    // The server answered that it did not carry out the request. Other failures leave the outcome open.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsRefusal => State != ConsoleWriteOutcome.UnverifiedState && StatusCode is >= 400 and < 500 and not 408;
 }
 
 public sealed record HonuaFieldValidationError

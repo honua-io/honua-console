@@ -1,0 +1,55 @@
+<div class="console-field">
+    <span class="console-label">@Label</span>
+    <div class="console-action-row">
+        @* An input that belongs to no form leaves Enter to add the entry instead of submitting the form around it. *@
+        <input class="console-input console-mono"
+               form=""
+               value="@List.Typed"
+               disabled="@Disabled"
+               placeholder="@Placeholder"
+               aria-label="@InputLabel"
+               @attributes="@Marker("input")"
+               @oninput="SetTyped"
+               @onchange="SetTyped"
+               @onkeydown="AddOnEnter" />
+        <button type="button" class="console-button console-button-secondary" disabled="@Disabled" @attributes="@Marker("add")" @onclick="AddAsync">@AddLabel</button>
+    </div>
+    <div class="apikey-pill-list">
+        @foreach (var entry in List.Entries)
+        {
+            <span class="apikey-permission-pill" @attributes="@Marker("pill", entry)">
+                <code>@entry</code>
+                <button type="button" class="apikey-pill-remove" disabled="@Disabled" aria-label="@($"Remove {entry}")" @onclick="() => RemoveAsync(entry)">×</button>
+            </span>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public TypedEntryList List { get; set; } = default!;
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string InputLabel { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string AddLabel { get; set; } = "+ Add";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Dictionary<string, object> Marker(string part, string value = "") => new() { [$"data-{Name}-{part}"] = value };
+
+    private void SetTyped(ChangeEventArgs args) => List.Typed = args.Value?.ToString() ?? string.Empty;
+
+    private Task AddOnEnter(KeyboardEventArgs args) => args.Key == "Enter" ? AddAsync() : Task.CompletedTask;
+
+    private Task AddAsync()
+    {
+        List.AddTyped();
+        return Changed.InvokeAsync();
+    }
+
+    private Task RemoveAsync(string entry)
+    {
+        List.Remove(entry);
+        return Changed.InvokeAsync();
+    }
+}
