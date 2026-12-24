@@ -80,77 +80,62 @@ public sealed class OperateServerUpgradeCardTests
         return ctx;
     }
 
-    [Fact]
-    public void DetectsCurrentVersion_AndShowsUpgradeAvailable_WhenTargetIsBehind()
+    [Theory]
+    [InlineData("2026.1-rc.2", "2026.1-rc.3", "2026.1-rc.3 is newer than the running version 2026.1-rc.2.")]
+    [InlineData("2026.1-rc.3", "2026.1", "2026.1 is newer than the running version 2026.1-rc.3.")]
+    [InlineData("2026.1", "2026.1", "2026.1 is the same as the running version 2026.1.")]
+    [InlineData("2026.1.1", "2026.1", "2026.1 is older than the running version 2026.1.1.")]
+    [InlineData("0.0.0-trunk.842dd65d48b9", "2026.1", "2026.1 cannot be compared with the running version 0.0.0-trunk.842dd65d48b9.")]
+    public void ComparesATypedVersionWithTheRunningOne(string running, string typed, string expected)
     {
-        using var ctx = NewContext(new InMemoryConsoleServerVersionClient(Version("1.4.2")));
-
+        using var ctx = NewContext(new InMemoryConsoleServerVersionClient(Version(running)));
         var card = ctx.Render<OperateServerUpgradeCard>();
+        card.WaitForElement("[data-target-version]").Input(typed);
 
-        card.WaitForAssertion(
-            () => Assert.Contains("1.4.2", card.Find("[data-detected-version]").TextContent, StringComparison.Ordinal),
-            TimeSpan.FromSeconds(5));
-
-        // Enter a newer target version -> the path renders "upgrade available" and Plan is enabled.
-        card.Find("[data-target-version]").Input("1.5.0");
-
-        card.WaitForAssertion(
-            () =>
-            {
-                Assert.Equal("upgrade available", card.Find("[data-upgrade-state]").TextContent.Trim());
-                Assert.False(card.Find("[data-plan-upgrade]").HasAttribute("disabled"));
-                // No gate callout for a real upgrade.
-                Assert.Empty(card.FindAll("[data-upgrade-gate]"));
-            },
-            TimeSpan.FromSeconds(5));
+        Assert.Equal(running, card.Find("[data-detected-version]").TextContent);
+        Assert.Equal(expected, NormalizedText(card.Find("[data-version-comparison]")));
     }
 
     [Fact]
-    public void VersionMismatchGate_BlocksProceed_WhenAlreadyCurrent()
+    public void StatesTheUpgradeStepsAndOffersNoUpgradeRequestWhenANewerVersionIsTyped()
     {
-        using var ctx = NewContext(new InMemoryConsoleServerVersionClient(Version("1.5.0")));
-
+        using var ctx = NewContext(new InMemoryConsoleServerVersionClient(Version("2026.1-rc.3")));
         var card = ctx.Render<OperateServerUpgradeCard>();
+        card.WaitForElement("[data-target-version]").Input("2026.1");
 
-        card.WaitForAssertion(
-            () => Assert.NotNull(card.Find("[data-target-version]")),
-            TimeSpan.FromSeconds(5));
-
-        card.Find("[data-target-version]").Input("1.5.0");
-
-        card.WaitForAssertion(
-            () =>
-            {
-                Assert.Equal("already current", card.Find("[data-upgrade-state]").TextContent.Trim());
-                // The gate callout is shown and the Plan button is disabled.
-                Assert.NotNull(card.Find("[data-upgrade-gate]"));
-                Assert.True(card.Find("[data-plan-upgrade]").HasAttribute("disabled"));
-            },
-            TimeSpan.FromSeconds(5));
+        AssertUpgradeStepsWithoutARequest(card);
     }
 
     [Fact]
-    public void VersionMismatchGate_BlocksProceed_WhenRequestedIsOlder_Downgrade()
+    public void StatesTheUpgradeStepsAndOffersNoUpgradeRequestWhenTheVersionWasNotRead()
     {
-        using var ctx = NewContext(new InMemoryConsoleServerVersionClient(Version("1.6.0")));
+        using var ctx = NewContext(new InMemoryConsoleServerVersionClient(OperateSectionStatus.Unavailable, "unreachable"));
 
-        var card = ctx.Render<OperateServerUpgradeCard>();
-
-        card.WaitForAssertion(
-            () => Assert.NotNull(card.Find("[data-target-version]")),
-            TimeSpan.FromSeconds(5));
-
-        card.Find("[data-target-version]").Input("1.5.0");
-
-        card.WaitForAssertion(
-            () =>
-            {
-                Assert.Equal("newer than requested", card.Find("[data-upgrade-state]").TextContent.Trim());
-                Assert.Contains("downgrade", card.Find("[data-upgrade-gate]").TextContent, StringComparison.OrdinalIgnoreCase);
-                Assert.True(card.Find("[data-plan-upgrade]").HasAttribute("disabled"));
-            },
-            TimeSpan.FromSeconds(5));
+        AssertUpgradeStepsWithoutARequest(ctx.Render<OperateServerUpgradeCard>());
     }
+
+    private static void AssertUpgradeStepsWithoutARequest(IRenderedComponent<OperateServerUpgradeCard> card)
+    {
+        Assert.Equal(
+            "Console does not create an upgrade here, and it cannot tell how this server was installed. Use the step for your installation:",
+            NormalizedText(card.Find("[data-upgrade-steps] > p")));
+        Assert.Equal(
+            [
+                "Make a database backup and check it first.",
+                "AWS Launch Stack: in CloudFormation, update the existing stack with the template of the new release. "
+                    + "If ServerImageUri is set on the stack, clear it or set it to the image of the new release.",
+                "Other installations: follow the upgrade guide.",
+                "2026.1-rc.2 and earlier cannot be upgraded. Install the new release as a new installation.",
+            ],
+            card.FindAll("[data-upgrade-steps] li").Select(NormalizedText));
+        Assert.Equal(
+            "https://github.com/honua-io/honua-server/blob/trunk/docs/guides/deploy/upgrade-and-rollback.md",
+            card.Find("[data-upgrade-guide]").GetAttribute("href"));
+        Assert.Empty(card.FindAll("button"));
+    }
+
+    private static string NormalizedText(AngleSharp.Dom.IElement element) =>
+        string.Join(' ', element.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     [Fact]
     public void WhenVersionUndetectable_RendersMissingBinding_AndNoUpgradeForm()
@@ -167,24 +152,6 @@ public sealed class OperateServerUpgradeCardTests
                 Assert.Contains("not configured", card.Markup, StringComparison.OrdinalIgnoreCase);
                 // No version-entry form is offered against unknown data.
                 Assert.Empty(card.FindAll("[data-target-version]"));
-            },
-            TimeSpan.FromSeconds(5));
-    }
-
-    [Fact]
-    public void HidesGitOpsPlumbing_BehindDetailsToggle()
-    {
-        using var ctx = NewContext(new InMemoryConsoleServerVersionClient(Version("1.4.2")));
-
-        var card = ctx.Render<OperateServerUpgradeCard>();
-
-        card.WaitForAssertion(
-            () =>
-            {
-                // The plumbing copy lives inside a <details> element, not on the primary surface.
-                var details = card.Find("details.operate-upgrade-details");
-                Assert.Contains("gitops", details.TextContent, StringComparison.OrdinalIgnoreCase);
-                Assert.Contains("/api/v1/capabilities/manifest", details.TextContent, StringComparison.Ordinal);
             },
             TimeSpan.FromSeconds(5));
     }
@@ -216,11 +183,8 @@ public sealed class OperateServerUpgradeCardTests
     }
 
     [Fact]
-    public void PreflightBlocked_GatesPlanUpgrade_WithClearExplanation_NoOverrideButton()
+    public void PreflightBlocked_ExplainsTheCause_NoOverrideButton()
     {
-        // console#290 AC3: pending contract scripts block submit with a clear explanation, and
-        // there is no override button (no gateway-mediated override actuator exists today —
-        // see OperateDeployPreflightPanel's remarks).
         var preflight = OperateSectionResult<DeployPreflightView>.Allowed(new DeployPreflightView(
             Status: new OperateStatus("warning", "not ready"),
             ReadyForCoordinatedDeploy: false,
@@ -249,21 +213,13 @@ public sealed class OperateServerUpgradeCardTests
             () => Assert.NotNull(card.Find("[data-preflight-blocked]")),
             TimeSpan.FromSeconds(5));
 
-        card.Find("[data-target-version]").Input("1.5.0");
-
         card.WaitForAssertion(
             () =>
             {
                 Assert.Contains("pending contract migration script", card.Markup, StringComparison.OrdinalIgnoreCase);
-                Assert.True(card.Find("[data-plan-upgrade]").HasAttribute("disabled"));
-                // No override button: the override path is operator/infra guidance text only.
                 Assert.DoesNotContain(card.FindAll("button"), b => b.TextContent.Contains("Override", StringComparison.OrdinalIgnoreCase));
             },
             TimeSpan.FromSeconds(5));
-
-        card.Find("[data-plan-upgrade]").Click();
-        // The gated click never sets "planned" — no fabricated upgrade proceeds.
-        Assert.Empty(card.FindAll(".operate-upgrade-planned"));
     }
 
     [Fact]
