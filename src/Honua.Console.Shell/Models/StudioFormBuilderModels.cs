@@ -100,6 +100,9 @@ public sealed class StudioFormFieldEditor
 {
     public string FieldId { get; set; } = string.Empty;
 
+    // Null for a field that was added in the builder.
+    public StudioFormLoadedField? Loaded { get; init; }
+
     public string Label { get; set; } = string.Empty;
 
     public string Group { get; set; } = string.Empty;
@@ -160,6 +163,15 @@ public sealed class StudioFormFieldEditor
 
     public bool IsAttachment =>
         string.Equals(Type, "attachment", StringComparison.OrdinalIgnoreCase);
+}
+
+// What the server sent for one field, so that a setting nobody edited is saved as it came.
+public sealed record StudioFormLoadedField(
+    HonuaFormFieldDefinition Definition,
+    HonuaFormFieldAttachmentPolicy? AttachmentPolicy,
+    string? PrivateListEntry)
+{
+    public bool IsPrivate => Definition.Private || PrivateListEntry is not null;
 }
 
 public static class StudioFormFieldTypes

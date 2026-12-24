@@ -329,7 +329,7 @@ public static class HonuaFormSubmissionOperations
     public const string Delete = "delete";
 }
 
-public sealed record HonuaFormPackageDocument
+public sealed record HonuaFormPackageDocument : HonuaFormContract
 {
     [JsonPropertyName("schemaVersion")]
     public string SchemaVersion { get; init; } = "honua.form-package.v1";
@@ -371,7 +371,7 @@ public sealed record HonuaFormPackageDocument
     public Dictionary<string, string>? Metadata { get; init; }
 }
 
-public sealed record HonuaFormTargetDefinition
+public sealed record HonuaFormTargetDefinition : HonuaFormContract
 {
     [JsonPropertyName("serviceId")]
     public string? ServiceId { get; init; }
@@ -380,7 +380,7 @@ public sealed record HonuaFormTargetDefinition
     public int LayerId { get; init; }
 }
 
-public sealed record HonuaFormSectionDefinition
+public sealed record HonuaFormSectionDefinition : HonuaFormContract
 {
     [JsonPropertyName("sectionId")]
     public string? SectionId { get; init; }
@@ -395,7 +395,7 @@ public sealed record HonuaFormSectionDefinition
     public string[] FieldIds { get; init; } = [];
 }
 
-public sealed record HonuaFormFieldDefinition
+public sealed record HonuaFormFieldDefinition : HonuaFormContract
 {
     [JsonPropertyName("fieldId")]
     public string? FieldId { get; init; }
@@ -437,7 +437,7 @@ public sealed record HonuaFormFieldDefinition
     public HonuaFormConditionalRule? Visibility { get; init; }
 }
 
-public sealed record HonuaFormFieldDomainDefinition
+public sealed record HonuaFormFieldDomainDefinition : HonuaFormContract
 {
     [JsonPropertyName("type")]
     public string? Type { get; init; }
@@ -452,7 +452,7 @@ public sealed record HonuaFormFieldDomainDefinition
     public JsonElement? Max { get; init; }
 }
 
-public sealed record HonuaFormDomainChoice
+public sealed record HonuaFormDomainChoice : HonuaFormContract
 {
     [JsonPropertyName("code")]
     public JsonElement Code { get; init; }
@@ -461,7 +461,7 @@ public sealed record HonuaFormDomainChoice
     public string? Label { get; init; }
 }
 
-public sealed record HonuaFormValidationRule
+public sealed record HonuaFormValidationRule : HonuaFormContract
 {
     [JsonPropertyName("ruleId")]
     public string? RuleId { get; init; }
@@ -476,7 +476,7 @@ public sealed record HonuaFormValidationRule
     public JsonElement? Parameters { get; init; }
 }
 
-public sealed record HonuaFormConditionalRule
+public sealed record HonuaFormConditionalRule : HonuaFormContract
 {
     [JsonPropertyName("dependsOnFieldId")]
     public string? DependsOnFieldId { get; init; }
@@ -488,7 +488,7 @@ public sealed record HonuaFormConditionalRule
     public JsonElement? Value { get; init; }
 }
 
-public sealed record HonuaFormSubmitPolicy
+public sealed record HonuaFormSubmitPolicy : HonuaFormContract
 {
     [JsonPropertyName("allowedOperations")]
     public string[] AllowedOperations { get; init; } = [HonuaFormSubmissionOperations.Create];
@@ -503,7 +503,7 @@ public sealed record HonuaFormSubmitPolicy
     public int? MaxOfflineAgeSeconds { get; init; }
 }
 
-public sealed record HonuaFormAttachmentPolicy
+public sealed record HonuaFormAttachmentPolicy : HonuaFormContract
 {
     [JsonPropertyName("enabled")]
     public bool Enabled { get; init; }
@@ -533,7 +533,7 @@ public sealed record HonuaFormAttachmentPolicy
     public bool RequireRedaction { get; init; }
 }
 
-public sealed record HonuaFormFieldAttachmentPolicy
+public sealed record HonuaFormFieldAttachmentPolicy : HonuaFormContract
 {
     [JsonPropertyName("fieldId")]
     public string? FieldId { get; init; }
@@ -548,7 +548,7 @@ public sealed record HonuaFormFieldAttachmentPolicy
     public bool Required { get; init; }
 }
 
-public sealed record HonuaFormPrivacyPolicy
+public sealed record HonuaFormPrivacyPolicy : HonuaFormContract
 {
     [JsonPropertyName("privateFieldIds")]
     public string[] PrivateFieldIds { get; init; } = [];
@@ -566,7 +566,7 @@ public sealed record HonuaFormPrivacyPolicy
     public int? RetentionDays { get; init; }
 }
 
-public sealed record HonuaFormOfflinePolicy
+public sealed record HonuaFormOfflinePolicy : HonuaFormContract
 {
     [JsonPropertyName("enabled")]
     public bool Enabled { get; init; }
@@ -584,7 +584,7 @@ public sealed record HonuaFormOfflinePolicy
     public string? ConflictReviewMode { get; init; } = "defer";
 }
 
-public sealed record HonuaFormProvenanceRef
+public sealed record HonuaFormProvenanceRef : HonuaFormContract
 {
     [JsonPropertyName("source")]
     public string? Source { get; init; }
