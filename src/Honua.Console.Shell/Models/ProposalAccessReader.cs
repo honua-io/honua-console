@@ -12,7 +12,10 @@ internal static partial class ProposalAccessReader
     // A map style's layout visibility only turns drawing on and off, and feature attributes are data.
     private static readonly HashSet<string> ContentMembers = new(StringComparer.Ordinal) { "layout", "features" };
 
-    private sealed record Node(string Path, JsonElement Value, bool IsAccess);
+    private sealed record Node(string Path, JsonElement Value)
+    {
+        public bool IsAccess { get; init; }
+    }
 
     public static ProposalAccessValues Read(string received)
     {
@@ -21,24 +24,24 @@ internal static partial class ProposalAccessReader
         {
             if (ProposalJsonText.TryParse(received) is not { } root)
             {
-                return new(values, IsComplete: false);
+                return new(values);
             }
 
             foreach (var node in ShallowestFirst(root).Where(node => node.IsAccess && IsPlainValue(node.Value)))
             {
                 if (values.Count == ValueLimit)
                 {
-                    return new(values, IsComplete: false);
+                    return new(values);
                 }
 
                 values.Add(new(Shown(node.Path), Shown(Text(node.Value))));
             }
 
-            return new(values, IsComplete: !WithholdsArguments(root));
+            return new(values) { IsComplete = !WithholdsArguments(root) };
         }
         catch (Exception exception) when (ProposalParameters.IsUnreadable(exception))
         {
-            return new(values, IsComplete: false);
+            return new(values);
         }
     }
 
@@ -51,7 +54,7 @@ internal static partial class ProposalAccessReader
 
     private static IEnumerable<Node> ShallowestFirst(JsonElement root)
     {
-        var pending = new Queue<Node>([new(string.Empty, root, IsAccess: false)]);
+        var pending = new Queue<Node>([new(string.Empty, root)]);
         while (pending.TryDequeue(out var node))
         {
             yield return node;
@@ -73,11 +76,16 @@ internal static partial class ProposalAccessReader
                 .Where(property => !ContentMembers.Contains(property.Name))
                 .Select(property => new Node(
                     ProposalParameters.Shorten(node.Path.Length == 0 ? property.Name : $"{node.Path}.{property.Name}"),
-                    property.Value,
-                    node.IsAccess || AccessName().IsMatch(property.Name))),
+                    property.Value)
+                {
+                    IsAccess = node.IsAccess || AccessName().IsMatch(property.Name)
+                }),
             JsonValueKind.Array when !IsPlainValue(value) => value.EnumerateArray()
                 .Select((item, index) => new Node(
-                    string.Create(CultureInfo.InvariantCulture, $"{node.Path}[{index}]"), item, node.IsAccess)),
+                    string.Create(CultureInfo.InvariantCulture, $"{node.Path}[{index}]"), item)
+                {
+                    IsAccess = node.IsAccess
+                }),
             _ => [],
         };
     }
