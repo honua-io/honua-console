@@ -6,8 +6,10 @@
 @using System.Text.Json.Nodes
 @using Honua.Console.Contracts
 @using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @inject IStudioMapStyleCatalogDataSource StyleData
+@inject IServiceProvider Services
 @implements IDisposable
 
 <UnsavedChangesGuard IsDirty="_dirty" Message="You have unsaved shared-style edits. Leave this page and discard them?" />
@@ -23,7 +25,7 @@
     else
     {
         <ConsolePageHeading Title="Styles">
-            <p>Edit a shared map style using visual controls or directly in MapLibre JSON and GeoServices renderer formats. The server keeps both encodings in sync.</p>
+            <p>Edit a shared map style using visual controls or directly in MapLibre JSON or GeoServices renderer format. The server stores MapLibre JSON; the renderer mode saves only styles it can show in full.</p>
         </ConsolePageHeading>
     }
     <p class="console-state console-state-info" role="note" data-shared-style-scope>Shared catalog scope: saving updates this catalog style everywhere it is used. Use the map draft editor for a change that applies only to one map.</p>
@@ -135,6 +137,10 @@
                 <button class="console-button-link" type="button" disabled="@(_loading || _saving)" @onclick="ReloadAsync" data-style-reload>@(_writeAcceptedAwaitingReadback ? "Review accepted update" : _dirty ? "Discard edits and reload" : "Reload")</button>
             </div>
 
+            @if (_saveBlock is { } block)
+            {
+                @SaveBlockCallout(block)
+            }
             @if (_saveResult is { } result)
             {
                 @SaveResultCallout(result)
@@ -169,6 +175,26 @@
             @if (!impact.CanEdit) { <p role="status">This shared style cannot be edited with your current access.</p> }
             <p>Only resources your account can inspect are shown. The server checks current authority and the reviewed associations again when you save.</p>
         </section>
+    </text>;
+    private RenderFragment SaveBlockCallout(StyleSaveBlock block) => @<text>
+        <div class="console-state console-state-danger" role="alert" data-style-save-block>
+            <p class="console-kicker">Save blocked</p>
+            <p>@block.Reason</p>
+            @if (block.Losses.Count > 0)
+            {
+                <ul data-style-save-losses>
+                    @foreach (var loss in block.Losses)
+                    {
+                        <li>@loss</li>
+                    }
+                </ul>
+            }
+            <p>@block.NextStep</p>
+            @if (block.LayerReference is { } layerReference)
+            {
+                <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref($"{ConsoleAgentRoutes.ForRequestedLayer(layerReference)}/style")" data-style-layer-drawing-link>Open the layer's drawing settings</a>
+            }
+        </div>
     </text>;
     private RenderFragment SaveResultCallout(HonuaOgcStyleSaveResult result) => @<text>
         <div class="console-state @(_writeAcceptedAwaitingReadback ? "console-state-warning" : result.Succeeded ? "console-state-success" : "console-state-danger")" role="status" data-style-result>
@@ -528,6 +554,7 @@
             _writeAcceptedAwaitingReadback = false;
         }
         if (!_writeAcceptedAwaitingReadback && !_unknownWriteOutcome) _saveResult = null;
+        _saveBlock = null;
         await FetchContentAsync();
     }
 
@@ -629,16 +656,25 @@
         var generation = _loadGeneration;
         var editEpoch = _editEpoch;
         bool IsCurrent() => !_disposed && generation == _loadGeneration && review.StyleId == _styleId && review.Mode == _mode;
+        var associations = _impact!.Associations;
         _saving = true;
         _saveResult = null;
+        _saveBlock = null;
         try
         {
+            var block = await FindSaveBlockAsync(review, associations);
+            if (!IsCurrent()) return;
             var authorityCurrent = await StyleData.IsAuthorityCurrentAsync(review.Authority);
             if (!IsCurrent()) return;
             if (!authorityCurrent)
             {
                 _fresh = false;
                 _saveResult = HonuaOgcStyleSaveResult.Fail("Connection changed", "Your edits are retained. Restore the original operator connection before reviewing this style.");
+                return;
+            }
+            if (block is not null)
+            {
+                _saveBlock = block;
                 return;
             }
             // Body and target are immutable from the click, even if a later input event arrives.

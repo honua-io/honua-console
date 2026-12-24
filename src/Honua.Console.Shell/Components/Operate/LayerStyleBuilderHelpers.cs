@@ -13,6 +13,8 @@ public sealed class LayerStyleDraft
 
     public LayerDrawingStyleModel Drawing { get; set; } = new();
 
+    public LayerStyleDrawingMemory DrawingMemory { get; set; } = new();
+
     public LayerPopupStyleModel Popup { get; set; } = new();
 
     public string? DrawingJsonError { get; set; }
