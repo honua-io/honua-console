@@ -45,7 +45,8 @@ public sealed record ConsoleConnectionDetail
 
     public string? Host { get; init; }
 
-    public int Port { get; init; } = 5432;
+    // Null when the connection stores no port of its own and the secret supplies it.
+    public int? Port { get; init; }
 
     public string? DatabaseName { get; init; }
 

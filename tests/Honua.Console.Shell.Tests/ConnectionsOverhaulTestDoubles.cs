@@ -8,6 +8,8 @@ namespace Honua.Console.Shell.Tests;
 
 internal sealed class ScriptedConnectionHandler(Guid connectionId, string? credentialReference = null) : HttpMessageHandler
 {
+    public const string FromSecretReference = "(from secret reference)";
+
     public List<string> Requests { get; } = [];
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -41,10 +43,10 @@ internal sealed class ScriptedConnectionHandler(Guid connectionId, string? crede
         connectionId,
         name = "maui-db",
         description,
-        host = "db.internal",
-        port = 5432,
-        databaseName = "maui_gis",
-        username = "gis",
+        host = credentialReference is null ? "db.internal" : FromSecretReference,
+        port = credentialReference is null ? 5432 : 0,
+        databaseName = credentialReference is null ? "maui_gis" : FromSecretReference,
+        username = credentialReference is null ? "gis" : FromSecretReference,
         provider = "postgis",
         sslRequired = ConsoleSslModes.Encrypts(sslMode),
         sslMode,
