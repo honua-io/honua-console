@@ -93,6 +93,23 @@ public sealed class ServiceAccessPolicySaveTests
     }
 
     [Fact]
+    public async Task SavingProtocolsDuringAReviewKeepsTheReviewOpen()
+    {
+        using var server = new SettingsServer(StoredPolicy);
+        using var context = CreateContext(server);
+        var page = Render(context);
+        AddWriteRole(page, "gis-analyst");
+        server.Replace(StoredPolicy with { AllowedWriteRoles = ["publisher"] });
+        await page.Find("[data-save-access]").ClickAsync(new());
+        Assert.Single(page.FindAll("[data-current-access]"));
+
+        await page.Find("[data-save-protocols]").ClickAsync(new());
+
+        Assert.Equal("publisher", page.Find("[data-current-write-roles]").TextContent);
+        Assert.Equal(["gis-analyst", "publisher"], WriteRoles(page));
+    }
+
+    [Fact]
     public void AnonymousWriteClosedMeanwhileIsNotReopenedByAnotherEdit()
     {
         using var server = new SettingsServer(StoredPolicy with { AllowAnonymousWrite = true });
