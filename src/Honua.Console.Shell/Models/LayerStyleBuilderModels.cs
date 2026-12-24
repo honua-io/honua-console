@@ -14,7 +14,7 @@ public enum LayerRendererType
     ClassBreaks
 }
 
-public sealed class LayerSymbolStyleModel
+public sealed record LayerSymbolStyleModel
 {
     public string FillColor { get; set; } = "#2563eb";
 
@@ -27,16 +27,6 @@ public sealed class LayerSymbolStyleModel
     public double OutlineWidth { get; set; } = 1.5;
 
     public string? UnmodeledSymbolType { get; set; }
-
-    public LayerSymbolStyleModel Clone() => new()
-    {
-        FillColor = FillColor,
-        OutlineColor = OutlineColor,
-        OpacityPercent = OpacityPercent,
-        Size = Size,
-        OutlineWidth = OutlineWidth,
-        UnmodeledSymbolType = UnmodeledSymbolType
-    };
 }
 
 public sealed class LayerUniqueValueRow
@@ -63,7 +53,7 @@ public sealed class LayerClassBreakRow
     public string? SourceJson { get; set; }
 }
 
-public sealed class LayerLabelStyleModel
+public sealed record LayerLabelStyleModel
 {
     public bool Enabled { get; set; }
 

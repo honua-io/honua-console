@@ -236,7 +236,7 @@ public static class HonuaContentPublicationLifecycles
     public const string Archived = "archived";
 }
 
-public sealed record HonuaContentPublicationBbox
+public sealed record HonuaContentPublicationBbox : HonuaContentPublicationContract
 {
     [JsonPropertyName("crs")]
     public string Crs { get; init; } = "EPSG:4326";
@@ -254,7 +254,7 @@ public sealed record HonuaContentPublicationBbox
     public double MaxY { get; init; }
 }
 
-public sealed record HonuaContentPublicationDependencyRef
+public sealed record HonuaContentPublicationDependencyRef : HonuaContentPublicationContract
 {
     [JsonPropertyName("kind")]
     public string Kind { get; init; } = string.Empty;
@@ -272,7 +272,7 @@ public sealed record HonuaContentPublicationDependencyRef
     public string? Label { get; init; }
 }
 
-public sealed record HonuaContentPublicationProvenanceRef
+public sealed record HonuaContentPublicationProvenanceRef : HonuaContentPublicationContract
 {
     [JsonPropertyName("kind")]
     public string Kind { get; init; } = string.Empty;
@@ -332,7 +332,7 @@ public sealed record HonuaContentPublicationPolicy
     public HonuaContentServicePolicy Service { get; init; } = new();
 }
 
-public sealed partial record HonuaContentPublicationVersion
+public sealed partial record HonuaContentPublicationVersion : HonuaContentPublicationContract
 {
     [JsonPropertyName("publicationId")]
     public string PublicationId { get; init; } = string.Empty;
@@ -495,7 +495,7 @@ public sealed record HonuaPublishContentRequest
     public HonuaContentPublicationProvenanceRef[]? Provenance { get; init; }
 }
 
-public sealed partial record HonuaRepublishContentRequest
+public sealed partial record HonuaRepublishContentRequest : HonuaContentPublicationContract
 {
     [JsonPropertyName("title")]
     public string? Title { get; init; }

@@ -97,10 +97,13 @@ else
                     <LayerStyleRendererEditor Draft="draft"
                                               AttributeFields="attrFields"
                                               NumericFields="numFields"
+                                              OnRendererTypeSelected="type => SelectRendererTypeAsync(draft, type)"
                                               OnDrawingChanged="() => CommitDrawingVisualEditAsync(draft)" />
 
                     <LayerStyleLabelsEditor Draft="draft"
                                             AttributeFields="attrFields"
+                                            OnLabelsEnabled="() => EnableLabelsAsync(draft)"
+                                            OnLabelsDisabled="() => DisableLabelsAsync(draft)"
                                             OnDrawingChanged="() => CommitDrawingVisualEditAsync(draft)" />
 
                     <LayerStylePopupEditor Draft="draft"

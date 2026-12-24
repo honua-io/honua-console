@@ -10,7 +10,7 @@
             <input type="checkbox"
                    checked="@Labels.Enabled"
                    data-style-labels-enabled
-                   @onchange="e => Update(l => l.Enabled = e.Value is true)" />
+                   @onchange="e => (e.Value is true ? OnLabelsEnabled : OnLabelsDisabled).InvokeAsync()" />
             <span>Enable labels</span>
         </label>
     </div>
@@ -64,6 +64,10 @@
     [Parameter] public IReadOnlyList<ConsoleLayerField> AttributeFields { get; set; } = [];
 
     [Parameter] public EventCallback OnDrawingChanged { get; set; }
+
+    [Parameter] public EventCallback OnLabelsEnabled { get; set; }
+
+    [Parameter] public EventCallback OnLabelsDisabled { get; set; }
 
     private LayerLabelStyleModel Labels => Draft.Drawing.Labels;
 

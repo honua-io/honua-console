@@ -36,11 +36,24 @@ internal static class LayerStyleLabelCodec
             return;
         }
 
+        if (ReadLabels(root) == model.Labels)
+        {
+            return;
+        }
+
         var array = root["labelingInfo"] as JsonArray ?? new JsonArray();
         var labelClass = EnsureFirstLabelClass(array, model.GeometryKind);
         MergeLabelExpression(labelClass, model.Labels);
         labelClass["symbol"] = MergeLabelSymbol(labelClass["symbol"] as JsonObject, model.Labels);
         root["labelingInfo"] = array;
+    }
+
+    private static LayerLabelStyleModel ReadLabels(JsonObject root)
+    {
+        using var document = JsonDocument.Parse(root.ToJsonString());
+        var labels = new LayerLabelStyleModel();
+        ParseLabels(document.RootElement, labels);
+        return labels;
     }
 
     private static JsonObject EnsureFirstLabelClass(JsonArray array, LayerGeometryKind geometryKind)

@@ -186,6 +186,29 @@ public sealed class OperatePublishingPageRenderTests
         }
     }
 
+    [Theory]
+    [InlineData("Republish", "Couldn't release the new version. The release changed.")]
+    [InlineData("Roll back to rev 1", "Couldn't restore the previous version. The release changed.")]
+    public void ARefusedChange_ShowsTheReasonAndDoesNotReportSuccess(string action, string expected)
+    {
+        using var ctx = new Bunit.BunitContext();
+        ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
+        ctx.AddConsoleNotifications();
+        ctx.Services.AddSingleton<IPublishingWorkspaceDataSource>(new InteractivePublishingWorkspaceDataSource { RefusesChanges = true });
+        ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new UnsupportedServiceLayerPublishOperation());
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new UnsupportedOperateTransitionDataSource());
+        var page = ctx.Render<OperatePublishingPage>();
+        page.Find("[data-publication-lookup] input.console-input").Input("pub-parcels");
+        page.Find("[data-publication-lookup] button.console-button").Click();
+
+        page.FindAll("[data-publication-lookup] button").Single(button => button.TextContent.Trim() == action).Click();
+        page.Find("[data-console-confirm-accept]").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("The release changed", page.Markup, StringComparison.Ordinal));
+        var notification = Assert.Single(ctx.Services.GetRequiredService<IConsoleNotificationService>().Notifications);
+        Assert.Equal(expected, notification.Message);
+    }
+
     [Fact]
     public void OperatePublishingPage_MalformedLookupId_ShowsInlineError_AndGatesReview()
     {
@@ -212,6 +235,8 @@ public sealed class OperatePublishingPageRenderTests
     {
         public string? LastRollbackTarget { get; private set; }
 
+        public bool RefusesChanges { get; init; }
+
         public Task<PublishingWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new PublishingWorkspace([], [], []));
 
@@ -222,7 +247,7 @@ public sealed class OperatePublishingPageRenderTests
             string publicationId,
             PublishingRepublishCommand command,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result(activeRevision: 3));
+            Task.FromResult(Outcome(activeRevision: 3));
 
         public Task<PublishingLookupResult> RollbackAsync(
             string publicationId,
@@ -230,8 +255,12 @@ public sealed class OperatePublishingPageRenderTests
             CancellationToken cancellationToken = default)
         {
             LastRollbackTarget = command.TargetVersionId;
-            return Task.FromResult(Result(activeRevision: 1));
+            return Task.FromResult(Outcome(activeRevision: 1));
         }
+
+        private PublishingLookupResult Outcome(long activeRevision) => RefusesChanges
+            ? PublishingLookupResult.FromCapabilityState(new OperateCapabilityState("Publishing", "Conflict", "POST publication", "The release changed."))
+            : Result(activeRevision);
 
         private static PublishingLookupResult Result(long activeRevision) =>
             new(

@@ -6,9 +6,16 @@ namespace Honua.Console.Shell.Models;
 
 internal static class LayerStyleDrawingCodec
 {
-    private static readonly JsonSerializerOptions WriteOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions WriteOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true
+    };
+
+    public static string RendererTypeName(LayerRendererType type) => type switch
+    {
+        LayerRendererType.UniqueValue => "uniqueValue",
+        LayerRendererType.ClassBreaks => "classBreaks",
+        _ => "simple"
     };
 
     public static LayerDrawingStyleModel CreateDefaultDrawing(
@@ -317,7 +324,8 @@ internal static class LayerStyleDrawingCodec
     private static JsonObject ReuseRendererIfTypeMatches(JsonObject? existing, string expectedType) =>
         existing is not null && MatchesType(existing, expectedType) ? existing : new JsonObject();
 
-    private static bool MatchesType(JsonObject node, string expectedType) =>
-        node["type"]?.GetValue<string>() is { } current
+    internal static bool MatchesType(JsonObject node, string expectedType) =>
+        node["type"] is JsonValue type
+        && type.TryGetValue<string>(out var current)
         && string.Equals(current, expectedType, StringComparison.OrdinalIgnoreCase);
 }

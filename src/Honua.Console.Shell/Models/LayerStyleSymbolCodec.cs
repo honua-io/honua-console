@@ -60,6 +60,11 @@ internal static class LayerStyleSymbolCodec
             return existing;
         }
 
+        if (existing is not null && ReadSymbol(existing, geometryKind) == symbol)
+        {
+            return existing;
+        }
+
         var targetType = SymbolTypeFor(geometryKind);
         var node = existing is not null && MatchesSymbolType(existing, targetType)
             ? existing
@@ -70,6 +75,12 @@ internal static class LayerStyleSymbolCodec
         node["color"] = LayerStyleColorHelper.BuildRgbaNode(symbol.FillColor, symbol.OpacityPercent);
         ApplyGeometryFields(node, symbol, geometryKind);
         return node;
+    }
+
+    private static LayerSymbolStyleModel ReadSymbol(JsonObject symbol, LayerGeometryKind geometryKind)
+    {
+        using var document = JsonDocument.Parse(symbol.ToJsonString());
+        return ParseSymbol(document.RootElement, geometryKind);
     }
 
     public static LayerGeometryKind? InferGeometryFromRenderer(JsonElement renderer)

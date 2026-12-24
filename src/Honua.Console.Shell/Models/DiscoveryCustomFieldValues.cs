@@ -28,10 +28,15 @@ internal static class DiscoveryCustomFieldValues
                 continue;
             }
             if (schema.Type == "number" && !decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
-                return $"{Label(schema)} must be a number.";
+                return InvalidTextMessage(schema);
         }
         return null;
     }
+
+    public static bool CanHoldInvalidText(DiscoveryCustomFieldSchema schema) => schema.Type is "number" or "date";
+
+    public static string InvalidTextMessage(DiscoveryCustomFieldSchema schema) =>
+        schema.Type == "date" ? $"{Label(schema)} must be a complete date." : $"{Label(schema)} must be a number.";
 
     // The server replaces the whole stored dictionary when customFields is sent, so an edit starts from the
     // stored values (undeclared ones included) and an unchanged field keeps its stored JSON exactly.
