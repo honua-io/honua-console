@@ -64,13 +64,21 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
         return BuildOverrideView(resourceId, first, new(popup.Data?.Document, stored, served));
     }
 
-    // Without a served document the builder falls back to its own defaults, so a failed read only loses the seed.
-    private Task<JsonElement?> ReadServedDrawingAsync(OperateLayerExposure exposure, CancellationToken cancellationToken) =>
-        _servedDrawing is not null && exposure.Layer.ServiceLayerIndex is { } index && exposure.Service.PublicPath is { Length: > 0 } servicePath
-            ? _servedDrawing.ReadAsync(servicePath, index, cancellationToken)
-            : Task.FromResult<JsonElement?>(null);
+    // Null when the current drawing is not known for certain. The page then offers no controls that would replace it.
+    private async Task<ServedLayerDrawing?> ReadServedDrawingAsync(OperateLayerExposure exposure, CancellationToken cancellationToken)
+    {
+        var served = _servedDrawing is not null
+            && exposure.Layer.ServiceLayerIndex is { } index
+            && exposure.Service.PublicPath is { Length: > 0 } servicePath
+                ? await _servedDrawing.ReadAsync(servicePath, index, cancellationToken).ConfigureAwait(false)
+                : null;
+        var style = await _admin.GetLayerStyleAsync(exposure.Layer.LayerId, cancellationToken).ConfigureAwait(false);
+        if (style.Data is null) return null;
+        var styleDrawing = IsEmpty(style.Data.DrawingInfo) ? null : new ServedLayerDrawing(style.Data.DrawingInfo);
+        return served is null || (served.MayStandInFor(styleDrawing) && style.Data.StyleVersion != 0) ? styleDrawing : served;
+    }
 
-    private sealed record LayerPresentationDocuments(JsonElement? Popup, JsonElement? Drawing, JsonElement? ServedDrawing);
+    private sealed record LayerPresentationDocuments(JsonElement? Popup, JsonElement? Drawing, ServedLayerDrawing? ServedDrawing);
 
     private static OperateLayerStyleOverrideView BuildOverrideView(
         string resourceId,
@@ -85,7 +93,8 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
             PopupInfoJson: Pretty(documents.Popup),
             DrawingInfoJson: Pretty(documents.Drawing))
         {
-            ServedDrawingInfoJson = Pretty(documents.ServedDrawing)
+            ServedDrawingInfoJson = Pretty(documents.ServedDrawing?.DrawingInfo),
+            DrawingUnread = IsEmpty(documents.Drawing) && documents.ServedDrawing is null
         };
 
         return new OperateLayerStyleOverrideView(resourceId, [layer])
@@ -128,16 +137,16 @@ public sealed class ServerOperateLayerStyleOverrideDataSource : IOperateLayerSty
             return BlockedParse(DrawingContract, "drawing-info", drawingError);
         }
 
-        var popupResult = await _admin.UpdateLayerPopupInfoAsync(layerId, popupDoc, cancellationToken).ConfigureAwait(false);
-        if (popupResult.Issue is { } popupIssue)
+        if (edit.PopupInfoJson is not null
+            && (await _admin.UpdateLayerPopupInfoAsync(layerId, popupDoc, cancellationToken).ConfigureAwait(false)).Issue is { } popupIssue)
         {
             return OperateLayerStyleOverrideSaveResult.Blocked(ToBindingState(PopupContract, popupIssue));
         }
 
-        var drawingResult = await _admin.UpdateLayerDrawingInfoAsync(layerId, drawingDoc, cancellationToken).ConfigureAwait(false);
-        if (drawingResult.Issue is { } drawingIssue)
+        if (edit.DrawingInfoJson is not null
+            && (await _admin.UpdateLayerDrawingInfoAsync(layerId, drawingDoc, cancellationToken).ConfigureAwait(false)).Issue is { } drawingIssue)
         {
-            return OperateLayerStyleOverrideSaveResult.Blocked(ToBindingState(DrawingContract, drawingIssue));
+            return OperateLayerStyleOverrideSaveResult.Blocked(ToBindingState(DrawingContract, drawingIssue)) with { PopupSaved = edit.PopupInfoJson is not null };
         }
 
         return new OperateLayerStyleOverrideSaveResult(Succeeded: true) { Warning = UnrenderedWarning(drawingDoc) };

@@ -1,0 +1,24 @@
+@using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
+
+<span class="layer-style-swatch-cell">
+    @if (Symbol.UnmodeledSymbolType is { } storedType)
+    {
+        <span class="console-muted layer-style-kept" data-style-kept-symbol>@storedType, edit in Advanced JSON</span>
+    }
+    else
+    {
+        @RenderSymbolPreviewSvg(Drawing, Symbol, 28)
+        <input type="color" value="@Symbol.FillColor" aria-label="@AriaLabel"
+               @onchange="e => ColorChanged.InvokeAsync(NormalizeHex(e.Value?.ToString(), Symbol.FillColor))" />
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public LayerDrawingStyleModel Drawing { get; set; } = new();
+
+    [Parameter, EditorRequired] public LayerSymbolStyleModel Symbol { get; set; } = new();
+
+    [Parameter, EditorRequired] public string AriaLabel { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback<string> ColorChanged { get; set; }
+}

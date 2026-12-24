@@ -1,9 +1,6 @@
 using System.Text.Json.Nodes;
 using Bunit;
-using Honua.Console.Shell.Components.Operate;
-using Honua.Console.Shell.Models;
-using Honua.Console.Shell.Services;
-using Microsoft.Extensions.DependencyInjection;
+using static Honua.Console.Shell.Tests.LayerStyleEditorHost;
 
 namespace Honua.Console.Shell.Tests;
 
@@ -62,7 +59,7 @@ public sealed class LayerStyleRestoreTests
     public void ReturningToTheStoredRendererTypeSavesTheStoredDrawing(string renderer, string storedType, string otherType)
     {
         var stored = Drawing(renderer);
-        using var editor = new StyleEditor(stored);
+        using var editor = new LayerStyleEditorHost(stored);
 
         editor.SelectRenderer(otherType);
         Assert.NotEqual(storedType, editor.SelectedRenderer);
@@ -76,24 +73,21 @@ public sealed class LayerStyleRestoreTests
     public void ReturningToTheStoredRendererTypeAndEditingOneColourChangesOnlyThatColour()
     {
         var stored = Drawing(UniqueValueRenderer);
-        using var editor = new StyleEditor(stored);
+        using var editor = new LayerStyleEditorHost(stored);
 
         editor.SelectRenderer("simple");
         editor.SelectRenderer("uniqueValue");
         editor.Page.Find("[data-style-unique-row=\"0\"] input[type=color]").Change("#ff0000");
 
         var expected = stored.DeepClone();
-        var symbol = expected["renderer"]!["uniqueValueInfos"]![0]!["symbol"]!;
-        var saved = editor.Save();
-        symbol["color"] = new JsonArray(255, 0, 0, saved["renderer"]!["uniqueValueInfos"]![0]!["symbol"]!["color"]![3]!.DeepClone());
-        symbol["outline"]!["color"] = saved["renderer"]!["uniqueValueInfos"]![0]!["symbol"]!["outline"]!["color"]!.DeepClone();
-        AssertSameJson(expected, saved);
+        expected["renderer"]!["uniqueValueInfos"]![0]!["symbol"]!["color"] = new JsonArray(255, 0, 0, 200);
+        AssertSameJson(expected, editor.Save());
     }
 
     [Fact]
     public void EachRendererTypeKeepsTheEditsMadeToIt()
     {
-        using var editor = new StyleEditor(Drawing(SimpleRenderer));
+        using var editor = new LayerStyleEditorHost(Drawing(SimpleRenderer));
         editor.SelectRenderer("classBreaks");
         editor.Page.Find("[data-style-add-break]").Click();
         var edited = editor.Save();
@@ -109,20 +103,20 @@ public sealed class LayerStyleRestoreTests
     public void TurningLabelsOffAndOnAgainSavesTheStoredDrawing()
     {
         var stored = Drawing(UniqueValueRenderer);
-        using var editor = new StyleEditor(stored);
+        using var editor = new LayerStyleEditorHost(stored);
 
         editor.TurnLabelsOff();
         Assert.False(editor.Save().ContainsKey("labelingInfo"));
         editor.TurnLabelsOn();
 
-        AssertSameJson(stored["labelingInfo"], editor.Save()["labelingInfo"]);
+        AssertSameJson(stored, editor.Save());
     }
 
     [Fact]
     public void LabelsComeBackWhenTheRendererTypeChangedWhileTheyWereOff()
     {
         var stored = Drawing(UniqueValueRenderer);
-        using var editor = new StyleEditor(stored);
+        using var editor = new LayerStyleEditorHost(stored);
 
         editor.TurnLabelsOff();
         editor.SelectRenderer("simple");
@@ -133,9 +127,53 @@ public sealed class LayerStyleRestoreTests
     }
 
     [Fact]
+    public void TurningTheHaloOffAndOnAgainSavesTheStoredDrawing()
+    {
+        var stored = Drawing(UniqueValueRenderer);
+        using var editor = new LayerStyleEditorHost(stored);
+
+        editor.Page.Find("[data-style-label-halo]").Change(false);
+        Assert.False(editor.Save()["labelingInfo"]![0]!["symbol"]!.AsObject().ContainsKey("haloSize"));
+        editor.Page.Find("[data-style-label-halo]").Change(true);
+
+        AssertSameJson(stored, editor.Save());
+    }
+
+    [Fact]
+    public void TheHaloComesBackWhenTheLabelsWereTurnedOffAndOnWithoutIt()
+    {
+        var stored = Drawing(UniqueValueRenderer);
+        using var editor = new LayerStyleEditorHost(stored);
+
+        editor.Page.Find("[data-style-label-halo]").Change(false);
+        editor.TurnLabelsOff();
+        editor.TurnLabelsOn();
+        editor.Page.Find("[data-style-label-halo]").Change(true);
+
+        AssertSameJson(stored, editor.Save());
+    }
+
+    [Theory]
+    [InlineData(UniqueValueRenderer)]
+    [InlineData(ClassBreaksRenderer)]
+    public void DrawingOtherValuesAgainSavesTheirStoredSymbol(string renderer)
+    {
+        var stored = Drawing(renderer);
+        stored["renderer"]!["defaultSymbol"] = JsonNode.Parse("""{ "type": "esriPMS", "url": "other.png", "imageData": "AAAA", "width": 12, "height": 9, "futureSetting": 1 }""");
+        stored["renderer"]!["defaultLabel"] = "Unzoned";
+        using var editor = new LayerStyleEditorHost(stored);
+
+        editor.Page.Find("[data-style-remove-default-symbol]").Click();
+        Assert.False(editor.Save()["renderer"]!.AsObject().ContainsKey("defaultSymbol"));
+        editor.Page.Find("[data-style-add-default-symbol]").Click();
+
+        AssertSameJson(stored, editor.Save());
+    }
+
+    [Fact]
     public void ClearingTheDrawingAlsoForgetsItsRenderers()
     {
-        using var editor = new StyleEditor(Drawing(UniqueValueRenderer));
+        using var editor = new LayerStyleEditorHost(Drawing(UniqueValueRenderer));
 
         editor.Page.Find("[data-layer-style-drawing]").Change(string.Empty);
         editor.SelectRenderer("uniqueValue");
@@ -147,7 +185,7 @@ public sealed class LayerStyleRestoreTests
     public void TextThatNamesTheRendererTwiceCanBeCorrected()
     {
         var stored = Drawing(UniqueValueRenderer);
-        using var editor = new StyleEditor(stored);
+        using var editor = new LayerStyleEditorHost(stored);
 
         editor.Page.Find("[data-layer-style-drawing]").Change("""{"renderer":{"type":"simple"},"renderer":{"type":"simple"}}""");
         editor.Page.Find("[data-layer-style-drawing]").Change(stored.ToJsonString());
@@ -171,56 +209,4 @@ public sealed class LayerStyleRestoreTests
             ]
             """)
     };
-
-    private static void AssertSameJson(JsonNode? expected, JsonNode? actual) =>
-        Assert.True(JsonNode.DeepEquals(expected, actual), $"Expected: {expected}\nActual: {actual}");
-
-    private sealed class StyleEditor : IDisposable
-    {
-        private readonly BunitContext _context = new();
-        private readonly SingleLayer _layer;
-
-        public StyleEditor(JsonObject stored)
-        {
-            _layer = new SingleLayer(stored.ToJsonString());
-            _context.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
-            _context.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(_layer);
-            _context.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new TestMapStyles());
-            Page = _context.Render<LayerStyleBuilderPanel>(parameters => parameters
-                .Add(panel => panel.ResourceId, "res-parcels")
-                .Add(panel => panel.GeometryType, "Polygon"));
-        }
-
-        public IRenderedComponent<LayerStyleBuilderPanel> Page { get; }
-
-        public string? SelectedRenderer => Page.Find("[data-style-renderer-type][aria-checked=true]").GetAttribute("data-style-renderer-type");
-
-        public void SelectRenderer(string type) => Page.Find($"[data-style-renderer-type={type}]").Click();
-
-        public void TurnLabelsOn() => Page.Find("[data-style-labels-enabled]").Change(true);
-
-        public void TurnLabelsOff() => Page.Find("[data-style-labels-enabled]").Change(false);
-
-        public JsonObject Save()
-        {
-            Page.Find("[data-layer-style-save]").Click();
-            return JsonNode.Parse(_layer.SavedDrawing!)!.AsObject();
-        }
-
-        public void Dispose() => _context.Dispose();
-    }
-
-    private sealed class SingleLayer(string drawing) : IOperateLayerStyleOverrideDataSource
-    {
-        public string? SavedDrawing { get; private set; }
-
-        public Task<OperateLayerStyleOverrideView> GetOverridesAsync(string resourceId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new OperateLayerStyleOverrideView(resourceId, [new OperateLayerStyleOverride("9", "maui", "Parcels", DrawingInfoJson: drawing)]));
-
-        public Task<OperateLayerStyleOverrideSaveResult> SaveOverrideAsync(OperateLayerStyleOverrideEdit edit, CancellationToken cancellationToken = default)
-        {
-            SavedDrawing = edit.DrawingInfoJson;
-            return Task.FromResult(new OperateLayerStyleOverrideSaveResult(true));
-        }
-    }
 }

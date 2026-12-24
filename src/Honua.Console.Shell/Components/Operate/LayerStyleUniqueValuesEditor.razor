@@ -1,5 +1,3 @@
-@using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
-
 <div data-style-unique-editor>
     <div class="layer-style-grid">
         <label>
@@ -9,7 +7,7 @@
                                    OnChange="value => Update(d => d.UniqueValueField = value)" />
         </label>
         <LayerStyleDefaultSymbolField Draft="Draft" ColorAriaLabel="Default symbol color" LabelAriaLabel="Default symbol label"
-                                      OnDrawingChanged="OnDrawingChanged" />
+                                      OnDrawingChanged="OnDrawingChanged" OnDrawingRestored="OnDrawingRestored" />
     </div>
 
     <div class="layer-style-value-table" data-style-unique-rows>
@@ -35,12 +33,8 @@
                         var row = Rows[index];
                         <tr data-style-unique-row="@index">
                             <td>
-                                <span class="layer-style-swatch-cell">
-                                    @RenderSymbolPreviewSvg(Draft.Drawing, row.Symbol, 28)
-                                    <input type="color" value="@row.Symbol.FillColor"
-                                           aria-label="@($"Color for value {index + 1}")"
-                                           @onchange="e => UpdateRow(index, r => r.Symbol.FillColor = NormalizeHex(e.Value?.ToString(), r.Symbol.FillColor))" />
-                                </span>
+                                <LayerStyleSymbolSwatch Drawing="Draft.Drawing" Symbol="row.Symbol" AriaLabel="@($"Color for value {index + 1}")"
+                                                        ColorChanged="color => UpdateRow(index, r => r.Symbol.FillColor = color)" />
                             </td>
                             <td>
                                 <input class="console-input" type="text" value="@row.Value" placeholder="Value"
@@ -48,7 +42,7 @@
                                        @onchange="e => UpdateRow(index, r => r.Value = e.Value?.ToString() ?? string.Empty)" />
                             </td>
                             <td>
-                                <input class="console-input" type="text" value="@row.Label" placeholder="Display label"
+                                <input class="console-input" type="text" value="@row.Label" placeholder="@(row.Value is { Length: > 0 } value ? value : "Display label")"
                                        aria-label="@($"Category label {index + 1}")"
                                        @onchange="e => UpdateRow(index, r => r.Label = e.Value?.ToString() ?? string.Empty)" />
                             </td>
@@ -82,6 +76,8 @@
     [Parameter] public IReadOnlyList<ConsoleLayerField> AttributeFields { get; set; } = [];
 
     [Parameter] public EventCallback OnDrawingChanged { get; set; }
+
+    [Parameter] public EventCallback<string> OnDrawingRestored { get; set; }
 
     private List<LayerUniqueValueRow> Rows => Draft.Drawing.UniqueValues;
 

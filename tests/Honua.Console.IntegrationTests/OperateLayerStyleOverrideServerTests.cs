@@ -98,22 +98,111 @@ public sealed class OperateLayerStyleOverrideServerTests
     }
 
     [Fact]
-    public async Task GetOverrides_AFailedServedReadOnlyLosesTheSeed()
+    public async Task GetOverrides_AFailedServedReadStartsFromTheStyleOfTheLayer()
     {
-        HttpResponseMessage Respond(HttpRequestMessage request) =>
-            request.RequestUri!.AbsolutePath.Contains("/rest/services/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
-                : OkDocument(1, null);
+        var view = await OverridesWithoutAFeatureServerAsync("""{"success":true,"data":{"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSFS"}}}}}""");
 
-        var source = new ServerOperateLayerStyleOverrideDataSource(
-            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3 },
-            CreateClient(Respond),
-            CreateFeatureServer(Respond));
+        Assert.Contains("esriSFS", Assert.Single(view.Layers).DrawingBaselineJson, StringComparison.Ordinal);
+    }
 
-        var view = await source.GetOverridesAsync(ResourceId);
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""{"success":true,"data":{"drawingInfo":null}}""")]
+    public async Task GetOverrides_ADrawingThatCannotBeReadIsReportedAsUnread(string? layerStyle)
+    {
+        var view = await OverridesWithoutAFeatureServerAsync(layerStyle);
 
         Assert.Null(view.BindingState);
-        Assert.Equal(string.Empty, Assert.Single(view.Layers).DrawingBaselineJson);
+        Assert.True(Assert.Single(view.Layers).DrawingUnread);
+    }
+
+    private static Task<OperateLayerStyleOverrideView> OverridesWithoutAFeatureServerAsync(string? layerStyle)
+    {
+        HttpResponseMessage Respond(HttpRequestMessage request) => request.RequestUri!.AbsolutePath switch
+        {
+            var path when path.Contains("/rest/services/", StringComparison.Ordinal) => new HttpResponseMessage(HttpStatusCode.Unauthorized),
+            var path when !path.EndsWith("/style", StringComparison.Ordinal) => OkDocument(1, null),
+            _ => layerStyle is null
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : JsonResponse(layerStyle)
+        };
+
+        return new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3 },
+            CreateClient(Respond),
+            CreateFeatureServer(Respond)).GetOverridesAsync(ResourceId);
+    }
+
+    [Theory]
+    [InlineData(3, "[10,20,30,255]")]
+    [InlineData(0, "[45,105,165,64]")]
+    public async Task GetOverrides_ADefaultRendererIsUsedOnlyForALayerWithoutAStyle(int styleVersion, string expectedColor)
+    {
+        var view = await OverridesAsync(
+            """{"drawingInfo":{"renderer":{"type":"simple","label":"","symbol":{"type":"esriSFS","color":[45,105,165,64]}},"transparency":0,"labelingInfo":null}}""",
+            JsonResponse($$$"""{"success":true,"data":{"styleVersion":{{{styleVersion}}},"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSFS","color":[10,20,30,255] } } } } }"""));
+
+        Assert.Contains(expectedColor, Compact(Assert.Single(view.Layers).DrawingBaselineJson), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetOverrides_ADrawingThatDiffersFromTheStyleInItsLabelsOnlyStartsFromTheStyle()
+    {
+        var view = await OverridesAsync(
+            """{"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSFS","color":[10,20,30,255]}},"labelingInfo":[]}}""",
+            JsonResponse("""{"success":true,"data":{"styleVersion":3,"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSFS","color":[10,20,30,255]}},"labelingInfo":[{"labelExpression":"[NAME]"}]}}}"""));
+
+        Assert.Contains("[NAME]", Assert.Single(view.Layers).DrawingBaselineJson, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("null", HttpStatusCode.ServiceUnavailable)]
+    [InlineData("[]", HttpStatusCode.NotFound)]
+    [InlineData("""[{"labelExpression":"[NAME]"}]""", HttpStatusCode.ServiceUnavailable)]
+    public async Task GetOverrides_ADrawingIsUnreadWhenTheStyleReadFails(string labels, HttpStatusCode styleStatus)
+    {
+        var view = await OverridesAsync(FeatureLayerWithLabels(labels), new HttpResponseMessage(styleStatus));
+
+        Assert.True(Assert.Single(view.Layers).DrawingUnread);
+    }
+
+    private static string FeatureLayerWithLabels(string labels) =>
+        $$$"""{"drawingInfo":{"renderer":{"type":"simple","symbol":{"type":"esriSFS","color":[10,20,30,255] } },"labelingInfo":{{{labels}}} } }""";
+
+    private static string Compact(string json) => string.Concat(json.Where(character => !char.IsWhiteSpace(character)));
+
+    private static Task<OperateLayerStyleOverrideView> OverridesAsync(string featureLayer, HttpResponseMessage layerStyle)
+    {
+        HttpResponseMessage Respond(HttpRequestMessage request) => request.RequestUri!.AbsolutePath switch
+        {
+            var path when path.Contains("/rest/services/", StringComparison.Ordinal) => JsonResponse(featureLayer),
+            var path when path.EndsWith("/style", StringComparison.Ordinal) => layerStyle,
+            _ => OkDocument(1, null)
+        };
+
+        return new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source") { ServiceLayerIndex = 3 },
+            CreateClient(Respond),
+            CreateFeatureServer(Respond)).GetOverridesAsync(ResourceId);
+    }
+
+    [Theory]
+    [InlineData("{}", null, "popup-info")]
+    [InlineData(null, "{}", "drawing-info")]
+    public async Task SaveOverride_SendsOnlyTheChangedDocument(string? popup, string? drawing, string expected)
+    {
+        var writes = new List<string>();
+        var source = new ServerOperateLayerStyleOverrideDataSource(
+            new FakeLayersSource(1, ResourceId, "e2e_src_fs", "E2E Source"),
+            CreateClient(request =>
+            {
+                writes.Add(request.RequestUri!.Segments[^1]);
+                return OkDocument(1, null);
+            }));
+
+        await source.SaveOverrideAsync(new OperateLayerStyleOverrideEdit(ResourceId, LayerId: "1", PopupInfoJson: popup, DrawingInfoJson: drawing));
+
+        Assert.Equal([expected], writes);
     }
 
     [Fact]
@@ -342,6 +431,9 @@ public sealed class OperateLayerStyleOverrideServerTests
         Assert.Equal(OperateLayerStyleBindingState.Unavailable, result.BindingState!.State);
         Assert.Equal(0, writes);
     }
+
+    private static HttpResponseMessage JsonResponse(string content) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(content, System.Text.Encoding.UTF8, "application/json") };
 
     private static HttpResponseMessage OkDocument(int layerId, JsonElement? document) =>
         new(HttpStatusCode.OK)

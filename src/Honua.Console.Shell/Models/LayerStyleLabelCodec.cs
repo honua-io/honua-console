@@ -30,25 +30,64 @@ internal static class LayerStyleLabelCodec
 
     public static void MergeLabelsNode(JsonObject root, LayerDrawingStyleModel model)
     {
+        var shown = ReadLabels(root);
         if (!model.Labels.Enabled)
         {
-            root.Remove("labelingInfo");
+            if (shown.Enabled) root.Remove("labelingInfo");
             return;
         }
 
-        if (ReadLabels(root) == model.Labels)
+        if (shown == model.Labels)
         {
             return;
         }
 
         var array = root["labelingInfo"] as JsonArray ?? new JsonArray();
-        var labelClass = EnsureFirstLabelClass(array, model.GeometryKind);
-        MergeLabelExpression(labelClass, model.Labels);
-        labelClass["symbol"] = MergeLabelSymbol(labelClass["symbol"] as JsonObject, model.Labels);
         root["labelingInfo"] = array;
+        if (!shown.Enabled)
+        {
+            StartLabelClass(array, model);
+            return;
+        }
+
+        MergeLabelClass(array[0]!.AsObject(), model.Labels, shown);
     }
 
-    private static LayerLabelStyleModel ReadLabels(JsonObject root)
+    private static void StartLabelClass(JsonArray array, LayerDrawingStyleModel model)
+    {
+        var labelClass = new JsonObject
+        {
+            ["labelPlacement"] = LabelPlacementFor(model.GeometryKind),
+            ["useCodedValues"] = true,
+            ["symbol"] = BuildLabelSymbol(model.Labels)
+        };
+        MergeLabelExpression(labelClass, model.Labels);
+        if (array.Count > 0) array.RemoveAt(0);
+        array.Insert(0, labelClass);
+    }
+
+    private static void MergeLabelClass(JsonObject labelClass, LayerLabelStyleModel labels, LayerLabelStyleModel shown)
+    {
+        if (labels.FieldName != shown.FieldName)
+        {
+            MergeLabelExpression(labelClass, labels);
+        }
+
+        if ((labels with { FieldName = shown.FieldName, HasCustomExpression = shown.HasCustomExpression }) == shown)
+        {
+            return;
+        }
+
+        if (labelClass["symbol"] is JsonObject symbol)
+        {
+            MergeLabelSymbol(symbol, labels, shown);
+            return;
+        }
+
+        labelClass["symbol"] = BuildLabelSymbol(labels);
+    }
+
+    internal static LayerLabelStyleModel ReadLabels(JsonObject root)
     {
         using var document = JsonDocument.Parse(root.ToJsonString());
         var labels = new LayerLabelStyleModel();
@@ -56,28 +95,9 @@ internal static class LayerStyleLabelCodec
         return labels;
     }
 
-    private static JsonObject EnsureFirstLabelClass(JsonArray array, LayerGeometryKind geometryKind)
-    {
-        if (array.Count > 0 && array[0] is JsonObject existingClass)
-        {
-            return existingClass;
-        }
-
-        var created = CreateNewLabelClass(geometryKind);
-        if (array.Count == 0)
-        {
-            array.Add(created);
-        }
-        else
-        {
-            array[0] = created;
-        }
-
-        return created;
-    }
-
     private static void ApplyLabelField(JsonElement labelClass, LayerLabelStyleModel labels)
     {
+        labels.FieldName = string.Empty;
         var expr = ReadArcadeExpression(labelClass);
         if (!string.IsNullOrWhiteSpace(expr))
         {
@@ -126,12 +146,6 @@ internal static class LayerStyleLabelCodec
         labels.HaloEnabled = LayerStyleColorHelper.GetDoubleOrNull(textSym, "haloSize") is > 0;
     }
 
-    private static JsonObject CreateNewLabelClass(LayerGeometryKind geometryKind) => new()
-    {
-        ["labelPlacement"] = LabelPlacementFor(geometryKind),
-        ["useCodedValues"] = true
-    };
-
     private static void MergeLabelExpression(JsonObject labelClass, LayerLabelStyleModel labels)
     {
         var fieldName = labels.FieldName?.Trim() ?? string.Empty;
@@ -146,35 +160,70 @@ internal static class LayerStyleLabelCodec
         labelClass["labelExpressionInfo"] = exprInfo;
     }
 
-    private static JsonObject MergeLabelSymbol(JsonObject? existing, LayerLabelStyleModel labels)
+    private static JsonObject BuildLabelSymbol(LayerLabelStyleModel labels)
     {
-        var sym = existing ?? new JsonObject { ["type"] = "esriTS" };
-        sym["type"] = "esriTS";
-        sym["color"] = LayerStyleColorHelper.BuildRgbaNode(labels.TextColor, 100);
-
-        var font = sym["font"] as JsonObject ?? new JsonObject
+        var symbol = new JsonObject
         {
-            ["family"] = "sans-serif",
-            ["style"] = "normal",
-            ["weight"] = "bold"
+            ["type"] = "esriTS",
+            ["color"] = LayerStyleColorHelper.BuildRgbaNode(labels.TextColor, 100),
+            ["font"] = BuildFont(labels)
         };
-        font["size"] = Math.Clamp(labels.FontSize, 6, 48);
-        sym["font"] = font;
-        ApplyLabelHaloNodes(sym, labels);
-        return sym;
+        if (labels.HaloEnabled) AddHalo(symbol, labels);
+        return symbol;
     }
 
-    private static void ApplyLabelHaloNodes(JsonObject sym, LayerLabelStyleModel labels)
+    private static JsonObject BuildFont(LayerLabelStyleModel labels) => new()
     {
-        if (labels.HaloEnabled)
+        ["family"] = "sans-serif",
+        ["style"] = "normal",
+        ["weight"] = "bold",
+        ["size"] = FontSize(labels)
+    };
+
+    private static double FontSize(LayerLabelStyleModel labels) => Math.Clamp(labels.FontSize, 6, 48);
+
+    private static void MergeLabelSymbol(JsonObject symbol, LayerLabelStyleModel labels, LayerLabelStyleModel shown)
+    {
+        if (labels.TextColor != shown.TextColor)
         {
-            sym["haloColor"] = LayerStyleColorHelper.BuildRgbaNode(labels.HaloColor, 100);
-            sym["haloSize"] ??= 1.5;
+            symbol["color"] = LayerStyleColorHelper.WithHex(symbol["color"], labels.TextColor, 100);
+        }
+
+        if (labels.FontSize != shown.FontSize)
+        {
+            if (symbol["font"] is JsonObject font) font["size"] = FontSize(labels);
+            else symbol["font"] = BuildFont(labels);
+        }
+
+        MergeHalo(symbol, labels, shown);
+    }
+
+    private static void MergeHalo(JsonObject symbol, LayerLabelStyleModel labels, LayerLabelStyleModel shown)
+    {
+        if (labels.HaloEnabled == shown.HaloEnabled)
+        {
+            if (labels.HaloEnabled && labels.HaloColor != shown.HaloColor)
+            {
+                symbol["haloColor"] = LayerStyleColorHelper.WithHex(symbol["haloColor"], labels.HaloColor, 100);
+            }
+
             return;
         }
 
-        sym.Remove("haloColor");
-        sym.Remove("haloSize");
+        if (labels.HaloEnabled)
+        {
+            AddHalo(symbol, labels);
+            return;
+        }
+
+        symbol.Remove("haloColor");
+        symbol.Remove("haloSize");
+    }
+
+    private static void AddHalo(JsonObject symbol, LayerLabelStyleModel labels)
+    {
+        symbol["haloColor"] = LayerStyleColorHelper.BuildRgbaNode(labels.HaloColor, 100);
+        symbol["haloSize"] ??= 1.5;
     }
 
     private static string? ReadArcadeExpression(JsonElement labelClass) =>

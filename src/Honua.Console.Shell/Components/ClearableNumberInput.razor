@@ -1,0 +1,96 @@
+@using System.Globalization
+@using Honua.Console.Shell.Models
+@implements IDisposable
+
+<input @key="_inputVersion" @ref="_input" @attributes="Attributes" class="console-input" type="number" step="any" required="@Required" aria-label="@AriaLabel" placeholder="@Placeholder"
+       value="@_initialValue" aria-invalid="@(HasError ? "true" : null)" aria-describedby="@(HasError ? _errorId : null)"
+       @oninput="Track" @onchange="ChangeAsync" @onblur="CommitAsync" data-number-input="@Name" />
+@if (HasError)
+{
+    <small id="@_errorId" class="console-state-danger" data-number-input-error="@Name">@(Required ? "Enter a number." : "Enter a number, or empty the field.")</small>
+}
+
+@code {
+    public const string NameAttribute = "data-number-input";
+
+    private readonly string _errorId = $"number-input-{Guid.NewGuid():N}";
+
+    // Rendering each change back would erase text the browser rejects, because it reports that text as empty.
+    private string? _initialValue;
+    private double? _knownValue;
+    private int _inputVersion;
+    private ElementReference _input;
+
+    // Typed since the last commit. The browser reports invalid text as empty, and no change when that text is then removed.
+    private string? _typedText;
+
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string AriaLabel { get; set; } = string.Empty;
+
+    [Parameter] public double? Value { get; set; }
+
+    [Parameter] public string? Placeholder { get; set; }
+
+    // Emptying a required input is an error and does not change the value.
+    [Parameter] public bool Required { get; set; }
+
+    [Parameter] public EventCallback<double?> ValueChanged { get; set; }
+
+    [CascadingParameter] public NumberInputErrors? Errors { get; set; }
+
+    [CascadingParameter] public NumberFields Fields { get; set; } = default!;
+
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+
+    internal bool HasUncommittedText => _typedText is not null;
+
+    private bool HasError => Errors?.InputNames.Contains(Name) == true;
+
+    protected override void OnInitialized() => Fields.Add(this);
+
+    protected override void OnParametersSet()
+    {
+        if (Value == _knownValue) return;
+        _knownValue = Value;
+        _typedText = null;
+        _initialValue = Value?.ToString(CultureInfo.InvariantCulture);
+        _inputVersion++;
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Fields.Validity.LoadAsync() : Task.CompletedTask;
+
+    public void Dispose() => Fields.Remove(this);
+
+    private void Track(ChangeEventArgs typed)
+    {
+        _typedText = typed.Value?.ToString() ?? string.Empty;
+        Errors?.Dismiss();
+    }
+
+    private Task ChangeAsync(ChangeEventArgs change)
+    {
+        _typedText = change.Value?.ToString() ?? string.Empty;
+        return CommitAsync();
+    }
+
+    // Text that the browser could not be asked about stays uncommitted.
+    internal async Task CommitAsync()
+    {
+        if (_typedText is not { } text) return;
+        double? number = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed)
+            ? parsed
+            : null;
+        var isRejected = number is null && Required;
+        if (number is null && !Required)
+        {
+            if (await Fields.Validity.IsEmptiedAsync(_input) is not { } emptied || _typedText != text) return;
+            isRejected = !emptied;
+        }
+
+        _typedText = null;
+        if (isRejected || number == _knownValue) return;
+        _knownValue = number;
+        await ValueChanged.InvokeAsync(number);
+    }
+}

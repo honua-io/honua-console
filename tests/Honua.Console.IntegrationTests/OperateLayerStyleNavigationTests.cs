@@ -70,8 +70,8 @@ public sealed class OperateLayerStyleNavigationTests
         Assert.Equal(0, registry.Current.Unsaved.PendingOperationCount);
         Assert.Equal(0, registry.Current.Unsaved.ChangedFieldCount);
         Assert.Collection(source.Edits,
-            edit => Assert.Equal(new OperateLayerStyleOverrideEdit("first", "shared", PopupInfoJson: "first draft", DrawingInfoJson: ""), edit),
-            edit => Assert.Equal(new OperateLayerStyleOverrideEdit("second", "shared", PopupInfoJson: "second draft", DrawingInfoJson: ""), edit));
+            edit => Assert.Equal(new OperateLayerStyleOverrideEdit("first", "shared", PopupInfoJson: "first draft"), edit),
+            edit => Assert.Equal(new OperateLayerStyleOverrideEdit("second", "shared", PopupInfoJson: "second draft"), edit));
     }
 
     [Theory]
