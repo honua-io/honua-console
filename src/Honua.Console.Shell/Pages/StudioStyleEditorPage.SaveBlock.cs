@@ -21,7 +21,7 @@ public partial class StudioStyleEditorPage
         public string? LayerReference { get; init; }
     }
 
-    private async Task<StyleSaveBlock?> FindSaveBlockAsync(Review review, IReadOnlyList<HonuaSharedStyleAssociation> associations)
+    private async Task<StyleSaveBlock?> FindSaveBlockAsync(Review review, string submitted, IReadOnlyList<HonuaSharedStyleAssociation> associations)
     {
         var isLayerStyle = LayerStyleReference.IsMirroredStyle(review.StyleId) || associations.Any(association => association.ResourceId == review.StyleId);
         if (!isLayerStyle && review.Mode == HonuaOgcStyleEncoding.MapLibre)
@@ -47,7 +47,7 @@ public partial class StudioStyleEditorPage
         }
 
         var rewrite = isLayerStyle ? RewriteOfLayerStyle(review.StyleId, associations) : new StyleRewrite([review.StyleId]);
-        return await FindRendererModeBlockAsync(review, storedStyle, rewrite);
+        return await FindRendererModeBlockAsync(review, storedStyle, rewrite) ?? FindNextEditBlock(submitted);
     }
 
     private static StyleSaveBlock? FindReadBlock(HonuaAdminEndpointResult<HonuaOgcStylesheet> read, Review review)
@@ -120,6 +120,19 @@ public partial class StudioStyleEditorPage
             : new(
                 "The GeoServices renderer mode replaces the whole stored style. These parts would be lost, or Console cannot confirm that they would be kept. Nothing was saved.",
                 "To change this style without losing them, discard your edits, set Edit mode to MapLibre JSON and make the change there.")
+            {
+                Losses = losses
+            };
+    }
+
+    private static StyleSaveBlock? FindNextEditBlock(string submitted)
+    {
+        var losses = StyleRendererCoverage.FindLossesOfNextEdit(submitted);
+        return losses.Count == 0
+            ? null
+            : new(
+                "The GeoServices renderer mode could save this style, but could not edit it again. These parts would be lost at the next save, or Console cannot confirm that they would be kept. Nothing was saved.",
+                "Change or remove these parts to save here. To store classes, labels or another line width, discard your edits, set Edit mode to MapLibre JSON and make the change there.")
             {
                 Losses = losses
             };

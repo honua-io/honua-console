@@ -17,12 +17,21 @@ public sealed record StyleRewrite(IReadOnlyCollection<string> StyleNames)
 public static partial class StyleRendererCoverage
 {
     private const string SymbologyMetadataKey = "honua:geoservicesSymbology";
-    private const string OutlineSuffix = "-outline";
+    internal const string OutlineSuffix = "-outline";
     private const double StoredSourceMaxZoom = 22;
     private const double ServedSourceMaxZoom = 18;
 
     private const double PixelsPerPoint = 96d / 72d;
     private const double SizeTolerancePixels = 0.01;
+
+    // The server gives every simple line this width, whatever its style says.
+    private const double ServedLineWidthPixels = 2;
+
+    private const string DrawnOtherwise = "the way features are drawn by attribute value, or by a symbol other than a plain marker, line or fill";
+
+    private const string HiddenFillColor = "the color of a fill that is invisible";
+
+    private static readonly string[] ClassFieldMembers = ["field", "field1", "field2", "field3", "normalizationField"];
 
     private static readonly Dictionary<string, double> UnsetSizes = new()
     {
@@ -77,11 +86,75 @@ public static partial class StyleRendererCoverage
                 ? FindLosses(style.RootElement, SimpleSymbol(drawingInfo.RootElement), rewrite)
                 : ["the stored style, which is not a JSON object"];
         }
-        catch (JsonException)
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
         {
             return ["the stored style, which could not be read"];
         }
     }
+
+    // The parts of a submitted drawingInfo that FindLosses would report once the server has stored it. The server itself
+    // refuses text that is not JSON or has no renderer.
+    public static IReadOnlyList<string> FindLossesOfNextEdit(string submittedDrawingInfoJson)
+    {
+        try
+        {
+            using var drawingInfo = JsonDocument.Parse(submittedDrawingInfoJson);
+            return Member(drawingInfo.RootElement, "renderer") is { ValueKind: JsonValueKind.Object } renderer
+                ? FindLossesOfNextEdit(drawingInfo.RootElement, renderer)
+                : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+        catch (InvalidOperationException)
+        {
+            return ["text with half of an escaped character pair"];
+        }
+    }
+
+    private static List<string> FindLossesOfNextEdit(JsonElement drawingInfo, JsonElement renderer)
+    {
+        var losses = new List<string>();
+        if (SimpleSymbol(drawingInfo) is { } symbol && DrawnBy(symbol) is { } drawn)
+        {
+            losses.AddRange(ClassFieldMembers.Where(member => Text(renderer, member) is { Length: > 0 }).Select(member => $"“{member}” of the renderer"));
+            losses.AddRange(FindSubmittedSizeLosses(symbol, drawn));
+            losses.AddRange(FindHiddenFillLosses(symbol, NumberOrText(drawingInfo, "transparency") ?? 0));
+        }
+        else
+        {
+            losses.Add(DrawnOtherwise);
+        }
+
+        if (Member(drawingInfo, "labelingInfo") is { ValueKind: JsonValueKind.Array } labels && labels.GetArrayLength() > 0)
+        {
+            losses.Add("the map labels");
+        }
+
+        return losses;
+    }
+
+    private static IEnumerable<string> FindSubmittedSizeLosses(JsonElement symbol, DrawnLayer drawn)
+    {
+        if (drawn == Line)
+        {
+            return Member(symbol, "width") is not { ValueKind: not JsonValueKind.Null } width || IsSameSize(Pixels(symbol, "width"), ServedLineWidthPixels)
+                ? []
+                : [$"the line width {width}, because the server gives every line {(ServedLineWidthPixels / PixelsPerPoint).ToString(CultureInfo.InvariantCulture)} pt"];
+        }
+
+        return new[]
+        {
+            drawn == Circle && Pixels(symbol, "size") < 0 ? "the negative “size” of the symbol" : null,
+            Member(symbol, "outline") is { } outline && Pixels(outline, "width") < 0 ? "the negative “width” of the outline" : null
+        }.OfType<string>();
+    }
+
+    private static DrawnLayer? DrawnBy(JsonElement symbol) => DrawnLayers.FirstOrDefault(candidate => candidate.SymbolType == Text(symbol, "type"));
+
+    private static bool IsSameSize(double? pixels, double? shownPixels) =>
+        pixels is { } size && shownPixels is { } shown && Math.Abs(size - shown) < SizeTolerancePixels;
 
     private static List<string> FindLosses(JsonElement style, JsonElement? symbol, StyleRewrite rewrite)
     {
@@ -92,10 +165,10 @@ public static partial class StyleRendererCoverage
         }
 
         var layers = Member(style, "layers") is { ValueKind: JsonValueKind.Array } array ? array.EnumerateArray().ToArray() : [];
-        var drawn = DrawnLayers.FirstOrDefault(candidate => symbol is { } shown && candidate.SymbolType == Text(shown, "type"));
+        var drawn = symbol is { } shown ? DrawnBy(shown) : null;
         if (drawn is null)
         {
-            losses.Add("the way features are drawn by attribute value, or by a symbol other than a plain marker, line or fill");
+            losses.Add(DrawnOtherwise);
             drawn = DrawnLayers.FirstOrDefault(candidate => layers.Any(layer => Text(layer, "type") == candidate.LayerType));
         }
 
@@ -115,11 +188,15 @@ public static partial class StyleRendererCoverage
             AddOutlineLosses(primary, layers[outlineIndex], losses);
         }
 
+        losses.AddRange(FindHiddenFillLosses(symbol));
         losses.AddRange(FindSizeLosses(primary, outlineIndex > 0 ? layers[outlineIndex] : null, symbol));
         losses.AddRange(layers.Where((_, index) => index != primaryIndex && index != outlineIndex).Select(DescribeLayer));
         losses.AddRange(FindSourceLosses(style, Text(primary, "source"), rewrite));
         return losses;
     }
+
+    private static string[] FindHiddenFillLosses(JsonElement? symbol, double transparency = 0) =>
+        symbol is { } fill && HidesFillColor(fill, transparency) ? [HiddenFillColor] : [];
 
     private static void AddStyleMemberLosses(JsonProperty member, StyleRewrite rewrite, List<string> losses)
     {
@@ -192,7 +269,7 @@ public static partial class StyleRendererCoverage
     {
         var stored = Paint(layer, property);
         var pixels = stored is { } value ? Number(value) : UnsetSizes[property];
-        if (pixels is { } size && shownPixels is { } shown && Math.Abs(size - shown) < SizeTolerancePixels)
+        if (IsSameSize(pixels, shownPixels))
         {
             return null;
         }
@@ -200,8 +277,28 @@ public static partial class StyleRendererCoverage
         return stored is null ? $"the unset {DescribeMember(layer, property)}" : DescribeMember(layer, property);
     }
 
-    private static double? Pixels(JsonElement symbol, string member) =>
-        Member(symbol, member) is { } points ? Number(points) * PixelsPerPoint : null;
+    private static double? Pixels(JsonElement symbol, string member) => NumberOrText(symbol, member) * PixelsPerPoint;
+
+    // The server also reads a number written as text.
+    private static double? NumberOrText(JsonElement owner, string member) =>
+        Text(owner, member) is { } text
+            ? double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null
+            : Member(owner, member) is { } value ? Number(value) : null;
+
+    internal static bool IsEmptyFillStyle(string? style) => string.Equals(style, "esriSFSNull", StringComparison.OrdinalIgnoreCase);
+
+    // The server gives an invisible fill the empty style, and stores black for that style whatever its color is.
+    private static bool HidesFillColor(JsonElement symbol, double transparency)
+    {
+        if (Text(symbol, "type") != Fill.SymbolType || Member(symbol, "color") is not { ValueKind: JsonValueKind.Array } color)
+        {
+            return false;
+        }
+
+        var channels = color.EnumerateArray().Select(channel => Number(channel) ?? 0).ToArray();
+        var alpha = (channels.Length > 3 ? channels[3] : 255) * (1 - (transparency / 100));
+        return (alpha < 0.5 || IsEmptyFillStyle(Text(symbol, "style"))) && channels.Take(3).Any(channel => channel != 0);
+    }
 
     private static void AddOutlineLosses(JsonElement fill, JsonElement outline, List<string> losses)
     {
