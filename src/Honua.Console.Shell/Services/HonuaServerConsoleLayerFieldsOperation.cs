@@ -507,7 +507,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         var fieldCount = sync.TotalFieldCount > 0 ? $" ({sync.TotalFieldCount} field(s))" : string.Empty;
         var summary = (changes.Count, sync.UnpublishedSourceColumns.Count) switch
         {
-            (> 0, _) => $"Table schema synced: {string.Join(", ", changes)}.",
+            (not 0, _) => $"Table schema synced: {string.Join(", ", changes)}.",
             (_, 0) when payload.TryGetProperty("unpublishedSourceColumns", out _) => $"Schema is already up to date{fieldCount}.",
             _ => $"The sync changed no published field{fieldCount}.",
         };

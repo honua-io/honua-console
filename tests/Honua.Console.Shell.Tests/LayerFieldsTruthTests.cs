@@ -66,7 +66,10 @@ public sealed class LayerFieldsTruthTests
         using var operation = Operation(server.Handler);
         await operation.SetDomainAsync(LayerId, new()
         {
-            FieldName = "active", DomainName = "flags", Kind = ConsoleDomainKind.CodedValue, CodedValues = [new(shownCode, "New label")],
+            FieldName = "active",
+            DomainName = "flags",
+            Kind = ConsoleDomainKind.CodedValue,
+            CodedValues = [new(shownCode, "New label")],
         });
         return server.Body!["fields"]![0]!["domain"]!["codedValues"]![0]!["code"]!.ToJsonString();
     }
