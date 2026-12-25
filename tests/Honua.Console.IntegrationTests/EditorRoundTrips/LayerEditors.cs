@@ -103,6 +103,13 @@ internal sealed class LayerRelationshipsEditor : LayerEditor
     protected override void ExpectTheChange(JsonNode document) =>
         document["layer"]!["relationships"]![0]!["name"] = "Yearly inspections";
 
+    public override SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.NothingToSave;
+
+    // The page shows a refused save in the same place.
+    protected override string NothingToSaveMessage => "[data-relationships-not-saved]";
+
+    protected override string NothingToSaveText => "There are no changes to save.";
+
     protected override string SaveButton => "[data-rel-save]";
 
     public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>

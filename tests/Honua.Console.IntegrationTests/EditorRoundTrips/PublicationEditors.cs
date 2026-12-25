@@ -25,8 +25,7 @@ internal abstract class PublicationEditor : StoredDocumentEditor
         .. WrittenForEveryChange,
         .. Stamps(
             "A republish adds a version, and the server identifies it.",
-            "$.route.activeVersionId", "$.activeVersion.versionId", "$.activeVersion.createdAt",
-            "$.activeVersion.correlationId", "$.activeVersion.auditRef")
+            "$.route.activeVersionId", "$.activeVersion.versionId", "$.activeVersion.createdAt", "$.activeVersion.correlationId")
     ];
 
     protected static void ExpectANewVersion(JsonNode document)
