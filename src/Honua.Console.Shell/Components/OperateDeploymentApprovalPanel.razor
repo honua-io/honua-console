@@ -189,7 +189,7 @@ else
                 {
                     <button type="button"
                             class="console-button"
-                            disabled="@(ActionsOff || proposal.BlockingReasons.Count > 0)"
+                            disabled="@ApproveOff"
                             title="@(proposal.BlockingReasons.Count > 0
                                 ? "Resolve blocking findings before approving."
                                 : _review is null ? "Review the current deployment before approving."

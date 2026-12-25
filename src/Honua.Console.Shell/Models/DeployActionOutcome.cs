@@ -31,8 +31,8 @@ public sealed record DeployActionOutcome(string Message, string CssClass)
 
     public static DeployActionOutcome Of(DeployActionAnswer answer, DeployOperationLifecycle state) => answer.Kind switch
     {
-        DeployAnswerKind.Refused => new($"{answer.Message} {LastRead(state)}", Danger),
-        DeployAnswerKind.Unanswered => new($"{answer.Message} {LastRead(state)}", Warning),
+        DeployAnswerKind.Refused => new($"{ServerReason.AsSentence(answer.Message)} {LastRead(state)}", Danger),
+        DeployAnswerKind.Unanswered => new($"{ServerReason.AsSentence(answer.Message)} {LastRead(state)}", Warning),
         _ => answer.Action == DeployAction.Rollback ? OfRollback(state) : OfApproval(state),
     };
 
