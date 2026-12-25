@@ -2,12 +2,12 @@
 @using Honua.Console.Shell.Models
 @implements IDisposable
 
-<input @key="_inputVersion" @ref="_input" @attributes="Attributes" class="console-input" type="number" step="any" required="@Required" aria-label="@AriaLabel" placeholder="@Placeholder"
+<input @key="_inputVersion" @ref="_input" @attributes="Attributes" class="console-input" type="number" step="@(WholeNumber ? "1" : "any")" required="@Required" aria-label="@AriaLabel" placeholder="@Placeholder"
        value="@_initialValue" aria-invalid="@(HasError ? "true" : null)" aria-describedby="@(HasError ? _errorId : null)"
        @oninput="Track" @onchange="ChangeAsync" @onblur="CommitAsync" data-number-input="@Name" />
 @if (HasError)
 {
-    <small id="@_errorId" class="console-state-danger" data-number-input-error="@Name">@(Required ? "Enter a number." : "Enter a number, or empty the field.")</small>
+    <small id="@_errorId" class="console-state-danger" data-number-input-error="@Name">@ErrorText</small>
 }
 
 @code {
@@ -35,6 +35,9 @@
     // Emptying a required input is an error and does not change the value.
     [Parameter] public bool Required { get; set; }
 
+    // A number that is not whole, or is outside the range of an int, is an error and does not change the value.
+    [Parameter] public bool WholeNumber { get; set; }
+
     [Parameter] public EventCallback<double?> ValueChanged { get; set; }
 
     [CascadingParameter] public NumberInputErrors? Errors { get; set; }
@@ -45,6 +48,13 @@
 
     internal bool HasUncommittedText => _typedText is not null;
 
+    internal bool HoldsUnusableNumber { get; private set; }
+
+    // Text that was entered but is not part of the value.
+    internal bool HoldsInvalidText { get; private set; }
+
+    private string ErrorText => (WholeNumber ? $"Enter a whole number from {int.MinValue} to {int.MaxValue}" : "Enter a number") + (Required ? "." : ", or empty the field.");
+
     private bool HasError => Errors?.InputNames.Contains(Name) == true;
 
     protected override void OnInitialized() => Fields.Add(this);
@@ -54,13 +64,19 @@
         if (Value == _knownValue) return;
         _knownValue = Value;
         _typedText = null;
+        HoldsUnusableNumber = HoldsInvalidText = false;
+        if (HasError) Errors?.Dismiss();
         _initialValue = Value?.ToString(CultureInfo.InvariantCulture);
         _inputVersion++;
     }
 
     protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Fields.Validity.LoadAsync() : Task.CompletedTask;
 
-    public void Dispose() => Fields.Remove(this);
+    public void Dispose()
+    {
+        Fields.Remove(this);
+        if (HasError) Errors?.Dismiss();
+    }
 
     private void Track(ChangeEventArgs typed)
     {
@@ -89,8 +105,17 @@
         }
 
         _typedText = null;
-        if (isRejected || number == _knownValue) return;
+        HoldsUnusableNumber = WholeNumber && number is { } entered && (entered % 1 != 0 || entered is < int.MinValue or > int.MaxValue);
+        SetHoldsInvalidText(isRejected || HoldsUnusableNumber);
+        if (HoldsInvalidText || number == _knownValue) return;
         _knownValue = number;
         await ValueChanged.InvokeAsync(number);
+    }
+
+    private void SetHoldsInvalidText(bool holds)
+    {
+        if (HoldsInvalidText == holds) return;
+        HoldsInvalidText = holds;
+        Fields.ReportInvalidTextChange();
     }
 }
