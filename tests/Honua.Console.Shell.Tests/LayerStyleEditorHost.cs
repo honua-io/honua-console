@@ -58,6 +58,10 @@ internal sealed class LayerStyleEditorHost : IDisposable
 
     public void RepairScriptLoads() => _browser.FailsImports = false;
 
+    public void DelaySave() => _layer.SaveGate = new TaskCompletionSource();
+
+    public void AnswerSave() => Page.InvokeAsync(() => _layer.SaveGate!.SetResult());
+
     public void DelayNumberCheck() => _numberCheck = PlanNumberCheck();
 
     public void TurnLabelsOn() => Page.Find("[data-style-labels-enabled]").Change(true);
@@ -97,14 +101,17 @@ internal sealed class LayerStyleEditorHost : IDisposable
 
         public List<OperateLayerStyleOverrideEdit> Edits { get; } = [];
 
+        public TaskCompletionSource? SaveGate { get; set; }
+
         public Task<OperateLayerStyleOverrideView> GetOverridesAsync(string resourceId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new OperateLayerStyleOverrideView(resourceId, [new OperateLayerStyleOverride("9", "maui", "Parcels", DrawingInfoJson: drawing)]));
 
-        public Task<OperateLayerStyleOverrideSaveResult> SaveOverrideAsync(OperateLayerStyleOverrideEdit edit, CancellationToken cancellationToken = default)
+        public async Task<OperateLayerStyleOverrideSaveResult> SaveOverrideAsync(OperateLayerStyleOverrideEdit edit, CancellationToken cancellationToken = default)
         {
             Edits.Add(edit);
             SavedDrawing = edit.DrawingInfoJson ?? SavedDrawing;
-            return Task.FromResult(new OperateLayerStyleOverrideSaveResult(true));
+            if (SaveGate is { } gate) await gate.Task;
+            return new OperateLayerStyleOverrideSaveResult(true);
         }
     }
 }

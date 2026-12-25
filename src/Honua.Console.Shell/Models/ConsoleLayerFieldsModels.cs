@@ -94,13 +94,16 @@ public enum ConsoleDefaultValueIntent
 
 public sealed record ConsoleSetDomainResult : ConsoleOperationResult<ConsoleSetDomainResult>;
 
+// A null Hidden and an Alias that is not marked as changed keep the stored value.
 public sealed record ConsoleFieldConfigurationChange
 {
     public required string FieldName { get; init; }
 
+    public bool AliasChanged { get; init; } = true;
+
     public string? Alias { get; init; }
 
-    public bool Hidden { get; init; }
+    public bool? Hidden { get; init; }
 }
 
 public static class ConsoleLayerFieldTypeFormatter
@@ -136,6 +139,9 @@ public sealed record ConsoleSyncSchemaResult : ConsoleOperationResult<ConsoleSyn
     public IReadOnlyList<string> RemovedFields { get; init; } = [];
 
     public IReadOnlyList<string> UpdatedFields { get; init; } = [];
+
+    // Columns of the source table that the layer does not publish. A sync names them but does not add them.
+    public IReadOnlyList<string> UnpublishedSourceColumns { get; init; } = [];
 
     public int TotalFieldCount { get; init; }
 
