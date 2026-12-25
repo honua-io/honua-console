@@ -26,7 +26,7 @@
         @if (preflight.BlocksSubmit)
         {
             <div class="console-usage-callout operate-preflight-gate" role="status" data-preflight-blocked>
-                <strong>Submit is gated.</strong>
+                <strong>This server reports that it is not ready for a deploy.</strong>
                 <ul class="operate-note-list">
                     @foreach (var reason in preflight.BlockingReasons)
                     {

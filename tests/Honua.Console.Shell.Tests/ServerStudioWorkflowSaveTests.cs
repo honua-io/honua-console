@@ -17,6 +17,41 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
           {"nodeId":"b","nodeTypeId":"process:test.echo","retryPolicy":{"maxAttempts":3,"initialDelaySeconds":2,"backoffMultiplier":2.5,"maxDelaySeconds":30}}]}
         """;
 
+    [Theory]
+    [InlineData("{}", "")]
+    [InlineData("""{"publicationIntent":{"routeSlug":"parcel-nightly-normalizer"}}""", "parcel-nightly-normalizer")]
+    public async Task SavingAWorkflow_KeepsItsAddressAndInventsNone(string storedSettings, string expectedAddress)
+    {
+        var editorMetadata = new Dictionary<string, string> { [ServerStudioWorkflowPackageClient.AuthoringStateKey] = storedSettings };
+        var api = StoredWorkflow(JsonSerializer.Serialize(new WorkflowGraph { EditorMetadata = editorMetadata }));
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = (await client.GetDraftAsync("stored"))!;
+
+        await client.SaveVersionAsync(draft, "unchanged");
+
+        using var saved = JsonDocument.Parse(api.Packages[0].Graph.EditorMetadata[ServerStudioWorkflowPackageClient.AuthoringStateKey]);
+        Assert.Equal(expectedAddress, saved.RootElement.GetProperty("publicationIntent").GetProperty("routeSlug").GetString());
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("parcel-nightly-normalizer", "parcel-nightly-normalizer")]
+    public async Task PublishingAProcessEndpoint_SendsAnAddressOnlyWhenThereIsOne(string address, string? expectedProcessId)
+    {
+        var api = StoredWorkflow(RetriedSteps);
+        var client = new ServerStudioWorkflowPackageClient(api);
+        var draft = (await client.GetDraftAsync("stored"))!;
+        Assert.Empty(draft.PublicationIntent.RouteSlug);
+        draft.PublicationIntent.Mode = StudioWorkflowContractValues.PublicationModeProcessEndpoint;
+        draft.PublicationIntent.RouteSlug = address;
+
+        var published = await client.PublishAsync(draft);
+
+        var publication = Assert.Single(api.Publications);
+        Assert.Equal(expectedProcessId, publication.ProcessId);
+        Assert.Equal(publication.EndpointPath, published.InvocationEndpoint);
+    }
+
     [Fact]
     public async Task ChangedAttempts_KeepTheOtherRetrySettingsOfEveryStep()
     {
