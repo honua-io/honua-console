@@ -331,6 +331,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             return MapPutFailure(statusCode, body);
         }
 
+        if (!IsJsonObject(body)) return Unverified();
         if (ReportsFailure(body))
         {
             return new ConsoleSetLayerMetadataResult
@@ -347,7 +348,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             {
                 Succeeded = false,
                 State = "Unsupported",
-                Detail = "The Honua server did not confirm display settings (scale range and display field). Save again once the server update completes.",
+                Detail = "The Honua server did not confirm display settings (scale range and display field).",
             };
         }
 
@@ -356,7 +357,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
 
     private static ConsoleSetLayerMetadataResult MapPutFailure(HttpStatusCode statusCode, string body)
     {
-        if (statusCode is HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout) return Unverified();
+        if (statusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout) return Unverified();
 
         var message = ExtractErrorMessage(body)
             ?? $"The Honua server rejected the settings update (HTTP {(int)statusCode}).";
@@ -421,10 +422,16 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
 
     private static bool ReportsFailure(string body)
     {
+        using var document = JsonDocument.Parse(body);
+        return ReadNullableBool(document.RootElement, "success") == false;
+    }
+
+    private static bool IsJsonObject(string body)
+    {
         try
         {
             using var document = JsonDocument.Parse(body);
-            return document.RootElement.ValueKind == JsonValueKind.Object && ReadNullableBool(document.RootElement, "success") == false;
+            return document.RootElement.ValueKind == JsonValueKind.Object;
         }
         catch (JsonException)
         {

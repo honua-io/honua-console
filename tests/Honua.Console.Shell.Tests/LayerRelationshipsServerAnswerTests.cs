@@ -111,10 +111,73 @@ public sealed class LayerRelationshipsServerAnswerTests
     }
 
     [Fact]
+    public void AnAnsweredListWithAnotherRowIsShownAsAChange()
+    {
+        using var page = new RelationshipsPage();
+        page.Server.AnsweredList = _ => [StoredRelationships.Permits];
+        page.Server.LosesReadsAfterSave = true;
+        page.Rename("renamed");
+
+        page.Save();
+
+        Assert.Contains("renamed", page.ListChange, StringComparison.Ordinal);
+        Assert.Equal(["permits"], page.Names);
+    }
+
+    [Fact]
+    public void TheFieldsOfTheLayerTheServerKeepsAreOffered()
+    {
+        using var page = new RelationshipsPage(new LayerFieldsOnlyFor(9), Owners);
+
+        SaveARelatedLayerTheServerReplaces(page);
+
+        Assert.Contains(page.Panel.FindAll("[data-rel-destination] option"), option => option.TextContent == "parcel");
+    }
+
+    [Fact]
+    public void TheFieldsOfTheLayerTheServerAnsweredAreOfferedWhenTheListCannotBeReadAgain()
+    {
+        using var page = new RelationshipsPage(new LayerFieldsOnlyFor(9), Owners);
+        page.Server.LosesReadsAfterSave = true;
+
+        SaveARelatedLayerTheServerReplaces(page);
+
+        Assert.Contains(page.Panel.FindAll("[data-rel-destination] option"), option => option.TextContent == "parcel");
+    }
+
+    [Fact]
+    public void ASaveDoesNotWaitForTheFieldsOfRelatedLayers()
+    {
+        var fields = new LayerFieldsOnlyFor(9);
+        using var page = new RelationshipsPage(fields, Owners);
+        page.Rename("renamed");
+        fields.HeldRead = new();
+
+        page.Panel.Find("[data-rel-save]").Click();
+
+        page.Panel.WaitForAssertion(() => Assert.Single(page.Server.Saved));
+        Assert.False(fields.HeldRead.Task.IsCompleted);
+        fields.HeldRead.SetResult();
+    }
+
+    private static void SaveARelatedLayerTheServerReplaces(RelationshipsPage page)
+    {
+        page.Server.PrimaryLayerIds[6] = 9;
+        page.Panel.Find("[data-rel-related]").Change("__custom__");
+        page.Panel.Find("[data-rel-related-custom]").Change("6");
+        Assert.Empty(page.Panel.FindAll("[data-rel-destination] option"));
+
+        page.Save();
+    }
+
+    [Fact]
     public void EditsDuringTheSendStayUnsavedWhenTheAnsweredListIsTakenOver()
     {
         using var page = new RelationshipsPage();
         page.AddRow("permits");
+        page.Server.PrimaryLayerIds[6] = 9;
+        page.Panel.Find("[data-rel-related]").Change("__custom__");
+        page.Panel.Find("[data-rel-related-custom]").Change("6");
         var answer = page.Server.HeldAnswer = new();
         page.Panel.Find("[data-rel-save]").Click();
 
@@ -126,6 +189,7 @@ public sealed class LayerRelationshipsServerAnswerTests
         page.Panel.WaitForElement("[data-relationships-result]");
         page.AssertHasNoListChange();
         Assert.Equal(["current owners", "building permits"], page.Names);
+        Assert.Equal("9", page.Panel.Find("[data-rel-related-custom]").GetAttribute("value"));
         Assert.Equal(2, page.UnsavedCount);
 
         page.Save();
@@ -135,6 +199,7 @@ public sealed class LayerRelationshipsServerAnswerTests
 
     [Theory]
     [InlineData("")]
+    [InlineData("{}")]
     [InlineData("<html></html>")]
     public async Task ASuccessWithoutAReadableAnswerIsNotASavedList(string body)
     {
@@ -143,6 +208,7 @@ public sealed class LayerRelationshipsServerAnswerTests
         var result = await operation.SetRelationshipsAsync(5, [Owners]);
 
         Assert.False(result.Succeeded);
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
         Assert.Null(result.Stored);
     }
 
@@ -186,6 +252,7 @@ public sealed class LayerRelationshipsServerAnswerTests
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.RequestTimeout)]
     [InlineData(HttpStatusCode.BadGateway)]
     [InlineData(HttpStatusCode.GatewayTimeout)]
     [InlineData(null)]
@@ -225,6 +292,18 @@ public sealed class LayerRelationshipsServerAnswerTests
         var result = await operation.SetRelationshipsAsync(5, [Owners]);
 
         Assert.Equal(9, Assert.Single(result.Stored!).RelatedLayerId);
+    }
+
+    private sealed class LayerFieldsOnlyFor(int layerId) : FakeFieldsOperation(new() { Bound = true, Fields = [new() { Name = "parcel", Type = "string" }] }), IConsoleLayerFieldsOperation
+    {
+        // While set, reads of the fields wait for it.
+        public TaskCompletionSource? HeldRead { get; set; }
+
+        async Task<ConsoleLayerFields> IConsoleLayerFieldsOperation.GetFieldsAsync(int requested, CancellationToken cancellationToken)
+        {
+            if (HeldRead is { } held) await held.Task;
+            return requested == layerId ? await GetFieldsAsync(requested, cancellationToken) : ConsoleLayerFields.Unbound("No fields.");
+        }
     }
 
     private static void AssertShowsAddedPermits(RelationshipsPage page)

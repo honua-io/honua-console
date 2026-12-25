@@ -1,3 +1,4 @@
+using System.Net;
 using Honua.Console.Shell.Services;
 
 namespace Honua.Console.IntegrationTests;
@@ -40,10 +41,12 @@ public sealed class StudioFormLostSaveTests
         Assert.Equal("Changed elsewhere", server.Version("form-1", 1).Package.Title);
     }
 
-    [Fact]
-    public async Task Save_AfterARefusedSave_NeedsNoCheckOfTheStoredDraft()
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotImplemented)]
+    public async Task Save_AfterARefusedSave_NeedsNoCheckOfTheStoredDraft(HttpStatusCode refusal)
     {
-        var server = new DraftStoreServer { RefuseNextSave = true };
+        var server = new DraftStoreServer { NextSaveRefusal = refusal };
         server.Store("form-1", "As opened");
         var source = new HonuaServerStudioFormPackageDataSource(server.Forms());
         var state = (await source.LoadAsync("form-1")).State!;

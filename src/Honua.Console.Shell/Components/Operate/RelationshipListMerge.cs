@@ -31,6 +31,9 @@ internal static class RelationshipListMerge
             .SelectMany(group => group.Select((relationship, index) => (Key: KeyOf(group.Key, index), Relationship: relationship)))
             .ToDictionary(entry => entry.Key, entry => entry.Relationship, StringComparer.Ordinal);
 
+    public static bool HasSameRows(IEnumerable<ConsoleLayerRelationship> first, IEnumerable<ConsoleLayerRelationship> second) =>
+        ByKey(first).Keys.ToHashSet(StringComparer.Ordinal).SetEquals(ByKey(second).Keys);
+
     public static string KeyOf(string id, int index) => $"{index}:{id}";
 
     private static bool IsSame(Dictionary<string, ConsoleLayerRelationship> first, Dictionary<string, ConsoleLayerRelationship> second) =>

@@ -9,7 +9,8 @@ internal sealed record SaveRefusal(string Text, Func<bool> Applies)
 
     public const string ReadAgainDetail = "The save was not confirmed. The stored values have been read again since. This page keeps your entries, which may differ from them.";
 
-    public static readonly SaveRefusal EditedMeanwhile = new("Nothing was saved. The entries changed before the save was sent. Save again.", () => true);
+    public static SaveRefusal EditedMeanwhile(Func<int> countChanges) =>
+        new("Nothing was saved. The entries changed before the save was sent. Save again.", () => countChanges() > 0);
 
     public string? CurrentText => Applies() ? Text : null;
 }

@@ -140,6 +140,7 @@ public sealed partial class ApiKeyManagementTests
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.NotImplemented)]
     public void TheFormSendsTheSameKeyAgainAfterARefusedCreate(HttpStatusCode refusal)
     {
         using var fixture = new Fixture();

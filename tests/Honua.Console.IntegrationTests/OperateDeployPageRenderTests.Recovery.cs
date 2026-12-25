@@ -12,6 +12,7 @@ public sealed partial class OperateDeployPageRenderTests
     [Theory]
     [InlineData("Deploy", "MetadataRelease")]
     [InlineData("MetadataRelease", "Deploy")]
+    [InlineData("Migration", "Deploy")]
     public async Task OpenRecoveryRequest_IsKeptWhileAnotherOperationIsSelected(string kind, string otherKind)
     {
         var answer = new TaskCompletionSource<OperateSectionResult<OpsFindingProposeResponse>>(TaskCreationOptions.RunContinuationsAsynchronously);
