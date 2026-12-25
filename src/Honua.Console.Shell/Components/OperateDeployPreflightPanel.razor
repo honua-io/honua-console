@@ -70,7 +70,7 @@
             @if (preflight.DiagnosticsIncluded)
             {
                 <dt>Database compatible</dt>
-                <dd>@(preflight.DatabaseCompatible ? "yes" : "no")</dd>
+                <dd>@(preflight.DatabaseCompatible switch { true => "yes", false => "no", _ => "not reported" })</dd>
                 <dt>Platform release declared</dt>
                 <dd>@(preflight.PlatformReleaseDeclared ? "yes" : "no")</dd>
                 @if (preflight.PlatformReleaseDeclared)

@@ -6,7 +6,6 @@ namespace Honua.Console.Shell.Services;
 public sealed class InMemoryConsoleDeployOperationsClient : IConsoleDeployOperationsClient
 {
     private readonly List<DeployOperationProposal> _operations;
-    private readonly OperateSectionResult<DeployPreflightView> _preflight;
     private readonly OperateSectionResult<PlatformReleaseConvergeView> _converge;
 
     public InMemoryConsoleDeployOperationsClient(
@@ -15,13 +14,15 @@ public sealed class InMemoryConsoleDeployOperationsClient : IConsoleDeployOperat
         OperateSectionResult<PlatformReleaseConvergeView>? converge = null)
     {
         _operations = (seed ?? []).ToList();
-        _preflight = preflight ?? OperateSectionResult<DeployPreflightView>.Allowed(ReadyPreflight());
+        Preflight = preflight ?? OperateSectionResult<DeployPreflightView>.Allowed(ReadyPreflight());
         // Every real server available today has no converge route (honua-server#2564 is not yet
         // merged); the default here matches that honest capability-detected state.
         _converge = converge ?? OperateSectionResult<PlatformReleaseConvergeView>.Denied(
             OperateSectionStatus.Unsupported,
             "The honua-server platform-release converge API is not available on the connected server (older server build, or the capability has not merged yet).");
     }
+
+    public OperateSectionResult<DeployPreflightView> Preflight { get; set; }
 
     public Task<OperateSectionResult<DeployOperationListView>> ListAsync(
         DeployOperationListQuery query,
@@ -49,7 +50,7 @@ public sealed class InMemoryConsoleDeployOperationsClient : IConsoleDeployOperat
 
     public Task<OperateSectionResult<DeployPreflightView>> GetPreflightAsync(
         bool includeDiagnostics = true,
-        CancellationToken cancellationToken = default) => Task.FromResult(_preflight);
+        CancellationToken cancellationToken = default) => Task.FromResult(Preflight);
 
     public Task<OperateSectionResult<PlatformReleaseConvergeView>> ConvergeAsync(
         CancellationToken cancellationToken = default) => Task.FromResult(_converge);
