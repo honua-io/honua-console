@@ -1,15 +1,17 @@
 @page "/operate/scenes"
 @page "/operate/scenes/{SceneId}"
-@implements IDisposable
+@implements IAsyncDisposable
 @using System.Globalization
 @using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
 @inject NavigationManager Navigation
 @inject IConsoleSceneClient Scenes
 @inject IConsoleCapabilityManifest Capabilities
 @inject IServiceProvider ServiceProvider
+@inject IJSRuntime JS
 
 <ConsoleAgentContext Context="@AgentContext" />
 
@@ -28,9 +30,7 @@
             <p class="console-kicker">Operate / 3D Scenes</p>
             <h1>Point clouds &amp; 3D scenes</h1>
             <p>
-                Discover the connected server's renderable 3D Tiles scenes, ingest a LAS point cloud into a
-                servable tileset, and view the result in the 3D viewer. The server generates the tileset and
-                serves it from <code>/scenes/{id}/tileset.json</code>.
+                Browse the connected server's 3D scenes, upload a LAS point cloud, and view a scene in the 3D viewer.
             </p>
         </div>
     }
@@ -97,7 +97,7 @@
         Filters = string.IsNullOrWhiteSpace(SceneId) ? new Dictionary<string, string>() : new Dictionary<string, string> { ["sceneId"] = SceneId },
         Unsaved = new()
         {
-            ChangedFieldCount = (string.IsNullOrWhiteSpace(_displayName) ? 0 : 1) + (string.IsNullOrWhiteSpace(_description) ? 0 : 1) + (_sourceCrs.HasValue ? 1 : 0) + (_selectedFile is null ? 0 : 1),
+            ChangedFieldCount = (string.IsNullOrWhiteSpace(_displayName) ? 0 : 1) + (string.IsNullOrWhiteSpace(_description) ? 0 : 1) + (_sourceCrs.HasValue ? 1 : 0) + (_requiresAuth ? 0 : 1) + (_selectedFile is null ? 0 : 1),
             PendingOperationCount = _ingesting ? 1 : 0
         }
     };
@@ -115,11 +115,11 @@
 
     private RenderFragment IngestContent => @<div>
 <p class="console-muted">
-            Upload a <code>.las</code> / <code>.laz</code> file (Enterprise). The server decodes it into a
-            3D Tiles point tileset and returns the servable scene.
+            Upload a <code>.las</code> / <code>.laz</code> file to create a 3D scene (Enterprise).
         </p>
 
-        <div class="console-field-grid">
+        <NumberForm Check="_numbers">
+        <div class="console-field-grid" @ref="_ingestForm">
             <label class="console-field">
                 <span>Display name</span>
                 <input class="console-input" @bind="_displayName" disabled="@(V4Enabled && _ingesting)" aria-label="Scene display name"
@@ -132,10 +132,17 @@
             </label>
             <label class="console-field">
                 <span>Source CRS (EPSG, optional)</span>
-                <input class="console-input" type="number" @bind="_sourceCrs" disabled="@(V4Enabled && _ingesting)" aria-label="Source CRS EPSG code"
-                       placeholder="e.g. 26910" data-pointcloud-source-crs />
+                <ClearableNumberInput Name="Source CRS" AriaLabel="Source CRS EPSG code" WholeNumber
+                                      Value="_sourceCrs" ValueChanged="value => _sourceCrs = (int?)value"
+                                      Placeholder="e.g. 26910" disabled="@(V4Enabled && _ingesting)" data-pointcloud-source-crs />
             </label>
         </div>
+        </NumberForm>
+
+        <label class="console-checkbox-label">
+            <input type="checkbox" @bind="_requiresAuth" disabled="@(V4Enabled && _ingesting)" data-pointcloud-requires-auth />
+            <span>Require sign-in to open this scene</span>
+        </label>
 
         <div class="console-field">
             <InputFile @key="_fileInputKey" OnChange="OnFileSelected" class="@(V4Enabled ? "console-input" : null)" accept=".las,.laz" disabled="@(V4Enabled && _ingesting)" aria-label="Point cloud file" data-pointcloud-file />
@@ -148,11 +155,16 @@
         </div>
 
         <div class="console-detail-actions">
-            <button type="button" class="console-button" disabled="@(_selectedFile is null || _ingesting)"
+            <button type="button" class="console-button" disabled="@(_selectedFile is null || _ingesting || _numbers.Running)"
                     @onclick="IngestAsync" data-pointcloud-ingest-button>
                 @(_ingesting ? "Ingesting..." : "Ingest point cloud")
             </button>
         </div>
+
+        @if (_numbers.Message is { } message)
+        {
+            <p class="console-state-danger" role="alert" data-pointcloud-not-sent>@message</p>
+        }
 
         @if (_ingestResult is not null)
         {
@@ -167,6 +179,7 @@
                         @result.TileCount.ToString(CultureInfo.InvariantCulture) tiles
                         (@(result.HasColor ? "with color" : "no color")).
                     </p>
+                    <p data-pointcloud-sent-access>Sent with “Require sign-in to open this scene” @(_sentRequiresAuth ? "on" : "off").</p>
                     <div class="console-detail-actions">
                         <a class="console-button-link"
                            href="@Navigation.ToConsoleHref($"/operate/scenes/{Uri.EscapeDataString(result.SceneId)}")"
@@ -191,6 +204,13 @@
         {
             <ConsoleMetricTile Label="Scenes" Value="@(_scenes?.IsOk == true ? _scenes.Value!.Scenes.Count : (long?)null)" />
         }
+@if (_failedReread is { } failure)
+        {
+            <div class="console-state console-state-warning" role="status" data-scenes-reread-failed>
+                <p>The scenes could not be read again. This list is from the last read that worked.</p>
+                <p>@failure</p>
+            </div>
+        }
 @if (_scenes is null)
         {
             <OperateSectionStatusPanel Heading="Scenes" Loading="true" />
@@ -204,10 +224,10 @@
         else if (_scenes.Value!.Scenes.Count == 0)
         {
             <OperateSectionStatusPanel Heading="Scenes" Empty="true"
-                EmptyTitle="No scenes published"
+                EmptyTitle="No scenes listed"
                 EmptyMessage="@(PointCloudUploadServed
-                    ? "The connected server has no renderable 3D scenes. Ingest a LAS point cloud above to create one."
-                    : "The connected server has no renderable 3D scenes.")" />
+                    ? "The connected server listed no 3D scenes. Ingest a LAS point cloud above to create one."
+                    : "The connected server listed no 3D scenes.")" />
         }
         else
         {
@@ -263,11 +283,17 @@
     private string _displayName = string.Empty;
     private string _description = string.Empty;
     private int? _sourceCrs;
+    private bool _requiresAuth = true;
+    private bool _sentRequiresAuth;
+    private NumberFormCheck _numbers = default!;
+    private ElementReference _ingestForm;
+    private string? _failedReread;
     private bool _ingesting;
     private bool _disposed;
 
     protected override async Task OnInitializedAsync()
     {
+        _numbers = new(JS, StateHasChanged) { Verb = "sent" };
         Capabilities.Changed += OnCapabilitiesChanged;
         await LoadScenesWhenServedAsync().ConfigureAwait(false);
     }
@@ -282,7 +308,13 @@
         return _sceneDiscovery ??= ReadScenesAsync();
     }
 
-    private async Task ReadScenesAsync() => _scenes = await Scenes.ListScenesAsync().ConfigureAwait(false);
+    private async Task ReadScenesAsync()
+    {
+        var read = await Scenes.ListScenesAsync().ConfigureAwait(false);
+        var keepsLastRead = !read.IsOk && _scenes is { IsOk: true };
+        _failedReread = keepsLastRead ? read.Message : null;
+        if (!keepsLastRead) _scenes = read;
+    }
 
     private void OnCapabilitiesChanged() => _ = InvokeAsync(async () =>
     {
@@ -330,56 +362,41 @@
 
     private async Task IngestAsync()
     {
-        if (_disposed || _selectedFile is null || _ingesting)
-        {
-            return;
-        }
+        if (_disposed || _selectedFile is null || _ingesting || _numbers.Running) return;
 
-        var selectedFile = _selectedFile;
-        var fileName = selectedFile.Name;
-        var displayName = string.IsNullOrWhiteSpace(_displayName) ? null : _displayName;
-        var description = string.IsNullOrWhiteSpace(_description) ? null : _description;
-        var sourceCrs = _sourceCrs;
-        _ingesting = true;
         _ingestResult = null;
+        if (!await _numbers.PassesAsync(_ingestForm) || _disposed || _selectedFile is null) return;
+        await SendSelectedFileAsync(_selectedFile).ConfigureAwait(false);
+    }
+
+    private async Task SendSelectedFileAsync(IBrowserFile selectedFile)
+    {
+        var request = new PointCloudIngestRequest
+        {
+            Content = [],
+            FileName = selectedFile.Name,
+            DisplayName = string.IsNullOrWhiteSpace(_displayName) ? null : _displayName,
+            Description = string.IsNullOrWhiteSpace(_description) ? null : _description,
+            SourceCrs = _sourceCrs,
+            RequiresAuth = _requiresAuth
+        };
+        _sentRequiresAuth = request.RequiresAuth;
+        _ingesting = true;
         try
         {
-            byte[] content;
-            await using (var stream = selectedFile.OpenReadStream(MaxFileBytes))
-            {
-                using var buffer = new MemoryStream();
-                await stream.CopyToAsync(buffer).ConfigureAwait(false);
-                content = buffer.ToArray();
-            }
-
+            var content = await ReadFileAsync(selectedFile).ConfigureAwait(false);
             if (_disposed) return;
 
-            var request = new PointCloudIngestRequest
-            {
-                Content = content,
-                FileName = fileName,
-                DisplayName = displayName,
-                Description = description,
-                SourceCrs = sourceCrs
-            };
-
-            _ingestResult = await Scenes.IngestPointCloudAsync(request).ConfigureAwait(false);
+            _ingestResult = await Scenes.IngestPointCloudAsync(request with { Content = content }).ConfigureAwait(false);
 
             if (_disposed) return;
 
             if (_ingestResult.IsOk)
             {
-                if (V4Enabled)
-                {
-                    _selectedFile = null;
-                    _displayName = string.Empty;
-                    _description = string.Empty;
-                    _sourceCrs = null;
-                    _fileInputKey++;
-                }
+                if (V4Enabled) ClearIngestForm();
 
                 // Refresh discovery so the new scene appears in the list.
-                _scenes = await Scenes.ListScenesAsync().ConfigureAwait(false);
+                await ReadScenesAsync().ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
@@ -394,11 +411,30 @@
         }
     }
 
-    public void Dispose()
+    private static async Task<byte[]> ReadFileAsync(IBrowserFile file)
+    {
+        await using var stream = file.OpenReadStream(MaxFileBytes);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer).ConfigureAwait(false);
+        return buffer.ToArray();
+    }
+
+    private void ClearIngestForm()
+    {
+        _selectedFile = null;
+        _displayName = string.Empty;
+        _description = string.Empty;
+        _sourceCrs = null;
+        _requiresAuth = true;
+        _fileInputKey++;
+    }
+
+    public async ValueTask DisposeAsync()
     {
         _disposed = true;
         _viewerGeneration++;
         Capabilities.Changed -= OnCapabilitiesChanged;
+        await _numbers.DisposeAsync();
     }
 
     private static OperateSectionStatus MapStatus(SceneReadStatus status) => status switch

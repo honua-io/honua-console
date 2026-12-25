@@ -3,43 +3,17 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-@*
-    Shared 3D Tiles scene viewer.
-
-    Rendering: an inline SVG schematic ALWAYS renders first as a no-backend
-    placeholder, so the component is fully usable in bUnit and in the
-    missing-binding (no tileset) state. When a TilesetUrl is supplied AND a
-    browser CesiumJS runtime is reachable, a live 3D Tiles viewer mounts on top
-    of the placeholder via JS interop (scene-viewer.js); otherwise the schematic
-    stays. This preserves the no-mock contract — a live scene appears only when a
-    real tileset is bound.
-*@
 <figure class="scene-viewer" style="@HeightStyle"
         data-scene-viewer
-        data-scene-bound="@(_liveBound ? "true" : "false")"
+        data-scene-bound="@(_state == ViewerState.Shown ? "true" : "false")"
         aria-label="@AriaLabel">
     <div class="scene-viewer-stage">
         <div class="scene-viewer-canvas" @ref="_canvas" data-scene-viewer-canvas></div>
 
-        @* No-backend schematic placeholder. Always present; hidden by the live viewer when one mounts. *@
-        <svg class="scene-viewer-schematic"
-             viewBox="0 0 800 420"
-             preserveAspectRatio="xMidYMid slice"
-             role="img"
-             aria-hidden="true"
-             focusable="false">
-            <defs>
-                <radialGradient id="@_glowId" cx="50%" cy="40%" r="60%">
-                    <stop offset="0%" stop-color="#1c2b3a" />
-                    <stop offset="100%" stop-color="#0a121b" />
-                </radialGradient>
-            </defs>
-            <rect width="800" height="420" fill="url(#@_glowId)" />
-            @foreach (var p in SchematicPoints)
-            {
-                <circle cx="@p.X" cy="@p.Y" r="@p.R" fill="@p.Fill" opacity="@p.Opacity" />
-            }
-        </svg>
+        @if (Message is { } message)
+        {
+            <p class="scene-viewer-message" role="status" data-scene-viewer-message>@message</p>
+        }
 
         @if (!string.IsNullOrWhiteSpace(TilesetUrl))
         {
@@ -52,26 +26,26 @@
 </figure>
 
 @code {
-    private readonly string _glowId = $"sv-glow-{Guid.NewGuid():N}";
+    private enum ViewerState
+    {
+        Loading,
+        Shown,
+        LibraryMissing,
+        Failed
+    }
+
     private ElementReference _canvas;
     private IJSObjectReference? _module;
-    private bool _liveBound;
-    private string? _boundTilesetUrl;
-    private string? _boundEnvironmentId;
+    private ViewerState _state;
+    private (string? TilesetUrl, string? EnvironmentId) _requested;
 
-    /// <summary>
-    /// Absolute tileset.json URL. When set AND a browser Cesium runtime is
-    /// reachable, a live 3D Tiles viewer mounts over the schematic. When null
-    /// (the default / missing-binding state) the schematic placeholder is used
-    /// and no viewer backend is contacted.
-    /// </summary>
     [Parameter]
     public string? TilesetUrl { get; set; }
 
     /// <summary>
     /// Active environment profile id the same-origin <c>/scene-proxy/{environmentId}/</c> route is
     /// pinned to, so tiles a scene loads later never come from an environment activated afterwards.
-    /// A server-owned <c>/scenes/</c> tileset URL without it is not proxied and the schematic stays.
+    /// A server-owned <c>/scenes/</c> tileset URL without it is not proxied and the scene fails to load.
     /// </summary>
     [Parameter]
     public string? EnvironmentId { get; set; }
@@ -86,80 +60,50 @@
 
     private string HeightStyle => $"--scene-viewer-height:{Height}px;";
 
-    private sealed record SchematicPoint(double X, double Y, double R, string Fill, double Opacity);
-
-    private static readonly SchematicPoint[] SchematicPointSet = BuildSchematic();
-
-    private static SchematicPoint[] BuildSchematic()
+    private string? Message => (string.IsNullOrWhiteSpace(TilesetUrl), _state) switch
     {
-        // A static, deterministic point-cloud-looking scatter for the placeholder.
-        var rng = new Random(8675309);
-        var points = new SchematicPoint[160];
-        string[] palette = ["#6fb1ff", "#9fd6ff", "#c7e7ff", "#4f8fd6"];
-        for (var i = 0; i < points.Length; i++)
-        {
-            var x = 120 + (rng.NextDouble() * 560);
-            var depth = rng.NextDouble();
-            var y = 120 + (depth * 220) + (Math.Sin(x / 60.0) * 18);
-            points[i] = new SchematicPoint(
-                Math.Round(x, 1),
-                Math.Round(y, 1),
-                Math.Round(1.4 + (depth * 2.2), 1),
-                palette[i % palette.Length],
-                Math.Round(0.4 + (depth * 0.5), 2));
-        }
+        (true, _) => "No scene is loaded.",
+        (_, ViewerState.Loading) => "Loading the scene…",
+        (_, ViewerState.LibraryMissing) => "The 3D viewer library could not be loaded, so this scene cannot be shown here.",
+        (_, ViewerState.Failed) => "The scene could not be loaded.",
+        _ => null
+    };
 
-        return points;
+    protected override void OnParametersSet()
+    {
+        if (_requested != (TilesetUrl, EnvironmentId)) _state = ViewerState.Loading;
     }
-
-    private static IReadOnlyList<SchematicPoint> SchematicPoints => SchematicPointSet;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (string.IsNullOrWhiteSpace(TilesetUrl)
-            || (string.Equals(TilesetUrl, _boundTilesetUrl, StringComparison.Ordinal)
-                && string.Equals(EnvironmentId, _boundEnvironmentId, StringComparison.Ordinal)))
-        {
-            return;
-        }
+        var request = (TilesetUrl, EnvironmentId);
+        if (string.IsNullOrWhiteSpace(TilesetUrl) || _requested == request) return;
 
+        _requested = request;
+        var state = await ShowSceneAsync(TilesetUrl, EnvironmentId);
+        if (_requested != request) return;
+        _state = state;
+        StateHasChanged();
+    }
+
+    private async Task<ViewerState> ShowSceneAsync(string tilesetUrl, string? environmentId)
+    {
         try
         {
             _module ??= await JS.InvokeAsync<IJSObjectReference>(
                 "import", "./_content/Honua.Console.Shell/scene-viewer.js");
-
-            if (_liveBound)
-            {
-                try
-                {
-                    await _module.InvokeVoidAsync("dispose", _canvas);
-                }
-                catch (Exception ex) when (ConsoleJsInterop.IsBenignFailure(ex))
-                {
-                    // Ignore teardown failures; the re-init below replaces the canvas state.
-                }
-
-                _liveBound = false;
-            }
-
-            var bound = await _module.InvokeAsync<bool>("init", _canvas, TilesetUrl, EnvironmentId);
-            if (bound)
-            {
-                _boundTilesetUrl = TilesetUrl;
-                _boundEnvironmentId = EnvironmentId;
-                _liveBound = true;
-                StateHasChanged();
-            }
+            if (await _module.InvokeAsync<bool>("init", _canvas, tilesetUrl, environmentId)) return ViewerState.Shown;
+            return await _module.InvokeAsync<bool>("hasViewerLibrary") ? ViewerState.Failed : ViewerState.LibraryMissing;
         }
         catch (Exception ex) when (ConsoleJsInterop.IsBenignFailure(ex))
         {
-            // No browser Cesium runtime, disconnected circuit, or prerender:
-            // keep the schematic placeholder. Never throw.
+            return ViewerState.Failed;
         }
     }
 
     public async ValueTask DisposeAsync()
     {
+        _requested = default;
         if (_module is not null)
         {
             try
