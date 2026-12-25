@@ -24,6 +24,7 @@ public enum GitOpsRollbackClassification
 
 public enum GitOpsChangeClass
 {
+    Unknown,
     Metadata,
     Style,
     FieldContract,
@@ -296,6 +297,9 @@ public static partial class GitOpsReleasePresentation
         _ => "unknown"
     };
 
+    public static string StateClass(GitOpsCoordinatedRelease release) =>
+        DeployOperationPresentation.StateClass(DeployOperationPresentation.MapLifecycle(release.Status));
+
     public static string StateClass(GitOpsCoordinatedStepStatus status) => status switch
     {
         GitOpsCoordinatedStepStatus.Succeeded => "console-state-success",
@@ -317,6 +321,7 @@ public enum GitOpsCoordinatedArtifactKind
 
 public enum GitOpsCoordinatedStepStatus
 {
+    Unknown,
     Pending,
     AwaitingApproval,
     Running,

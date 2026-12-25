@@ -70,7 +70,6 @@ public sealed class ConsoleGitOpsReleaseClientTests
 
     private static HttpResponseMessage BrokenAnswer() => new(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) };
 
-    // The server writes these enums as text, so the JSON is written out here and not made with the Console's own contract.
     [Fact]
     public async Task ReleaseIsReadFromTheTextTheServerWrites()
     {
@@ -379,7 +378,7 @@ public sealed class ConsoleGitOpsReleaseClientTests
                 SourceRevision = 77,
                 TargetEnvironments = ["prod"],
                 EntryCount = 1,
-                Status = MetadataReleasePackageStatusWire.Ready,
+                Status = "ready",
                 CreatedBy = "operator.live",
                 CreatedAt = DateTimeOffset.Parse("2026-05-24T19:00:00Z"),
                 UpdatedAt = DateTimeOffset.Parse("2026-05-24T19:30:00Z")
@@ -393,7 +392,7 @@ public sealed class ConsoleGitOpsReleaseClientTests
                 SourceRevision = 12,
                 TargetEnvironments = ["staging", "prod"],
                 EntryCount = 3,
-                Status = MetadataReleasePackageStatusWire.Draft,
+                Status = "draft",
                 CreatedBy = "operator.live",
                 CreatedAt = DateTimeOffset.Parse("2026-05-23T10:00:00Z"),
                 UpdatedAt = DateTimeOffset.Parse("2026-05-23T10:30:00Z")
@@ -415,7 +414,7 @@ public sealed class ConsoleGitOpsReleaseClientTests
         SourceRevision = 77,
         SourceEtag = "etag-77",
         TargetEnvironments = ["prod"],
-        Status = MetadataReleasePackageStatusWire.Ready,
+        Status = "ready",
         CreatedBy = "operator.live",
         CreatedAt = DateTimeOffset.Parse("2026-05-24T19:00:00Z"),
         UpdatedAt = DateTimeOffset.Parse("2026-05-24T19:30:00Z"),
@@ -439,17 +438,17 @@ public sealed class ConsoleGitOpsReleaseClientTests
             new MetadataReleaseEntryResponse
             {
                 SemanticId = "field:parcels.zoning",
-                ArtifactKind = MetadataSemanticArtifactKindWire.Field,
+                ArtifactKind = "field",
                 ResourceType = "field",
                 DesiredMetadataRevision = 77,
-                ChangeClass = MetadataReleaseChangeClassWire.Metadata,
+                ChangeClass = "metadata",
                 TargetStates =
                 [
                     new MetadataReleaseTargetStateResponse
                     {
                         Environment = "prod",
                         CurrentMetadataRevision = 70,
-                        BindingState = MetadataEnvironmentBindingStateWire.Bound
+                        BindingState = "bound"
                     }
                 ]
             }

@@ -50,15 +50,22 @@ public sealed class HttpConsoleGitOpsReleaseClient : IConsoleGitOpsReleaseClient
                 listFetch.Message);
         }
 
-        // Lightweight list-view proposals; the full proposal/diff/matrix/rollback for a
-        // given release hydrates on drill-down via GetReleaseDetailAsync.
-        var proposals = (listFetch.Value!.Items ?? [])
-            .Select(GitOpsReleaseMapper.MapProposal)
-            .ToArray();
+        return Proposals(listFetch.Value!);
+    }
+
+    private static OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>> Proposals(MetadataReleasePackageListResponse list)
+    {
+        if (list.Items is not { } items)
+        {
+            return OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Denied(
+                OperateSectionStatus.Unavailable,
+                "The honua-server admin API returned an answer without a list of releases.");
+        }
+
+        var proposals = items.Select(GitOpsReleaseMapper.MapProposal).ToArray();
 
         // The server returns one page and no total, so a full page may not be all of them.
-        var limit = listFetch.Value.Limit;
-        var isFullPage = limit > 0 && proposals.Length >= limit;
+        var isFullPage = list.Limit > 0 && proposals.Length >= list.Limit;
         return OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed(
             proposals,
             isFullPage,
@@ -239,7 +246,7 @@ public sealed class HttpConsoleGitOpsReleaseClient : IConsoleGitOpsReleaseClient
         try
         {
             using var response = await _http
-                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .SendAsync(request, cancellationToken)
                 .ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)

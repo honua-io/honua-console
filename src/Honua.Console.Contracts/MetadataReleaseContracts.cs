@@ -22,85 +22,6 @@ public static class MetadataReleaseAdminRoutes
         $"{Prefix}/coordinated-releases/{Uri.EscapeDataString(packageId)}/operation";
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter<MetadataReleaseChangeClassWire>))]
-public enum MetadataReleaseChangeClassWire
-{
-    [JsonStringEnumMemberName("metadata")]
-    Metadata,
-
-    [JsonStringEnumMemberName("content")]
-    Content,
-
-    [JsonStringEnumMemberName("binding")]
-    Binding,
-
-    [JsonStringEnumMemberName("policy")]
-    Policy,
-
-    [JsonStringEnumMemberName("delete")]
-    Delete,
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter<MetadataSemanticArtifactKindWire>))]
-public enum MetadataSemanticArtifactKindWire
-{
-    [JsonStringEnumMemberName("resource")]
-    Resource,
-
-    [JsonStringEnumMemberName("service")]
-    Service,
-
-    [JsonStringEnumMemberName("publication")]
-    Publication,
-
-    [JsonStringEnumMemberName("field")]
-    Field,
-
-    [JsonStringEnumMemberName("catalog")]
-    Catalog,
-
-    [JsonStringEnumMemberName("policy")]
-    Policy,
-
-    [JsonStringEnumMemberName("role")]
-    Role,
-
-    [JsonStringEnumMemberName("workflow")]
-    Workflow,
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter<MetadataEnvironmentBindingStateWire>))]
-public enum MetadataEnvironmentBindingStateWire
-{
-    [JsonStringEnumMemberName("bound")]
-    Bound,
-
-    [JsonStringEnumMemberName("missing")]
-    Missing,
-
-    [JsonStringEnumMemberName("environment-unavailable")]
-    EnvironmentUnavailable,
-}
-
-[JsonConverter(typeof(JsonStringEnumConverter<MetadataReleasePackageStatusWire>))]
-public enum MetadataReleasePackageStatusWire
-{
-    [JsonStringEnumMemberName("draft")]
-    Draft,
-
-    [JsonStringEnumMemberName("ready")]
-    Ready,
-
-    [JsonStringEnumMemberName("staged")]
-    Staged,
-
-    [JsonStringEnumMemberName("superseded")]
-    Superseded,
-
-    [JsonStringEnumMemberName("cancelled")]
-    Cancelled,
-}
-
 public sealed record MetadataObjectMetadataResponse
 {
     [JsonPropertyName("id")]
@@ -150,7 +71,7 @@ public sealed record MetadataReleasePackageSummaryResponse
     public int EntryCount { get; init; }
 
     [JsonPropertyName("status")]
-    public MetadataReleasePackageStatusWire Status { get; init; } = MetadataReleasePackageStatusWire.Draft;
+    public string? Status { get; init; }
 
     [JsonPropertyName("createdBy")]
     public string CreatedBy { get; init; } = string.Empty;
@@ -168,7 +89,7 @@ public sealed record MetadataReleasePackageListResponse
     public DateTimeOffset GeneratedAt { get; init; }
 
     [JsonPropertyName("items")]
-    public IReadOnlyList<MetadataReleasePackageSummaryResponse> Items { get; init; } = [];
+    public IReadOnlyList<MetadataReleasePackageSummaryResponse>? Items { get; init; }
 
     [JsonPropertyName("count")]
     public int Count { get; init; }
@@ -207,7 +128,7 @@ public sealed record MetadataReleasePackageResponse
     public IReadOnlyList<MetadataReleaseDataScriptResponse> DataScripts { get; init; } = [];
 
     [JsonPropertyName("status")]
-    public MetadataReleasePackageStatusWire Status { get; init; } = MetadataReleasePackageStatusWire.Draft;
+    public string? Status { get; init; }
 
     [JsonPropertyName("createdBy")]
     public string CreatedBy { get; init; } = string.Empty;
@@ -225,7 +146,7 @@ public sealed record MetadataReleaseEntryResponse
     public string SemanticId { get; init; } = string.Empty;
 
     [JsonPropertyName("artifactKind")]
-    public MetadataSemanticArtifactKindWire ArtifactKind { get; init; }
+    public string? ArtifactKind { get; init; }
 
     [JsonPropertyName("resourceType")]
     public string? ResourceType { get; init; }
@@ -237,7 +158,7 @@ public sealed record MetadataReleaseEntryResponse
     public string? DesiredContentVersionId { get; init; }
 
     [JsonPropertyName("changeClass")]
-    public MetadataReleaseChangeClassWire ChangeClass { get; init; } = MetadataReleaseChangeClassWire.Metadata;
+    public string? ChangeClass { get; init; }
 
     [JsonPropertyName("targetStates")]
     public IReadOnlyList<MetadataReleaseTargetStateResponse> TargetStates { get; init; } = [];
@@ -271,7 +192,7 @@ public sealed record MetadataReleaseTargetStateResponse
     public string? CurrentContentVersionId { get; init; }
 
     [JsonPropertyName("bindingState")]
-    public MetadataEnvironmentBindingStateWire BindingState { get; init; }
+    public string? BindingState { get; init; }
 }
 
 public sealed record GitOpsMetadataReleaseManifestResponse
