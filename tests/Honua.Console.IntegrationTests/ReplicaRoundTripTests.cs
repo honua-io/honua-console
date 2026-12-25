@@ -20,7 +20,7 @@ public sealed class ReplicaRoundTripTests
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var seeded = await PublishedLayerSeeder.SeedPublishedLayerAsync(_fixture, suffix);
         var replicaName = $"console-replica-{suffix}";
-        var created = await PublishedLayerSeeder.CreateReplicaAsync(_fixture, seeded.ServiceName, replicaName);
+        var created = await PublishedLayerSeeder.CreateReplicaAsync(_fixture, seeded, replicaName);
         Skip.If(
             created.Skip,
             "The pinned honua-server image has no GeoServices createReplica verb or offline-sync entitlement; "
