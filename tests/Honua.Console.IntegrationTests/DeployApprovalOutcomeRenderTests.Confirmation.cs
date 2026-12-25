@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using Bunit;
 using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
@@ -123,5 +124,51 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         var result = await client.SubmitAsync(review.Value!, null);
 
         Assert.Equal("Only deploy workflow operations can be submitted.", result.Message);
+    }
+
+    [Fact]
+    public async Task TwoQuickClicksOnApprove_SendOneRequest()
+    {
+        using var ctx = new BunitContext();
+        var answering = new TaskCompletionSource();
+        var client = new ScriptedApprovalClient(In(DeployOperationLifecycle.AwaitingApproval))
+        {
+            Submit = () => Allowed(In(DeployOperationLifecycle.Submitted)),
+            Answering = answering.Task,
+        };
+        var panel = Render(ctx, client);
+        await panel.Find(ApproveButton).ClickAsync(new());
+
+        await ClickTwiceAsync(panel.Find(ApproveButton), answering);
+
+        Assert.Equal((1, 1), (client.Reviews, client.Submits));
+    }
+
+    [Fact]
+    public async Task TwoQuickClicksOnConfirmRollback_SendOneRequest()
+    {
+        using var ctx = new BunitContext();
+        var answering = new TaskCompletionSource();
+        var client = new ScriptedApprovalClient(Operation())
+        {
+            Rollback = () => Allowed(In(DeployOperationLifecycle.RollbackRequested)),
+            Answering = answering.Task,
+        };
+        var panel = Render(ctx, client);
+        await panel.Find(RollbackButton).ClickAsync(new());
+
+        await ClickTwiceAsync(panel.Find(".console-button-danger"), answering);
+
+        Assert.Equal(1, client.Rollbacks);
+    }
+
+    // The first click can take the button away, and then the second one has nothing to reach.
+    private static async Task ClickTwiceAsync(IElement button, TaskCompletionSource answering)
+    {
+        var first = button.ClickAsync(new());
+        var second = Record.ExceptionAsync(() => button.ClickAsync(new()));
+        answering.SetResult();
+        await first;
+        await second;
     }
 }
