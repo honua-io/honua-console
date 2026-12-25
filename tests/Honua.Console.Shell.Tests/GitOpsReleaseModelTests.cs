@@ -197,6 +197,7 @@ public sealed class GitOpsReleaseModelTests
     [InlineData(GitOpsTimelineStatus.RolledBack, "rolled back", "console-state-warning")]
     [InlineData(GitOpsTimelineStatus.Running, "running", "console-state-info")]
     [InlineData(GitOpsTimelineStatus.Pending, "pending", "console-state-neutral")]
+    [InlineData(GitOpsTimelineStatus.Unknown, "unknown", "console-state-neutral")]
     public void TimelineStatusRendersLabelAndStateClass(
         GitOpsTimelineStatus status,
         string expectedLabel,

@@ -175,6 +175,53 @@ public sealed partial class OperateReleasesPageRenderTests
         page.WaitForAssertion(() => Assert.Equal("reconciling", Stage(page)), TimeSpan.FromSeconds(5));
     }
 
+    [Fact]
+    public async Task ReleaseList_WhoseDetailReadBreaksOff_DoesNotSayThatNoOperationIsOpen()
+    {
+        using var ctx = NewContext(
+            new StubReleaseClient
+            {
+                Proposals = OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed([BuildDetail(blocked: false).Proposal]),
+                Detail = _ => throw new IOException("The connection was closed."),
+            },
+            new InMemoryConsoleDeployApprovalClient([]));
+        var capabilities = new LateCapabilityManifest();
+        ctx.Services.AddSingleton<IConsoleCapabilityManifest>(capabilities);
+        var page = ctx.Render<OperateReleasesPage>();
+        await page.InvokeAsync(capabilities.Complete);
+
+        await page.InvokeAsync(capabilities.Complete);
+
+        Assert.Contains("The operations of the releases could not be read.", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("is open", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReleaseDetail_IsNotReplacedByAnOlderReadThatEndsLater()
+    {
+        var release = BuildDetail(blocked: false);
+        var older = new TaskCompletionSource<OperateSectionResult<GitOpsReleaseDetail>>();
+        var newer = new TaskCompletionSource<OperateSectionResult<GitOpsReleaseDetail>>();
+        var reads = new Queue<Task<OperateSectionResult<GitOpsReleaseDetail>>>(
+            [Task.FromResult(Titled(release, "First read")), older.Task, newer.Task]);
+        var approvals = new ScriptedApprovalClient(OperateDeployPageRenderTests.OperationOfRelease("Reconciling"));
+        using var rendered = RenderDetail(new StubReleaseClient { AsyncDetail = _ => reads.Dequeue() }, approvals);
+        var panel = rendered.Page.FindComponent<OperateDeploymentApprovalPanel>().Instance;
+        var showOlder = rendered.Page.InvokeAsync(() => panel.OnStatusChanged.InvokeAsync(OperateDeployPageRenderTests.OperationOfRelease("RollbackRequested")));
+        var showNewer = rendered.Page.InvokeAsync(() => panel.OnStatusChanged.InvokeAsync(OperateDeployPageRenderTests.OperationOfRelease("RolledBack")));
+
+        newer.SetResult(Titled(release, "Newer read"));
+        await showNewer;
+        older.SetResult(Titled(release, "Older read"));
+        await showOlder;
+
+        Assert.Contains("Newer read", rendered.Page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Older read", rendered.Page.Markup, StringComparison.Ordinal);
+    }
+
+    private static OperateSectionResult<GitOpsReleaseDetail> Titled(GitOpsReleaseDetail release, string title) =>
+        OperateSectionResult<GitOpsReleaseDetail>.Allowed(release with { Proposal = release.Proposal with { Title = title } });
+
     private static string Stage(IRenderedComponent<OperateReleasesPage> page) =>
         page.Find(".operate-release-title-row .console-status").TextContent.Trim();
 
