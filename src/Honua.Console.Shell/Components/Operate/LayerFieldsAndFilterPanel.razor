@@ -11,7 +11,11 @@
                 @if (_filter.Bound)
                 {
                     <div class="console-panel-actions" data-filter-current>
-                        @if (_filter.HasFilter)
+                        @if (_filterUnconfirmed)
+                        {
+                            <span class="console-muted" data-filter-not-confirmed>Not confirmed</span>
+                        }
+                        else if (_filter.HasFilter)
                         {
                             <span class="console-status console-status-ok">Active · <code>@_filter.Language</code></span>
                         }
@@ -93,7 +97,7 @@
                     </button>
                     <button class="console-button console-button-secondary"
                             type="button"
-                            disabled="@(_savingFilter || !(_filter.HasFilter || _filterUnconfirmed))"
+                            disabled="@(!CanClearFilter)"
                             data-filter-clear
                             @onclick="ConfirmClearFilter">
                         Clear filter
@@ -193,7 +197,7 @@
                 @if (_rereadFailed && !IsFieldsBusy)
                 {
                     <div class="console-state console-state-warning" role="status" data-fields-reread-failed>
-                        <p>The fields could not be read again after the last change, so this table may be out of date. Domains can be edited after the fields have been read again.</p>
+                        <p>The fields could not be read again after the last request, so this table may be out of date. Domains can be edited after the fields have been read again.</p>
                         <button class="console-button console-button-secondary"
                                 type="button"
                                 data-fields-read-again

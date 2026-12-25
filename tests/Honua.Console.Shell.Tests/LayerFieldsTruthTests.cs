@@ -267,7 +267,13 @@ public sealed class LayerFieldsTruthTests
         panel.Find("[data-filter-save]").Click();
 
         Assert.Equal("status = 1", panel.Find("[data-filter-expression]").GetAttribute("value"));
-        Assert.False(panel.Find("[data-filter-clear]").HasAttribute("disabled"));
+        Assert.Equal("Not confirmed", panel.Find("[data-filter-current]").TextContent.Trim());
+
+        panel.Find("[data-filter-clear]").Click();
+        panel.Find("[data-console-confirm-accept]").Click();
+
+        panel.WaitForAssertion(() => Assert.Equal("No filter", panel.Find("[data-filter-current]").TextContent.Trim()));
+        Assert.Equal(1, filter.ClearCalls);
     }
 
     private static void SaveOneCode(IRenderedComponent<LayerFieldsAndFilterPanel> panel)

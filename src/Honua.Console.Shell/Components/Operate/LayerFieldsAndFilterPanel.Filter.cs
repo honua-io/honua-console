@@ -17,6 +17,8 @@ public partial class LayerFieldsAndFilterPanel
     private ConsoleSetLayerFilterResult? _filterResult;
     private ConsoleConfirmDialog? _confirmDialog;
 
+    private bool CanClearFilter => !_savingFilter && (_filter.HasFilter || _filterUnconfirmed);
+
     private int FilterChangedCount => ShowFilter && _filter.Bound
         ? (_editFilterExpression == _baselineFilterExpression ? 0 : 1)
             + (_editFilterLanguage == _baselineFilterLanguage ? 0 : 1)
@@ -68,7 +70,7 @@ public partial class LayerFieldsAndFilterPanel
 
     private void ConfirmClearFilter()
     {
-        if (_confirmDialog is null || !_filter.HasFilter) return;
+        if (_confirmDialog is null || !CanClearFilter) return;
         var generation = _generation;
         _confirmDialog.Open(
             title: "Clear the permanent filter?",
