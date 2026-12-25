@@ -58,9 +58,9 @@ public sealed partial class OperateDeployPageRenderTests
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(capabilities);
         var page = ctx.Render<OperateDeployPage>();
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("#deploy-approvals")), TimeSpan.FromSeconds(5));
-        await page.InvokeAsync(capabilities.Complete);
 
         await page.InvokeAsync(capabilities.Complete);
+
 
         Assert.DoesNotContain("None of them is open.", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
         Assert.Contains(GitOpsReleasePresentation.OperationsMayBeMissing, page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
