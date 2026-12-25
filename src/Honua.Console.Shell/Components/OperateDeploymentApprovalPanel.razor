@@ -6,22 +6,8 @@
 @inject IServiceProvider ServiceProvider
 @implements IDisposable
 
-@* Human-in-the-loop approval panel for a single deploy-control operation. Shows the
-   proposal detail (service/env/revision/action, change summary, evidence links, required
-   approvals, suggested rollback) and the governed actions:
-     Review -> GET /operations/{id}/approval-review/submit; explicit approve -> POST submit
-     Rollback -> POST /operations/{id}/rollback (data-affecting requires explicit confirm)
-   Status polling reflects AwaitingApproval -> Submitted -> Reconciling -> Succeeded.
-   The server's OperatorApprovalGate is the real gate; this panel never bypasses it.
-
-   console#290 addendum (2026-07-07, item 2): there is no server reject endpoint for a
-   deploy-control operation, so there is no "Reject" button here. Approving is the ONLY
-   affirmative action a paused operation offers; the recovery lever for anything that has
-   already gone wrong is Rollback (below) or, for a ManualInterventionRequired operation, the
-   findings-driven recovery panel further down. A button that recorded a "rejection" while
-   leaving the operation AwaitingApproval on the server would silently no-op — worse than no
-   button at all — so the model is stated in prose instead (see the callout under the action
-   row) rather than faked. *@
+@* The approval panel of one deploy-control operation. The server's approval gate decides; this panel never bypasses it.
+   The server has no route to decline a waiting operation, so the panel offers none and says so. *@
 
 @if (_proposal is null)
 {
@@ -169,6 +155,15 @@ else
         @* GOVERNED ACTIONS — reason field + approve/rollback. Approve is offered only while
            AwaitingApproval; Rollback only when rollback-eligible. There is no Reject action:
            see the "deploy operations are approved in the inbox" callout below the action row. *@
+        @if (_unreadStateMessage is { } unread)
+        {
+            <p class="console-usage-callout operate-deploy-callout-warn" role="status" data-operation-unread>
+                The current state could not be read, so this shows the last state that was read and the actions are off. @unread
+                <button type="button" class="console-button console-button-secondary" disabled="@_busy" data-read-operation
+                        @onclick="ReadAgainAsync">Read again</button>
+            </p>
+        }
+
         <div class="operate-deploy-actions">
             <label class="operate-deploy-reason-label" for="deploy-approval-reason">Reason (optional)</label>
             <textarea id="deploy-approval-reason"
@@ -183,7 +178,7 @@ else
                 {
                     <button type="button"
                             class="console-button"
-                            disabled="@(_busy || proposal.BlockingReasons.Count > 0)"
+                            disabled="@(ActionsOff || proposal.BlockingReasons.Count > 0)"
                             title="@(proposal.BlockingReasons.Count > 0
                                 ? "Resolve blocking findings before approving."
                                 : _review is null ? "Review the current deployment before approving."
@@ -203,7 +198,7 @@ else
                 {
                     <button type="button"
                             class="console-button console-button-secondary operate-deploy-rollback-button"
-                            disabled="@_busy"
+                            disabled="@ActionsOff"
                             @onclick="RequestRollbackAsync">
                         Rollback&hellip;
                     </button>
@@ -236,7 +231,7 @@ else
                     <div class="operate-deploy-action-row">
                         <button type="button"
                                 class="console-button console-button-danger"
-                                disabled="@_busy"
+                                disabled="@ActionsOff"
                                 @onclick="ConfirmRollbackAsync">
                             Confirm rollback
                         </button>
@@ -256,24 +251,19 @@ else
                 <p class="operate-deploy-action-message @_actionMessageClass" role="status">@_actionMessage</p>
             }
 
-            @* console#290 addendum item 2: state the model explicitly instead of a fake Reject.
-               Declining an AwaitingApproval operation is a decision made in the approval inbox
-               (the single approval seat — console#290/#292 golden path), not a local no-op here;
-               once submitted, Rollback above is the recovery lever. *@
             @if (proposal.IsAwaitingApproval)
             {
                 <p class="console-muted operate-deploy-no-reject" data-no-reject-note>
-                    There is no separate Reject here: deploy operations are approved in the
-                    <a class="console-link" href="@ConsoleNavigation.ToConsoleHref("/inbox")">approval inbox</a> — declining one is
-                    done there (or by leaving it unsubmitted, where it stays AwaitingApproval until it expires or is
-                    cancelled out of band). Once submitted, <strong>Rollback</strong> is the recovery lever.
+                    Console cannot decline a waiting deployment. It is not submitted until it is approved.
                 </p>
             }
         </div>
 
-        @if (_findingsClient is not null && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || _isRecoveryAnswered))
+        @if (_findingsClient is not null
+            && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || RecoveryRequest is not null))
         {
-            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" OnAnswered="() => _isRecoveryAnswered = true" />
+            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest"
+                RequestChanged="request => _recoveryRequests[request.OperationId] = request" />
         }
 
         <p class="operate-deploy-governed console-state-danger">
@@ -320,13 +310,17 @@ else
     private string? _actionMessage;
     private string _actionMessageClass = string.Empty;
     private string? _loadedOperationId;
+    private string? _unreadStateMessage;
 
     // Resolved OPTIONALLY (GetService, never a required inject — mirrors OpsSummaryStrip /
     // OperateServerUpgradeCard): a host that has not wired up Copilot Findings degrades by
     // skipping the manual-intervention recovery lookup, never throwing at render time.
     private IConsoleOpsFindingsClient? _findingsClient;
 
-    private bool _isRecoveryAnswered;
+    // Kept per operation, because an answer can arrive after another operation was opened.
+    private readonly Dictionary<string, DeployRecoveryRequest> _recoveryRequests = new(StringComparer.Ordinal);
+
+    private DeployRecoveryRequest? RecoveryRequest => _recoveryRequests.GetValueOrDefault(OperationId);
 
     private PeriodicTimer? _timer;
     private CancellationTokenSource? _pollCts;
@@ -352,7 +346,7 @@ else
             _reviewGeneration++;
             _confirmingRollback = false;
             _actionMessage = null;
-            _isRecoveryAnswered = false;
+            _unreadStateMessage = null;
             await LoadAsync();
             if (!IsCurrentOperation(generation)) return;
             StartPolling();
@@ -371,14 +365,40 @@ else
     private async Task ApplyAsync(OperateSectionResult<DeployOperationProposal> result)
     {
         Apply(result);
-        await OnStatusChanged.InvokeAsync(_proposal);
+        await OnStatusChanged.InvokeAsync(result.IsAllowed ? result.Value : null);
     }
 
+    // A failed read after a good one keeps the last known operation, and with it the reason that was typed.
     private void Apply(OperateSectionResult<DeployOperationProposal> result)
     {
         _status = result.Status;
         _message = result.Message;
+        if (!result.IsAllowed && _proposal is not null)
+        {
+            _unreadStateMessage = result.Message;
+            return;
+        }
+
+        _unreadStateMessage = null;
         _proposal = result.IsAllowed ? result.Value : null;
+    }
+
+    private bool ActionsOff => _busy || _unreadStateMessage is not null;
+
+    private async Task ReadAgainAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _reviewGeneration++;
+        var generation = _operationGeneration;
+        try
+        {
+            await LoadAsync();
+        }
+        finally
+        {
+            if (IsCurrentOperation(generation)) _busy = false;
+        }
     }
 
     private void RequestRollbackAsync()

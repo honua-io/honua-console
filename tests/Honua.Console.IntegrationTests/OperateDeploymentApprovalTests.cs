@@ -127,8 +127,9 @@ public sealed class OperateDeploymentApprovalTests
             () =>
             {
                 Assert.DoesNotContain(panel.FindAll("button"), b => b.TextContent.Contains("Reject", StringComparison.Ordinal));
-                Assert.NotNull(panel.Find("[data-no-reject-note]"));
-                Assert.Contains("approval inbox", panel.Markup, StringComparison.OrdinalIgnoreCase);
+                Assert.Equal(
+                    "Console cannot decline a waiting deployment. It is not submitted until it is approved.",
+                    panel.Find("[data-no-reject-note]").TextContent.Trim());
             },
             TimeSpan.FromSeconds(5));
     }
