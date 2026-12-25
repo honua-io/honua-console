@@ -116,18 +116,21 @@
 
     private string? ProposalId => Request?.Answer?.Value?.ProposalId;
 
-    // A proposal that ended in one of these states never ran.
+    private const string OfferedAgainAfter = "The recovery is offered again only after the proposal was read as rejected or expired.";
+
+    // The server sets these two states only while the proposal waits for its approval. A cancelled one can already have started.
     private bool IsProposalClosed => _proposal is
     {
         IsAllowed: true,
-        Value.Status: ConsoleProposalStatus.Rejected or ConsoleProposalStatus.Cancelled or ConsoleProposalStatus.Expired,
+        Value.Status: ConsoleProposalStatus.Rejected or ConsoleProposalStatus.Expired,
     };
 
     private string ProposalState => _proposal switch
     {
-        null => "Its state is not read here yet. The recovery is offered again only after the proposal was read as rejected, cancelled or expired.",
+        null => $"Its state is not read here yet. {OfferedAgainAfter}",
         { IsAllowed: true, Value: { } proposal } => $"The proposal was read as {ConsoleProposalPresentation.StatusLabel(proposal.Status)}."
-            + (IsProposalClosed ? string.Empty : " The recovery is offered again only after the proposal was rejected, cancelled or expired."),
+            + (string.IsNullOrWhiteSpace(proposal.ResolutionReason) ? string.Empty : $" {ServerMessageText.AsSentence(proposal.ResolutionReason)}")
+            + (IsProposalClosed ? string.Empty : $" {OfferedAgainAfter}"),
         _ => $"The state of the proposal could not be read, so the recovery is not offered again here. {_proposal.Message}",
     };
 

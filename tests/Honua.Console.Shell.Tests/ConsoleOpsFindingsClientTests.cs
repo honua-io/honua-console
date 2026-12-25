@@ -81,6 +81,21 @@ public sealed partial class ConsoleOpsFindingsClientTests
             (result.Status, result.Message));
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    public async Task ProposeThatTheGatewayFails_LeavesOpenWhetherItWasCarriedOut(HttpStatusCode code)
+    {
+        var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(code)), sessions: BearerSessions());
+
+        var result = await client.ProposeAsync("finding-1");
+
+        Assert.Equal(
+            (OperateSectionStatus.Unavailable, "The server gave no usable answer, so it is not known whether the request was carried out."),
+            (result.Status, result.Message));
+    }
+
     [Fact]
     public async Task ProposeReturnsProposalCreatedWithProposalId()
     {
