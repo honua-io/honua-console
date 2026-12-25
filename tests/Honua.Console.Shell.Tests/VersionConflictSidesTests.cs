@@ -46,7 +46,7 @@ public sealed class VersionConflictSidesTests
     }
 
     [Fact]
-    public void ADuplicateInsertWithoutBaseDoesNotOfferIt()
+    public void ADuplicateInsertWithoutBaseSaysThatNoneWasSent()
     {
         using var context = new BunitContext();
 
@@ -54,7 +54,6 @@ public sealed class VersionConflictSidesTests
 
         Assert.Equal(["Record", "The server sent no base record", "Present", "Present"], Cells(diff, "[data-record-presence]"));
         Assert.Equal(["name", "—", "Hana", "Hana Bay"], Cells(diff, "[data-field=name]"));
-        Assert.Empty(diff.FindAll("[data-choice-base]"));
     }
 
     [Theory]

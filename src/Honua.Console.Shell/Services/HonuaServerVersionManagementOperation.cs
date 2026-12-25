@@ -258,8 +258,7 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
         {
             return VersionOperationResult.Failure(
                 resolve.Resolved == 0 ? "Not resolved" : "Partially resolved",
-                $"The server resolved {resolve.Resolved} of the {sent} conflict(s) that were sent, and {resolve.Remaining} remain. "
-                + "Reconcile the version again on the Versions page to compare it with the current DEFAULT.");
+                $"The server resolved {resolve.Resolved} of the {sent} conflict(s) that were sent, and {resolve.Remaining} remain.");
         }
 
         return resolve.CanPost

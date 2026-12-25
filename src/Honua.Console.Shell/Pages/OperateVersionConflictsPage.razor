@@ -117,7 +117,7 @@
         {
             <div class="@(V4Enabled ? "console-state" : "console-panel") console-state-neutral" role="status" data-no-conflicts>
                 <p class="console-kicker">No pending conflicts</p>
-                <p>The server lists no pending conflicts for this version. Reconcile the version on the Versions page to compare it with the current DEFAULT.</p>
+                <p>The server lists no pending conflicts for this version.</p>
             </div>
         }
         else
@@ -227,11 +227,11 @@
 
             _failedReread = null;
             _conflicts = conflicts;
-            // A choice stays only while its conflict still offers it.
+            // Drop any stale choices for conflicts that are no longer present.
             if (_conflicts is { Bound: true })
             {
-                var present = _conflicts.Conflicts.ToDictionary(conflict => conflict.Key, StringComparer.Ordinal);
-                foreach (var key in _choices.Keys.Where(key => !present.TryGetValue(key, out var conflict) || (_choices[key] == "base" && !conflict.OffersBase)).ToArray())
+                var present = _conflicts.Conflicts.Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
+                foreach (var key in _choices.Keys.Where(k => !present.Contains(k)).ToArray())
                 {
                     _choices.Remove(key);
                 }

@@ -24,18 +24,15 @@
                        @onchange="@(_ => OnChoiceAsync("default"))" data-choice-default />
                 <span>Take default</span>
             </label>
-            @if (Conflict.OffersBase)
+            <label class="console-inline-check">
+                <input type="radio" name="@($"choice-{Conflict.Key}")" value="base"
+                       checked="@(Choice == "base")"
+                       @onchange="@(_ => OnChoiceAsync("base"))" data-choice-base />
+                <span>Take base</span>
+            </label>
+            @if (Conflict.Sides.Base == ConflictSideState.NotSent)
             {
-                <label class="console-inline-check">
-                    <input type="radio" name="@($"choice-{Conflict.Key}")" value="base"
-                           checked="@(Choice == "base")"
-                           @onchange="@(_ => OnChoiceAsync("base"))" data-choice-base />
-                    <span>Take base</span>
-                </label>
-                @if (Conflict.Sides.Base == ConflictSideState.NotSent)
-                {
-                    <small class="console-muted" data-base-not-sent>The server did not send the base values.</small>
-                }
+                <small class="console-muted" data-base-not-sent>The server did not send the base values.</small>
             }
         </fieldset>
     </div>

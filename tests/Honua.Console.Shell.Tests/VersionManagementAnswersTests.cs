@@ -57,7 +57,7 @@ public sealed class VersionManagementAnswersTests
 
         Assert.False(result.Operation.Succeeded);
         Assert.Equal(state, result.Operation.State);
-        Assert.StartsWith($"The server resolved {resolved} of the 2 conflict(s) that were sent, and {remaining} remain.", result.Operation.Detail, StringComparison.Ordinal);
+        Assert.Equal($"The server resolved {resolved} of the 2 conflict(s) that were sent, and {remaining} remain.", result.Operation.Detail);
     }
 
     [Fact]
@@ -85,6 +85,25 @@ public sealed class VersionManagementAnswersTests
         Assert.Contains("You do not own this version.", page.WaitForElement("[data-conflicts-reread-failed]").TextContent, StringComparison.Ordinal);
         Assert.Contains("Resolved 1 conflict(s)", page.Find("[data-resolve-result]").TextContent, StringComparison.Ordinal);
         Assert.Single(page.FindAll("[data-conflict]"));
+    }
+
+    [Fact]
+    public void TakeBaseIsSentForADuplicateInsertWithoutABase()
+    {
+        const string DuplicateInsert = """
+            { "success": true, "hasConflicts": true, "conflicts": [ { "layerId": 3, "objectId": 42, "conflictType": "duplicateInsert",
+              "defaultAttributes": { "name": "Hana" }, "versionAttributes": { "name": "Hana Bay" } } ] }
+            """;
+        List<string> sent = [];
+        using var context = Context(
+            path => path.EndsWith("/resolveConflicts", StringComparison.Ordinal) ? """{ "success": true, "resolved": 1, "remaining": 0, "canPost": true }""" : DuplicateInsert,
+            sent);
+        var page = context.Render<OperateVersionConflictsPage>(parameters => parameters.Add(p => p.ServiceId, "parcels").Add(p => p.VersionGuid, "review"));
+
+        page.WaitForElement("[data-choice-base]").Change(true);
+        page.Find("[data-submit-resolutions]").Click();
+
+        page.WaitForAssertion(() => Assert.Contains(sent, form => Uri.UnescapeDataString(form).Contains("\"choice\":\"base\"", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -120,13 +139,13 @@ public sealed class VersionManagementAnswersTests
     }
 
     [Fact]
-    public void AVersionWithoutListedConflictsIsNotCalledReadyToPost()
+    public void AVersionWithoutListedConflictsShowsOnlyThatNoneAreListed()
     {
         using var context = Context(_ => NoConflicts);
 
         var page = context.Render<OperateVersionConflictsPage>(parameters => parameters.Add(p => p.ServiceId, "parcels").Add(p => p.VersionGuid, "review"));
 
-        Assert.DoesNotContain("can be posted", page.WaitForElement("[data-no-conflicts]").TextContent, StringComparison.Ordinal);
+        Assert.Equal("The server lists no pending conflicts for this version.", page.WaitForElement("[data-no-conflicts] p:last-child").TextContent);
     }
 
     [Fact]

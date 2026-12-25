@@ -183,8 +183,6 @@ public sealed record VersionConflictView
 
     public ConflictSides Sides { get; init; } = ConflictSides.AllPresent;
 
-    public bool OffersBase => Sides.Base != ConflictSideState.Absent;
-
     public IReadOnlyList<VersionFieldDiffView> FieldDiffs { get; init; } = [];
 
     public string Key => $"{LayerId}:{ObjectId}";
