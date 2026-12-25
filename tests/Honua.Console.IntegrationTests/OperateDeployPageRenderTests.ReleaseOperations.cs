@@ -104,15 +104,15 @@ public sealed partial class OperateDeployPageRenderTests
         var release = OperateReleasesPageRenderTests.BuildDetail(blocked: false);
         var operation = release.Operation! with { Status = "Succeeded", DeployOperationId = "newer-op" };
         var releases = new StubReleaseClient([]) { Detail = release with { Operation = operation } };
-        using var ctx = NewContext(
-            new InMemoryConsoleDeployApprovalClient([SubmittedUpgrade("upgrade-op"), newer, AwaitingPromotion("promo-op")]),
-            releaseClient: releases);
+        var approvals = new InMemoryConsoleDeployApprovalClient([SubmittedUpgrade("upgrade-op"), newer, AwaitingPromotion("promo-op")]);
+        using var ctx = NewContext(approvals, releaseClient: releases);
         var page = RenderLinked(ctx, "upgrade-op");
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-upgrade-outcome] h3")), TimeSpan.FromSeconds(5));
         await TrackAsync(page, "promo-op");
         Assert.Equal("upgrade-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim());
 
         releases.Proposals = [release.Proposal];
+        await approvals.PromoteAsync("upgrade-op", null);
         await TrackAsync(page, "promo-op");
 
         Assert.Equal("newer-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim());
