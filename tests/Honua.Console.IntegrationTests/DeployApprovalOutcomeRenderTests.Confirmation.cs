@@ -1,5 +1,6 @@
 using AngleSharp.Dom;
 using Bunit;
+using Bunit.Rendering;
 using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
@@ -169,6 +170,6 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         var second = Record.ExceptionAsync(() => button.ClickAsync(new()));
         answering.SetResult();
         await first;
-        await second;
+        Assert.True(await second is null or UnknownEventHandlerIdException or MissingEventHandlerException);
     }
 }
