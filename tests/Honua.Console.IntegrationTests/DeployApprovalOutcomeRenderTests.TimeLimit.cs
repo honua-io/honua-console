@@ -34,7 +34,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         client.Current = Allowed(Operation());
         panel.WaitForAssertion(() => Assert.Empty(panel.FindAll("[data-operation-unread]")), Wait);
 
-        await client.HoldNextRead().Started.Task.WaitAsync(Wait);
+        await client.HoldReads().Started.Task.WaitAsync(Wait);
 
         panel.WaitForAssertion(
             () => Assert.Contains(
