@@ -50,19 +50,20 @@ public sealed class IdempotencyFidelityCrossCuttingTests
         var first = await operation.PublishAsync(command);
         LiveImageReceipt.RequireLayerPublish(first, "idempotency round-trip");
         Assert.True(first.Succeeded, $"First publish failed: {first.State} — {first.Detail}");
-        var layerId = first.LayerId!.Value;
+        var storageLayerId = first.LayerId!.Value;
 
         using var verifier = _fixture.CreateVerifier();
 
         // --- Read back the full configured state INDEPENDENTLY and assert config-in → state-out fidelity. ---
-        var registration = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
+        var registration = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, storageLayerId);
         Assert.NotNull(registration);
         Assert.Equal(command.Table, registration!.Table);
         Assert.Equal(command.LayerName, registration.LayerName);
         Assert.Equal(command.ServiceName, registration.ServiceName);
         Assert.True(registration.Enabled ?? false);
 
-        var metadata = await verifier.GetFeatureServerLayerAsync(serviceName, layerId);
+        var serviceLayerNumber = await verifier.GetServiceLayerNumberAsync(serviceName, command.LayerName);
+        var metadata = await verifier.GetFeatureServerLayerAsync(serviceName, serviceLayerNumber);
         Assert.NotNull(metadata);
         Assert.Equal("esriGeometryPolygon", metadata!.GeometryType);
         Assert.Equal(3857, metadata.Extent!.Wkid);
@@ -74,7 +75,7 @@ public sealed class IdempotencyFidelityCrossCuttingTests
         Assert.Contains("name", metadata.Fields.Keys, StringComparer.OrdinalIgnoreCase);
         Assert.Contains("area_m2", metadata.Fields.Keys, StringComparer.OrdinalIgnoreCase);
 
-        var rowsBefore = await verifier.QueryFeatureServerAsync(serviceName, layerId, "1=1");
+        var rowsBefore = await verifier.QueryFeatureServerAsync(serviceName, serviceLayerNumber, "1=1");
         Assert.NotNull(rowsBefore);
         Assert.Equal(3, rowsBefore!.Count);
 
@@ -88,14 +89,14 @@ public sealed class IdempotencyFidelityCrossCuttingTests
 
         // Regardless of branch, the originally-configured layer still reads back identically — no spurious
         // change from the re-apply (the round-trip is stable).
-        var afterReapply = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
+        var afterReapply = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, storageLayerId);
         Assert.NotNull(afterReapply);
         Assert.Equal(command.Table, afterReapply!.Table);
         Assert.Equal(command.LayerName, afterReapply.LayerName);
         Assert.Equal(command.ServiceName, afterReapply.ServiceName);
         Assert.True(afterReapply.Enabled ?? false);
 
-        var rowsAfter = await verifier.QueryFeatureServerAsync(serviceName, layerId, "1=1");
+        var rowsAfter = await verifier.QueryFeatureServerAsync(serviceName, serviceLayerNumber, "1=1");
         Assert.NotNull(rowsAfter);
         Assert.Equal(rowsBefore.Count, rowsAfter!.Count);
         Assert.Equal(rowsBefore.SpatialReferenceWkid, rowsAfter.SpatialReferenceWkid);
