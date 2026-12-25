@@ -4,6 +4,7 @@ using System.Text.Json;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestFixtures;
 
 namespace Honua.Console.Shell.Tests;
 
@@ -47,6 +48,17 @@ public sealed class ConsoleOpsHealthClientTests
 
         Assert.Equal(OperateSectionStatus.Forbidden, result.Status);
         Assert.Null(result.Value);
+    }
+
+    [Fact]
+    public async Task AnswerThatBreaksOff_IsAFailedRead()
+    {
+        var client = CreateClient(new RecordingHandler(_ => new(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) }));
+
+        var snapshot = await client.GetSnapshotAsync();
+        var history = await client.GetHistoryAsync(ConsoleOpsHealthHistoryQuery.Default);
+
+        Assert.Equal((OperateSectionStatus.Unavailable, OperateSectionStatus.Unavailable), (snapshot.Status, history.Status));
     }
 
     [Fact]

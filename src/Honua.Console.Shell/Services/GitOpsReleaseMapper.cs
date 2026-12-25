@@ -213,39 +213,27 @@ internal static class GitOpsReleaseMapper
         var steps = new List<GitOpsTimelineStep>
         {
             new(
-                "Git PR",
+                GitOpsTimelineStep.PullRequest,
                 context?.PrUrl is { Length: > 0 } ? GitOpsTimelineStatus.Succeeded : GitOpsTimelineStatus.Pending,
                 context?.PrUrl)
         };
 
-        var overall = MapTimelineStatus(operation.Status);
+        var overall = GitOpsReleasePresentation.TimelineStatus(DeployOperationPresentation.MapLifecycle(operation.Status));
         steps.Add(new GitOpsTimelineStep(
-            "CI/GitOps",
+            GitOpsTimelineStep.Checks,
             overall,
             FirstNonBlank(context?.CurrentStage, operation.CurrentPhase, operation.Status)));
 
         if (!string.IsNullOrWhiteSpace(context?.DeployOperationId))
         {
             steps.Add(new GitOpsTimelineStep(
-                "Deploy",
+                GitOpsTimelineStep.Deploy,
                 overall,
                 context!.DeployOperationId));
         }
 
         return steps;
     }
-
-    private static GitOpsTimelineStatus MapTimelineStatus(string? status) =>
-        Word(status) switch
-        {
-            "succeeded" or "completed" or "complete" or "applied" => GitOpsTimelineStatus.Succeeded,
-            "failed" or "faulted" or "error" or "manualinterventionrequired" => GitOpsTimelineStatus.Failed,
-            "rolledback" or "rolled-back" or "rollbackcompleted" => GitOpsTimelineStatus.RolledBack,
-            "submitted" or "reconciling" or "running" or "inprogress" or "in-progress" or "rollbackrequested" =>
-                GitOpsTimelineStatus.Running,
-            "planned" or "awaitingapproval" => GitOpsTimelineStatus.Pending,
-            _ => GitOpsTimelineStatus.Unknown
-        };
 
     private static string ResolveDesiredRevision(
         MetadataReleasePackageResponse package,

@@ -79,6 +79,33 @@ public static partial class GitOpsReleasePresentation
         };
     }
 
+    public static GitOpsTimelineStatus TimelineStatus(DeployOperationLifecycle lifecycle) => lifecycle switch
+    {
+        DeployOperationLifecycle.Planned or DeployOperationLifecycle.AwaitingApproval => GitOpsTimelineStatus.Pending,
+        DeployOperationLifecycle.Submitted or DeployOperationLifecycle.Reconciling or DeployOperationLifecycle.RollbackRequested =>
+            GitOpsTimelineStatus.Running,
+        DeployOperationLifecycle.Succeeded => GitOpsTimelineStatus.Succeeded,
+        DeployOperationLifecycle.Failed or DeployOperationLifecycle.ManualInterventionRequired => GitOpsTimelineStatus.Failed,
+        DeployOperationLifecycle.RolledBack => GitOpsTimelineStatus.RolledBack,
+        _ => GitOpsTimelineStatus.Unknown,
+    };
+
+    // A release can have a separate deploy operation, which can finish before the release reports it.
+    public static string? DeployAhead(GitOpsReleaseDetail detail, DeployOperationProposal? read)
+    {
+        if (detail.Operation is not { } operation || read is not { IsTerminal: true }
+            || read.OperationId == operation.OperationId || read.OperationId != operation.DeployOperationId)
+        {
+            return null;
+        }
+
+        var release = DeployOperationPresentation.MapLifecycle(operation.Status);
+        return DeployOperationPresentation.IsTerminal(release)
+            ? null
+            : $"The deploy operation was read as {DeployOperationPresentation.Label(read.Lifecycle)}. "
+                + $"The release itself was last read as {DeployOperationPresentation.Label(release)}.";
+    }
+
     public static string PullRequestNote(GitOpsReleaseDetail detail) => detail.IsOperationUnread
         ? "The release operation could not be read, so it is not known whether a Git PR is open. The preview above reflects the proposed change set."
         : "There is no release operation, so none has opened a Git PR. The preview above reflects the proposed change set.";

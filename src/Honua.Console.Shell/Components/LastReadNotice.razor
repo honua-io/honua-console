@@ -1,7 +1,7 @@
 @* Shown beside content that stays after a later read of it failed. *@
 @if (IsStale)
 {
-    <p class="console-state-warning" role="status" data-not-read-again>@Text</p>
+    <p class="console-state-warning" role="status" data-not-read-again>@Message</p>
 }
 
 @code {
@@ -9,4 +9,7 @@
 
     [Parameter, EditorRequired]
     public bool IsStale { get; set; }
+
+    [Parameter]
+    public string Message { get; set; } = Text;
 }

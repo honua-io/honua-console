@@ -9,6 +9,9 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed partial class OperateReleasesPageRenderTests
 {
+    private const string ReadWithoutOperation =
+        "The release was read again, but without its operation. What is shown is from the read before that.";
+
     [Theory]
     [InlineData("Submitted")]
     [InlineData("Reconciling")]
@@ -80,10 +83,10 @@ public sealed partial class OperateReleasesPageRenderTests
     }
 
     [Theory]
-    [InlineData("package")]
-    [InlineData("operation")]
-    [InlineData("missing operation")]
-    public async Task ReleaseDetail_KeepsTheAnswerAndTheReleaseWhenItCannotBeReadAgain(string unread)
+    [InlineData("package", LastReadNotice.Text)]
+    [InlineData("operation", ReadWithoutOperation)]
+    [InlineData("missing operation", ReadWithoutOperation)]
+    public async Task ReleaseDetail_KeepsTheAnswerAndTheReleaseWhenItCannotBeReadAgain(string unread, string notice)
     {
         var release = BuildDetail(blocked: false);
         var current = OperateSectionResult<GitOpsReleaseDetail>.Allowed(release);
@@ -104,7 +107,7 @@ public sealed partial class OperateReleasesPageRenderTests
         await RollBackAsync(page);
 
         Assert.Equal("Rollback requested.", page.Find("#deploy-approval .operate-deploy-action-message").TextContent.Trim());
-        Assert.Equal(LastReadNotice.Text, page.Find("[data-not-read-again]").TextContent.Trim());
+        Assert.Equal(notice, page.Find("[data-not-read-again]").TextContent.Trim());
         Assert.Contains("Promote parcels", page.Markup, StringComparison.Ordinal);
         Assert.Equal("rollback requested", Stage(page));
     }

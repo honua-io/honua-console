@@ -114,7 +114,12 @@ public enum GitOpsTimelineStatus
 public sealed record GitOpsTimelineStep(
     string Stage,
     GitOpsTimelineStatus Status,
-    string? Detail);
+    string? Detail)
+{
+    public const string PullRequest = "Git PR";
+    public const string Checks = "CI/GitOps";
+    public const string Deploy = "Deploy";
+}
 
 public sealed record GitOpsReleaseOperation(
     string OperationId,
@@ -136,6 +141,27 @@ public sealed record GitOpsReleaseOperation(
     public string? ErrorMessage { get; init; }
 
     public bool HasBlockers => Blockers.Count > 0;
+
+    // A stage holds only in the state that it was reported with. A blocker stays until the release is read again.
+    public GitOpsReleaseOperation WithStateOf(DeployOperationProposal read)
+    {
+        var stage = read.Lifecycle == DeployOperationPresentation.MapLifecycle(Status) ? CurrentStage : read.CurrentPhase ?? read.RawStatus;
+        var status = GitOpsReleasePresentation.TimelineStatus(read.Lifecycle);
+        return this with
+        {
+            Status = read.RawStatus,
+            CurrentStage = stage,
+            CurrentPhase = read.CurrentPhase,
+            ErrorMessage = read.ErrorMessage,
+            Blockers = [.. Blockers.Union(read.BlockingReasons, StringComparer.OrdinalIgnoreCase)],
+            Timeline = [.. Timeline.Select(step => step.Stage switch
+            {
+                GitOpsTimelineStep.PullRequest => step,
+                GitOpsTimelineStep.Checks => step with { Status = status, Detail = stage },
+                _ => step with { Status = status },
+            })],
+        };
+    }
 }
 
 public sealed record GitOpsRollbackPlan(
@@ -186,10 +212,7 @@ public sealed record GitOpsReleaseDetail(
     // The panel reads the operation more often than the release is read, so its state is used everywhere on the page.
     public GitOpsReleaseDetail WithStateOf(DeployOperationProposal? read) =>
         Operation is { } operation && string.Equals(operation.OperationId, read?.OperationId, StringComparison.Ordinal)
-            ? this with
-            {
-                Operation = operation with { Status = read!.RawStatus, CurrentPhase = read.CurrentPhase, ErrorMessage = read.ErrorMessage },
-            }
+            ? this with { Operation = operation.WithStateOf(read!) }
             : this;
 
     // A package without an operation is reported as missing; every other failed read leaves the operation unknown.

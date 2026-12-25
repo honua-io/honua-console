@@ -107,9 +107,9 @@
 
     @if (_verifySummary is { } verify)
     {
-        <OperateUpgradeVerifySummary Summary="@verify" />
+        <OperateUpgradeVerifySummary Summary="@verify" OperationId="@(_followedOperationId!)" />
     }
-    else if (_openedTooLate)
+    else if (_openedTooLate && !string.IsNullOrEmpty(UpgradeOperationId))
     {
         <p class="console-muted" data-upgrade-not-compared>
             There is no health reading from before this operation, so nothing is compared.
@@ -136,11 +136,11 @@
     private IOpsHealthDataSource? _healthDataSource;
 
     // The first reading is taken when the operation is opened and the second one when it succeeds.
-    private OperateSectionResult<OpsHealthView>? _beforeSnapshot;
+    private Task<OperateSectionResult<OpsHealthView>>? _firstReading;
+    private Task<OperateSectionResult<OpsHealthView>>? _secondReading;
     private OperateUpgradeVerifySummaryData? _verifySummary;
     private string? _followedOperationId;
     private DeployOperationLifecycle? _followedState;
-    private bool _firstStateSeen;
     private bool _openedTooLate;
 
     // OnParametersSet waits for the first reads of the server, and an operation has to be followed before that.
@@ -176,9 +176,9 @@
 
         _followedOperationId = UpgradeOperationId;
         _followedState = null;
-        _firstStateSeen = false;
         _openedTooLate = false;
-        _beforeSnapshot = null;
+        _firstReading = null;
+        _secondReading = null;
         _verifySummary = null;
     }
 
@@ -192,52 +192,63 @@
             return;
         }
 
-        var hasJustEnded = _followedState is { } before && before != proposal.Lifecycle && proposal.IsTerminal;
+        var previous = _followedState;
         _followedState = proposal.Lifecycle;
-        if (hasJustEnded)
-        {
-            await ReadServerAsync();
-            StateHasChanged();
-        }
 
-        if (_healthDataSource is null || !IsFollowed(proposal))
+        // Not awaited, because the panel offers no action until this method has returned.
+        _ = RunAsync(() => ReadHealthAsync(proposal));
+        if (previous is not null && previous != proposal.Lifecycle && HasStopped(proposal))
         {
-            return;
-        }
-
-        if (!_firstStateSeen)
-        {
-            await TakeFirstReadingAsync(proposal);
-        }
-        else if (proposal.Lifecycle == DeployOperationLifecycle.Succeeded && !_openedTooLate && _verifySummary is null)
-        {
-            await CompareAsync(proposal);
+            _ = RunAsync(ReadServerAsync);
         }
     }
 
-    private async Task TakeFirstReadingAsync(DeployOperationProposal proposal)
+    private Task RunAsync(Func<Task> read) => InvokeAsync(async () =>
     {
-        _firstStateSeen = true;
+        try
+        {
+            await read();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    });
+
+    private static bool HasStopped(DeployOperationProposal proposal) =>
+        proposal.IsTerminal || proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired;
+
+    private Task ReadHealthAsync(DeployOperationProposal proposal)
+    {
+        if (_healthDataSource is null || _openedTooLate)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_firstReading is { } first)
+        {
+            return proposal.Lifecycle == DeployOperationLifecycle.Succeeded && _secondReading is null
+                ? CompareAsync(proposal, first)
+                : Task.CompletedTask;
+        }
+
         _openedTooLate = proposal.Lifecycle is not (DeployOperationLifecycle.Planned
             or DeployOperationLifecycle.AwaitingApproval
             or DeployOperationLifecycle.Submitted
             or DeployOperationLifecycle.Reconciling);
-        if (!_openedTooLate)
-        {
-            var before = await _healthDataSource!.GetSnapshotAsync();
-            if (IsFollowed(proposal)) _beforeSnapshot = before;
-        }
-
-        StateHasChanged();
+        _firstReading = _openedTooLate ? null : _healthDataSource.GetSnapshotAsync();
+        return _firstReading ?? Task.CompletedTask;
     }
 
-    private async Task CompareAsync(DeployOperationProposal proposal)
+    private async Task CompareAsync(DeployOperationProposal proposal, Task<OperateSectionResult<OpsHealthView>> first)
     {
-        var after = await _healthDataSource!.GetSnapshotAsync();
+        _secondReading = _healthDataSource!.GetSnapshotAsync();
+        var after = await _secondReading;
+        var before = await first;
         if (IsFollowed(proposal))
         {
-            _verifySummary = OperateUpgradeVerifySummaryData.Build(_beforeSnapshot, after);
-            StateHasChanged();
+            _verifySummary = OperateUpgradeVerifySummaryData.Build(before, after);
         }
     }
 
