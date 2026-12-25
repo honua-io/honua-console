@@ -18,6 +18,7 @@ internal sealed class ReportEditor : IDisposable
         _context.JSInterop.Mode = JSRuntimeMode.Loose;
         var baseUri = new Uri("https://honua.test");
         var client = new HonuaContentPublicationHttpClient(new HttpClient(Server) { BaseAddress = baseUri }, new(baseUri));
+        _context.AddConsoleNotifications();
         _context.Services.AddSingleton<IStudioReportPublicationDataSource>(new HonuaServerStudioReportPublicationDataSource(client));
         var navigation = _context.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(navigation.GetUriWithQueryParameter("publicationId", FakePublicationServer.PublicationId));
@@ -30,6 +31,9 @@ internal sealed class ReportEditor : IDisposable
     public IRenderedComponent<StudioReportBuilderPage> Page { get; }
 
     public NavigationManager Navigation => _context.Services.GetRequiredService<NavigationManager>();
+
+    public IReadOnlyList<ConsoleNotification> Notifications =>
+        _context.Services.GetRequiredService<IConsoleNotificationService>().Notifications;
 
     public bool IsDirty => Page.FindComponent<UnsavedChangesGuard>().Instance.IsDirty;
 

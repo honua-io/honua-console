@@ -73,6 +73,8 @@
 
         <UnconfirmedPublicationNotice Change="@_unconfirmed" Disabled="@_busy" ReadAgain="ReadAgainAsync" />
 
+        <UnconfirmedReportPublishNotice Publish="@_unconfirmedPublish" Disabled="@_busy" LookAgain="LookAgainAsync" Open="OpenFoundAsync" />
+
         @if (_editor is { } editor)
         {
             var readiness = StudioReportPublishEvaluator.Evaluate(editor);
@@ -108,7 +110,7 @@
                     {
                         <button class="console-button console-button-secondary" type="button" disabled="@(ActionsOff || EditsAreBehind)" @onclick="UpdatePolicyAsync">Update policy</button>
                     }
-                    <button class="console-button" type="button" disabled="@(ActionsOff || EditsAreBehind || !readiness.CanPublish || _validation.HasBlockingClientErrors)" @onclick="PublishAsync">@(editor.IsPublished ? "Republish…" : "Publish…")</button>
+                    <button class="console-button" type="button" disabled="@PublishOff" @onclick="PublishAsync">@(editor.IsPublished ? "Republish…" : "Publish…")</button>
                 </div>
 
                 @if (EditsAreBehind)

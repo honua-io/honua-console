@@ -55,6 +55,9 @@ internal sealed class FakePublicationServer : HttpMessageHandler
 
     public bool ChangesElsewhereBeforeAChange { get; init; }
 
+    // The titles of the reports that a list shows, each at the address of its position.
+    public List<string> Listed { get; } = [];
+
     public Task ChangeGate { get; init; } = Task.CompletedTask;
 
     private string Etag => $"etag-{_generation}";
@@ -72,7 +75,7 @@ internal sealed class FakePublicationServer : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         if (request.Method == HttpMethod.Get)
         {
-            return Read(path);
+            return Read(request.RequestUri);
         }
 
         if (ChangesAreNotSent)
@@ -123,8 +126,9 @@ internal sealed class FakePublicationServer : HttpMessageHandler
         return Json(Detail());
     }
 
-    private HttpResponseMessage Read(string path)
+    private HttpResponseMessage Read(Uri address)
     {
+        var path = address.AbsolutePath;
         if (ReadsFail)
         {
             return Json(new { title = "Service Unavailable" }, HttpStatusCode.ServiceUnavailable);
@@ -134,10 +138,23 @@ internal sealed class FakePublicationServer : HttpMessageHandler
         return path switch
         {
             "/api/v1/published/public-works" => StoredDocument(ReaderStatus),
+            "/api/v1/console/publications" => List(address),
             _ when path.EndsWith($"{live}/document", StringComparison.Ordinal) => StoredDocument(DocumentStatus),
             _ when path.EndsWith(live, StringComparison.Ordinal) => Json(Version(LiveRevision)),
             _ => Json(Detail(path.Split('/')[5]))
         };
+    }
+
+    // One publication on each page, so that a reader has to follow the cursor.
+    private HttpResponseMessage List(Uri address)
+    {
+        var index = int.Parse(address.Query.Split("cursor=").ElementAtOrDefault(1) ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+        var items = Listed.Skip(index).Take(1).Select(title => new
+        {
+            route = new { publicationId = $"pub-listed-{index}", routeSlug = $"listed-{index}", kind = "report", activeVersionId = "ver-1", activeRevision = 1, lifecycle = "active", etag = "etag", policy = new { visibility = "private" } },
+            versions = new[] { new { versionId = "ver-1", revision = 1, kind = "report", title } }
+        }).ToArray();
+        return Json(new { items, total = Listed.Count, nextCursor = index + 1 < Listed.Count ? $"{index + 1}" : null });
     }
 
     private void StoreUnconfirmed()

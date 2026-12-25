@@ -25,6 +25,9 @@ public sealed class UnsupportedStudioReportPublicationDataSource : IStudioReport
         CancellationToken cancellationToken = default) =>
         Task.FromResult(MissingBindingCommand());
 
+    public Task<PublishedReportSearch> FindPublishedAsync(ReportAddress address, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new PublishedReportSearch(null, MissingBinding.Detail));
+
     public Task<StudioReportCommandResult> RollbackAsync(
         string publicationId,
         string targetVersionId,
