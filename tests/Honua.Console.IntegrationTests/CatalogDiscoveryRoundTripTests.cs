@@ -37,7 +37,7 @@ public sealed class CatalogDiscoveryRoundTripTests
             _fixture, $"foreign_{suffix}", "console-other-namespace");
 
         // An independent protocol read proves the configured registry describes a real served layer.
-        var features = await verifier.QueryFeatureServerAsync(published.ServiceName, published.LayerId, "1=1");
+        var features = await verifier.QueryFeatureServerAsync(published.ServiceName, published.ServiceLayerNumber, "1=1");
         Assert.NotNull(features);
         Assert.Equal(3, features.Count);
         var serverRegistry = await verifier.GetCatalogDiscoveryRegistryAsync(EnvironmentId);
