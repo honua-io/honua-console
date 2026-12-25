@@ -31,6 +31,10 @@ class MissingFilesError extends Error {
   }
 }
 
+const isNetworkChange = error => error instanceof MissingFilesError
+  ? error.isNetworkChange
+  : error.message.startsWith(`page.goto: ${networkChanged}`);
+
 // A stylesheet that is missing leaves the plain styles in place, which a measurement reports as a wrong size or colour.
 async function loadStyledPage(page, url, requiredStylesheet) {
   const missing = [];
@@ -61,8 +65,8 @@ export async function openStyledPage(page, url, requiredStylesheet = "honua-cons
   try {
     await loadStyledPage(page, url, requiredStylesheet);
   } catch (error) {
-    if (!(error instanceof MissingFilesError && error.isNetworkChange)) throw error;
-    console.warn(`${url} is loaded once more: files were lost to ${networkChanged}, a network change on this machine.`);
+    if (!isNetworkChange(error)) throw error;
+    console.warn(`${url} is loaded once more: the page or its files were lost to ${networkChanged}, a network change on this machine.`);
     await loadStyledPage(page, url, requiredStylesheet);
   }
 }

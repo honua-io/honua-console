@@ -96,3 +96,36 @@ test("a script of the page that fails is named", async () => {
   const page = pageThatLoses([request("theme.js", "script", "net::ERR_FAILED")]);
   await assert.rejects(openStyledPage(page, url), /\/css\/theme\.js: net::ERR_FAILED/);
 });
+
+function pageThatDoesNotOpen(...reasonByLoad) {
+  const reasons = reasonByLoad.values();
+  return pageThat(() => {
+    const reason = reasons.next().value;
+    if (reason) throw new Error(`page.goto: ${reason} at ${url}`);
+  });
+}
+
+test("a page that is itself lost to a network change is loaded once more, and the log names the cause", async context => {
+  const warn = context.mock.method(console, "warn", () => {});
+  const page = pageThatDoesNotOpen(networkChanged);
+  const goto = context.mock.method(page, "goto");
+  await openStyledPage(page, url);
+  assert.equal(goto.mock.callCount(), 2);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /ERR_NETWORK_CHANGED/);
+});
+
+test("a page that is lost to a second network change is reported", async context => {
+  context.mock.method(console, "warn", () => {});
+  const page = pageThatDoesNotOpen(networkChanged, networkChanged);
+  const goto = context.mock.method(page, "goto");
+  await assert.rejects(openStyledPage(page, url), /page\.goto: net::ERR_NETWORK_CHANGED/);
+  assert.equal(goto.mock.callCount(), 2);
+});
+
+test("a page that does not open for another reason is not loaded again", async context => {
+  const page = pageThatDoesNotOpen("net::ERR_CONNECTION_REFUSED");
+  const goto = context.mock.method(page, "goto");
+  await assert.rejects(openStyledPage(page, url), /page\.goto: net::ERR_CONNECTION_REFUSED/);
+  assert.equal(goto.mock.callCount(), 1);
+});
