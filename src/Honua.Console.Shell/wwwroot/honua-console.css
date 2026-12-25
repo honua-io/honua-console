@@ -8921,16 +8921,17 @@ p {
     z-index: 1;
 }
 
-.scene-viewer-schematic {
+.scene-viewer-message {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-}
-
-.scene-viewer[data-scene-bound="true"] .scene-viewer-schematic {
-    display: none;
+    z-index: 2;
+    display: grid;
+    place-content: center;
+    margin: 0;
+    padding: 1rem;
+    color: #c7e7ff;
+    text-align: center;
+    overflow-wrap: anywhere;
 }
 
 .scene-viewer-source {
