@@ -8,15 +8,18 @@ public partial class OperateDeploymentApprovalPanel
     private ConsoleDeployApprovalReview? _review;
     private int _reviewGeneration;
 
+    private bool ApproveOff => ActionsOff || _proposal is { BlockingReasons.Count: > 0 };
+
     private void CancelReview()
     {
+        if (_busy) return;
         _review = null;
         _reviewGeneration++;
     }
 
     private async Task ApproveAsync()
     {
-        if (ActionsOff) return;
+        if (ApproveOff) return;
         if (_review is { } review)
         {
             _review = null;
