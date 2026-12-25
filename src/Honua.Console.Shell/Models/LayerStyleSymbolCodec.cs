@@ -44,8 +44,24 @@ internal static class LayerStyleSymbolCodec
         }
 
         ApplyColorAndDimensions(sym, geometryKind, result);
-        ApplyOutline(sym, result);
+        if (geometryKind != LayerGeometryKind.Line)
+        {
+            ApplyOutline(sym, result);
+        }
+
         return result;
+    }
+
+    // A symbol that the drawing leaves out is shown with these values. It stays out until one of them is changed.
+    public static LayerSymbolStyleModel CreateSymbolForMissing(LayerGeometryKind geometryKind) =>
+        CreateDefaultSymbol(geometryKind, LayerStyleColorHelper.PaletteColor(0));
+
+    public static void MergeStoredSymbol(JsonObject owner, LayerSymbolStyleModel symbol, LayerGeometryKind geometryKind)
+    {
+        if (owner["symbol"] is JsonObject || symbol != CreateSymbolForMissing(geometryKind))
+        {
+            owner["symbol"] = MergeSymbolNode(owner["symbol"] as JsonObject, symbol, geometryKind);
+        }
     }
 
     public static JsonObject MergeSymbolNode(
@@ -53,29 +69,98 @@ internal static class LayerStyleSymbolCodec
         LayerSymbolStyleModel symbol,
         LayerGeometryKind geometryKind)
     {
-        if (!string.IsNullOrEmpty(symbol.UnmodeledSymbolType)
-            && existing is not null
-            && MatchesSymbolType(existing, symbol.UnmodeledSymbolType))
-        {
-            return existing;
-        }
-
-        if (existing is not null && ReadSymbol(existing, geometryKind) == symbol)
+        if (existing is not null && (symbol.UnmodeledSymbolType is not null || ReadSymbol(existing, geometryKind) == symbol))
         {
             return existing;
         }
 
         var targetType = SymbolTypeFor(geometryKind);
-        var node = existing is not null && MatchesSymbolType(existing, targetType)
-            ? existing
-            : new JsonObject { ["type"] = targetType, ["style"] = DefaultStyleFor(geometryKind) };
+        if (existing is null || (existing.ContainsKey("type") && !MatchesSymbolType(existing, targetType)))
+        {
+            return BuildSymbolNode(targetType, symbol, geometryKind);
+        }
 
-        node["type"] = targetType;
-        node["style"] ??= DefaultStyleFor(geometryKind);
-        node["color"] = LayerStyleColorHelper.BuildRgbaNode(symbol.FillColor, symbol.OpacityPercent);
-        ApplyGeometryFields(node, symbol, geometryKind);
+        ApplyChanges(existing, symbol, geometryKind);
+        return existing;
+    }
+
+    private static JsonObject BuildSymbolNode(string type, LayerSymbolStyleModel symbol, LayerGeometryKind geometryKind)
+    {
+        var node = new JsonObject
+        {
+            ["type"] = type,
+            ["style"] = DefaultStyleFor(geometryKind),
+            ["color"] = LayerStyleColorHelper.BuildRgbaNode(symbol.FillColor, symbol.OpacityPercent)
+        };
+        if (geometryKind == LayerGeometryKind.Line)
+        {
+            node["width"] = LineWidth(symbol);
+            return node;
+        }
+
+        if (geometryKind == LayerGeometryKind.Point)
+        {
+            node["size"] = MarkerSize(symbol);
+        }
+
+        node["outline"] = BuildOutlineNode(symbol);
         return node;
     }
+
+    private static void ApplyChanges(JsonObject node, LayerSymbolStyleModel symbol, LayerGeometryKind geometryKind)
+    {
+        var shown = ReadSymbol(node, geometryKind);
+        if (symbol.FillColor != shown.FillColor)
+        {
+            node["color"] = LayerStyleColorHelper.WithHex(node["color"], symbol.FillColor, shown.OpacityPercent);
+        }
+
+        if (symbol.OpacityPercent != shown.OpacityPercent)
+        {
+            node["color"] = LayerStyleColorHelper.WithOpacity(node["color"], symbol.FillColor, symbol.OpacityPercent);
+        }
+
+        if (geometryKind == LayerGeometryKind.Line)
+        {
+            if (symbol.OutlineWidth != shown.OutlineWidth) node["width"] = LineWidth(symbol);
+            return;
+        }
+
+        if (geometryKind == LayerGeometryKind.Point && symbol.Size != shown.Size)
+        {
+            node["size"] = MarkerSize(symbol);
+        }
+
+        ApplyOutlineChanges(node, symbol, shown);
+    }
+
+    private static void ApplyOutlineChanges(JsonObject node, LayerSymbolStyleModel symbol, LayerSymbolStyleModel shown)
+    {
+        var colorChanged = symbol.OutlineColor != shown.OutlineColor;
+        var widthChanged = symbol.OutlineWidth != shown.OutlineWidth;
+        if (node["outline"] is not JsonObject outline)
+        {
+            if (colorChanged || widthChanged) node["outline"] = BuildOutlineNode(symbol);
+            return;
+        }
+
+        if (colorChanged) outline["color"] = LayerStyleColorHelper.WithHex(outline["color"], symbol.OutlineColor, 100);
+        if (widthChanged) outline["width"] = OutlineWidth(symbol);
+    }
+
+    private static JsonObject BuildOutlineNode(LayerSymbolStyleModel symbol) => new()
+    {
+        ["type"] = "esriSLS",
+        ["style"] = "esriSLSSolid",
+        ["color"] = LayerStyleColorHelper.BuildRgbaNode(symbol.OutlineColor, 100),
+        ["width"] = OutlineWidth(symbol)
+    };
+
+    private static double OutlineWidth(LayerSymbolStyleModel symbol) => Math.Clamp(symbol.OutlineWidth, 0, 24);
+
+    private static double LineWidth(LayerSymbolStyleModel symbol) => Math.Max(0.5, OutlineWidth(symbol));
+
+    private static double MarkerSize(LayerSymbolStyleModel symbol) => Math.Clamp(symbol.Size, 2, 64);
 
     private static LayerSymbolStyleModel ReadSymbol(JsonObject symbol, LayerGeometryKind geometryKind)
     {
@@ -127,6 +212,7 @@ internal static class LayerStyleSymbolCodec
     {
         if (!sym.TryGetProperty("outline", out var outline) || outline.ValueKind != JsonValueKind.Object)
         {
+            result.OutlineWidth = 0;
             return;
         }
 
@@ -140,30 +226,6 @@ internal static class LayerStyleSymbolCodec
         {
             result.OutlineWidth = outlineWidth;
         }
-    }
-
-    private static void ApplyGeometryFields(JsonObject node, LayerSymbolStyleModel symbol, LayerGeometryKind kind)
-    {
-        var outlineWidth = Math.Clamp(symbol.OutlineWidth, 0, 24);
-        if (kind == LayerGeometryKind.Line)
-        {
-            node["width"] = Math.Max(0.5, outlineWidth);
-            node.Remove("outline");
-            node.Remove("size");
-            return;
-        }
-
-        if (kind == LayerGeometryKind.Point)
-        {
-            node["size"] = Math.Clamp(symbol.Size, 2, 64);
-        }
-
-        var outline = node["outline"] as JsonObject ?? new JsonObject { ["type"] = "esriSLS", ["style"] = "esriSLSSolid" };
-        outline["type"] = "esriSLS";
-        outline["style"] ??= "esriSLSSolid";
-        outline["color"] = LayerStyleColorHelper.BuildRgbaNode(symbol.OutlineColor, 100);
-        outline["width"] = outlineWidth;
-        node["outline"] = outline;
     }
 
     private static LayerGeometryKind? InferGeometryFromArray(JsonElement renderer, string propertyName)
@@ -208,8 +270,7 @@ internal static class LayerStyleSymbolCodec
         || string.Equals(symType, "esriSFS", StringComparison.OrdinalIgnoreCase);
 
     private static bool MatchesSymbolType(JsonObject node, string targetType) =>
-        node["type"]?.GetValue<string>() is { } current
-        && string.Equals(current, targetType, StringComparison.OrdinalIgnoreCase);
+        LayerStyleDrawingCodec.MatchesType(node, targetType);
 
     private static string SymbolTypeFor(LayerGeometryKind kind) => kind switch
     {

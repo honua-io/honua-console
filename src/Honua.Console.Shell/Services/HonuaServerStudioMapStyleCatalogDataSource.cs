@@ -18,6 +18,8 @@ public sealed class HonuaServerStudioMapStyleCatalogDataSource : IStudioMapStyle
         _authority = authority;
     }
 
+    public Uri? ServerBaseUri => _client.BaseUri;
+
     public async Task<StudioMapStyleCatalog> GetStyleCatalogAsync(CancellationToken cancellationToken = default)
     {
         var result = await _client.ListStylesAsync(cancellationToken).ConfigureAwait(false);

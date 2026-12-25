@@ -40,11 +40,14 @@ public sealed record OperateLayerStyleOverride(
     // The drawingInfo the server serves while nothing is stored; the builder starts from it.
     public string? ServedDrawingInfoJson { get; init; }
 
+    // Nothing is stored and the served drawing could not be read, so what the layer looks like is not known here.
+    public bool DrawingUnread { get; init; }
+
     public string DrawingBaselineJson =>
         string.IsNullOrWhiteSpace(DrawingInfoJson) ? ServedDrawingInfoJson ?? string.Empty : DrawingInfoJson;
 }
 
-// A blank PopupInfoJson or DrawingInfoJson clears the stored document. StyleIdOverride and PopupTemplateOverride are not sent to the server.
+// A null PopupInfoJson or DrawingInfoJson is not sent, and a blank one clears the stored document. StyleIdOverride and PopupTemplateOverride are not sent to the server.
 public sealed record OperateLayerStyleOverrideEdit(
     string ResourceId,
     string LayerId,
@@ -59,6 +62,9 @@ public sealed record OperateLayerStyleOverrideSaveResult(
 {
     // Set when the save succeeded but the server's own map rendering will not draw the saved renderer.
     public string? Warning { get; init; }
+
+    // Set when the drawing that was sent with the popup failed.
+    public bool PopupSaved { get; init; }
 
     public static OperateLayerStyleOverrideSaveResult Blocked(OperateLayerStyleBindingState state) =>
         new(Succeeded: false, state);

@@ -356,7 +356,7 @@ public sealed class LayerStyleBuilderTests
         cut.Find("[data-layer-style-save]").Click();
 
         Assert.Contains("Hydrant", overrides.SavedEdit!.PopupInfoJson, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, overrides.SavedEdit.DrawingInfoJson);
+        Assert.Null(overrides.SavedEdit.DrawingInfoJson);
     }
 
     [Fact]
@@ -386,6 +386,7 @@ public sealed class LayerStyleBuilderTests
 
     private static IRenderedComponent<LayerStyleBuilderPanel> RenderServedHydrantsPanel(BunitContext ctx, FakeOverrideDataSource overrides, List<int> unsavedCounts)
     {
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(overrides);
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new TestMapStyles());
@@ -425,6 +426,7 @@ public sealed class LayerStyleBuilderTests
 
     private static IRenderedComponent<LayerStyleBuilderPanel> RenderParcelsPanel(BunitContext ctx, FakeOverrideDataSource overrides, List<int> unsavedCounts)
     {
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(overrides);
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new TestMapStyles
@@ -440,6 +442,7 @@ public sealed class LayerStyleBuilderTests
 
     private static IRenderedComponent<LayerStyleBuilderPanel> RenderHydrantsPanel(BunitContext ctx)
     {
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton<IOperateLayerStyleOverrideDataSource>(OverridesFor("res-pts", 9, "Hydrants"));
         ctx.Services.AddSingleton<IStudioMapStyleCatalogDataSource>(new TestMapStyles());

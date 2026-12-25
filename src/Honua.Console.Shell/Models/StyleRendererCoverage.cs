@@ -183,13 +183,10 @@ public static partial class StyleRendererCoverage
         var primary = layers[primaryIndex];
         var outlineIndex = drawn == Fill && primaryIndex + 1 < layers.Length && IsOutlineOf(layers[primaryIndex + 1], primary) ? primaryIndex + 1 : -1;
         AddLayerLosses(primary, drawn!, losses);
-        if (outlineIndex > 0)
-        {
-            AddOutlineLosses(primary, layers[outlineIndex], losses);
-        }
-
+        JsonElement? outline = outlineIndex > 0 ? layers[outlineIndex] : null;
+        AddOutlineLosses(primary, outline, losses);
         losses.AddRange(FindHiddenFillLosses(symbol));
-        losses.AddRange(FindSizeLosses(primary, outlineIndex > 0 ? layers[outlineIndex] : null, symbol));
+        losses.AddRange(FindSizeLosses(primary, outline, symbol));
         losses.AddRange(layers.Where((_, index) => index != primaryIndex && index != outlineIndex).Select(DescribeLayer));
         losses.AddRange(FindSourceLosses(style, Text(primary, "source"), rewrite));
         return losses;
@@ -300,12 +297,20 @@ public static partial class StyleRendererCoverage
         return (alpha < 0.5 || IsEmptyFillStyle(Text(symbol, "style"))) && channels.Take(3).Any(channel => channel != 0);
     }
 
-    private static void AddOutlineLosses(JsonElement fill, JsonElement outline, List<string> losses)
+    private static void AddOutlineLosses(JsonElement primary, JsonElement? outline, List<string> losses)
     {
-        AddLayerMemberLosses(outline, Line, losses);
-        if (Paint(fill, "fill-outline-color") is not null)
+        var hasOutlineColor = Paint(primary, "fill-outline-color") is not null;
+        if (outline is { } outlineLayer)
         {
-            losses.Add(DescribeMember(fill, "fill-outline-color"));
+            AddLayerMemberLosses(outlineLayer, Line, losses);
+            if (hasOutlineColor)
+            {
+                losses.Add(DescribeMember(primary, "fill-outline-color"));
+            }
+        }
+        else if (hasOutlineColor && Paint(primary, "fill-opacity") is { } opacity && Number(opacity) != 1)
+        {
+            losses.Add($"the opacity of the outline that “fill-outline-color” of the layer “{Text(primary, "id")}” draws");
         }
     }
 

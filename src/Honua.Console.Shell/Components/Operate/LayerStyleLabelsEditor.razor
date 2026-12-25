@@ -22,6 +22,7 @@
                 <span>Label field</span>
                 <LayerStyleFieldPicker Fields="AttributeFields" Value="@Labels.FieldName"
                                        AriaLabel="Label field" Placeholder="e.g. name" DataAttribute="data-style-label-field"
+                                       NoFieldText="@(Labels.HasCustomExpression ? "Custom expression" : "Choose a field")"
                                        OnChange="value => Update(l => l.FieldName = value)" />
             </label>
 
@@ -45,7 +46,7 @@
                     <input type="checkbox"
                            checked="@Labels.HaloEnabled"
                            data-style-label-halo
-                           @onchange="e => Update(l => l.HaloEnabled = e.Value is true)" />
+                           @onchange="e => e.Value is true ? EnableHalo() : DisableHalo()" />
                     <span>Text halo</span>
                 </label>
                 @if (Labels.HaloEnabled)
@@ -65,11 +66,23 @@
 
     [Parameter] public EventCallback OnDrawingChanged { get; set; }
 
+    [Parameter] public EventCallback<string> OnDrawingRestored { get; set; }
+
     [Parameter] public EventCallback OnLabelsEnabled { get; set; }
 
     [Parameter] public EventCallback OnLabelsDisabled { get; set; }
 
     private LayerLabelStyleModel Labels => Draft.Drawing.Labels;
+
+    private Task EnableHalo() => Draft.DrawingMemory.RestoreHalo(Draft.Drawing.SourceJson) is { } restored
+        ? OnDrawingRestored.InvokeAsync(restored)
+        : Update(labels => labels.HaloEnabled = true);
+
+    private Task DisableHalo()
+    {
+        Draft.DrawingMemory.Remember(Draft.Drawing.SourceJson);
+        return Update(labels => labels.HaloEnabled = false);
+    }
 
     private Task Update(Action<LayerLabelStyleModel> mutate)
     {

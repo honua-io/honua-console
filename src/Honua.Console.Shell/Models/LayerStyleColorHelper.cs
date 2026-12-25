@@ -90,6 +90,35 @@ internal static class LayerStyleColorHelper
         return new JsonArray { r, g, b, a };
     }
 
+    // The stored alpha is kept to the digit: a percentage cannot hold every alpha.
+    public static JsonArray WithHex(JsonNode? stored, string hex, int shownOpacityPercent)
+    {
+        var color = BuildRgbaNode(hex, shownOpacityPercent);
+        if (stored is not JsonArray { Count: >= 3 } channels)
+        {
+            return color;
+        }
+
+        color.RemoveAt(3);
+        foreach (var kept in channels.Skip(3))
+        {
+            color.Add(kept?.DeepClone());
+        }
+
+        return color;
+    }
+
+    public static JsonArray WithOpacity(JsonNode? stored, string shownHex, int opacityPercent)
+    {
+        var color = BuildRgbaNode(shownHex, opacityPercent);
+        for (var channel = 0; stored is JsonArray { Count: >= 3 } channels && channel < 3; channel++)
+        {
+            color[channel] = channels[channel]?.DeepClone();
+        }
+
+        return color;
+    }
+
     public static (string Hex, int OpacityPercent) ParseRgbaColor(
         JsonElement element,
         string fallbackHex,

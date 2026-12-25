@@ -19,6 +19,14 @@ public static class LayerStyleJsonCodec
     public static LayerSymbolStyleModel CreateDefaultSymbol(LayerGeometryKind geometryKind, string fillColor) =>
         LayerStyleSymbolCodec.CreateDefaultSymbol(geometryKind, fillColor);
 
+    public static LayerSymbolStyleModel CreateSymbolForMissing(LayerGeometryKind geometryKind) =>
+        LayerStyleSymbolCodec.CreateSymbolForMissing(geometryKind);
+
+    public static LayerSymbolStyleModel CreateSymbolForOtherValues(LayerGeometryKind geometryKind) =>
+        LayerStyleDrawingCodec.CreateSymbolForOtherValues(geometryKind);
+
+    public static string RangeLabel(double? min, double max) => LayerStyleDrawingCodec.RangeLabel(min, max);
+
     public static (int R, int G, int B, int A) HexToRgba(string? hex, int opacityPercent) =>
         LayerStyleColorHelper.HexToRgba(hex, opacityPercent);
 

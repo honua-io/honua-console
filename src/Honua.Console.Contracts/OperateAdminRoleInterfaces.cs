@@ -192,6 +192,10 @@ public interface IHonuaAdminServerInfoClient
 
 public interface IHonuaAdminPresentationClient
 {
+    Task<HonuaAdminEndpointResult<HonuaAdminLayerStyle>> GetLayerStyleAsync(
+        int layerId,
+        CancellationToken cancellationToken = default);
+
     Task<HonuaAdminEndpointResult<HonuaAdminLayerAuthoringDocument>> GetLayerPopupInfoAsync(
         int layerId,
         CancellationToken cancellationToken = default);
