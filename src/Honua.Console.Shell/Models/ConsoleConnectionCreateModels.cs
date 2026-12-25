@@ -63,6 +63,9 @@ public sealed record ConsoleConnectionDetail
     public string? CredentialReference { get; init; }
 
     public bool IsActive { get; init; } = true;
+
+    // Null when the server did not report both times.
+    public bool? SavedAfterLastTest { get; init; }
 }
 
 public sealed record ConsoleConnectionUpdateCommand

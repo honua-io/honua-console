@@ -34,6 +34,8 @@ public sealed record HonuaAdminConnectionDetail
     public string? HealthStatus { get; init; }
 
     public DateTimeOffset? LastHealthCheck { get; init; }
+
+    public DateTimeOffset? UpdatedAt { get; init; }
 }
 
 public sealed record HonuaAdminUpdateConnectionRequest
