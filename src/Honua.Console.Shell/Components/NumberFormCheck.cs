@@ -9,6 +9,9 @@ public sealed class NumberFormCheck(IJSRuntime js, Action changed) : IAsyncDispo
 {
     private long _run;
 
+    // What the form does with its values, as in "nothing was saved".
+    public string Verb { get; init; } = "saved";
+
     public bool Running { get; private set; }
 
     public string? Message { get; private set; }
@@ -31,8 +34,8 @@ public sealed class NumberFormCheck(IJSRuntime js, Action changed) : IAsyncDispo
         if (names is []) return true;
         Errors = new(names ?? [], Dismiss);
         Message = names is null
-            ? "The number fields could not be checked, so nothing was saved. Try again."
-            : "Nothing was saved. Correct the marked number fields.";
+            ? $"The number fields could not be checked, so nothing was {Verb}. Try again."
+            : $"Nothing was {Verb}. Correct the marked number fields.";
         return false;
     }
 
