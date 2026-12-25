@@ -152,9 +152,6 @@ else
             </div>
         }
 
-        @* GOVERNED ACTIONS — reason field + approve/rollback. Approve is offered only while
-           AwaitingApproval; Rollback only when rollback-eligible. There is no Reject action:
-           see the "deploy operations are approved in the inbox" callout below the action row. *@
         @if (_unreadStateMessage is { } unread)
         {
             <p class="console-usage-callout operate-deploy-callout-warn" role="status" data-operation-unread>
@@ -262,7 +259,7 @@ else
         @if (_findingsClient is not null
             && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || RecoveryRequest is not null))
         {
-            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest"
+            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest" ActionsOff="ActionsOff"
                 RequestChanged="request => _recoveryRequests[request.OperationId] = request" />
         }
 
@@ -413,6 +410,7 @@ else
 
     private async Task ConfirmRollbackAsync()
     {
+        if (ActionsOff) return;
         _confirmingRollback = false;
         await RunActionAsync(
             () => ApprovalClient.RollbackAsync(OperationId, _reason),

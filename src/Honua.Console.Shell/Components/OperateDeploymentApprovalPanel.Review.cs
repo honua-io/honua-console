@@ -16,7 +16,7 @@ public partial class OperateDeploymentApprovalPanel
 
     private async Task ApproveAsync()
     {
-        if (_busy) return;
+        if (ActionsOff) return;
         if (_review is { } review)
         {
             _review = null;
