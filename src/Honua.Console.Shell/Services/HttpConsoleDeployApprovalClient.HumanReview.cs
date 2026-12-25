@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -103,9 +104,17 @@ public sealed partial class HttpConsoleDeployApprovalClient
         {
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
+            if (ConsoleWriteOutcome.IsUnverified(request))
+            {
+                return UnansweredRequest.Describe<T>(request);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                return OperateSectionResult<T>.Denied(MapStatus(response.StatusCode), ReviewAgainMessage);
+                var problem = await ConsoleServerHttp
+                    .ReadProblemAsync(response, MapHumanRefusal(response.StatusCode, request), cancellationToken)
+                    .ConfigureAwait(false);
+                return Refusal<T>(request, response.StatusCode, problem);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -115,13 +124,22 @@ public sealed partial class HttpConsoleDeployApprovalClient
                 && request.Options.TryGetValue(ConsoleAuthorityRequestOptions.Resolved, out var binding)
                 && _authority is not null && await _authority.IsCurrentAsync(binding, cancellationToken).ConfigureAwait(false);
             return value is null || !current
-                ? OperateSectionResult<T>.Denied(OperateSectionStatus.Unavailable, ReviewAgainMessage)
+                ? OperateSectionResult<T>.Denied(
+                    OperateSectionStatus.Unavailable,
+                    UnansweredRequest.IsChange(request.Method) ? UnansweredRequest.Message : ReviewAgainMessage)
                 : OperateSectionResult<T>.Allowed(value);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
-            return OperateSectionResult<T>.Denied(OperateSectionStatus.Unavailable, ReviewAgainMessage);
+            return UnansweredRequest.Describe<T>(request, ex);
         }
     }
+
+    private static string MapHumanRefusal(HttpStatusCode code, HttpRequestMessage request) => code switch
+    {
+        HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized => HumanApprovalRefusedMessage,
+        HttpStatusCode.Conflict => ReviewAgainMessage,
+        _ => MapErrorMessage(code, request.Method, request.RequestUri?.AbsolutePath ?? string.Empty)
+    };
 }

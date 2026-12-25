@@ -1,0 +1,156 @@
+@inject NavigationManager ConsoleNavigation
+@using Honua.Console.Contracts
+@using Honua.Console.Shell.Models
+@using Honua.Console.Shell.Services
+@inject IConsoleOpsFindingsClient FindingsClient
+@implements IDisposable
+
+@* The recovery that a finding records for one operation. Unread, nothing recorded, and recorded are shown apart. *@
+<div class="operate-deploy-manual-intervention" data-manual-intervention-panel>
+    <h4>@(NeedsIntervention ? "Manual intervention required" : "Requested recovery")</h4>
+    @if (!NeedsIntervention)
+    {
+        <p class="console-muted">The operation is no longer in manual intervention. This is the recovery that was requested:</p>
+    }
+    else if (_findings is null)
+    {
+        <p class="console-muted">Looking for a recorded recovery finding&hellip;</p>
+    }
+    else if (Finding is { } finding)
+    {
+        <p class="console-muted">A finding records a recovery for this operation:</p>
+        <p><strong>@finding.RecommendedAction!.Summary</strong></p>
+        @if (Request is null or { IsWaiting: true } || CanRequestAgain)
+        {
+            <button type="button" class="console-button" disabled="@ProposeOff" data-propose-recovery @onclick="ProposeAsync">
+                Propose recovery
+            </button>
+        }
+    }
+    else if (!_findings.Result.IsAllowed || _findings.Result.PartialResult)
+    {
+        <p class="console-state-warning" data-recovery-unread>
+            The findings could not be read completely, so it is not known whether a recovery is recorded for this operation. @_findings.Result.Message
+        </p>
+    }
+    else
+    {
+        <p class="console-muted" data-no-recovery-finding>
+            No finding records a recovery for this operation, so there is nothing to propose here.
+            @if (Operation.IsRollbackEligible)
+            {
+                <text>A rollback can be requested with Rollback on this panel. Console does not know whether it will succeed.</text>
+            }
+            else if (Operation.IsDeploy)
+            {
+                <text>
+                    First look under <a class="console-link" href="@ConsoleNavigation.ToConsoleLinkHref(GitOpsReleaseRoutes.Deploy + "#all-operations")">All deploy operations</a>
+                    for a later deploy of the same target. If there is none, create a new deploy operation for the target.
+                </text>
+            }
+        </p>
+    }
+    <LastReadNotice IsStale="NeedsIntervention && _findings?.IsStale == true" />
+    @if (Request is { IsWaiting: true })
+    {
+        <p class="console-muted" role="status" data-recovery-waiting>The recovery was requested. The server has not answered yet.</p>
+    }
+    else if (Request is { IsProposalCreated: true })
+    {
+        <p class="console-state-success" role="status" data-recovery-proposal>
+            Proposal created &mdash;
+            <CorrelationIdChip Value="@Request.Answer?.Value?.ProposalId" Kind="CorrelationIdKind.ProposalId" />
+            It runs only after it is approved in Approvals.
+        </p>
+    }
+    else if (Request is { IsExecuted: true })
+    {
+        <p class="console-state-success" role="status" data-recovery-executed>
+            Accepted without an approval &mdash;
+            <CorrelationIdChip Value="@Request.Answer?.Value?.ExecutionOperationId" Kind="CorrelationIdKind.OperationId" />
+        </p>
+    }
+    else if (Request is not null)
+    {
+        <p class="console-state-warning" role="status" data-recovery-message>
+            @Request.RefusalMessage
+            Check <a class="console-link" href="@ConsoleNavigation.ToConsoleHref("/inbox")">Approvals</a> before you propose it again.
+        </p>
+    }
+    @if (NeedsIntervention && _findings is not null && (Finding is null || Request is not null))
+    {
+        <button type="button" class="console-button console-button-secondary" disabled="@_busy"
+                data-look-again @onclick="LookAsync">Look again</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required DeployOperationProposal Operation { get; set; }
+
+    // The parent keeps the request, because this panel goes when the operation moves on or another one is opened.
+    [Parameter]
+    public DeployRecoveryRequest? Request { get; set; }
+
+    [Parameter]
+    public EventCallback<DeployRecoveryRequest> RequestChanged { get; set; }
+
+    [Parameter]
+    public bool ActionsOff { get; set; }
+
+    private bool ProposeOff => _busy || ActionsOff || Request is { IsWaiting: true };
+
+    private bool NeedsIntervention => Operation.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired;
+
+    private LastRead<OpsFindingsListResponse>? _findings;
+    private bool _busy;
+    private bool _disposed;
+    private DeployRecoveryRequest? _lookedAfter;
+
+    private OpsFindingResponse? Finding => FindingIn(_findings?.Result);
+
+    private OpsFindingResponse? FindingIn(OperateSectionResult<OpsFindingsListResponse>? read) => read is { IsAllowed: true }
+        ? read.Value?.Findings?.FirstOrDefault(finding =>
+            string.Equals(finding.Subject?.OperationId, Operation.OperationId, StringComparison.Ordinal) && finding.RecommendedAction is not null)
+        : null;
+
+    // After a refusal the findings are read again before the recovery can be requested again.
+    private bool CanRequestAgain => Request is { IsRefused: true } && ReferenceEquals(Request, _lookedAfter);
+
+    protected override Task OnInitializedAsync() => LookAsync();
+
+    private Task LookAsync() => RunAsync(async () =>
+    {
+        var request = Request;
+        var read = await FindingsClient.ListAsync();
+        var isLost = read is { IsAllowed: true, PartialResult: true } && FindingIn(read) is null && Finding is not null;
+        _findings = isLost ? _findings! with { IsStale = true } : LastRead<OpsFindingsListResponse>.Next(_findings, read);
+        _lookedAfter = _findings.IsStale ? null : request;
+    });
+
+    private Task ProposeAsync() => !ProposeOff && Finding?.Id is { Length: > 0 } findingId
+        ? RunAsync(async () =>
+        {
+            var request = new DeployRecoveryRequest(Operation.OperationId);
+            await RequestChanged.InvokeAsync(request);
+            var answer = await FindingsClient.ProposeAsync(findingId);
+            await RequestChanged.InvokeAsync(request with { Answer = answer });
+        })
+        : Task.CompletedTask;
+
+    private async Task RunAsync(Func<Task> request)
+    {
+        if (_busy || _disposed) return;
+        _busy = true;
+        try
+        {
+            await request();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose() => _disposed = true;
+}

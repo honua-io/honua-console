@@ -108,7 +108,7 @@ public sealed class DeploymentApprovalNavigationTests
 
         Assert.True(panel.Find("textarea").HasAttribute("disabled"));
         Assert.Empty(panel.FindAll(".operate-deploy-action-message"));
-        next.SetResult(Allowed("next"));
+        next.SetResult(RollbackRequested("next"));
         await nextAction;
         Assert.False(panel.Find("textarea").HasAttribute("disabled"));
         Assert.Contains("Rollback requested", panel.Markup);
@@ -152,9 +152,8 @@ public sealed class DeploymentApprovalNavigationTests
         panel.Render(p => p.Add(x => x.OperationId, "next"));
         Assert.Contains("Recovery for next", panel.Markup);
 
-        var renders = panel.RenderCount;
         oldRead.SetResult(Findings("first"));
-        panel.WaitForState(() => panel.RenderCount > renders);
+        await oldRead.Task;
         await panel.InvokeAsync(() => Task.CompletedTask);
 
         Assert.Contains("Recovery for next", panel.Markup);
@@ -235,6 +234,10 @@ public sealed class DeploymentApprovalNavigationTests
     private static OperateSectionResult<DeployOperationProposal> Allowed(string id) =>
         OperateSectionResult<DeployOperationProposal>.Allowed(Operation(id));
 
+    private static OperateSectionResult<DeployOperationProposal> RollbackRequested(string id) =>
+        OperateSectionResult<DeployOperationProposal>.Allowed(
+            Operation(id) with { Lifecycle = DeployOperationLifecycle.RollbackRequested, RawStatus = "RollbackRequested" });
+
     private static DeployOperationProposal Operation(string id) => new(id, DeployOperationLifecycle.Submitted,
         "Submitted", "Deploy", "Normal", "roads", "production", "revision-2", "revision-1", "Promote",
         "Promote roads", "operator", null, null, null, [], null, [], [], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
@@ -247,7 +250,7 @@ public sealed class DeploymentApprovalNavigationTests
         });
 
     private static OperateSectionResult<OpsFindingProposeResponse> Proposed(string id) =>
-        OperateSectionResult<OpsFindingProposeResponse>.Allowed(new() { FindingId = id, ProposalId = $"proposal-{id}" });
+        OperateSectionResult<OpsFindingProposeResponse>.Allowed(new() { FindingId = id, Status = "ProposalCreated", ProposalId = $"proposal-{id}" });
 
     private sealed class DelayedFindingsClient : IConsoleOpsFindingsClient
     {

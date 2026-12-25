@@ -165,7 +165,7 @@ public sealed class OperateLayerFieldAliasHiddenTests
 
         public int GetCount { get; private set; }
 
-        public List<(int LayerId, string FieldName, string? Alias, bool Hidden)> ConfigurationUpdates { get; } = [];
+        public List<(int LayerId, string FieldName, string? Alias, bool? Hidden)> ConfigurationUpdates { get; } = [];
 
         public Task<ConsoleLayerFields> GetFieldsAsync(int layerId, CancellationToken cancellationToken = default)
         {
@@ -186,7 +186,7 @@ public sealed class OperateLayerFieldAliasHiddenTests
             _state = _state with
             {
                 Fields = _state.Fields
-                    .Select(f => f.Name == fieldName ? f with { Alias = alias, Hidden = hidden } : f)
+                    .Select(f => f.Name == fieldName ? f with { Alias = change.AliasChanged ? alias : f.Alias, Hidden = hidden ?? f.Hidden } : f)
                     .ToArray(),
             };
             return Task.FromResult(new ConsoleSetDomainResult { Succeeded = true, State = "Updated", Detail = "Saved." });
