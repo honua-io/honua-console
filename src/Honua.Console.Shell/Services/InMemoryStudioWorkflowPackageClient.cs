@@ -148,7 +148,6 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
                 Logs =
                 [
                     $"Loaded {prepared.Nodes.Count} workflow nodes from {prepared.PackageType}.",
-                    $"Validated {prepared.Parameters.Count} invocation parameters against sample data.",
                     "Materialized output schema and sample artifacts without publishing."
                 ],
                 Artifacts =
@@ -202,13 +201,11 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
 
             var prepared = PrepareDraftForStorage(draft);
 
-            var parameterValidation = ValidateParameters(prepared).ToArray();
             var endpointRequested = IsEndpointRequested(prepared.PublicationIntent);
-            if (HasPackageValidationErrors(prepared) ||
-                (endpointRequested && parameterValidation.Any(validation => !validation.Valid)))
+            if (HasPackageValidationErrors(prepared))
             {
                 draft.ValidationIssues = CloneList(prepared.ValidationIssues).ToList();
-                return Task.FromResult(CreateBlockedPublishResult(prepared, parameterValidation));
+                return Task.FromResult(CreateBlockedPublishResult(prepared));
             }
 
             var jobId = NextJobId("publish");
@@ -228,7 +225,6 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
                 Mode = prepared.PublicationIntent.Mode,
                 InvocationEndpoint = endpoint,
                 ValidationIssues = CloneList(prepared.ValidationIssues),
-                ParameterValidation = parameterValidation,
                 OperateJobUrl = $"/operate/jobs/{jobId}",
                 OperateEventsUrl = $"/operate/events?jobId={jobId}"
             };
@@ -565,42 +561,7 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
             });
         }
 
-        issues.AddRange(ValidateParameters(draft)
-            .Where(validation => !validation.Valid)
-            .Select(validation => new StudioWorkflowValidationIssue
-            {
-                Severity = "error",
-                Scope = "parameters",
-                Message = validation.Message
-            }));
-
         return issues;
-    }
-
-    private static IEnumerable<StudioWorkflowParameterValidation> ValidateParameters(StudioWorkflowPackageDraft draft)
-    {
-        var endpointRequested = IsEndpointRequested(draft.PublicationIntent);
-
-        foreach (var parameter in draft.Parameters)
-        {
-            var validName = !string.IsNullOrWhiteSpace(parameter.Name);
-            var validType = IsValidParameterType(parameter.Type);
-            var valid = validName && validType;
-            var message = valid
-                ? endpointRequested
-                    ? "Valid for invocation endpoint binding."
-                    : "Valid for dry-run and job submission."
-                : $"{(validName ? parameter.Name : "Unnamed parameter")} must declare a name and one of the supported parameter types.";
-
-            yield return new StudioWorkflowParameterValidation
-            {
-                ParameterName = parameter.Name,
-                Type = parameter.Type,
-                Required = parameter.Required,
-                Valid = valid,
-                Message = message
-            };
-        }
     }
 
     private static bool IsEndpointRequested(StudioWorkflowPublicationIntent intent) =>
@@ -611,9 +572,7 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
         draft.ValidationIssues.Any(issue =>
             string.Equals(issue.Severity, "error", StringComparison.OrdinalIgnoreCase));
 
-    private static StudioWorkflowPublishResult CreateBlockedPublishResult(
-        StudioWorkflowPackageDraft draft,
-        IReadOnlyList<StudioWorkflowParameterValidation> parameterValidation) =>
+    private static StudioWorkflowPublishResult CreateBlockedPublishResult(StudioWorkflowPackageDraft draft) =>
         new()
         {
             ContentItemId = draft.ContentItemId,
@@ -621,12 +580,8 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
             JobKind = string.Empty,
             Mode = draft.PublicationIntent.Mode,
             Status = "blocked",
-            ValidationIssues = CloneList(draft.ValidationIssues),
-            ParameterValidation = parameterValidation
+            ValidationIssues = CloneList(draft.ValidationIssues)
         };
-
-    private static bool IsValidParameterType(string type) =>
-        type is "string" or "date" or "number" or "boolean" or "geometry";
 
     private static bool IsValidEdgeKind(string kind) =>
         kind is StudioWorkflowContractValues.EdgeKindSuccess or StudioWorkflowContractValues.EdgeKindFailure;
@@ -855,38 +810,11 @@ public sealed class InMemoryStudioWorkflowPackageClient : IStudioWorkflowPackage
                     Label = "transform errors"
                 }
             ],
-            Parameters =
-            [
-                new()
-                {
-                    Name = "county",
-                    Type = "string",
-                    Required = true,
-                    DefaultValue = "honolulu",
-                    Description = "County code used by source binding and route naming."
-                },
-                new()
-                {
-                    Name = "effective_date",
-                    Type = "date",
-                    Required = true,
-                    DefaultValue = "2026-05-24",
-                    Description = "Effective date applied to temporal filters and output metadata."
-                }
-            ],
             Schedule = new StudioWorkflowSchedule
             {
                 Mode = "cron",
                 Cron = "0 6 * * *",
                 TimeZone = "Pacific/Honolulu"
-            },
-            WorkerProfile = new StudioWorkflowWorkerProfile
-            {
-                ProfileId = "standard-geospatial",
-                Runtime = "dotnet-gdal",
-                Cpu = 4,
-                MemoryGb = 16,
-                MaxParallelism = 4
             },
             RetryPolicy = new StudioWorkflowRetryPolicy
             {

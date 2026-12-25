@@ -1,0 +1,8 @@
+{
+  "schema": "honua.public-schema-provenance.v1",
+  "sourceRepository": "honua-io/honua-server",
+  "sourcePath": "docs/reference/admin-api/forms.md",
+  "sourceCommit": "97b9d1340f1bfc213e4a79fcdf159e6b12590056",
+  "sha256": "c7f668156304809feeb1d4ab0f66912df957d1d84925aa8332ea57c72a59a77a",
+  "bytes": 10306
+}

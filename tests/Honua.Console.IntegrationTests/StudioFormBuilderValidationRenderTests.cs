@@ -233,6 +233,9 @@ public sealed class StudioFormBuilderValidationRenderTests
         public Task<StudioFormEditorLoad> LoadAsync(string? formId, CancellationToken cancellationToken = default) =>
             Task.FromResult(EditorLoad);
 
+        public Task<StudioFormEditorLoad> LoadVersionAsync(string formId, int version, CancellationToken cancellationToken = default) =>
+            LoadAsync(formId, cancellationToken);
+
         public Task<StudioFormCommandResult> SaveDraftAsync(StudioFormEditorState state, CancellationToken cancellationToken = default)
         {
             // A successful save returns the editor on a clean, server-synced baseline.

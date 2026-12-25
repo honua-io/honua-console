@@ -175,6 +175,76 @@ public sealed class StudioFormPackageDataSourceTests
     }
 
     [Fact]
+    public async Task Publish_DraftChangedAfterItWasOpened_PublishesNothing()
+    {
+        var server = new DraftStoreServer();
+        var saved = server.Store("form-1", "As reviewed");
+        var source = new HonuaServerStudioFormPackageDataSource(server.Forms());
+        var state = (await source.LoadAsync("form-1")).State!;
+        state.OfflinePolicyReviewed = true;
+        state.LastValidation = new StudioFormValidationView(true, []);
+        Assert.True(StudioFormPublishEvaluator.Evaluate(state).CanPublish);
+        server.SaveElsewhere(saved, "Changed elsewhere");
+
+        var refused = await source.PublishAsync(state);
+
+        Assert.Equal(
+            (false, "The stored draft differs from the one on this page, so nothing was published. Go back to the forms list and open the form again."),
+            (refused.Succeeded, refused.Message));
+        Assert.Equal(HonuaFormPackageStatus.Draft, server.Version("form-1", saved.Version).Status);
+    }
+
+    [Fact]
+    public async Task Publish_AfterALostSaveAndAnUndo_SaysThatTheStoredDraftDiffers()
+    {
+        var server = new DraftStoreServer { LoseNextSaveAnswer = true };
+        server.Store("form-1", "As opened");
+        var source = new HonuaServerStudioFormPackageDataSource(server.Forms());
+        var state = (await source.LoadAsync("form-1")).State!;
+        state.Title = "Edited";
+        await source.SaveDraftAsync(state);
+        state.Title = "As opened";
+        state.OfflinePolicyReviewed = true;
+        state.LastValidation = new StudioFormValidationView(true, []);
+
+        var refused = await source.PublishAsync(state);
+
+        Assert.StartsWith("The stored draft differs from the one on this page, so nothing was published.", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(HonuaFormPackageStatus.Draft, server.Version("form-1", 1).Status);
+    }
+
+    [Fact]
+    public async Task Publish_StoredAgainWithTheSameContent_IsPublished()
+    {
+        var server = new DraftStoreServer();
+        var saved = server.Store("form-1", "As reviewed");
+        var source = new HonuaServerStudioFormPackageDataSource(server.Forms());
+        var state = (await source.LoadAsync("form-1")).State!;
+        state.OfflinePolicyReviewed = true;
+        state.LastValidation = new StudioFormValidationView(true, []);
+        server.SaveElsewhere(saved, "As reviewed");
+
+        var published = await source.PublishAsync(state);
+
+        Assert.True(published.Succeeded, published.Message);
+    }
+
+    [Fact]
+    public async Task Publish_UnchangedDraft_IsPublished()
+    {
+        var server = new DraftStoreServer();
+        server.Store("form-1", "As reviewed");
+        var source = new HonuaServerStudioFormPackageDataSource(server.Forms());
+        var state = (await source.LoadAsync("form-1")).State!;
+        state.OfflinePolicyReviewed = true;
+        state.LastValidation = new StudioFormValidationView(true, []);
+
+        var result = await source.PublishAsync(state);
+
+        Assert.Equal((true, "Published version 1."), (result.Succeeded, result.Message));
+    }
+
+    [Fact]
     public async Task Validate_WhenAlreadyPublished_DoesNotCallServer()
     {
         var client = new FakeFormPackageClient();

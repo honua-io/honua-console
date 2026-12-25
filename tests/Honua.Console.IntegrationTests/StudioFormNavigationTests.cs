@@ -286,6 +286,9 @@ public sealed class StudioFormNavigationTests
             return completion.Task;
         }
 
+        public Task<StudioFormEditorLoad> LoadVersionAsync(string formId, int version, CancellationToken cancellationToken = default) =>
+            LoadAsync(formId, cancellationToken);
+
         public Task<StudioFormCommandResult> SaveDraftAsync(StudioFormEditorState state, CancellationToken cancellationToken = default)
         {
             SaveTarget = state.FormId;

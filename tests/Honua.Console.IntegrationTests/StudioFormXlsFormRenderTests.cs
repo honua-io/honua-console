@@ -220,6 +220,9 @@ public sealed class StudioFormXlsFormRenderTests
             return Task.FromResult(new StudioFormEditorLoad(Editor, []));
         }
 
+        public Task<StudioFormEditorLoad> LoadVersionAsync(string formId, int version, CancellationToken cancellationToken = default) =>
+            LoadAsync(formId, cancellationToken);
+
         public Task<StudioFormCommandResult> SaveDraftAsync(StudioFormEditorState state, CancellationToken cancellationToken = default) =>
             Task.FromResult(new StudioFormCommandResult(true, "Saved.", state));
 

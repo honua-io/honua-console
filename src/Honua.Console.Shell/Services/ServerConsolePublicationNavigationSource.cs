@@ -72,7 +72,11 @@ public sealed class ServerConsolePublicationNavigationSource(IHonuaAdminOperateC
 
     private static ConsolePublicationLayer ProjectLayer(string connectionKey, HonuaAdminPublishedLayerSummary layer) =>
         ConsolePublicationLayer.Project(OperateResourceIdentity.ForPublishedLayer(connectionKey, layer.LayerId),
-            string.IsNullOrWhiteSpace(layer.LayerName) ? $"Layer {layer.LayerId}" : layer.LayerName, layer.GeometryType);
+            string.IsNullOrWhiteSpace(layer.LayerName) ? $"Layer {layer.LayerId}" : layer.LayerName, layer.GeometryType) with
+        {
+            StorageLayerId = layer.LayerId,
+            ServiceLayerIndex = ServiceLayerIndex.From(layer.ServiceLayerIndex)
+        };
 
     private static T[] Ordered<T>(IEnumerable<T> items, Func<T, string> identity, Func<T, string> name) =>
         items.DistinctBy(identity).OrderBy(name, StringComparer.OrdinalIgnoreCase).ToArray();

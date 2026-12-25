@@ -124,8 +124,8 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
         Assert.False(api.Packages[0].Graph.EditorMetadata.ContainsKey(ServerStudioWorkflowPackageClient.EditorStateKey));
         Assert.True(api.Packages[0].Graph.EditorMetadata.ContainsKey(ServerStudioWorkflowPackageClient.AuthoringStateKey));
         var reloaded = (await client.GetDraftAsync("legacy"))!;
-        Assert.Equal("county", Assert.Single(reloaded.Parameters).Name);
-        Assert.True(reloaded.Parameters[0].Required);
+        using var parameters = JsonDocument.Parse("""[{"name":"county","type":"string","required":true}]""");
+        Assert.True(JsonElement.DeepEquals(parameters.RootElement, reloaded.UnknownAuthoringState!["parameters"]));
         Assert.Equal("scheduled-job", reloaded.PublicationIntent.Mode);
         Assert.Equal("nightly", reloaded.PublicationIntent.RouteSlug);
     }

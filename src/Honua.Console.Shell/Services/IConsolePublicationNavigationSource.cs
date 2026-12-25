@@ -6,6 +6,11 @@ public sealed record ConsolePublicationLayer(string ResourceId, string Name, str
 {
     public static ConsolePublicationLayer Project(string resourceId, string name, string? geometryType) =>
         new(resourceId, name, string.IsNullOrWhiteSpace(geometryType) ? "Unknown" : geometryType);
+
+    // The server-wide id, which /api/v1/admin/metadata/layers/{storageLayerId} takes.
+    public int? StorageLayerId { get; init; }
+
+    public ServiceLayerIndex? ServiceLayerIndex { get; init; }
 }
 
 public sealed record ConsolePublicationLayerMatch(ConsolePublicationLayer Layer, string? ServiceName);

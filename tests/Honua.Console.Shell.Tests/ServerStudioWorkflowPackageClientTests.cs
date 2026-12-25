@@ -69,7 +69,6 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
         var api = new FakeWorkflowApi();
         var client = new ServerStudioWorkflowPackageClient(api);
         var draft = await NewDraftWithSinkAsync(client);
-        draft.Parameters.Add(new StudioWorkflowParameter { Name = "county", Type = "string", Required = true });
         draft.RetryPolicy.MaxAttempts = 7;
         draft.ApplyRetryToAllNodes();
         draft.PublicationIntent.Mode = StudioWorkflowContractValues.PublicationModeScheduledJob;
@@ -82,8 +81,7 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
         var reloaded = await client.GetDraftAsync(draft.ContentItemId);
 
         Assert.NotNull(reloaded);
-        Assert.Contains(reloaded!.Parameters, p => p.Name == "county" && p.Required);
-        Assert.Equal(7, reloaded.RetryPolicy.MaxAttempts);
+        Assert.Equal(7, reloaded!.RetryPolicy.MaxAttempts);
         Assert.Equal(StudioWorkflowContractValues.PublicationModeScheduledJob, reloaded.PublicationIntent.Mode);
         Assert.Equal("nightly-normalizer", reloaded.PublicationIntent.RouteSlug);
     }
@@ -366,6 +364,9 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
         // Settable so a single test can fail one version-create (e.g. a 400) and then succeed on a later save.
         public int? VersionStatusCode { get; set; }
         public WorkflowPackageValidationResult VersionValidation { get; init; } = new() { IsValid = true };
+
+        // Answers one package update in the place of the server, which has stored it by then.
+        public Func<WorkflowEndpointResult<WorkflowPackage>>? NextSaveAnswer { get; set; }
         public int DryRunCalls { get; private set; }
         public List<WorkflowPackage> Packages { get; } = [];
         public List<WorkflowPackageVersion> Versions { get; } = [];
@@ -467,13 +468,19 @@ public sealed partial class ServerStudioWorkflowPackageClientTests
             var updated = Packages[index] with
             {
                 Graph = request.Graph,
-                Name = request.Name,
-                Description = request.Description,
+                Name = request.Name.Trim(),
+                Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
                 Namespace = request.Namespace,
                 Metadata = request.Metadata,
                 UpdatedAt = DateTimeOffset.UtcNow
             };
             Packages[index] = updated;
+            if (NextSaveAnswer is { } answer)
+            {
+                NextSaveAnswer = null;
+                return Task.FromResult(answer());
+            }
+
             return Task.FromResult(WorkflowEndpointResult<WorkflowPackage>.FromData(updated));
         }
 
