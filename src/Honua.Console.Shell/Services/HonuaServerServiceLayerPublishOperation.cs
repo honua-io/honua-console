@@ -50,7 +50,7 @@ public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPubli
                 LayerName = command.LayerName
             };
         }
-        return result.Issue is { LeavesChangeOpen: true, Receipt.Code: not NoJobRunner } open
+        return result.Issue is { LeavesChangeOpen: true } open && open.Receipt?.Code != NoJobRunner
             ? new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = $"{ConsoleWriteOutcome.UnverifiedDetail} {open.Detail}" }
             : Rejected(result.Issue);
     }

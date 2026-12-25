@@ -411,10 +411,10 @@ else
                                 <ExistingServiceOffer Service="taken" OnUse="UseExistingService" />
                             </div>
                         }
-                        <FolderPublishSelection @bind-Value="_folderId" LinkedFolderId="@_unconfirmedFolderId" AuthorityBindingChanged="KeepFolderAuthority" LabelChanged="label => _folderLabel = label" />
+                        <FolderPublishSelection @bind-Value="_folderId" @bind-Value:after="ClearPublishResult" LinkedFolderId="@_unconfirmedFolderId" AuthorityBindingChanged="KeepFolderAuthority" LabelChanged="label => _folderLabel = label" />
                         <label class="publish-field">
                             <span>Public Service name (optional)</span>
-                            <input class="console-input" @bind="_publicName" data-service-public-name />
+                            <input class="console-input" @bind="_publicName" @bind:after="ClearPublishResult" data-service-public-name />
                             <small>Immutable after assignment. Leave blank to use the Service identity.</small>
                         </label>
                         <p class="console-muted">honua-server creates the service when the layer publishes. Its runtime settings — CRS, capabilities, cache, output formats — are managed in Operate → Services.</p>
