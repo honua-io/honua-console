@@ -6,6 +6,7 @@ using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Security;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestFixtures;
 
 namespace Honua.Console.Shell.Tests;
 

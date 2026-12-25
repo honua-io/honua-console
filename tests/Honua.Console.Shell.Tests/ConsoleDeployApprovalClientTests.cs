@@ -6,6 +6,7 @@ using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Security;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestFixtures;
 
 namespace Honua.Console.Shell.Tests;
 
@@ -222,6 +223,21 @@ public sealed class ConsoleDeployApprovalClientTests
         Assert.Equal(OperateSectionStatus.Forbidden, result.Status);
         Assert.Contains("sign in", result.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task AnswerThatBreaksOff_IsAFailedReadOrLeavesTheChangeOpen()
+    {
+        var client = CreateClient(
+            new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) }),
+            sessions: BearerSessions());
+
+        Assert.Equal(
+            "The honua-server deploy-control API is unreachable or returned an unreadable response.",
+            (await client.GetOperationAsync("deploy-1")).Message);
+        Assert.Equal(
+            "The server gave no usable answer, so it is not known whether the request was carried out.",
+            (await client.RollbackAsync("deploy-1", null)).Message);
     }
 
     private static HttpConsoleDeployApprovalClient CreateClient(
