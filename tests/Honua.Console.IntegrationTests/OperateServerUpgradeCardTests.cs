@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests;
 
-public sealed class OperateServerUpgradeCardTests
+public sealed partial class OperateServerUpgradeCardTests
 {
     [Fact]
     public void Preflight_ShowsOnlyObservedServingRevision()
@@ -64,9 +64,7 @@ public sealed class OperateServerUpgradeCardTests
         ctx.JSInterop.SetupModule(ConsoleOverlayFocusTrap.ModulePath).Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(versionClient);
         ctx.Services.AddSingleton(approvalClient ?? new InMemoryConsoleDeployApprovalClient());
-        // console#290: both are resolved OPTIONALLY (GetService) by the card, so most existing
-        // tests below intentionally leave them unregistered — the card degrades by skipping the
-        // preflight gate / verify summary, exactly like a host that has not wired them up.
+        // The card also works without these two services.
         if (deployOperationsClient is not null)
         {
             ctx.Services.AddSingleton(deployOperationsClient);
@@ -122,6 +120,7 @@ public sealed class OperateServerUpgradeCardTests
         Assert.Equal(
             [
                 "Make a database backup and check it first.",
+                "Upgrade through each release in order. Start each upgrade only when the server is healthy.",
                 "AWS Launch Stack: in CloudFormation, update the existing stack with the template of the new release. "
                     + "If ServerImageUri is set on the stack, clear it or set it to the image of the new release.",
                 "Other installations: follow the upgrade guide.",
@@ -210,7 +209,7 @@ public sealed class OperateServerUpgradeCardTests
         var card = ctx.Render<OperateServerUpgradeCard>();
 
         card.WaitForAssertion(
-            () => Assert.NotNull(card.Find("[data-preflight-blocked]")),
+            () => Assert.Equal("This server reports that it is not ready for a deploy.", card.Find("[data-preflight-blocked] > strong").TextContent),
             TimeSpan.FromSeconds(5));
 
         card.WaitForAssertion(
@@ -246,31 +245,119 @@ public sealed class OperateServerUpgradeCardTests
     }
 
     [Fact]
-    public void UpgradeOperationBoundAsSucceeded_RendersBeforeAfterVerifySummary()
+    public void UpgradeAlreadySucceededWhenOpened_IsNotCompared()
     {
-        // console#290 addendum item 1b: once the bound operation reports Succeeded, the card
-        // captures an "after" health snapshot and renders the before/after verify summary —
-        // "you upgraded; here's the proof it's healthy" instead of upgrading on faith.
-        var succeededClient = new InMemoryConsoleDeployApprovalClient(
-            [SubmittedUpgrade("upgrade-verify-op") with { Lifecycle = DeployOperationLifecycle.Succeeded, RawStatus = "Succeeded" }]);
-        var healthDataSource = new SequencedHealthDataSource(Healthy("before"), Healthy("after"));
+        using var ctx = NewVerifyContext(Operation(DeployOperationLifecycle.Succeeded), Healthy("after"));
 
-        using var ctx = NewContext(
-            new InMemoryConsoleServerVersionClient(Version("1.4.2")),
-            succeededClient,
-            healthDataSource: healthDataSource);
-
-        var card = ctx.Render<OperateServerUpgradeCard>(p => p
-            .Add(x => x.UpgradeOperationId, "upgrade-verify-op"));
+        var card = RenderVerifyCard(ctx);
 
         card.WaitForAssertion(
-            () =>
-            {
-                Assert.NotNull(card.Find("[data-upgrade-verify-summary]"));
-                Assert.Contains("Before / after health snapshot", card.Markup, StringComparison.Ordinal);
-            },
+            () => Assert.Equal(
+                "There is no health reading from before this operation, so nothing is compared.",
+                NormalizedText(card.Find("[data-upgrade-not-compared]"))),
             TimeSpan.FromSeconds(5));
+        Assert.Empty(card.FindAll("[data-upgrade-verify-summary]"));
     }
+
+    [Fact]
+    public async Task UpgradeThatSucceedsWhileOpen_IsComparedWithTheReadingTakenWhenItWasOpened()
+    {
+        using var ctx = NewVerifyContext(Operation(DeployOperationLifecycle.Submitted), Healthy("before"), Healthy("after"));
+        var card = RenderVerifyCard(ctx);
+        var panel = card.WaitForComponent<OperateDeploymentApprovalPanel>();
+
+        await card.InvokeAsync(() => panel.Instance.OnStatusChanged.InvokeAsync(Operation(DeployOperationLifecycle.Succeeded)));
+
+        Assert.Equal(
+            "Overall status healthy healthy healthy No problem reported before or after.",
+            NormalizedText(card.Find("[data-verify-row='Overall status']")));
+        Assert.Empty(card.FindAll("[data-upgrade-not-compared]"));
+    }
+
+    [Theory]
+    [InlineData("critical", "critical", "There was a problem before, and there still is one.")]
+    [InlineData("healthy", "critical", "This problem is new since the operation was opened.")]
+    [InlineData("critical", "healthy", "Recovered since the operation was opened.")]
+    [InlineData("healthy", "unknown", "Not known after the upgrade.")]
+    [InlineData("unknown", "critical", "There is a problem now. There is no earlier reading to compare with.")]
+    public void VerifyVerdict_IsAboutTheStateAfterTheUpgrade(string before, string after, string description)
+    {
+        var summary = OperateUpgradeVerifySummaryData.Build(WithOverall(before), WithOverall(after));
+
+        var row = Assert.Single(summary.Rows, row => row.Label == "Overall status");
+        Assert.Equal((after, description), (row.Verdict.Label, row.Verdict.Description));
+    }
+
+    [Theory]
+    [InlineData("Overall status")]
+    [InlineData("Health checks")]
+    [InlineData("Alert dispatch")]
+    [InlineData("Server error rate")]
+    public void VerifyVerdict_IsNotHealthyWithoutAnEarlierReading(string label)
+    {
+        var summary = OperateUpgradeVerifySummaryData.Build(
+            OperateSectionResult<OpsHealthView>.Denied(OperateSectionStatus.Unavailable, "unreachable"), Healthy("after"));
+
+        var row = Assert.Single(summary.Rows, row => row.Label == label);
+        Assert.Equal(
+            ("unknown", "No problem reported now. There is no earlier reading to compare with."),
+            (row.Verdict.Label, row.Verdict.Description));
+    }
+
+    [Theory]
+    [InlineData("critical", "healthy", "1 -> 0: healthy. Fell from 1 to 0.")]
+    [InlineData("healthy", "healthy", "0 -> 0: healthy. None before or after.")]
+    [InlineData("critical", "unknown", "1 -> 0, 1 not known: unknown. Not compared. 5 signals are counted. Not known before: 0. Not known after: 1.")]
+    [InlineData("unknown", "healthy", "0, 1 not known -> 0: unknown. Not compared. 5 signals are counted. Not known before: 1. Not known after: 0.")]
+    [InlineData("unknown", "critical", "0, 1 not known -> 1: warning. Not compared. 5 signals are counted. Not known before: 1. Not known after: 0.")]
+    public void BreachVerdict_NeedsEveryCountedSignalBeforeAndAfter(string before, string after, string expected)
+    {
+        var row = BreachRow(WithAlerts(before), WithAlerts(after));
+
+        Assert.Equal(expected, $"{row.Before} -> {row.After}: {row.Verdict.Label}. {row.Verdict.Description}");
+    }
+
+    [Fact]
+    public void BreachVerdict_CountsAProtocolWithoutARowAfterTheUpgradeAsNotKnown()
+    {
+        var row = BreachRow(WithProtocol("critical"), Healthy("after"));
+
+        Assert.Equal(
+            ("unknown", "Not compared. 6 signals are counted. Not known before: 0. Not known after: 1."),
+            (row.Verdict.Label, row.Verdict.Description));
+    }
+
+    private static OperateUpgradeVerifyRow BreachRow(
+        OperateSectionResult<OpsHealthView> before, OperateSectionResult<OpsHealthView> after) =>
+        Assert.Single(OperateUpgradeVerifySummaryData.Build(before, after).Rows, row => row.Label == "SLO breaches");
+
+    private static OperateSectionResult<OpsHealthView> WithAlerts(string label)
+    {
+        var view = Healthy("reading").Value!;
+        return OperateSectionResult<OpsHealthView>.Allowed(
+            view with { AlertDispatch = view.AlertDispatch with { Status = new OperateStatus(label, "reading") } });
+    }
+
+    private static OperateSectionResult<OpsHealthView> WithProtocol(string label) => OperateSectionResult<OpsHealthView>.Allowed(
+        Healthy("reading").Value! with
+        {
+            ServingLatency = new("window", [new("tiles", 1, 1, "100%", "1ms", "1ms", "1ms", "1ms", new OperateStatus(label, "reading"))]),
+        });
+
+    private static OperateSectionResult<OpsHealthView> WithOverall(string label) =>
+        OperateSectionResult<OpsHealthView>.Allowed(Healthy("reading").Value! with { Overall = new OperateStatus(label, "reading") });
+
+    private static DeployOperationProposal Operation(DeployOperationLifecycle lifecycle) =>
+        SubmittedUpgrade("upgrade-verify-op") with { Lifecycle = lifecycle, RawStatus = lifecycle.ToString() };
+
+    private static BunitContext NewVerifyContext(
+        DeployOperationProposal operation, params OperateSectionResult<OpsHealthView>[] readings) => NewContext(
+        new InMemoryConsoleServerVersionClient(Version("1.4.2")),
+        new InMemoryConsoleDeployApprovalClient([operation]),
+        healthDataSource: new SequencedHealthDataSource(readings));
+
+    private static IRenderedComponent<OperateServerUpgradeCard> RenderVerifyCard(BunitContext ctx) =>
+        ctx.Render<OperateServerUpgradeCard>(p => p.Add(x => x.UpgradeOperationId, "upgrade-verify-op"));
 
     private static OperateSectionResult<OpsHealthView> Healthy(string tag) => OperateSectionResult<OpsHealthView>.Allowed(
         new OpsHealthView(

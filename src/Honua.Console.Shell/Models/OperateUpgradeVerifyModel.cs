@@ -4,8 +4,11 @@ namespace Honua.Console.Shell.Models;
 
 public sealed record OperateUpgradeVerifyRow(string Label, string Before, string After, OperateStatus Verdict);
 
+// "Before" is the reading taken when the operation was opened, which is only useful while the operation had not finished.
 public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgradeVerifyRow> Rows, bool BeforeAvailable, bool AfterAvailable)
 {
+    private const string NotReported = "unknown";
+
     public static OperateUpgradeVerifySummaryData Build(
         OperateSectionResult<OpsHealthView>? before,
         OperateSectionResult<OpsHealthView>? after)
@@ -18,56 +21,84 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
             Row("Overall status", beforeView?.Overall, afterView?.Overall),
             Row("Health checks", beforeView?.Health.Status, afterView?.Health.Status),
             Row("Alert dispatch", beforeView?.AlertDispatch.Status, afterView?.AlertDispatch.Status),
-            Row("Database", beforeView?.Database.ErrorRate.Status, afterView?.Database.ErrorRate.Status),
+            Row("Server error rate", beforeView?.Database.ErrorRate.Status, afterView?.Database.ErrorRate.Status),
         };
 
         if (beforeView is not null && afterView is not null)
         {
-            rows.Add(new OperateUpgradeVerifyRow(
-                "SLO breaches",
-                beforeView.BreachCount.ToString(),
-                afterView.BreachCount.ToString(),
-                BreachCountVerdict(beforeView.BreachCount, afterView.BreachCount)));
+            rows.Add(BreachRow(beforeView, afterView));
         }
 
         return new OperateUpgradeVerifySummaryData(rows, beforeView is not null, afterView is not null);
     }
 
-    private static OperateUpgradeVerifyRow Row(string label, OperateStatus? beforeStatus, OperateStatus? afterStatus) => new(
+    private static OperateUpgradeVerifyRow Row(string label, OperateStatus? before, OperateStatus? after) => new(
         label,
-        beforeStatus?.Label ?? "unknown",
-        afterStatus?.Label ?? "unknown",
-        Verdict(beforeStatus, afterStatus));
+        before?.Label ?? NotReported,
+        after?.Label ?? NotReported,
+        Verdict(before, after));
 
-    private static OperateStatus Verdict(OperateStatus? beforeStatus, OperateStatus? afterStatus)
+    // The verdict is about the state after the upgrade; the reading from before only explains it.
+    private static OperateStatus Verdict(OperateStatus? before, OperateStatus? after)
     {
-        if (beforeStatus is null || afterStatus is null)
+        if (!IsKnown(after))
         {
-            return new OperateStatus("unknown", "One of the two snapshots is unavailable.");
+            return new OperateStatus(NotReported, "Not known after the upgrade.");
         }
 
-        if (afterStatus.IsFailure && !beforeStatus.IsFailure)
+        if (after!.IsBreach)
         {
-            return new OperateStatus("critical", "Regressed to a failure state after the upgrade.");
+            return new OperateStatus(after.IsFailure ? "critical" : "warning", DescribeProblem(before));
         }
 
-        if (afterStatus.IsBreach && !beforeStatus.IsBreach)
-        {
-            return new OperateStatus("warning", "Regressed to a breach state after the upgrade.");
-        }
-
-        if (beforeStatus.IsBreach && !afterStatus.IsBreach)
-        {
-            return new OperateStatus("healthy", "Improved after the upgrade.");
-        }
-
-        return new OperateStatus("healthy", "Unchanged or improved after the upgrade.");
+        return IsKnown(before)
+            ? new OperateStatus("healthy", before!.IsBreach ? "Recovered since the operation was opened." : "No problem reported before or after.")
+            : new OperateStatus(NotReported, "No problem reported now. There is no earlier reading to compare with.");
     }
 
-    private static OperateStatus BreachCountVerdict(int before, int after) => after switch
+    private static string DescribeProblem(OperateStatus? before) => IsKnown(before)
+        ? before!.IsBreach ? "There was a problem before, and there still is one." : "This problem is new since the operation was opened."
+        : "There is a problem now. There is no earlier reading to compare with.";
+
+    private static bool IsKnown(OperateStatus? status) => status is { IsNeutral: false };
+
+    private static OperateUpgradeVerifyRow BreachRow(OpsHealthView before, OpsHealthView after)
     {
-        _ when after > before => new OperateStatus("warning", $"Breach count rose from {before} to {after}."),
-        _ when after < before => new OperateStatus("healthy", $"Breach count fell from {before} to {after}."),
-        _ => new OperateStatus("healthy", "Breach count unchanged."),
+        var signals = CountedSignals(before).Concat(CountedSignals(after)).Select(signal => signal.Name).Distinct().ToArray();
+        var unknownBefore = signals.Length - KnownSignals(before).Count();
+        var unknownAfter = signals.Length - KnownSignals(after).Count();
+        return new OperateUpgradeVerifyRow(
+            "SLO breaches",
+            BreachCountText(before.BreachCount, unknownBefore),
+            BreachCountText(after.BreachCount, unknownAfter),
+            unknownBefore + unknownAfter == 0
+                ? BreachCountVerdict(before.BreachCount, after.BreachCount)
+                : new OperateStatus(
+                    after.BreachCount == 0 ? NotReported : "warning",
+                    $"Not compared. {signals.Length} signals are counted. Not known before: {unknownBefore}. Not known after: {unknownAfter}."));
+    }
+
+    private static string BreachCountText(int breaches, int unknown) => unknown == 0 ? $"{breaches}" : $"{breaches}, {unknown} not known";
+
+    // The signals that BreachCount looks at. A protocol without a row in one of the readings is not known there.
+    private static IEnumerable<(string Name, OperateStatus Status)> CountedSignals(OpsHealthView view) =>
+    [
+        .. view.ServingLatency.Rows.Select(row => ($"protocol {row.Protocol}", row.Status)),
+        ("geoprocessing", view.Geoprocessing.Status),
+        ("alerts", view.AlertDispatch.Status),
+        ("deploy", view.Deploy.Status),
+        ("connection pool", view.Database.PoolUtilization.Status),
+        ("error rate", view.Database.ErrorRate.Status),
+    ];
+
+    private static IEnumerable<string> KnownSignals(OpsHealthView view) =>
+        CountedSignals(view).GroupBy(signal => signal.Name).Where(group => group.All(signal => IsKnown(signal.Status))).Select(group => group.Key);
+
+    private static OperateStatus BreachCountVerdict(int before, int after) => (before, after) switch
+    {
+        (_, 0) => new OperateStatus("healthy", before == 0 ? "None before or after." : $"Fell from {before} to 0."),
+        _ when after > before => new OperateStatus("warning", $"Rose from {before} to {after}."),
+        _ when after < before => new OperateStatus("warning", $"Fell from {before} to {after}, not to 0."),
+        _ => new OperateStatus("warning", $"Still {after}."),
     };
 }

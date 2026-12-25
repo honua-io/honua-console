@@ -23,13 +23,12 @@ public sealed record DeployPreflightView(
     public IReadOnlyList<ServingRevisionView> Serving => ObservedServing ?? [];
     public string? ContractApprovalNonce { get; init; }
     public DeployPreflightBackupHookResponse? BackupHook { get; init; }
-    public bool BlocksSubmit => !ReadyForCoordinatedDeploy;
 
     public IReadOnlyList<string> BlockingReasons
     {
         get
         {
-            if (!BlocksSubmit)
+            if (ReadyForCoordinatedDeploy)
             {
                 return [];
             }

@@ -28,7 +28,7 @@ public sealed class DeployPreflightModelTests
     }
 
     [Fact]
-    public void Map_ReadyWithNoDiagnostics_BlocksSubmitIsFalseAndDiagnosticsNotIncluded()
+    public void Map_ReadyWithNoDiagnostics_IsReadyAndDiagnosticsNotIncluded()
     {
         var response = new DeployPreflightResponse
         {
@@ -39,7 +39,7 @@ public sealed class DeployPreflightModelTests
 
         var view = DeployPreflightMapper.Map(response);
 
-        Assert.False(view.BlocksSubmit);
+        Assert.True(view.ReadyForCoordinatedDeploy);
         Assert.False(view.DiagnosticsIncluded);
         Assert.Empty(view.BlockingReasons);
     }
@@ -63,7 +63,7 @@ public sealed class DeployPreflightModelTests
 
         var view = DeployPreflightMapper.Map(response);
 
-        Assert.True(view.BlocksSubmit);
+        Assert.False(view.ReadyForCoordinatedDeploy);
         Assert.True(view.DiagnosticsIncluded);
         Assert.Equal(2, view.PendingScripts.Count);
         Assert.Contains(view.BlockingReasons, r => r.Contains("2 pending contract migration script"));
@@ -87,7 +87,7 @@ public sealed class DeployPreflightModelTests
 
         var view = DeployPreflightMapper.Map(response);
 
-        Assert.True(view.BlocksSubmit);
+        Assert.False(view.ReadyForCoordinatedDeploy);
         Assert.True(view.PlatformReleaseDeclared);
         Assert.False(view.PlatformReleaseCoVersioned);
         Assert.Contains(view.BlockingReasons, r => r.Contains("worker-2"));
