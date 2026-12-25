@@ -49,9 +49,12 @@
         <OperateHealthKpiStrip View="_view" OpenFindings="_openFindings" SetupTasks="_setupTasks" />
 
         <p id="health-breaches" class="console-muted" role="status" data-health-breaches="@_view.BreachCount">
-            @(_view.Breaches.Count == 0
-                ? "Nothing is breaching."
-                : $"What is breaching: {string.Join(", ", _view.Breaches)}.")
+            @(_view switch
+            {
+                { BreachCount: > 0 } => $"What is breaching: {string.Join(", ", _view.Breaches)}.",
+                { HasUnmeasuredErrorRate: true } => "No known breach. Not every error rate was measured.",
+                _ => "Nothing is breaching.",
+            })
         </p>
 
         <nav class="operate-section-nav" aria-label="Ops health sections">

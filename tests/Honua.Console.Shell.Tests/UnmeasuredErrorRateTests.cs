@@ -89,7 +89,9 @@ public sealed class UnmeasuredErrorRateTests
         Assert.Contains("console-state-neutral", bar.ClassList);
         Assert.Empty(bar.Children);
         Assert.Contains("5 active connections · Error rate: Not enough data", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("No signal out of target. Not every error rate was measured.", page.Markup, StringComparison.Ordinal);
+        Assert.Contains(page.FindAll("[data-kpi='overall-health'] p"), text => text.TextContent == "Not every error rate was measured.");
+        Assert.Equal("No known breach. Not every error rate was measured.", page.Find("[data-health-breaches]").TextContent.Trim());
+        Assert.DoesNotContain("Nothing is breaching.", page.Markup, StringComparison.Ordinal);
         Assert.Equal("Not enough data", page.FindAll("#serving-latency tbody td")[3].TextContent);
         Assert.Equal("Not enough data", Assert.Single(page.FindAll("[data-trend-error-rate-unknown]")).TextContent);
         Assert.DoesNotContain("0.0%", page.Markup, StringComparison.Ordinal);
@@ -105,6 +107,7 @@ public sealed class UnmeasuredErrorRateTests
         Assert.Contains("console-state-success", page.Find("[aria-label='Server error rate: 0.0%']").ClassList);
         Assert.Contains("0.0% errors", page.Markup, StringComparison.Ordinal);
         Assert.Contains("All monitored signals within target.", page.Markup, StringComparison.Ordinal);
+        Assert.Equal("Nothing is breaching.", page.Find("[data-health-breaches]").TextContent.Trim());
         Assert.DoesNotContain("Not enough data", page.Markup, StringComparison.Ordinal);
     }
 
@@ -170,6 +173,14 @@ public sealed class UnmeasuredErrorRateTests
         var rows = await CompareAsync(before, after);
 
         Assert.Equal(["unknown", "unknown"], rows.Where(row => row.Label is "Database" or "SLO breaches").Select(row => row.Verdict.Label));
+    }
+
+    [Fact]
+    public async Task TheUpgradeCheckReportsANewBreachAfterAnUnknownRate()
+    {
+        var rows = await CompareAsync(ErrorRateAnswers.Null, "\"errorRate\": 0.5,");
+
+        Assert.Equal(["unknown", "warning"], rows.Where(row => row.Label is "Database" or "SLO breaches").Select(row => row.Verdict.Label));
     }
 
     [Fact]

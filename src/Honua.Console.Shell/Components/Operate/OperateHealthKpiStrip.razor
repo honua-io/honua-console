@@ -26,7 +26,7 @@
         }
         else if (View.BreachCount == 0)
         {
-            <p class="console-muted">@(View.HasUnmeasuredErrorRate ? "No signal out of target. Not every error rate was measured." : "All monitored signals within target.")</p>
+            <p class="console-muted">@(View.HasUnmeasuredErrorRate ? "Not every error rate was measured." : "All monitored signals within target.")</p>
         }
         @if (SetupTasks is > 0 and var setupTasks)
         {
