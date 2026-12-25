@@ -241,7 +241,7 @@ public sealed partial class OperateReleasesPageRenderTests
         return OperateSectionResult<GitOpsReleaseDetail>.Allowed(detail with
         {
             Proposal = detail.Proposal with { ReleasePackageId = id, Title = $"Release {id}" },
-            Operation = detail.Operation! with { DeployOperationId = $"deploy-{id}" }
+            Operation = detail.Operation! with { Status = "Succeeded", DeployOperationId = $"deploy-{id}" }
         });
     }
 
