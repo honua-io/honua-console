@@ -65,6 +65,20 @@ public sealed class LayerStyleSwitchSequenceTests
     }
 
     [Fact]
+    public void ARendererSwitchedDuringASaveCanStillBeBroughtBack()
+    {
+        using var editor = Open(Heatmap);
+        editor.TurnLabelsOn();
+        editor.DelaySave();
+        editor.Page.Find("[data-layer-style-save]").Click();
+        editor.Page.Find("[data-style-replace-renderer]").Click();
+
+        editor.AnswerSave();
+
+        Assert.Single(editor.Page.FindAll(RestoreButton));
+    }
+
+    [Fact]
     public void ChoosingTheShownTypeChangesNothing()
     {
         using var editor = Open(Heatmap);

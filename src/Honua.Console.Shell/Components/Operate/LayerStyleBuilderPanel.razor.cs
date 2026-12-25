@@ -82,7 +82,7 @@ public partial class LayerStyleBuilderPanel : IAsyncDisposable
     {
         _resourceGeneration++;
         _loadGeneration++;
-        return _numberFields?.DisposeAsync() ?? ValueTask.CompletedTask;
+        return _numberCheck?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
 
     private void ResetResourceState()
@@ -94,11 +94,10 @@ public partial class LayerStyleBuilderPanel : IAsyncDisposable
         _drafts.Clear();
         _fetchedFields = [];
         _saving = false;
-        _checkingNumbers = false;
         _readingDrawing = false;
         _saveResult = null;
         _nothingToSave = false;
-        DismissNumberErrors();
+        NumberCheck.Reset();
     }
 
     private async Task LoadAsync()
@@ -272,7 +271,7 @@ public partial class LayerStyleBuilderPanel : IAsyncDisposable
         var serialized = LayerStyleJsonCodec.SerializeDrawingInfo(draft.Drawing);
         draft.RawDrawingJson = serialized;
         draft.Drawing.SourceJson = serialized;
-        DismissNumberErrors();
+        NumberCheck.Dismiss();
         draft.DrawingJsonError = null;
         return NotifyCountsAsync();
     }
@@ -346,7 +345,7 @@ public partial class LayerStyleBuilderPanel : IAsyncDisposable
 
     private void ReplaceDrawing(LayerStyleDraft draft, LayerDrawingStyleModel drawing)
     {
-        DismissNumberErrors();
+        NumberCheck.Dismiss();
         draft.Drawing = drawing;
     }
 

@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 
 namespace Honua.Console.Shell.Services;
@@ -76,7 +77,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return SceneReadResult<SceneListResponse>.Denied(
                 SceneReadStatus.Unavailable,
@@ -117,8 +118,9 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
         if (request.SourceCrs is { } crs)
         {
-            content.Add(new StringContent(crs.ToString(CultureInfo.InvariantCulture)), "sourceCrs");
+            content.Add(new StringContent(crs.ToString(CultureInfo.InvariantCulture)), "sourceEpsg");
         }
+        content.Add(new StringContent(request.RequiresAuth ? "true" : "false"), "requiresAuth");
 
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildUri(profile.ServerBaseUri, IngestPath))
         {
@@ -135,31 +137,46 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
 
             if (!response.IsSuccessStatusCode)
             {
-                return SceneReadResult<PointCloudIngestResult>.Denied(
-                    MapStatus(response.StatusCode),
-                    $"The point-cloud ingest endpoint returned {(int)response.StatusCode} {response.ReasonPhrase}.");
+                return await DescribeIngestFailureAsync(response, cancellationToken).ConfigureAwait(false);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             var value = await JsonSerializer
                 .DeserializeAsync(stream, SceneJsonContext.Default.PointCloudIngestResult, cancellationToken)
                 .ConfigureAwait(false);
-            return value is null
-                ? SceneReadResult<PointCloudIngestResult>.Denied(
-                    SceneReadStatus.Unavailable, "The point-cloud ingest endpoint returned an empty response.")
+            return string.IsNullOrWhiteSpace(value?.SceneId)
+                ? UnverifiedIngest()
                 : SceneReadResult<PointCloudIngestResult>.Ok(value);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (HttpRequestException failure) when (ConsoleWriteOutcome.IsNotSent(httpRequest))
         {
-            return SceneReadResult<PointCloudIngestResult>.Denied(
-                SceneReadStatus.Unavailable,
-                "The point-cloud ingest endpoint is unreachable or returned an unreadable response.");
+            return SceneReadResult<PointCloudIngestResult>.Denied(SceneReadStatus.Unavailable, $"The request was not sent. {failure.Message}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
+        {
+            return UnverifiedIngest();
         }
     }
+
+    private static async Task<SceneReadResult<PointCloudIngestResult>> DescribeIngestFailureAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        if (response.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout) return UnverifiedIngest();
+        var problem = await ConsoleServerHttp.ReadProblemAsync(
+                response,
+                $"The point-cloud ingest endpoint returned {(int)response.StatusCode} {response.ReasonPhrase}.",
+                cancellationToken)
+            .ConfigureAwait(false);
+        return SceneReadResult<PointCloudIngestResult>.Denied(MapStatus(response.StatusCode), problem.Message);
+    }
+
+    private static SceneReadResult<PointCloudIngestResult> UnverifiedIngest() =>
+        SceneReadResult<PointCloudIngestResult>.Denied(SceneReadStatus.Unverified, ConsoleWriteOutcome.UnverifiedDetail);
 
     public async Task<string?> ResolveTilesetUrlAsync(
         string sceneId,

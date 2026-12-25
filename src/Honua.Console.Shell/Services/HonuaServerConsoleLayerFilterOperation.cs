@@ -66,14 +66,15 @@ public sealed class HonuaServerConsoleLayerFilterOperation : IConsoleLayerFilter
             {
                 Succeeded = true,
                 State = "Saved",
-                Detail = "Saved the permanent filter; honua-server now enforces it on every read of this layer.",
+                Detail = "Saved the permanent filter of this layer.",
             };
         }
 
-        var issue = result.Issue;
+        var issue = result.Issue?.AsWriteOutcome();
         return new ConsoleSetLayerFilterResult
         {
             Succeeded = false,
+            IsOutcomeOpen = issue is not { IsRefusal: true },
             State = issue?.State ?? "Unavailable",
             Detail = issue?.Detail ?? "The Honua server did not accept the permanent filter.",
         };
@@ -93,14 +94,15 @@ public sealed class HonuaServerConsoleLayerFilterOperation : IConsoleLayerFilter
             {
                 Succeeded = true,
                 State = "Cleared",
-                Detail = "Cleared the permanent filter; honua-server no longer constrains reads of this layer.",
+                Detail = "Cleared the permanent filter of this layer.",
             };
         }
 
-        var issue = result.Issue;
+        var issue = result.Issue?.AsWriteOutcome();
         return new ConsoleSetLayerFilterResult
         {
             Succeeded = false,
+            IsOutcomeOpen = issue is not { IsRefusal: true },
             State = issue?.State ?? "Unavailable",
             Detail = issue?.Detail ?? "The Honua server did not accept the filter change.",
         };

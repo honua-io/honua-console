@@ -108,10 +108,13 @@
                             </div>
                             <span class="console-status @dbKpi.ErrorRate.Status.CssClass">@dbKpi.ErrorRate.Status.Label</span>
                         </div>
-                        <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Query error rate">
-                            <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
-                            <rect x="0" y="2" width="@ScaleBar(dbKpi.ErrorRate.ClampedWidth)" height="8" rx="4" fill="@(dbKpi.ErrorRate.Status.IsFailure ? "var(--c-danger, #b3261e)" : "var(--viz-2, #d97706)")" />
-                        </svg>
+                        @if (dbKpi.ErrorRate.HasData)
+                        {
+                            <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Query error rate">
+                                <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
+                                <rect x="0" y="2" width="@ScaleBar(dbKpi.ErrorRate.ClampedWidth)" height="8" rx="4" fill="@(dbKpi.ErrorRate.Status.IsFailure ? "var(--c-danger, #b3261e)" : "var(--viz-2, #d97706)")" />
+                            </svg>
+                        }
                         <p class="console-muted">Circuit breaker @(dbKpi.CircuitBreakerEnabled ? "enabled" : "disabled") · @dbKpi.QueryFailures query failures</p>
                     </article>
                 }
