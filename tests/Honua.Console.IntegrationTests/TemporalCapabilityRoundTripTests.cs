@@ -22,21 +22,18 @@ public sealed class TemporalCapabilityRoundTripTests
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var seeded = await PublishedLayerSeeder.SeedPublishedLayerAsync(_fixture, suffix);
-        var sourceKey = $"{seeded.ServiceName}/{seeded.LayerId.ToString(CultureInfo.InvariantCulture)}";
+        var sourceKey = $"{seeded.ServiceName}/{seeded.ServiceLayerNumber.ToString(CultureInfo.InvariantCulture)}";
 
         // --- Independent server read FIRST: the canonical temporal capability descriptor. ---
         using var verifier = _fixture.CreateVerifier();
-        var serverCapability = await verifier.GetTemporalCapabilityAsync(seeded.ServiceName, seeded.LayerId);
-        Skip.If(
-            serverCapability is null,
-            "The pinned honua-server image does not expose the temporal capability route (honua-server#1166); "
-            + "the temporal round-trip needs a server build whose /api/v1/temporal path is mounted.");
+        var serverCapability = await verifier.GetTemporalCapabilityAsync(seeded.ServiceName, seeded.ServiceLayerNumber);
+        Assert.True(serverCapability is not null, "The live server did not serve the temporal capability route.");
 
         // --- OPERATION under test: the console temporal client reads the same source's capability. ---
         var temporalClient = _fixture.CreateTemporalClient();
         var consoleClient = new HonuaServerTemporalCapabilityClient(
             temporalClient,
-            new HonuaServerTemporalOptions([new TemporalSourceCandidate(seeded.ServiceName, seeded.LayerId)]));
+            new HonuaServerTemporalOptions([new TemporalSourceCandidate(seeded.ServiceName, seeded.ServiceLayerNumber)]));
 
         var workspace = await consoleClient.GetWorkspaceAsync();
 
@@ -44,7 +41,7 @@ public sealed class TemporalCapabilityRoundTripTests
         // not a capability-state error) — the console temporal binding reached the server for this layer.
         var consoleSource = Assert.Single(workspace.Sources);
         Assert.Equal(sourceKey, consoleSource.SourceId);
-        Assert.Equal(seeded.LayerId.ToString(CultureInfo.InvariantCulture), consoleSource.LayerId);
+        Assert.Equal(seeded.ServiceLayerNumber.ToString(CultureInfo.InvariantCulture), consoleSource.LayerId);
 
         // The console maps supportsHistory/supportsAsOf into a temporal mode; assert that reflection agrees
         // with the SERVER-owned capability for this layer (rule #2). A layer published through the live admin
@@ -59,7 +56,7 @@ public sealed class TemporalCapabilityRoundTripTests
             Assert.Null(checkpoints.BindingState);
             var checkpoint = Assert.Single(checkpoints.Checkpoints);
 
-            var serverAsOf = await verifier.ReadTemporalAsOfAsync(seeded.ServiceName, seeded.LayerId, generation: 0);
+            var serverAsOf = await verifier.ReadTemporalAsOfAsync(seeded.ServiceName, seeded.ServiceLayerNumber, generation: 0);
             Assert.NotNull(serverAsOf);
             // The console's checkpoint cursor is the server's current generation — same value, two paths.
             Assert.Equal(
@@ -75,7 +72,7 @@ public sealed class TemporalCapabilityRoundTripTests
             Assert.Equal(TemporalMode.None, consoleSource.Mode);
 
             // The server as-of read independently confirms the layer is non-temporal (409 → null here).
-            var serverAsOf = await verifier.ReadTemporalAsOfAsync(seeded.ServiceName, seeded.LayerId, generation: 0);
+            var serverAsOf = await verifier.ReadTemporalAsOfAsync(seeded.ServiceName, seeded.ServiceLayerNumber, generation: 0);
             Assert.Null(serverAsOf);
 
             var checkpoints = await consoleClient.GetCheckpointsAsync(sourceKey);

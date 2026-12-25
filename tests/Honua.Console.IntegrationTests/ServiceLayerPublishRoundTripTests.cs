@@ -66,19 +66,20 @@ public sealed class ServiceLayerPublishRoundTripTests
         LiveImageReceipt.RequireLayerPublish(result, "service-layer-publish round-trip");
         Assert.True(result.Succeeded, $"Publish operation failed: {result.State} — {result.Detail}");
         Assert.NotNull(result.LayerId);
-        var layerId = result.LayerId!.Value;
+        var storageLayerId = result.LayerId!.Value;
 
         using var verifier = _fixture.CreateVerifier();
 
         // 1. Layer registered in the admin registry (independent of the publish response).
-        var registration = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
+        var registration = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, storageLayerId);
         Assert.NotNull(registration);
         Assert.Equal(table, registration!.Table);
         Assert.Equal("Parcels", registration.LayerName);
         Assert.True(registration.Enabled ?? false);
 
         // 2. FeatureServer metadata correct: fields/types, geometryType, wkid=3857, extent ≈ data bbox, Query.
-        var metadata = await verifier.GetFeatureServerLayerAsync(serviceName, layerId);
+        var serviceLayerNumber = await verifier.GetServiceLayerNumberAsync(serviceName, command.LayerName);
+        var metadata = await verifier.GetFeatureServerLayerAsync(serviceName, serviceLayerNumber);
         Assert.NotNull(metadata);
         Assert.Equal("esriGeometryPolygon", metadata!.GeometryType);
         Assert.Contains("id", metadata.Fields.Keys, StringComparer.OrdinalIgnoreCase);
@@ -97,7 +98,7 @@ public sealed class ServiceLayerPublishRoundTripTests
         AssertApprox(SeedYMax, metadata.Extent.YMax);
 
         // 3. Layer is queryable with the right data + SRID, and a WHERE filter narrows the set.
-        var allRows = await verifier.QueryFeatureServerAsync(serviceName, layerId, "1=1");
+        var allRows = await verifier.QueryFeatureServerAsync(serviceName, serviceLayerNumber, "1=1");
         Assert.NotNull(allRows);
         Assert.Equal(3, allRows!.Count);
         Assert.Equal(3857, allRows.SpatialReferenceWkid);
@@ -111,7 +112,7 @@ public sealed class ServiceLayerPublishRoundTripTests
         Assert.Contains("Charlie", names);
 
         // The WHERE filter proves area_m2 is a real, filterable field (only Bravo + Charlie clear 150).
-        var filtered = await verifier.QueryFeatureServerAsync(serviceName, layerId, "area_m2 > 150");
+        var filtered = await verifier.QueryFeatureServerAsync(serviceName, serviceLayerNumber, "area_m2 > 150");
         Assert.NotNull(filtered);
         Assert.Equal(2, filtered!.Count);
 
@@ -212,19 +213,20 @@ public sealed class ServiceLayerPublishRoundTripTests
         var first = await operation.PublishAsync(command);
         LiveImageReceipt.RequireLayerPublish(first, "service-layer-publish round-trip");
         Assert.True(first.Succeeded, $"First publish failed: {first.State} — {first.Detail}");
-        var layerId = first.LayerId!.Value;
+        var storageLayerId = first.LayerId!.Value;
 
         using var verifier = _fixture.CreateVerifier();
 
         // Read back the configured state and assert deep equality with what was requested.
-        var registration = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
+        var registration = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, storageLayerId);
         Assert.NotNull(registration);
         Assert.Equal(command.Table, registration!.Table);
         Assert.Equal(command.LayerName, registration.LayerName);
         Assert.Equal(command.ServiceName, registration.ServiceName);
         Assert.True(registration.Enabled ?? false);
 
-        var metadata = await verifier.GetFeatureServerLayerAsync(serviceName, layerId);
+        var serviceLayerNumber = await verifier.GetServiceLayerNumberAsync(serviceName, command.LayerName);
+        var metadata = await verifier.GetFeatureServerLayerAsync(serviceName, serviceLayerNumber);
         Assert.NotNull(metadata);
         Assert.Equal("esriGeometryPolygon", metadata!.GeometryType);
         Assert.Equal(3857, metadata.Extent!.Wkid);
@@ -236,7 +238,7 @@ public sealed class ServiceLayerPublishRoundTripTests
         Assert.Equal("Conflict", second.State);
         Assert.Null(second.LayerId);
         Assert.False(string.IsNullOrWhiteSpace(second.Detail));
-        var afterConflict = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
+        var afterConflict = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, storageLayerId);
         Assert.NotNull(afterConflict);
         Assert.Equal(command.LayerName, afterConflict!.LayerName);
     }

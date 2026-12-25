@@ -51,9 +51,9 @@ public sealed class ReplicaRoundTripTests
         // seeded layer so the console resolves the source and reads the live replica registry.
         var consoleClient = new HonuaServerTemporalCapabilityClient(
             _fixture.CreateTemporalClient(),
-            new HonuaServerTemporalOptions([new TemporalSourceCandidate(seeded.ServiceName, seeded.LayerId)]));
+            new HonuaServerTemporalOptions([new TemporalSourceCandidate(seeded.ServiceName, seeded.ServiceLayerNumber)]));
 
-        var sourceKey = $"{seeded.ServiceName}/{seeded.LayerId}";
+        var sourceKey = $"{seeded.ServiceName}/{seeded.ServiceLayerNumber}";
         var queue = await consoleClient.GetReplicaConflictQueueAsync(sourceKey);
 
         // The console reflects the server registry (no binding error) and surfaces the same named replica.

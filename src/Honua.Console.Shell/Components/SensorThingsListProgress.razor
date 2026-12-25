@@ -1,0 +1,28 @@
+@using System.Globalization
+@using Honua.Console.Shell.Models
+
+@if (List.HasMore || List.PageFailure is not null)
+{
+    <div class="console-detail-actions" data-sensorthings-progress="@Name">
+        <span class="console-muted">@ReadText</span>
+        <button type="button" class="console-button console-button-secondary" disabled="@List.Loading" @onclick="OnShowMore">
+            @(List.Loading ? "Loading…" : $"Show more {Name}")
+        </button>
+    </div>
+}
+@if (List.PageFailure is { } failure)
+{
+    <p class="console-state-danger" role="alert" data-sensorthings-page-failure>More @Name could not be read. @failure</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public ISensorThingsListProgress List { get; set; } = default!;
+
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public EventCallback OnShowMore { get; set; }
+
+    private string ReadText => List.Total is { } total
+        ? string.Create(CultureInfo.InvariantCulture, $"Showing {List.RowCount:N0} of {total:N0}.")
+        : string.Create(CultureInfo.InvariantCulture, $"Showing the first {List.RowCount:N0}.");
+}
