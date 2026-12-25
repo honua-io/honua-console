@@ -3,6 +3,7 @@
 @using Honua.Console.Shell.Models
 @using Honua.Console.Shell.Services
 @inject IConsoleOpsFindingsClient FindingsClient
+@inject IServiceProvider ServiceProvider
 @implements IDisposable
 
 @* The recovery that a finding records for one operation. Unread, nothing recorded, and recorded are shown apart. *@
@@ -59,9 +60,11 @@
     {
         <p class="console-state-success" role="status" data-recovery-proposal>
             Proposal created &mdash;
-            <CorrelationIdChip Value="@Request.Answer?.Value?.ProposalId" Kind="CorrelationIdKind.ProposalId" />
-            It runs only after it is approved in Approvals.
+            <CorrelationIdChip Value="@ProposalId" Kind="CorrelationIdKind.ProposalId" />
+            It runs only after it is approved.
+            <a class="console-link" href="@ConsoleNavigation.ToConsoleHref($"/inbox?proposalId={Uri.EscapeDataString(ProposalId!)}")" data-recovery-proposal-link>Open the proposal in Approvals</a>.
         </p>
+        <p class="console-muted" role="status" data-recovery-proposal-state>@ProposalState</p>
     }
     else if (Request is { IsExecuted: true })
     {
@@ -73,7 +76,7 @@
     else if (Request is not null)
     {
         <p class="console-state-warning" role="status" data-recovery-message>
-            @Request.RefusalMessage
+            @ServerMessageText.AsSentence(Request.RefusalMessage)
             Check <a class="console-link" href="@ConsoleNavigation.ToConsoleHref("/inbox")">Approvals</a> before you propose it again.
         </p>
     }
@@ -106,6 +109,30 @@
     private bool _busy;
     private bool _disposed;
     private DeployRecoveryRequest? _lookedAfter;
+    private OperateSectionResult<ConsoleProposalDetail>? _proposal;
+
+    [Parameter]
+    public TimeSpan AnswerLimit { get; set; } = TimeLimited.Limit;
+
+    private string? ProposalId => Request?.Answer?.Value?.ProposalId;
+
+    private const string OfferedAgainAfter = "The recovery is offered again only after the proposal was read as rejected or expired.";
+
+    // The server sets these two states only while the proposal waits for its approval. A cancelled one can already have started.
+    private bool IsProposalClosed => _proposal is
+    {
+        IsAllowed: true,
+        Value.Status: ConsoleProposalStatus.Rejected or ConsoleProposalStatus.Expired,
+    };
+
+    private string ProposalState => _proposal switch
+    {
+        null => $"Its state is not read here yet. {OfferedAgainAfter}",
+        { IsAllowed: true, Value: { } proposal } => $"The proposal was read as {ConsoleProposalPresentation.StatusLabel(proposal.Status)}."
+            + (string.IsNullOrWhiteSpace(proposal.ResolutionReason) ? string.Empty : $" {ServerMessageText.AsSentence(proposal.ResolutionReason)}")
+            + (IsProposalClosed ? string.Empty : $" {OfferedAgainAfter}"),
+        _ => $"The state of the proposal could not be read, so the recovery is not offered again here. {_proposal.Message}",
+    };
 
     private OpsFindingResponse? Finding => FindingIn(_findings?.Result);
 
@@ -114,27 +141,37 @@
             string.Equals(finding.Subject?.OperationId, Operation.OperationId, StringComparison.Ordinal) && finding.RecommendedAction is not null)
         : null;
 
-    // After a refusal the findings are read again before the recovery can be requested again.
-    private bool CanRequestAgain => Request is { IsRefused: true } && ReferenceEquals(Request, _lookedAfter);
+    // The findings are read again before the recovery can be requested again.
+    private bool CanRequestAgain =>
+        ReferenceEquals(Request, _lookedAfter) && (Request is { IsRefused: true } || (Request is { IsProposalCreated: true } && IsProposalClosed));
 
     protected override Task OnInitializedAsync() => LookAsync();
 
     private Task LookAsync() => RunAsync(async () =>
     {
         var request = Request;
-        var read = await FindingsClient.ListAsync();
+        var read = await TimeLimited.ReadAsync(FindingsClient.ListAsync, AnswerLimit);
         var isLost = read is { IsAllowed: true, PartialResult: true } && FindingIn(read) is null && Finding is not null;
         _findings = isLost ? _findings! with { IsStale = true } : LastRead<OpsFindingsListResponse>.Next(_findings, read);
+        _proposal = await ReadProposalAsync(request);
         _lookedAfter = _findings.IsStale ? null : request;
     });
+
+    private async Task<OperateSectionResult<ConsoleProposalDetail>?> ReadProposalAsync(DeployRecoveryRequest? request)
+    {
+        if (request is not { IsProposalCreated: true, Answer.Value.ProposalId: { } proposalId }) return null;
+        return ServiceProvider.GetService<IConsoleProposalsClient>() is { } proposals
+            ? await TimeLimited.ReadAsync(limit => proposals.GetAsync(proposalId, limit), AnswerLimit)
+            : OperateSectionResult<ConsoleProposalDetail>.Denied(OperateSectionStatus.Unsupported, "Console has no access to proposals here.");
+    }
 
     private Task ProposeAsync() => !ProposeOff && Finding?.Id is { Length: > 0 } findingId
         ? RunAsync(async () =>
         {
             var request = new DeployRecoveryRequest(Operation.OperationId);
             await RequestChanged.InvokeAsync(request);
-            var answer = await FindingsClient.ProposeAsync(findingId);
-            await RequestChanged.InvokeAsync(request with { Answer = answer });
+            _proposal = null;
+            await RequestChanged.InvokeAsync(request with { Answer = await TimeLimited.ChangeAsync(limit => FindingsClient.ProposeAsync(findingId, limit), AnswerLimit) });
         })
         : Task.CompletedTask;
 

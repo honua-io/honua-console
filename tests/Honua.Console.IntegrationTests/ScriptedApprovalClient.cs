@@ -8,6 +8,7 @@ internal sealed record HeldRead(TaskCompletionSource Started, TaskCompletionSour
 internal sealed class ScriptedApprovalClient(DeployOperationProposal operation) : IConsoleDeployApprovalClient
 {
     private HeldRead? _held;
+    private HeldRead? _everyLaterRead;
 
     public OperateSectionResult<DeployOperationProposal> Current { get; set; } =
         OperateSectionResult<DeployOperationProposal>.Allowed(operation);
@@ -23,18 +24,23 @@ internal sealed class ScriptedApprovalClient(DeployOperationProposal operation) 
     public Task<OperateSectionResult<DeployOperationProposal>> GetOperationAsync(string operationId, CancellationToken cancellationToken = default)
     {
         Reads++;
+        if (_everyLaterRead is { } stalled)
+        {
+            stalled.Started.TrySetResult();
+            return stalled.Answer.Task;
+        }
+
         if (Interlocked.Exchange(ref _held, null) is not { } held) return Task.FromResult(Current);
         held.Started.SetResult();
         return held.Answer.Task;
     }
 
-    public HeldRead HoldNextRead()
-    {
-        var held = new HeldRead(
-            new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously));
-        _held = held;
-        return held;
-    }
+    public HeldRead HoldNextRead() => _held = NewHeldRead();
+
+    public HeldRead HoldReads() => _everyLaterRead = NewHeldRead();
+
+    private static HeldRead NewHeldRead() => new(
+        new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously));
 
     public async Task<OperateSectionResult<DeployOperationProposal>> RollbackAsync(string operationId, string? reason, CancellationToken cancellationToken = default)
     {

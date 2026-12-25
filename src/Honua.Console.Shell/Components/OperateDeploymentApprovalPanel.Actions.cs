@@ -43,12 +43,12 @@ public partial class OperateDeploymentApprovalPanel
         }
 
         _rollbackRequest = null;
-        await RunActionAsync(DeployAction.Rollback, () => ApprovalClient.RollbackAsync(request.OperationId, request.Reason));
+        await RunActionAsync(DeployAction.Rollback, limit => ApprovalClient.RollbackAsync(request.OperationId, request.Reason, limit));
     }
 
     private async Task RunActionAsync(
         DeployAction action,
-        Func<Task<OperateSectionResult<DeployOperationProposal>>> send)
+        Func<CancellationToken, Task<OperateSectionResult<DeployOperationProposal>>> send)
     {
         if (_busy)
         {
@@ -62,7 +62,7 @@ public partial class OperateDeploymentApprovalPanel
         var generation = _operationGeneration;
         try
         {
-            var result = await send();
+            var result = OfThisOperation(await TimeLimited.ChangeAsync(send, AnswerLimit));
             if (!IsCurrentOperation(generation)) return;
             if (result is { IsAllowed: true, Value: { } returned })
             {
@@ -84,16 +84,27 @@ public partial class OperateDeploymentApprovalPanel
         }
     }
 
+    private OperateSectionResult<DeployOperationProposal> OfThisOperation(OperateSectionResult<DeployOperationProposal> result) =>
+        result is { IsAllowed: true, Value: { } returned } && !string.Equals(returned.OperationId, OperationId, StringComparison.Ordinal)
+            ? OperateSectionResult<DeployOperationProposal>.Denied(OperateSectionStatus.Unavailable, UnansweredRequest.Message)
+            : result;
+
     // A refused or unanswered request may still have changed the operation, so its state is read again before anything else is offered.
     private async Task ShowRefusalAsync(DeployActionAnswer refusal, int generation)
     {
+        var before = _proposal?.Lifecycle;
         _answer = refusal;
         StateHasChanged();
-        var current = await ApprovalClient.GetOperationAsync(OperationId);
+        var current = await ReadOperationAsync();
         if (!IsCurrentOperation(generation)) return;
         Apply(current);
         _answer = refusal;
         await ReportStateAsync(current);
+        if (!IsCurrentOperation(generation)) return;
+        if (refusal.Kind == DeployAnswerKind.Unanswered && current is { IsAllowed: true, Value: { } changed } && changed.Lifecycle != before)
+        {
+            await OnActioned.InvokeAsync(changed);
+        }
     }
 
     private static DeployActionAnswer Refusal<T>(DeployAction action, OperateSectionResult<T> refusal)

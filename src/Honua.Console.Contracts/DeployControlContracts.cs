@@ -334,9 +334,14 @@ public sealed record PlatformReleaseConvergeTargetOutcome
 
     [JsonPropertyName("operationId")]
     public string? OperationId { get; init; }
+
+    [JsonPropertyName("proposalId")]
+    public string? ProposalId { get; init; }
+
+    [JsonPropertyName("lastAppliedRevision")]
+    public string? LastAppliedRevision { get; init; }
 }
 
-// These field names are not a pinned server contract.
 public sealed record PlatformReleaseConvergeResponse
 {
     [JsonPropertyName("generatedAt")]
@@ -344,12 +349,6 @@ public sealed record PlatformReleaseConvergeResponse
 
     [JsonPropertyName("targets")]
     public IReadOnlyList<PlatformReleaseConvergeTargetOutcome> Targets { get; init; } = [];
-
-    [JsonPropertyName("proposalId")]
-    public string? ProposalId { get; init; }
-
-    [JsonPropertyName("message")]
-    public string? Message { get; init; }
 }
 
 // DeployOperationResponse is serialized with MetadataReleaseJsonContext, so it is not registered again here.

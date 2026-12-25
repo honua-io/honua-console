@@ -22,6 +22,7 @@
         <a href="#deploy-approvals">Approvals queue</a>
     </nav>
 
+    <CascadingValue Value="_recoveries" IsFixed="true">
     @* ── ALL DEPLOY OPERATIONS ────────────────────────────── *@
     <section id="all-operations" class="operate-section" aria-labelledby="all-operations-heading">
         <div class="operate-section-heading">
@@ -207,6 +208,7 @@
                 OnSelect="Select" />
         }
     </section>
+    </CascadingValue>
 </section>
 
 @code {
@@ -229,6 +231,7 @@
     private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _open =
         OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed([]);
     private readonly DeployOperationReads _operationReads = new();
+    private readonly DeployRecoveryRequests _recoveries = new();
 
     // What the person opened stays open until something else is opened, also when it has finished.
     private DeployOperationProposal? _selected;

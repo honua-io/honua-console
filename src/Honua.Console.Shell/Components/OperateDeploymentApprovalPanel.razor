@@ -287,8 +287,8 @@ else
         @if (_findingsClient is not null
             && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || RecoveryRequest is not null))
         {
-            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest" ActionsOff="ActionsOff"
-                RequestChanged="request => _recoveryRequests[request.OperationId] = request" />
+            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest" ActionsOff="ActionsOff" AnswerLimit="AnswerLimit"
+                RequestChanged="Recoveries.Keep" />
         }
 
         <p class="operate-deploy-governed console-state-danger">
@@ -334,10 +334,18 @@ else
     // A host without this client shows the panel without the recovery lookup.
     private IConsoleOpsFindingsClient? _findingsClient;
 
-    // Kept per operation, because an answer can arrive after another operation was opened.
-    private readonly Dictionary<string, DeployRecoveryRequest> _recoveryRequests = new(StringComparer.Ordinal);
+    private readonly DeployRecoveryRequests _ownRecoveries = new();
 
-    private DeployRecoveryRequest? RecoveryRequest => _recoveryRequests.GetValueOrDefault(OperationId);
+    [Parameter]
+    public TimeSpan AnswerLimit { get; set; } = TimeLimited.Limit;
+
+    // A page with more than one panel keeps the requests for all of them.
+    [CascadingParameter]
+    public DeployRecoveryRequests? PageRecoveries { get; set; }
+
+    private DeployRecoveryRequests Recoveries => PageRecoveries ?? _ownRecoveries;
+
+    private DeployRecoveryRequest? RecoveryRequest => Recoveries.For(OperationId);
 
     private PeriodicTimer? _timer;
     private CancellationTokenSource? _pollCts;
@@ -345,6 +353,7 @@ else
     protected override void OnInitialized()
     {
         _findingsClient = ServiceProvider.GetService<IConsoleOpsFindingsClient>();
+        Recoveries.Changed += ShowRecovery;
     }
 
     protected override async Task OnParametersSetAsync()
@@ -371,10 +380,15 @@ else
         }
     }
 
+    private Task<OperateSectionResult<DeployOperationProposal>> ReadOperationAsync() =>
+        TimeLimited.ReadAsync(limit => ApprovalClient.GetOperationAsync(OperationId, limit), AnswerLimit);
+
+    private void ShowRecovery() => _ = InvokeAsync(StateHasChanged);
+
     private async Task LoadAsync()
     {
         var generation = _operationGeneration;
-        var result = await ApprovalClient.GetOperationAsync(OperationId);
+        var result = await ReadOperationAsync();
         if (!IsCurrentOperation(generation)) return;
         _loading = false;
         await ApplyAsync(result);
@@ -461,7 +475,7 @@ else
                 }
 
                 var generation = _reviewGeneration;
-                var result = await ApprovalClient.GetOperationAsync(OperationId, cancellationToken);
+                var result = await ReadOperationAsync().WaitAsync(cancellationToken);
                 await InvokeAsync(async () =>
                 {
                     if (_busy || _review is not null || generation != _reviewGeneration) return;
@@ -487,6 +501,7 @@ else
     public void Dispose()
     {
         _disposed = true;
+        Recoveries.Changed -= ShowRecovery;
         _operationGeneration++;
         _review = null;
         _reviewGeneration++;

@@ -120,7 +120,7 @@ public sealed class HttpConsoleDeployOperationsClient : IConsoleDeployOperations
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return UnansweredRequest.Describe<PlatformReleaseConvergeView>(request, ex);
         }
@@ -167,7 +167,7 @@ public sealed class HttpConsoleDeployOperationsClient : IConsoleDeployOperations
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return OperateSectionResult<TView>.Denied(
                 OperateSectionStatus.Unavailable,

@@ -38,7 +38,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient
         {
-            Current = RecoveryFinding(),
+            Current = ScriptedFindingsClient.RecoveryFinding(),
         });
         var client = new ScriptedApprovalClient(In(DeployOperationLifecycle.Submitted));
         var panel = Render(ctx, client, TimeSpan.FromMilliseconds(20));
@@ -74,7 +74,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient
         {
-            Current = RecoveryFinding(),
+            Current = ScriptedFindingsClient.RecoveryFinding(),
             Proposed = OperateSectionResult<OpsFindingProposeResponse>.Denied(OperateSectionStatus.Missing, "The list has been refreshed."),
         });
         var panel = Render(ctx, new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired)));
@@ -94,7 +94,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient
         {
-            Current = RecoveryFinding(),
+            Current = ScriptedFindingsClient.RecoveryFinding(),
             Proposed = OperateSectionResult<OpsFindingProposeResponse>.Allowed(new() { Status = status, ExecutionOperationId = "op-2" }),
         });
         var panel = Render(ctx, new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired)));
@@ -113,7 +113,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         using var ctx = new BunitContext();
         var findings = new ScriptedFindingsClient
         {
-            Current = RecoveryFinding(),
+            Current = ScriptedFindingsClient.RecoveryFinding(),
             Proposed = OperateSectionResult<OpsFindingProposeResponse>.Denied(OperateSectionStatus.Unavailable, "The store is locked."),
         };
         ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(findings);
@@ -137,7 +137,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient
         {
-            Current = RecoveryFinding(),
+            Current = ScriptedFindingsClient.RecoveryFinding(),
             Proposed = OperateSectionResult<OpsFindingProposeResponse>.Allowed(new() { Status = "Executed", ExecutionOperationId = "op-2" }),
         });
         var client = new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired));
@@ -154,7 +154,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
     public async Task AnswerToARecovery_StaysWhenAPollFailsAndTheNextOneSucceeds()
     {
         using var ctx = new BunitContext();
-        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = RecoveryFinding(), Proposed = Created() });
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = ScriptedFindingsClient.RecoveryFinding(), Proposed = ScriptedFindingsClient.Created() });
         var client = new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired));
         var panel = Render(ctx, client, TimeSpan.FromMilliseconds(20));
         client.Current = Unread();
@@ -197,7 +197,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
     {
         using var ctx = new BunitContext();
         var answer = new TaskCompletionSource<OperateSectionResult<OpsFindingProposeResponse>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = RecoveryFinding(), Pending = answer.Task });
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = ScriptedFindingsClient.RecoveryFinding(), Pending = answer.Task });
         var client = new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired));
         var panel = Render(ctx, client);
         var proposing = panel.Find("[data-propose-recovery]").ClickAsync(new());
@@ -208,7 +208,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         Assert.True(panel.Find("[data-propose-recovery]").HasAttribute("disabled"));
         Assert.Equal("The recovery was requested. The server has not answered yet.", Text(panel.Find("[data-recovery-waiting]")));
         Show(panel, client, In(DeployOperationLifecycle.Submitted) with { OperationId = "op-other" });
-        answer.SetResult(Created());
+        answer.SetResult(ScriptedFindingsClient.Created());
         await proposing;
 
         Assert.Empty(panel.FindAll("[data-manual-intervention-panel]"));
@@ -220,7 +220,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
     public async Task FindingsCanBeReadAgain_AfterAProposalWasCreated()
     {
         using var ctx = new BunitContext();
-        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = RecoveryFinding(), Proposed = Created() });
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = ScriptedFindingsClient.RecoveryFinding(), Proposed = ScriptedFindingsClient.Created() });
         var panel = Render(ctx, new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired)));
         await panel.Find("[data-propose-recovery]").ClickAsync(new());
 
@@ -238,27 +238,5 @@ public sealed partial class DeployApprovalOutcomeRenderTests
     {
         client.Current = Allowed(operation);
         panel.Render(p => p.Add(x => x.OperationId, operation.OperationId));
-    }
-
-    private static OperateSectionResult<OpsFindingProposeResponse> Created() =>
-        OperateSectionResult<OpsFindingProposeResponse>.Allowed(new() { Status = "ProposalCreated", ProposalId = "prop-1" });
-
-    private static OperateSectionResult<OpsFindingsListResponse> RecoveryFinding() =>
-        OperateSectionResult<OpsFindingsListResponse>.Allowed(new()
-        {
-            Findings = [new() { Id = "finding-1", Subject = new() { OperationId = "op-1" }, RecommendedAction = new() { Summary = "Deploy rev-1 again." } }],
-        });
-
-    private sealed class ScriptedFindingsClient : IConsoleOpsFindingsClient
-    {
-        public required OperateSectionResult<OpsFindingsListResponse> Current { get; set; }
-        public OperateSectionResult<OpsFindingProposeResponse>? Proposed { get; init; }
-        public Task<OperateSectionResult<OpsFindingProposeResponse>>? Pending { get; init; }
-
-        public Task<OperateSectionResult<OpsFindingsListResponse>> ListAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(Current);
-
-        public Task<OperateSectionResult<OpsFindingProposeResponse>> ProposeAsync(string findingId, CancellationToken cancellationToken = default) =>
-            Pending ?? Task.FromResult(Proposed ?? throw new InvalidOperationException("No recovery was proposed by this scenario."));
     }
 }

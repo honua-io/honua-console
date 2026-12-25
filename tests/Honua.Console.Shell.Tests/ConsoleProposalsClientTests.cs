@@ -11,6 +11,7 @@ public sealed class ConsoleProposalsClientTests
     [Theory]
     [InlineData("Completed", "completed", true)]
     [InlineData("Cancelled", "cancelled", true)]
+    [InlineData("Expired", "expired", true)]
     [InlineData("Indeterminate", "indeterminate", true)]
     [InlineData("Executing", "executing", false)]
     public async Task DetailMapsActualExecutorStates(string wireStatus, string label, bool terminal)
@@ -275,6 +276,16 @@ public sealed class ConsoleProposalsClientTests
                 Assert.EndsWith("/api/v1/admin/proposals/prop-1/approve", approve.RequestUri!.AbsolutePath, StringComparison.Ordinal);
                 Assert.Equal("cap-for-prop-1-3", Assert.Single(approve.Headers.GetValues("X-Honua-Approval-Capability")));
             });
+    }
+
+    [Fact]
+    public void ExpiredProposalHasItsOwnLabel()
+    {
+        var status = ConsoleProposalPresentation.MapStatus("Expired");
+
+        Assert.Equal(ConsoleProposalStatus.Expired, status);
+        Assert.Equal("expired", ConsoleProposalPresentation.StatusLabel(status));
+        Assert.Equal("console-state-neutral", ConsoleProposalPresentation.StatusClass(status));
     }
 
     // On servers without the approval-review route the Console falls back to the

@@ -65,6 +65,8 @@ public enum ConsoleProposalStatus
     Rejected,
 
     RolledBack,
+
+    Expired,
 }
 
 public enum ConsoleProposalRisk
@@ -111,7 +113,8 @@ public sealed record ConsoleProposalSummary(
         or ConsoleProposalStatus.Indeterminate
         or ConsoleProposalStatus.Failed
         or ConsoleProposalStatus.Rejected
-        or ConsoleProposalStatus.RolledBack;
+        or ConsoleProposalStatus.RolledBack
+        or ConsoleProposalStatus.Expired;
 }
 
 public sealed record ConsoleProposalDetail(
@@ -180,7 +183,8 @@ public sealed record ConsoleProposalDetail(
         or ConsoleProposalStatus.Indeterminate
         or ConsoleProposalStatus.Failed
         or ConsoleProposalStatus.Rejected
-        or ConsoleProposalStatus.RolledBack;
+        or ConsoleProposalStatus.RolledBack
+        or ConsoleProposalStatus.Expired;
 
     public ConsoleProposalSummary ToSummary() => new(
         ProposalId,
@@ -261,6 +265,7 @@ public static class ConsoleProposalPresentation
         "failed" => ConsoleProposalStatus.Failed,
         "rejected" => ConsoleProposalStatus.Rejected,
         "rolledback" => ConsoleProposalStatus.RolledBack,
+        "expired" => ConsoleProposalStatus.Expired,
         _ => ConsoleProposalStatus.Unknown,
     };
 
@@ -303,6 +308,7 @@ public static class ConsoleProposalPresentation
         ConsoleProposalStatus.Failed => "failed",
         ConsoleProposalStatus.Rejected => "rejected",
         ConsoleProposalStatus.RolledBack => "rolled back",
+        ConsoleProposalStatus.Expired => "expired",
         _ => "unknown",
     };
 

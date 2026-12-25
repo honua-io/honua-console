@@ -2,12 +2,14 @@ using System.Net;
 using System.Text.Json;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestFixtures;
 
 namespace Honua.Console.Shell.Tests;
 
 public sealed class DeployOperationsClientAnswerTests
 {
     private const string Unanswered = "The server gave no usable answer, so it is not known whether the request was carried out.";
+    private const string UnreadPreflight = "The honua-server deploy preflight API is unreachable or returned an unreadable response.";
     private static readonly TimeSpan ShortLimit = TimeSpan.FromMilliseconds(50);
 
     [Theory]
@@ -44,11 +46,27 @@ public sealed class DeployOperationsClientAnswerTests
     {
         var result = await Client(ScriptedHttpHandler.WaitingForCancellation(), ShortLimit).GetPreflightAsync();
 
-        Assert.Equal(
-            (OperateSectionStatus.Unavailable,
-                "The honua-server deploy preflight API is unreachable or returned an unreadable response."),
-            (result.Status, result.Message));
+        Assert.Equal((OperateSectionStatus.Unavailable, UnreadPreflight), (result.Status, result.Message));
     }
+
+    [Fact]
+    public async Task Converge_WhoseAnswerBreaksOff_LeavesOpenWhetherItWasCarriedOut()
+    {
+        var result = await Client(BreakingOff()).ConvergeAsync();
+
+        Assert.Equal((OperateSectionStatus.Unavailable, Unanswered), (result.Status, result.Message));
+    }
+
+    [Fact]
+    public async Task Read_WhoseAnswerBreaksOff_IsAFailedRead()
+    {
+        var result = await Client(BreakingOff()).GetPreflightAsync();
+
+        Assert.Equal((OperateSectionStatus.Unavailable, UnreadPreflight), (result.Status, result.Message));
+    }
+
+    private static ScriptedHttpHandler BreakingOff() => new(_ => Task.FromResult(
+        new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) }));
 
     private static HttpConsoleDeployOperationsClient Client(ScriptedHttpHandler server, TimeSpan? limit = null)
     {

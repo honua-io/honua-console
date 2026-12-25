@@ -6,7 +6,7 @@
         <li>The requester can check this proposal for the decision and execution status.</li>
         @if (Proposal.IsAwaitingApproval)
         {
-            <li>If you do nothing, the proposal stays waiting in Approvals.</li>
+            <li>If you do nothing, the proposal is not carried out.@(IsServerProposal ? " It can expire." : null)</li>
         }
     </ol>
     <button type="button" class="console-button console-button-secondary" data-show-all-approvals @onclick="OnShowAll">
@@ -18,10 +18,12 @@
     [Parameter, EditorRequired]
     public ConsoleProposalSummary Proposal { get; set; } = default!;
 
-    private string AuditMessage => Proposal.Source == ConsoleProposalSource.DevOps
-        || DualConsoleProposalsClient.IsManagerProposal(Proposal.ProposalId)
-        ? "The Manager records the approval decision."
-        : "The serving server records the approval decision in Activity.";
+    private bool IsServerProposal => Proposal.Source != ConsoleProposalSource.DevOps
+        && !DualConsoleProposalsClient.IsManagerProposal(Proposal.ProposalId);
+
+    private string AuditMessage => IsServerProposal
+        ? "The serving server records the approval decision in Activity."
+        : "The Manager records the approval decision.";
 
     [Parameter, EditorRequired]
     public EventCallback OnShowAll { get; set; }

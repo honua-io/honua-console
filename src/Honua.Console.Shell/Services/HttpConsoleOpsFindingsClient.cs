@@ -173,18 +173,15 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
                     response,
                     $"The honua-server ops-findings API returned {(int)response.StatusCode} {response.ReasonPhrase}.",
                     cancellationToken).ConfigureAwait(false);
-                return OperateSectionResult<T>.Denied(MapStatus(response.StatusCode), problem.Message, problem.Detail);
+                return UnansweredRequest.Describe<T>(request, response.StatusCode, problem)
+                    ?? OperateSectionResult<T>.Denied(MapStatus(response.StatusCode), problem.Message, problem.Detail);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             var value = await JsonSerializer.DeserializeAsync(stream, mutation.ResponseType, cancellationToken)
                 .ConfigureAwait(false);
 
-            return value is null
-                ? OperateSectionResult<T>.Denied(
-                    OperateSectionStatus.Unavailable,
-                    "The honua-server ops-findings API returned an empty response.")
-                : OperateSectionResult<T>.Allowed(value);
+            return value is null ? UnansweredRequest.Describe<T>(request) : OperateSectionResult<T>.Allowed(value);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -192,9 +189,7 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
-            return OperateSectionResult<T>.Denied(
-                OperateSectionStatus.Unavailable,
-                "The honua-server ops-findings API is unreachable or returned an unreadable response.");
+            return UnansweredRequest.Describe<T>(request, ex);
         }
     }
 
