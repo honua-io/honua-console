@@ -43,8 +43,8 @@ REQUIRED_COUNTS: dict[str, int] = {
     "TemporalViewer_RendersTemporalHistory_FromLiveServer": 1,
     "TemporalCapability_ForPublishedLayer_ConsoleReflectionMatchesServerCapability": 1,
     "TemporalCapability_ForUnconfiguredSource_ConsoleReportsCapabilityState_NeverFabricates": 1,
-    "SavingWithoutAChange_KeepsTheWholeDocument": 14,
-    "ChangingOneControl_ChangesOnlyThatPath": 14,
+    "SavingWithoutAChange_KeepsTheWholeDocument": 17,
+    "ChangingOneControl_ChangesOnlyThatPath": 17,
     "AnInvalidCustomFieldEntry_IsRefusedAndTheStoredValueStays": 1,
     "RepublishingAReport_WhenItsContentCannotBeRead_IsRefused": 1,
     "PublishedForm_GivesTheExpectedVerdict": 8,
@@ -52,11 +52,14 @@ REQUIRED_COUNTS: dict[str, int] = {
 }
 
 # Replica tests lack GeoServices createReplica / offline-sync entitlement on the pinned image.
+# The report content tests need a server that returns the stored content of a published report.
 # FieldErrors validation test is skipped while the pinned image returns empty FieldErrors on invalid publish.
 KNOWN_INTEGRATION_SKIPS: frozenset[str] = frozenset({
     "NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt",
     "TemporalViewer_RendersReplicaConflictReview_FromLiveServer",
     "LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands",
+    "SavingAReportWithoutAChange_KeepsItsContent",
+    "ChangingAReport_ChangesOnlyThatPart",
 })
 
 SHELL_REQUIRED_COUNTS: dict[str, int] = {

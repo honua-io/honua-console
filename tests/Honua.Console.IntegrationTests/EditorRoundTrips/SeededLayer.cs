@@ -28,6 +28,8 @@ internal sealed class SeededLayer
 
     public string ResourceId => $"res-layer-{ConnectionId}-{LayerId}";
 
+    public string PublicationId => $"pub-svc-publish-{ServiceName}-layer-{ConnectionId}-{LayerId}";
+
     public string ConsoleId => $"{ConnectionId}-layer-{LayerId}";
 
     public string LayerPath => $"/api/v1/admin/metadata/layers/{LayerId}";

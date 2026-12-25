@@ -103,16 +103,11 @@ internal static class PageWriteExemptions
             "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.ChangePublicationAsync",
             "SupportRemoteSessionBanner -> IConsoleSupportTicketClient.RevokeSessionAsync"
         ],
-        ["RepublishingAReport_WhenItsContentCannotBeRead_IsRefused covers it: the reviewed server does not return report content."] =
-        [
-            "StudioReportBuilderPage -> IStudioReportPublicationDataSource.PublishAsync"
-        ],
         ["Not covered yet: an editor of a stored document that still needs a row."] =
         [
             "FolderManagement -> IConsoleFolderClient.UpdateAsync",
             "GoLiveStep -> IServiceConfigurationOperation.UpdateAccessPolicyAsync",
             "GoLiveStep -> IServiceConfigurationOperation.UpdateProtocolsAsync",
-            "LayerFieldsAndFilterPanel -> IConsoleLayerFieldsOperation.SetDomainAsync",
             "OperateIdentityProvidersPage -> IHonuaAdminOperateClient.UpdateOidcProviderAsync",
             "OperateSettingsPage -> IConsoleCorsPolicyOperation.SaveCorsPolicyAsync",
             "OperateVersionsPage -> IVersionManagementOperation.AlterVersionAsync",

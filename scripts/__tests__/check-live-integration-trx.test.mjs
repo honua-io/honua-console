@@ -45,8 +45,8 @@ const REQUIRED_INTEGRATION_TESTS = [
   'TemporalViewer_RendersTemporalHistory_FromLiveServer',
   'TemporalCapability_ForPublishedLayer_ConsoleReflectionMatchesServerCapability',
   'TemporalCapability_ForUnconfiguredSource_ConsoleReportsCapabilityState_NeverFabricates',
-  ...casesOf('SavingWithoutAChange_KeepsTheWholeDocument', 14),
-  ...casesOf('ChangingOneControl_ChangesOnlyThatPath', 14),
+  ...casesOf('SavingWithoutAChange_KeepsTheWholeDocument', 17),
+  ...casesOf('ChangingOneControl_ChangesOnlyThatPath', 17),
   'AnInvalidCustomFieldEntry_IsRefusedAndTheStoredValueStays',
   'RepublishingAReport_WhenItsContentCannotBeRead_IsRefused',
   ...casesOf('PublishedForm_GivesTheExpectedVerdict', 8),
@@ -97,7 +97,7 @@ test('integration checker passes when all required proofs pass and only known sk
 
     const result = runChecker([dir]);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Verified 75 live-integration proof\(s\) across 40 test\(s\)/);
+    assert.match(result.stdout, /Verified 81 live-integration proof\(s\) across 40 test\(s\)/);
   });
 });
 

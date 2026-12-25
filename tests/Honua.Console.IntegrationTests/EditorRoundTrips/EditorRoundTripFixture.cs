@@ -25,6 +25,10 @@ public sealed class EditorRoundTripFixture : HonuaServerFixtureBase
             options.ServerEnvironment,
             "Licensing__Mode=Disabled",
             "Capabilities__Experimental__alerts.geofence__Enabled=true",
+            "Alerts__Dispatch__Email__SmtpHost=mail.example",
+            "Alerts__Dispatch__Email__FromAddress=alerts@example.org",
+            "Alerts__Dispatch__Email__DefaultRecipient=operator@example.org",
+            "Alerts__Dispatch__AwsSns__TopicArn=arn:aws:sns:us-east-1:000000000000:alerts",
             $"Security__RequestSecretReferences__AllowedEnvironmentVariables__0={DatabaseSecret}",
             $"{DatabaseSecret}=postgresql://honua:honua@postgres:5432/honua")
     };

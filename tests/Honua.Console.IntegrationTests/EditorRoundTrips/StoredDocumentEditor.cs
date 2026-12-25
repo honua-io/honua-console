@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using AngleSharp.Dom;
 using Bunit;
+using Bunit.Extensions.WaitForHelpers;
+using Bunit.Rendering;
 using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.IntegrationTests.EditorRoundTrips;
@@ -22,6 +24,8 @@ internal abstract class StoredDocumentEditor
 
     public abstract IReadOnlyList<string> PathsTheChangeTouches { get; }
 
+    public virtual SaveOutcome OutcomeOfTheChange => SaveOutcome.Saved;
+
     protected abstract string SaveButton { get; }
 
     protected virtual string? RefusalMessage => null;
@@ -41,7 +45,15 @@ internal abstract class StoredDocumentEditor
     public IRenderedComponent<IComponent> Open(LiveConsole console)
     {
         var page = Render(console);
-        page.WaitForElement(SaveButton, Patience);
+        try
+        {
+            page.WaitForElement(SaveButton, Patience);
+        }
+        catch (WaitForFailedException)
+        {
+            Assert.Fail($"The page does not offer {SaveButton}. It shows: {string.Join(' ', page.Nodes.Select(node => node.TextContent.Trim()))}");
+        }
+
         return page;
     }
 
@@ -49,7 +61,25 @@ internal abstract class StoredDocumentEditor
     {
     }
 
-    public abstract void ChangeOneControl(IRenderedComponent<IComponent> page);
+    protected abstract void ChangeOneControl(IRenderedComponent<IComponent> page);
+
+    // A page can still be drawing when it is used; an event sent to an old drawing is tried again.
+    public void Change(IRenderedComponent<IComponent> page)
+    {
+        var deadline = DateTimeOffset.UtcNow + Patience;
+        while (true)
+        {
+            try
+            {
+                ChangeOneControl(page);
+                return;
+            }
+            catch (UnknownEventHandlerIdException) when (DateTimeOffset.UtcNow < deadline)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
 
     public SaveOutcome Save(LiveConsole console, IRenderedComponent<IComponent> page)
     {

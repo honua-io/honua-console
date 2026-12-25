@@ -37,7 +37,7 @@ internal sealed class LayerFilterEditor : LayerEditor
 
     protected override string SaveButton => "[data-filter-save]";
 
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
         page.Find("[data-filter-expression]").Input("floors > 1");
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
@@ -55,10 +55,32 @@ internal sealed class LayerFieldsEditor : LayerEditor
 
     protected override string SaveButton => "[data-fields-save-all]";
 
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
         page.Find("[data-field-name='name'] [data-field-alias]").Input("Official name");
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "fields");
+}
+
+internal sealed class LayerValueListEditor : LayerEditor
+{
+    public override string Name => "Layer field value list";
+
+    public override IReadOnlyList<PageWrite> Covers =>
+        Writes<LayerFieldsAndFilterPanel>("IConsoleLayerFieldsOperation.SetDomainAsync");
+
+    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.schemaFields[2].domain.codedValues[0].name"];
+
+    protected override string SaveButton => "[data-domain-save]";
+
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Find("[data-coded-label]").Change("Public school");
+
+    protected override IRenderedComponent<IComponent> Render(LiveConsole console)
+    {
+        var page = RenderWorkbench(console, "fields");
+        page.WaitForElement("[data-field-domain-edit='category']", Patience).Click();
+        return page;
+    }
 }
 
 internal sealed class LayerRelationshipsEditor : LayerEditor
@@ -72,7 +94,7 @@ internal sealed class LayerRelationshipsEditor : LayerEditor
 
     protected override string SaveButton => "[data-rel-save]";
 
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
         page.Find("[data-rel-name]").Change("Yearly inspections");
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "relationships");
@@ -89,7 +111,7 @@ internal sealed class LayerSettingsEditor : LayerEditor
 
     protected override string SaveButton => "[data-settings-save]";
 
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
         page.Find("[data-settings-min-scale]").Change("90000");
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "settings");
@@ -112,12 +134,13 @@ internal sealed class LayerStyleEditor : LayerEditor
     public override void VisitEveryMode(IRenderedComponent<IComponent> page)
     {
         page.Find("[data-style-renderer-type='simple']").Click();
-        page.Find("[data-style-restore-renderer]").Click();
+        page.Find("[data-style-renderer-type='classBreaks']").Click();
+        page.Find("[data-style-renderer-type='uniqueValue']").Click();
         page.Find("[data-style-labels-enabled]").Change(false);
         page.Find("[data-style-labels-enabled]").Change(true);
     }
 
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
         page.Find("[data-style-label-size]").Change("14");
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "style");
@@ -136,7 +159,7 @@ internal sealed class LayerDiscoveryEditor : LayerEditor
 
     protected override string RefusalMessage => "[data-discovery-validation-error]";
 
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
         page.Find("[data-discovery-custom='review_year']").Change("2027");
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "overview");
@@ -153,7 +176,7 @@ internal sealed class ServiceAccessEditor : LayerEditor
 
     protected override string SaveButton => "[data-save-access]";
 
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
         page.Find("[data-allow-anonymous]").Change(false);
 
     protected override void PressSave(IRenderedComponent<IComponent> page)
@@ -177,47 +200,9 @@ internal sealed class ServiceProtocolsEditor : LayerEditor
 
     protected override string SaveButton => "[data-save-protocols]";
 
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
         page.Find("[data-protocol='Wfs20']").Change(false);
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
         console.Render<OperateServiceDetailPage>(page => page.Add(component => component.ServiceName, Layer.ServiceName));
-}
-
-internal sealed class SharedStyleRendererEditor : LayerEditor
-{
-    public override string Name => "Shared style in renderer mode";
-
-    public override IReadOnlyList<PageWrite> Covers =>
-        Writes<StudioStyleEditorPage>("IStudioMapStyleCatalogDataSource.SaveStylesheetBoundAsync");
-
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.extensions.geoservices:drawingInfo.transparency"];
-
-    protected override string SaveButton => "[data-style-save]";
-
-    protected override string RefusalMessage => "[data-style-save-block]";
-
-    public override void VisitEveryMode(IRenderedComponent<IComponent> page)
-    {
-        Show(page, SharedStyleEditor.RendererMode);
-        Show(page, SharedStyleEditor.MapLibreMode);
-        Show(page, SharedStyleEditor.RendererMode);
-    }
-
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page)
-    {
-        Show(page, SharedStyleEditor.RendererMode);
-        var document = JsonNode.Parse(page.Find("[data-style-content]").GetAttribute("value")!)!;
-        document["transparency"] = 35;
-        page.Find("[data-style-content]").Input(document.ToJsonString());
-    }
-
-    private void Show(IRenderedComponent<IComponent> page, string mode)
-    {
-        page.Find("[data-style-mode]").Change(mode);
-        page.WaitForState(() => !page.Find(SaveButton).HasAttribute("disabled"), Patience);
-    }
-
-    protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
-        console.Render<StudioStyleEditorPage>(page => page.Add(component => component.StyleId, Layer.LayerName));
 }

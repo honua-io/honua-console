@@ -7,7 +7,8 @@ namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 [Collection(EditorRoundTripCollection.Name)]
 public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
 {
-    public static TheoryData<string> Editors => [.. StoredDocumentEditors.All.Select(editor => editor.Name)];
+    public static TheoryData<string> Editors =>
+        [.. StoredDocumentEditors.All.Where(editor => editor is not ReportContentEditor).Select(editor => editor.Name)];
 
     [SkippableTheory]
     [MemberData(nameof(Editors))]
@@ -33,13 +34,28 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         using var console = new LiveConsole(server);
 
         var page = editor.Open(console);
-        editor.ChangeOneControl(page);
-        Assert.Equal(SaveOutcome.Saved, editor.Save(console, page));
+        editor.Change(page);
+        var outcome = editor.Save(console, page);
 
         var differences = UnexpectedDifferences(editor, stored, await editor.ReadAsync());
         Assert.True(
             editor.PathsTheChangeTouches.Order().SequenceEqual(differences.Select(difference => difference.Path).Order()),
             $"Expected only {string.Join(", ", editor.PathsTheChangeTouches)} to change, but found:\n{string.Join("\n", differences)}");
+        Assert.Equal(editor.OutcomeOfTheChange, outcome);
+    }
+
+    [SkippableFact]
+    public async Task SavingAReportWithoutAChange_KeepsItsContent()
+    {
+        await SkipWhenTheServerCannotReturnReportContentAsync();
+        await SavingWithoutAChange_KeepsTheWholeDocument(new ReportContentEditor().Name);
+    }
+
+    [SkippableFact]
+    public async Task ChangingAReport_ChangesOnlyThatPart()
+    {
+        await SkipWhenTheServerCannotReturnReportContentAsync();
+        await ChangingOneControl_ChangesOnlyThatPath(new ReportContentEditor().Name);
     }
 
     [SkippableFact]
@@ -68,6 +84,13 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         Assert.NotNull(page.WaitForElement("[data-report-content-issue]"));
         Assert.True(page.FindAll("button").Single(button => button.TextContent.StartsWith("Republish", StringComparison.Ordinal)).IsDisabled());
         Assert.Empty(JsonDifference.Between(stored, await report.ReadAsync()));
+    }
+
+    private async Task SkipWhenTheServerCannotReturnReportContentAsync()
+    {
+        var report = (ReportContentEditor)await SeedAsync(new ReportContentEditor().Name);
+        var (status, _) = await report.TryReadContentAsync();
+        Skip.If(status == 404, "This server version does not return the content of a published report.");
     }
 
     private async Task<StoredDocumentEditor> SeedAsync(string name)
