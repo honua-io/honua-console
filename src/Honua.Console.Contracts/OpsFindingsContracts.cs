@@ -22,8 +22,32 @@ public static class OpsFindingsRoutes
         template.Replace("{findingId}", Uri.EscapeDataString(findingId), StringComparison.Ordinal);
 }
 
+public sealed class OpsFindingsEvidencePosture
+{
+    [JsonPropertyName("sources")]
+    public List<OpsFindingsEvidenceSource>? Sources { get; set; }
+}
+
+public sealed class OpsFindingsEvidenceSource
+{
+    [JsonPropertyName("sourceId")]
+    public string? SourceId { get; set; }
+
+    [JsonPropertyName("completeness")]
+    public string? Completeness { get; set; }
+}
+
 public sealed class OpsFindingsListResponse
 {
+    private const string WorkflowOperations = "honua_ops_findings.workflow_operations";
+
+    [JsonPropertyName("evidencePosture")]
+    public OpsFindingsEvidencePosture? EvidencePosture { get; set; }
+
+    [JsonIgnore]
+    public bool AreWorkflowOperationsComplete =>
+        EvidencePosture?.Sources?.Any(source => source is { SourceId: WorkflowOperations, Completeness: "complete" }) == true;
+
     [JsonPropertyName("generatedAt")]
     public DateTimeOffset GeneratedAt { get; set; }
 
