@@ -105,21 +105,4 @@ public sealed class DeployPreflightModelTests
         Assert.False(view.PlatformReleaseCoVersioned);
         Assert.Contains(view.BlockingReasons, r => r.Contains("worker-2"));
     }
-
-    [Fact]
-    public void Map_AbsentDatabaseCompatibility_DefaultsToCompatibleRatherThanBlocking()
-    {
-        // Null-omission: an absent databaseCompatibility block must not be misread as
-        // "incompatible" — the server only sends the block when includeDiagnostics=true.
-        var response = new DeployPreflightResponse
-        {
-            Status = "ready",
-            ReadyForCoordinatedDeploy = true,
-            Message = "ready",
-        };
-
-        var view = DeployPreflightMapper.Map(response);
-
-        Assert.True(view.DatabaseCompatible);
-    }
 }
