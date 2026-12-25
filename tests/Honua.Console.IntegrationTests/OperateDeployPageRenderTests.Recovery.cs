@@ -1,5 +1,6 @@
 using Bunit;
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,12 +9,15 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed partial class OperateDeployPageRenderTests
 {
-    [Fact]
-    public async Task OpenRecoveryRequest_IsKeptWhileAPromotionIsSelected()
+    [Theory]
+    [InlineData("Deploy", "MetadataRelease")]
+    [InlineData("MetadataRelease", "Deploy")]
+    public async Task OpenRecoveryRequest_IsKeptWhileAnotherOperationIsSelected(string kind, string otherKind)
     {
         var answer = new TaskCompletionSource<OperateSectionResult<OpsFindingProposeResponse>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var stuck = OperationOfRelease("ManualInterventionRequired") with { OperationId = "op-1", Kind = "Deploy" };
-        using var ctx = NewContext(new InMemoryConsoleDeployApprovalClient([stuck, OperationOfRelease("Reconciling")]));
+        var stuck = OperationOfRelease("ManualInterventionRequired") with { OperationId = "op-1", Kind = kind };
+        var other = OperationOfRelease("Reconciling") with { Kind = otherKind };
+        using var ctx = NewContext(new InMemoryConsoleDeployApprovalClient([stuck, other]));
         ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient
         {
             Current = ScriptedFindingsClient.RecoveryFinding(),
@@ -24,7 +28,7 @@ public sealed partial class OperateDeployPageRenderTests
         var proposing = page.Find("[data-propose-recovery]").ClickAsync(new());
 
         await TrackAsync(page, "op-9");
-        Assert.NotNull(page.Find("[data-promotion-outcome] h3"));
+        Assert.Contains(page.FindComponents<OperateDeploymentApprovalPanel>(), panel => panel.Instance.OperationId == "op-9");
         await TrackAsync(page, "op-1");
 
         Assert.True(page.Find("[data-propose-recovery]").HasAttribute("disabled"));

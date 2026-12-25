@@ -288,7 +288,7 @@ else
             && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || RecoveryRequest is not null))
         {
             <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest" ActionsOff="ActionsOff"
-                RequestChanged="request => _recoveryRequests[request.OperationId] = request" />
+                RequestChanged="Recoveries.Keep" />
         }
 
         <p class="operate-deploy-governed console-state-danger">
@@ -329,10 +329,15 @@ else
     // A host without this client shows the panel without the recovery lookup.
     private IConsoleOpsFindingsClient? _findingsClient;
 
-    // Kept per operation, because an answer can arrive after another operation was opened.
-    private readonly Dictionary<string, DeployRecoveryRequest> _recoveryRequests = new(StringComparer.Ordinal);
+    private readonly DeployRecoveryRequests _ownRecoveries = new();
 
-    private DeployRecoveryRequest? RecoveryRequest => _recoveryRequests.GetValueOrDefault(OperationId);
+    // A page with more than one panel keeps the requests for all of them.
+    [CascadingParameter]
+    public DeployRecoveryRequests? PageRecoveries { get; set; }
+
+    private DeployRecoveryRequests Recoveries => PageRecoveries ?? _ownRecoveries;
+
+    private DeployRecoveryRequest? RecoveryRequest => Recoveries.For(OperationId);
 
     private PeriodicTimer? _timer;
     private CancellationTokenSource? _pollCts;
@@ -340,6 +345,7 @@ else
     protected override void OnInitialized()
     {
         _findingsClient = ServiceProvider.GetService<IConsoleOpsFindingsClient>();
+        Recoveries.Changed += ShowRecovery;
     }
 
     protected override async Task OnParametersSetAsync()
@@ -365,6 +371,8 @@ else
             StartPolling();
         }
     }
+
+    private void ShowRecovery() => _ = InvokeAsync(StateHasChanged);
 
     private async Task LoadAsync()
     {
@@ -482,6 +490,7 @@ else
     public void Dispose()
     {
         _disposed = true;
+        Recoveries.Changed -= ShowRecovery;
         _operationGeneration++;
         _review = null;
         _reviewGeneration++;
