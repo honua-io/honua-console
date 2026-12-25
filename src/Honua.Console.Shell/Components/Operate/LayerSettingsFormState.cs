@@ -15,10 +15,19 @@ internal sealed class LayerSettingsFormState
     public string? DisplayField { get; set; }
     public bool TimeAware { get; set; }
     public string? TimeField { get; set; }
+    public string? EndTimeField { get; set; }
+    public string? TrackIdField { get; set; }
+
+    public bool IsEditingRead { get; init; }
+    public bool IsDisplayRead { get; init; }
+
+    public bool LacksTimeField => TimeAware && Normalize(TimeField) is null;
 
     public static LayerSettingsFormState FromSnapshot(string serviceName, ConsoleLayerSettingsSnapshot snapshot) => new()
     {
         ServiceName = serviceName,
+        IsEditingRead = snapshot.EditingHydrated,
+        IsDisplayRead = snapshot.DisplayHydrated,
         GlobalIdField = snapshot.EditingHydrated ? snapshot.GlobalIdField : null,
         SupportsAttachments = snapshot.EditingHydrated ? (snapshot.SupportsAttachments ?? false) : null,
         AllowCreate = snapshot.EditingHydrated ? (snapshot.AllowCreate ?? false) : null,
@@ -29,54 +38,61 @@ internal sealed class LayerSettingsFormState
         DisplayField = snapshot.DisplayHydrated ? snapshot.DisplayField : null,
         TimeAware = !string.IsNullOrWhiteSpace(snapshot.TimeField),
         TimeField = snapshot.TimeField,
+        EndTimeField = snapshot.EndTimeField,
+        TrackIdField = snapshot.TrackIdField,
     };
 
-    public LayerSettingsFormState Clone() => new()
+    private object Entries => (
+        (GlobalIdField, SupportsAttachments, AllowCreate, AllowUpdate, AllowDelete),
+        (MinScale, MaxScale, DisplayField),
+        (TimeAware, TimeField, EndTimeField, TrackIdField));
+
+    public bool HasSameEntriesAs(LayerSettingsFormState other) => Entries.Equals(other.Entries);
+
+    public LayerSettingsFormState Clone() => (LayerSettingsFormState)MemberwiseClone();
+
+    // Follows the newly read values, except where the operator or the unconfirmed save departed from the last read.
+    public LayerSettingsFormState KeepEdits(LayerSettingsFormState lastRead, LayerSettingsFormState submitted, LayerSettingsFormState stored)
     {
-        ServiceName = ServiceName,
-        GlobalIdField = GlobalIdField,
-        SupportsAttachments = SupportsAttachments,
-        AllowCreate = AllowCreate,
-        AllowUpdate = AllowUpdate,
-        AllowDelete = AllowDelete,
-        MinScale = MinScale,
-        MaxScale = MaxScale,
-        DisplayField = DisplayField,
-        TimeAware = TimeAware,
-        TimeField = TimeField,
-    };
+        var isTimeUnread = !lastRead.IsDisplayRead && !lastRead.TimeAware && !TimeAware;
+        var (timeAware, timeField) = isTimeUnread ? (stored.TimeAware, stored.TimeField) : Keep(state => (state.TimeAware, state.TimeField));
+        var kept = new LayerSettingsFormState
+        {
+            ServiceName = ServiceName,
+            IsEditingRead = stored.IsEditingRead,
+            IsDisplayRead = stored.IsDisplayRead,
+            GlobalIdField = Keep(state => state.GlobalIdField),
+            SupportsAttachments = Keep(state => state.SupportsAttachments),
+            AllowCreate = Keep(state => state.AllowCreate),
+            AllowUpdate = Keep(state => state.AllowUpdate),
+            AllowDelete = Keep(state => state.AllowDelete),
+            MinScale = Keep(state => state.MinScale),
+            MaxScale = Keep(state => state.MaxScale),
+            DisplayField = Keep(state => state.DisplayField),
+            TimeAware = timeAware,
+            TimeField = timeField,
+            EndTimeField = Keep(state => state.EndTimeField),
+            TrackIdField = Keep(state => state.TrackIdField),
+        };
+        return kept.FillUnreadEntries(lastRead, stored);
 
-    public int CountChangesFrom(LayerSettingsFormState baseline) =>
-        (string.Equals(ServiceName, baseline.ServiceName, StringComparison.Ordinal) ? 0 : 1)
-        + (string.Equals(Normalize(GlobalIdField), Normalize(baseline.GlobalIdField), StringComparison.Ordinal) ? 0 : 1)
-        + (SupportsAttachments == baseline.SupportsAttachments ? 0 : 1)
-        + (AllowCreate == baseline.AllowCreate ? 0 : 1)
-        + (AllowUpdate == baseline.AllowUpdate ? 0 : 1)
-        + (AllowDelete == baseline.AllowDelete ? 0 : 1)
-        + (MinScale == baseline.MinScale ? 0 : 1)
-        + (MaxScale == baseline.MaxScale ? 0 : 1)
-        + (string.Equals(Normalize(DisplayField), Normalize(baseline.DisplayField), StringComparison.Ordinal) ? 0 : 1)
-        + (TimeAware == baseline.TimeAware && string.Equals(Normalize(TimeField), Normalize(baseline.TimeField), StringComparison.Ordinal) ? 0 : 1);
+        T Keep<T>(Func<LayerSettingsFormState, T> member) =>
+            Equals(member(this), member(lastRead)) && Equals(member(submitted), member(lastRead)) ? member(stored) : member(this);
+    }
 
     public ConsoleLayerEditingChange BuildChange(LayerSettingsChangeContext context)
     {
-        var (minScale, clearMinScale) = DiffScale(MinScale, context.Baseline.MinScale);
-        var (maxScale, clearMaxScale) = DiffScale(MaxScale, context.Baseline.MaxScale);
-        var (displayField, clearDisplay) = DiffOptionalString(DisplayField, context.Baseline.DisplayField);
+        var form = FillUnreadEntries(context.Baseline, context.Baseline);
+        var (minScale, clearMinScale) = DiffScale(form.MinScale, context.Baseline.MinScale);
+        var (maxScale, clearMaxScale) = DiffScale(form.MaxScale, context.Baseline.MaxScale);
+        var (displayField, clearDisplay) = DiffOptionalString(form.DisplayField, context.Baseline.DisplayField);
         var (timeField, clearTime) = DiffOptionalString(
-            TimeAware ? TimeField : null,
+            form.TimeAware ? form.TimeField : null,
             context.Baseline.TimeAware ? context.Baseline.TimeField : null);
 
-        return new ConsoleLayerEditingChange
+        var change = new ConsoleLayerEditingChange
         {
-            ServiceName = context.HasFeatureServer ? ServiceName : string.Empty,
-            ServiceLayerIndex = context.HasFeatureServer ? context.Address.ServiceLayerIndex : null,
-            StorageLayerId = context.HasFeatureServer ? null : context.Address.StorageLayerId,
-            GlobalIdField = context.HasFeatureServer ? ResolveGlobalId(context) : null,
-            SupportsAttachments = context.HasFeatureServer ? SupportsAttachments : null,
-            AllowCreate = context.HasFeatureServer ? AllowCreate : null,
-            AllowUpdate = context.HasFeatureServer ? AllowUpdate : null,
-            AllowDelete = context.HasFeatureServer ? AllowDelete : null,
+            ServiceName = string.Empty,
             MinScale = minScale,
             MaxScale = maxScale,
             ClearMinScale = clearMinScale,
@@ -85,15 +101,54 @@ internal sealed class LayerSettingsFormState
             ClearDisplayField = clearDisplay,
             TimeField = timeField,
             ClearTimeField = clearTime,
+            EndTimeField = DiffClearable(form.EndTimeField, context.Baseline.EndTimeField),
+            TrackIdField = DiffClearable(form.TrackIdField, context.Baseline.TrackIdField),
         };
+        return context.HasFeatureServer
+            ? change with
+            {
+                ServiceName = form.ServiceName,
+                ServiceLayerIndex = context.Address.ServiceLayerIndex,
+                GlobalIdField = DiffClearable(form.GlobalIdField, context.Baseline.GlobalIdField),
+                SupportsAttachments = DiffValue(form.SupportsAttachments, context.Baseline.SupportsAttachments),
+                AllowCreate = DiffValue(form.AllowCreate, context.Baseline.AllowCreate),
+                AllowUpdate = DiffValue(form.AllowUpdate, context.Baseline.AllowUpdate),
+                AllowDelete = DiffValue(form.AllowDelete, context.Baseline.AllowDelete),
+            }
+            : change with { StorageLayerId = context.Address.StorageLayerId };
     }
 
-    private string? ResolveGlobalId(LayerSettingsChangeContext context)
+    // The rule for empty entries: an empty entry means "clear" only if its group was read when the entry was made.
+    // The page shows it as "(unchanged)" otherwise, and it follows the known value.
+    private LayerSettingsFormState FillUnreadEntries(LayerSettingsFormState lastRead, LayerSettingsFormState known)
     {
-        var current = Normalize(GlobalIdField);
-        var original = Normalize(context.Baseline.GlobalIdField);
-        return context.EditingHydrated && current is null && original is not null ? string.Empty : current;
+        var form = Clone();
+        if (!lastRead.IsEditingRead)
+        {
+            form.GlobalIdField = Normalize(GlobalIdField) ?? known.GlobalIdField;
+            form.SupportsAttachments ??= known.SupportsAttachments;
+            form.AllowCreate ??= known.AllowCreate;
+            form.AllowUpdate ??= known.AllowUpdate;
+            form.AllowDelete ??= known.AllowDelete;
+        }
+
+        if (!lastRead.IsDisplayRead)
+        {
+            form.DisplayField = Normalize(DisplayField) ?? known.DisplayField;
+            form.MinScale ??= known.MinScale;
+            form.MaxScale ??= known.MaxScale;
+        }
+
+        return form;
     }
+
+    private static T? DiffValue<T>(T? current, T? baseline)
+        where T : struct =>
+        Equals(current, baseline) ? null : current;
+
+    // Null keeps the stored value, and an empty string clears it.
+    private static string? DiffClearable(string? current, string? baseline) =>
+        DiffOptionalString(current, baseline) is { Clear: false } diff ? diff.Value : string.Empty;
 
     private static (double? Value, bool Clear) DiffScale(double? current, double? baseline)
     {
@@ -113,10 +168,16 @@ internal sealed class LayerSettingsFormState
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
+internal sealed record UnconfirmedLayerSettings(ConsoleLayerEditingChange Change, LayerSettingsFormState Submitted)
+{
+    public bool IsSettledBy(ConsoleLayerSettingsSnapshot stored) =>
+        (stored.EditingHydrated || !Change.HasEditingChanges)
+        && (stored.DisplayHydrated || !(Change.HasDisplayChanges || Change.HasTimeChanges));
+}
+
 internal sealed record LayerSettingsChangeContext
 {
     public required ConsoleLayerSettingsAddress Address { get; init; }
     public required LayerSettingsFormState Baseline { get; init; }
     public required bool HasFeatureServer { get; init; }
-    public required bool EditingHydrated { get; init; }
 }

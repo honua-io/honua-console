@@ -64,7 +64,7 @@ public sealed class HonuaVersionManagementHttpClientTests
         var handler = new RecordingHandler(_ => Json(HttpStatusCode.OK, body));
         var client = CreateClient(handler);
 
-        var result = await client.CreateVersionAsync(ServiceId, "alex.edit", "alex", HonuaVersionAccess.Protected, "desc");
+        var result = await client.CreateVersionAsync(ServiceId, "alex.edit", HonuaVersionAccess.Protected, "desc");
 
         Assert.Null(result.Issue);
         Assert.Equal("alex.edit", result.Data!.VersionName);
@@ -74,7 +74,6 @@ public sealed class HonuaVersionManagementHttpClientTests
         Assert.Equal("/rest/services/parcels/VersionManagementServer/create", recorded.Uri!.AbsolutePath);
         Assert.Contains("versionName=alex.edit", recorded.Body, StringComparison.Ordinal);
         Assert.Contains("accessPermission=protected", recorded.Body, StringComparison.Ordinal);
-        Assert.Contains("owner=alex", recorded.Body, StringComparison.Ordinal);
     }
 
     [Theory]

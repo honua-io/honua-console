@@ -1,0 +1,31 @@
+@using Honua.Console.Shell.Models
+
+<label class="console-field">
+    <span>@Label</span>
+    <select class="console-input" aria-label="@Label" value="@(Value ?? string.Empty)" @onchange="ChangeAsync" @attributes="Attributes">
+        <option value="">(none)</option>
+        @if (!string.IsNullOrWhiteSpace(Value) && Fields.All(field => field.Name != Value))
+        {
+            <option value="@Value">@Value</option>
+        }
+        @foreach (var field in Fields)
+        {
+            <option value="@field.Name">@LayerSettingsPanel.FormatFieldOption(field)</option>
+        }
+    </select>
+</label>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public IReadOnlyList<ConsoleLayerField> Fields { get; set; } = [];
+
+    [Parameter] public string? Value { get; set; }
+
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+
+    private Task ChangeAsync(ChangeEventArgs change) =>
+        ValueChanged.InvokeAsync(change.Value?.ToString() is { Length: > 0 } name ? name : null);
+}

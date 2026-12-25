@@ -113,7 +113,7 @@ public sealed class OpsServingLatencyProtocolResponse
     public long ErrorCount { get; set; }
 
     [JsonPropertyName("errorRate")]
-    public double ErrorRate { get; set; }
+    public double? ErrorRate { get; set; }
 
     [JsonPropertyName("p50Ms")]
     public double P50Ms { get; set; }
@@ -232,7 +232,7 @@ public sealed class OpsDatabaseResponse
     public long? CacheLookups { get; set; }
 
     [JsonPropertyName("errorRate")]
-    public double ErrorRate { get; set; }
+    public double? ErrorRate { get; set; }
 }
 
 public sealed class OpsHealthHistoryResponse
@@ -289,7 +289,7 @@ public sealed class OpsHealthHistoryLatencyPointResponse
     public long ErrorCount { get; set; }
 
     [JsonPropertyName("errorRate")]
-    public double ErrorRate { get; set; }
+    public double? ErrorRate { get; set; }
 
     [JsonPropertyName("p50Ms")]
     public double P50Ms { get; set; }
@@ -340,7 +340,7 @@ public sealed class OpsHealthHistoryVitalsPointResponse
     public double CacheHitRatio { get; set; }
 
     [JsonPropertyName("errorRate")]
-    public double ErrorRate { get; set; }
+    public double? ErrorRate { get; set; }
 }
 
 [JsonSourceGenerationOptions(

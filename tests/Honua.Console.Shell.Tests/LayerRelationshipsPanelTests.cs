@@ -6,6 +6,7 @@ using Honua.Console.Contracts;
 using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Tests;
@@ -99,6 +100,7 @@ public sealed class LayerRelationshipsPanelTests
     public void LayerRelationshipsPanel_OneClickFkSuggestionPrefillsRowAndTracksUnsaved()
     {
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         var relOp = CreateFakeWithForeignKey();
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(relOp);
@@ -129,6 +131,7 @@ public sealed class LayerRelationshipsPanelTests
     public void LayerRelationshipsPanel_WhenForeignKeysUnsupported_ShowsFriendlyInfoNote()
     {
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new FakeRelationshipsOperation
         {
@@ -158,6 +161,7 @@ public sealed class LayerRelationshipsPanelTests
             """;
         var savedBodies = new List<string>();
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new HonuaServerConsoleLayerRelationshipsOperation(
             CreateOperateClient(request =>
@@ -195,6 +199,7 @@ public sealed class LayerRelationshipsPanelTests
             """;
         string? savedBody = null;
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new HonuaServerConsoleLayerRelationshipsOperation(
             CreateOperateClient(request =>
@@ -208,6 +213,7 @@ public sealed class LayerRelationshipsPanelTests
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-rel-role]")));
 
         Assert.Equal("destination", cut.Find("[data-rel-role]").GetAttribute("value"));
+        cut.Find("[data-rel-name]").Change("owned_parcels");
         cut.Find("[data-rel-save]").Click();
         cut.WaitForAssertion(() => Assert.NotNull(savedBody));
 
@@ -223,6 +229,7 @@ public sealed class LayerRelationshipsPanelTests
             "cadastre", "Cadastre", "FeatureServer", "Running", "honua-server",
             [ParcelsLayer, OwnersLayer], [], []);
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new FakeRelationshipsOperation
         {
@@ -264,6 +271,7 @@ public sealed class LayerRelationshipsPanelTests
         { ReportedLayerCount = 2 };
         var fullService = partialService with { Layers = [ParcelsLayer, OwnersLayer], ReportedLayerCount = null };
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new SingleServiceDataSource(fullService));
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new FakeRelationshipsOperation
@@ -298,6 +306,7 @@ public sealed class LayerRelationshipsPanelTests
             "cadastre", "Cadastre", "FeatureServer", "Running", "honua-server",
             [ParcelsLayer, OwnersLayer], [], []);
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(new FakeRelationshipsOperation
         {

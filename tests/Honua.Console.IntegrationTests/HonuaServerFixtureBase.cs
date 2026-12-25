@@ -4,7 +4,7 @@ public abstract class HonuaServerFixtureBase : IAsyncLifetime
 {
     private HonuaServerTestcontainer? _container;
 
-    public LiveServerIntegrationOptions Options { get; } = LiveServerIntegrationOptions.Load();
+    public LiveServerIntegrationOptions Options => field ??= Configure(LiveServerIntegrationOptions.Load());
 
     public string? SkipReason { get; protected set; } = LiveServerIntegrationOptions.GetStudioSkipReason();
 
@@ -13,6 +13,8 @@ public abstract class HonuaServerFixtureBase : IAsyncLifetime
     public string? PostgresConnectionString { get; protected set; }
 
     protected virtual string? ExternalBaseUriSkipReason => null;
+
+    protected virtual LiveServerIntegrationOptions Configure(LiveServerIntegrationOptions options) => options;
 
     public async Task InitializeAsync()
     {

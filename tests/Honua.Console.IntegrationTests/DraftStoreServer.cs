@@ -23,7 +23,8 @@ internal sealed class DraftStoreServer : HttpMessageHandler
     public bool LoseNextSaveAnswer { get; set; }
 
     // The next draft update is refused and not stored.
-    public bool RefuseNextSave { get; set; }
+    // Refuses the next save with this status.
+    public HttpStatusCode? NextSaveRefusal { get; set; }
 
     // The next import or reopen is carried out, but its answer never arrives.
     public bool LoseNextNewDraftAnswer { get; set; }
@@ -176,10 +177,10 @@ internal sealed class DraftStoreServer : HttpMessageHandler
             return new HttpResponseMessage(HttpStatusCode.Conflict);
         }
 
-        if (RefuseNextSave)
+        if (NextSaveRefusal is { } refusal)
         {
-            RefuseNextSave = false;
-            return new HttpResponseMessage(HttpStatusCode.BadRequest);
+            NextSaveRefusal = null;
+            return new HttpResponseMessage(refusal);
         }
 
         var document = (await request.Content!.ReadFromJsonAsync<HonuaFormPackageDocument>())!;

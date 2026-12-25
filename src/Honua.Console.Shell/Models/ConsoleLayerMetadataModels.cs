@@ -8,7 +8,7 @@ public sealed record ConsoleLayerSettingsAddress(int StorageLayerId, string? Ser
     public bool HasService => !string.IsNullOrWhiteSpace(ServiceName) && ServiceLayerIndex is not null;
 }
 
-// A null member keeps the stored value, and an empty GlobalIdField clears the binding.
+// A null member keeps the stored value, and an empty GlobalIdField, EndTimeField or TrackIdField clears it.
 // A change names either a service and its layer index, or (without a FeatureServer) the storage layer id.
 public sealed record ConsoleLayerEditingChange
 {
@@ -44,6 +44,17 @@ public sealed record ConsoleLayerEditingChange
 
     public bool ClearTimeField { get; init; }
 
+    public string? EndTimeField { get; init; }
+
+    public string? TrackIdField { get; init; }
+
+    public bool HasEditingChanges =>
+        GlobalIdField is not null
+        || SupportsAttachments.HasValue
+        || AllowCreate.HasValue
+        || AllowUpdate.HasValue
+        || AllowDelete.HasValue;
+
     public bool HasDisplayChanges =>
         MinScale.HasValue
         || MaxScale.HasValue
@@ -52,7 +63,22 @@ public sealed record ConsoleLayerEditingChange
         || DisplayField is not null
         || ClearDisplayField;
 
-    public bool HasTimeChanges => TimeField is not null || ClearTimeField;
+    public bool HasTimeChanges => TimeField is not null || ClearTimeField || EndTimeField is not null || TrackIdField is not null;
+
+    public int ChangedSettingCount => new[]
+    {
+        GlobalIdField is not null,
+        SupportsAttachments.HasValue,
+        AllowCreate.HasValue,
+        AllowUpdate.HasValue,
+        AllowDelete.HasValue,
+        MinScale.HasValue || ClearMinScale,
+        MaxScale.HasValue || ClearMaxScale,
+        DisplayField is not null || ClearDisplayField,
+        TimeField is not null || ClearTimeField,
+        EndTimeField is not null,
+        TrackIdField is not null,
+    }.Count(isChanged => isChanged);
 
     public bool HasService => !string.IsNullOrWhiteSpace(ServiceName) && ServiceLayerIndex is not null;
 }
@@ -78,6 +104,10 @@ public sealed record ConsoleLayerSettingsSnapshot
     public string? DisplayField { get; init; }
 
     public string? TimeField { get; init; }
+
+    public string? EndTimeField { get; init; }
+
+    public string? TrackIdField { get; init; }
 
     public string? GlobalIdField { get; init; }
 

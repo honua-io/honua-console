@@ -9,11 +9,8 @@
 // standard _content/Honua.Console.Shell static-asset prefix.
 //
 // When those bytes are absent — a checkout that never ran the fetch, or a
-// deployment that deliberately ships without 3D — loading fails and every entry
-// point degrades exactly as it always has: the .NET component keeps its inline
-// SVG schematic placeholder and never throws. 3D is therefore a capability that
-// lights up when its assets are present, which is also what makes an air-gapped
-// deployment work instead of hanging on an unreachable CDN.
+// deployment that deliberately ships without 3D — init returns false, the .NET
+// component says that the viewer library could not be loaded, and nothing throws.
 //
 // Same-origin assets need no Subresource Integrity: SRI defends against a
 // third-party CDN serving tampered bytes, and there is no third party left in
@@ -66,6 +63,10 @@ function loadCesium() {
     });
 
     return cesiumPromise;
+}
+
+export function hasViewerLibrary() {
+    return Boolean(globalThis.window?.Cesium);
 }
 
 export async function init(element, tilesetUrl, environmentId) {

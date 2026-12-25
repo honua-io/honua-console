@@ -45,7 +45,6 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
             .CreateVersionAsync(
                 command.ServiceId,
                 command.VersionName,
-                command.Owner,
                 ParseAccess(command.Access),
                 command.Description,
                 cancellationToken)
@@ -58,7 +57,7 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
                 $"Created branch version '{info.VersionName}' on honua-server.");
         }
 
-        return Failure(result.Issue, "The Honua server did not accept the create-version request.");
+        return Failure(result.Issue, "The Honua server did not confirm that the version was created.");
     }
 
     public async Task<VersionOperationResult> AlterVersionAsync(
@@ -82,7 +81,7 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
             return VersionOperationResult.Success("Updated", "The branch version was updated on honua-server.");
         }
 
-        return Failure(result.Issue, "The Honua server did not accept the alter-version request.");
+        return Failure(result.Issue, "The Honua server did not confirm that the version was changed.");
     }
 
     public async Task<VersionOperationResult> DeleteVersionAsync(
@@ -99,7 +98,7 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
             return VersionOperationResult.Success("Deleted", "The branch version was deleted on honua-server.");
         }
 
-        return Failure(result.Issue, "The Honua server did not accept the delete-version request.");
+        return Failure(result.Issue, "The Honua server did not confirm that the version was deleted.");
     }
 
     public async Task<ReconcileResultView> ReconcileAsync(
@@ -143,11 +142,11 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
             var remaining = aborted.Conflicts.Count;
             var detail = aborted.HasConflicts
                 ? $"honua-server did not complete the reconcile (success=false): {remaining} conflict(s) remain unresolved. Resolve the conflicts or relax the policy, then retry."
-                : "honua-server reported the reconcile did not complete (success=false). The version may be locked or in edit.";
+                : "honua-server reported that the reconcile did not complete (success=false).";
 
             return new ReconcileResultView
             {
-                Operation = VersionOperationResult.Failure("Conflicts", detail),
+                Operation = VersionOperationResult.Failure(aborted.HasConflicts ? "Conflicts" : "Not reconciled", detail),
                 HasConflicts = aborted.HasConflicts,
                 CanPost = aborted.CanPost,
                 AutoResolvedCount = aborted.AutoResolvedCount,
@@ -157,7 +156,7 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
 
         return new ReconcileResultView
         {
-            Operation = Failure(result.Issue, "The Honua server did not accept the reconcile request.")
+            Operation = Failure(result.Issue, "The Honua server did not confirm the reconcile.")
         };
     }
 
@@ -170,12 +169,12 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
         ArgumentException.ThrowIfNullOrWhiteSpace(versionGuid);
 
         var result = await _client.InspectConflictsAsync(serviceId, versionGuid, cancellationToken).ConfigureAwait(false);
-        if (result.Data is { } inspect)
+        if (result.Data is { Success: true } inspect)
         {
             return new VersionConflictsView
             {
                 Bound = true,
-                HasConflicts = inspect.HasConflicts,
+                HasConflicts = inspect.HasConflicts || inspect.Conflicts.Count > 0,
                 Conflicts = VersionConflictDiffBuilder.Build(inspect.Conflicts)
             };
         }
@@ -205,15 +204,11 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
             .ResolveConflictsAsync(serviceId, versionGuid, wire, cancellationToken)
             .ConfigureAwait(false);
 
-        if (result.Data is { } resolve)
+        if (result.Data is { Success: true } resolve)
         {
-            var detail = resolve.CanPost
-                ? $"Resolved {resolve.Resolved} conflict(s); no conflicts remain. The version can be posted."
-                : $"Resolved {resolve.Resolved} conflict(s); {resolve.Remaining} conflict(s) still block post.";
-
             return new ResolveConflictsResultView
             {
-                Operation = VersionOperationResult.Success(resolve.CanPost ? "Resolved" : "Partially resolved", detail),
+                Operation = DescribeResolve(resolve, wire.Length),
                 Resolved = resolve.Resolved,
                 Remaining = resolve.Remaining,
                 CanPost = resolve.CanPost
@@ -222,7 +217,7 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
 
         return new ResolveConflictsResultView
         {
-            Operation = Failure(result.Issue, "The Honua server did not accept the resolve-conflicts request.")
+            Operation = Failure(result.Issue, "The Honua server did not confirm that the conflicts were resolved.")
         };
     }
 
@@ -254,13 +249,28 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
             return VersionOperationResult.Failure("Unavailable", "The Honua server did not commit the post.");
         }
 
-        return Failure(result.Issue, "The Honua server did not accept the post request.");
+        return Failure(result.Issue, "The Honua server did not confirm the post.");
     }
 
+    private static VersionOperationResult DescribeResolve(HonuaResolveConflictsResult resolve, int sent)
+    {
+        if (resolve.Resolved < sent)
+        {
+            return VersionOperationResult.Failure(
+                resolve.Resolved == 0 ? "Not resolved" : "Partially resolved",
+                $"The server resolved {resolve.Resolved} of the {sent} conflict(s) that were sent, and {resolve.Remaining} remain.");
+        }
+
+        return resolve.CanPost
+            ? VersionOperationResult.Success("Resolved", $"Resolved {resolve.Resolved} conflict(s); no conflicts remain. The version can be posted.")
+            : VersionOperationResult.Success("Partially resolved", $"Resolved {resolve.Resolved} conflict(s); {resolve.Remaining} conflict(s) still block post.");
+    }
+
+    // Every caller has sent a change, so an answer that was lost or could not be read leaves its outcome open.
     private static VersionOperationResult Failure(HonuaAdminEndpointIssue? issue, string fallbackDetail) =>
-        VersionOperationResult.Failure(
-            issue?.State ?? "Unavailable",
-            issue?.Detail ?? fallbackDetail);
+        issue is { StatusCode: null or >= 200 and < 300 }
+            ? VersionOperationResult.Failure(ConsoleWriteOutcome.UnverifiedState, ConsoleWriteOutcome.UnverifiedDetail)
+            : VersionOperationResult.Failure(issue?.State ?? "Unavailable", issue?.Detail ?? fallbackDetail);
 
     private static HonuaVersionReconcilePolicy ParsePolicy(string? policy) =>
         policy?.Trim().ToLowerInvariant() switch

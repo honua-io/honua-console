@@ -1,0 +1,85 @@
+{
+  "attributes": {
+    "name": "String", "category": "String", "floors": "Integer", "height": "Double",
+    "inspected": "Boolean", "recorded_at": "DateTime", "global_id": "Uuid"
+  },
+  "forms": [
+    {
+      "name": "a photo field and one photo",
+      "fields": [{ "attribute": "name", "settings": { "Required": true } }, { "palette": "photo" }],
+      "answers": { "name": "Harbour office" },
+      "photoFor": "photo",
+      "expected": { "verdict": "accepted" }
+    },
+    {
+      "name": "one field for each attribute type",
+      "fields": [
+        { "attribute": "name", "settings": { "Required": true } }, { "attribute": "floors" }, { "attribute": "height" }, { "attribute": "inspected" },
+        { "attribute": "recorded_at" }, { "attribute": "global_id" }
+      ],
+      "answers": {
+        "name": "Harbour office", "floors": 3, "height": 12.5, "inspected": true,
+        "recorded_at": "2026-05-04T08:30:00+10:00", "global_id": "0f8fad5b-d9cb-469f-a165-70867728950e"
+      },
+      "expected": { "verdict": "accepted" }
+    },
+    {
+      "name": "a required field that its own rule hides",
+      "fields": [
+        { "attribute": "name", "settings": { "Required": true } },
+        { "attribute": "category", "settings": { "Required": true, "VisibilityDependsOn": "name", "VisibilityValue": "Broken" } }
+      ],
+      "answers": { "name": "Good" },
+      "expected": { "verdict": "accepted" },
+      "knownDisagreement": { "issue": "honua-server#12072", "serverVerdict": "refused", "serverCode": "requiredFieldMissing" }
+    },
+    {
+      "name": "a text shorter than the minimum length",
+      "fields": [{ "attribute": "name", "settings": { "Required": true, "ValidationType": "minLength", "ValidationValue": "3" } }],
+      "answers": { "name": "ab" },
+      "expected": { "verdict": "refused" },
+      "knownDisagreement": { "issue": "honua-server#12073", "serverVerdict": "accepted" }
+    },
+    {
+      "name": "a text longer than the maximum length",
+      "fields": [{ "attribute": "name", "settings": { "Required": true, "ValidationType": "maxLength", "ValidationValue": "3" } }],
+      "answers": { "name": "abcd" },
+      "expected": { "verdict": "refused" },
+      "knownDisagreement": { "issue": "honua-server#12073", "serverVerdict": "accepted" }
+    },
+    {
+      "name": "a number below the minimum",
+      "fields": [{ "attribute": "name", "settings": { "Required": true } }, { "attribute": "floors", "settings": { "ValidationType": "min", "ValidationValue": "1" } }],
+      "answers": { "name": "Harbour office", "floors": 0 },
+      "expected": { "verdict": "refused" },
+      "knownDisagreement": { "issue": "honua-server#12073", "serverVerdict": "accepted" }
+    },
+    {
+      "name": "a number above the maximum",
+      "fields": [{ "attribute": "name", "settings": { "Required": true } }, { "attribute": "height", "settings": { "ValidationType": "max", "ValidationValue": "100" } }],
+      "answers": { "name": "Harbour office", "height": 100.5 },
+      "expected": { "verdict": "refused" },
+      "knownDisagreement": { "issue": "honua-server#12073", "serverVerdict": "accepted" }
+    },
+    {
+      "name": "a text that does not match the pattern",
+      "fields": [{ "attribute": "name", "settings": { "Required": true, "ValidationType": "regex", "ValidationValue": "^[A-Z]{2}-[0-9]{3}$" } }],
+      "answers": { "name": "x" },
+      "expected": { "verdict": "refused" },
+      "knownDisagreement": { "issue": "honua-server#12073", "serverVerdict": "accepted" }
+    }
+  ],
+  "publishes": [
+    {
+      "name": "a table with a geometry column of any type",
+      "geometryColumn": "geometry(Geometry, 3857)",
+      "expected": { "verdict": "refused", "shows": "[data-publish-generic-geometry]" }
+    },
+    {
+      "name": "a new service with the name of an existing service",
+      "geometryColumn": "geometry(Point, 3857)",
+      "newServiceNamedAsExisting": true,
+      "expected": { "verdict": "refused", "shows": "[data-publish-use-existing]" }
+    }
+  ]
+}

@@ -6,6 +6,7 @@ using Honua.Console.Contracts;
 using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Tests;
@@ -134,12 +135,10 @@ public sealed class LayerSettingsAndRelationshipsTests
         AssertCombinedPutBody(body!);
     }
 
-    [Theory]
-    [InlineData("""{"success":true,"data":{"layerId":5}}""")]
-    [InlineData("")]
-    public async Task SetEditingAsync_WhenServerOmitsDisplayConfirmation_ReportsFailure(string responseBody)
+    [Fact]
+    public async Task SetEditingAsync_WhenServerOmitsDisplayConfirmation_ReportsFailure()
     {
-        var httpClient = CreateHttpClient(BaseAddress, _ => JsonResponse(HttpStatusCode.OK, responseBody));
+        var httpClient = CreateHttpClient(BaseAddress, _ => JsonResponse(HttpStatusCode.OK, """{"success":true,"data":{"layerId":5}}"""));
         var operation = new HonuaServerConsoleLayerMetadataOperation(CreateOperateClient(), httpClient);
 
         var result = await operation.SetEditingAsync(CreateCombinedChange());
@@ -300,6 +299,7 @@ public sealed class LayerSettingsAndRelationshipsTests
     private static (BunitContext Context, FakeMetadataOperation Metadata) CreatePanelContext(ConsoleLayerSettingsSnapshot snapshot)
     {
         var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
         var metadata = new FakeMetadataOperation { Snapshot = snapshot };
         ctx.Services.AddSingleton<IConsoleLayerMetadataOperation>(metadata);

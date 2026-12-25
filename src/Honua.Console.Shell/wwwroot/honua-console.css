@@ -8556,8 +8556,17 @@ p {
     margin-bottom: 16px;
 }
 
+[data-version-manager] :is(h2, [data-version-result], [data-loaded-service], [data-version-owner]) {
+    overflow-wrap: anywhere;
+}
+
+.version-conflict-choice small {
+    flex-basis: 100%;
+}
+
 .version-conflict-choice {
     display: flex;
+    flex-wrap: wrap;
     gap: 14px;
     align-items: center;
     border: 0;
@@ -8927,16 +8936,17 @@ p {
     z-index: 1;
 }
 
-.scene-viewer-schematic {
+.scene-viewer-message {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-}
-
-.scene-viewer[data-scene-bound="true"] .scene-viewer-schematic {
-    display: none;
+    z-index: 2;
+    display: grid;
+    place-content: center;
+    margin: 0;
+    padding: 1rem;
+    color: #c7e7ff;
+    text-align: center;
+    overflow-wrap: anywhere;
 }
 
 .scene-viewer-source {
