@@ -269,8 +269,14 @@
     {
         if (_disposed || _areReleasesRequested || !HasPromotionSection) return;
         _promotionLoaded = false;
-        await RefreshQueuesAsync();
-        StateHasChanged();
+        try
+        {
+            await RefreshQueuesAsync();
+        }
+        finally
+        {
+            StateHasChanged();
+        }
     });
 
     protected override async Task OnParametersSetAsync()
