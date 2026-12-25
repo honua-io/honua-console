@@ -4,7 +4,7 @@ using Honua.Console.Shell.Services;
 
 namespace Honua.Console.Shell.Tests;
 
-internal sealed class FakeFieldsOperation : IConsoleLayerFieldsOperation
+internal class FakeFieldsOperation : IConsoleLayerFieldsOperation
 {
     private ConsoleLayerFields _state;
 

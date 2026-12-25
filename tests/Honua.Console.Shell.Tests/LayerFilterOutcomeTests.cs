@@ -12,6 +12,7 @@ public sealed class LayerFilterOutcomeTests
     [Theory]
     [InlineData("status = 2", HttpStatusCode.Forbidden)]
     [InlineData("status = 2", HttpStatusCode.BadRequest)]
+    [InlineData("status = 2", HttpStatusCode.NotImplemented)]
     [InlineData("", HttpStatusCode.ServiceUnavailable)]
     public void ASaveThatWasRefusedOrNotSentKeepsTheFilterThatWasRead(string expression, HttpStatusCode laterAnswer)
     {
