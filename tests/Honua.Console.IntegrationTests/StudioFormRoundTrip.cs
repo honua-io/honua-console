@@ -150,6 +150,11 @@ internal static class StudioFormRoundTrip
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (!ServerFormRoutes.Maps(request))
+            {
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
             if (request.Content is not null)
             {
                 SavedForm = JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken))!.AsObject();

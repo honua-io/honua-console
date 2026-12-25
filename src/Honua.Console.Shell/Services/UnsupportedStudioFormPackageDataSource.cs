@@ -16,6 +16,12 @@ public sealed class UnsupportedStudioFormPackageDataSource : IStudioFormPackageD
     public Task<StudioFormEditorLoad> LoadAsync(string? formId, CancellationToken cancellationToken = default) =>
         Task.FromResult(new StudioFormEditorLoad(null, [MissingBinding]));
 
+    public Task<StudioFormEditorLoad> LoadVersionAsync(
+        string formId,
+        int version,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new StudioFormEditorLoad(null, [MissingBinding]));
+
     public Task<StudioFormCommandResult> SaveDraftAsync(
         StudioFormEditorState state,
         CancellationToken cancellationToken = default) =>

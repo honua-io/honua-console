@@ -171,9 +171,13 @@
         }
         finally
         {
-            _pending = false;
-            _open = false;
-            _onConfirm = null;
+            // The handler can ask another question in the same dialog.
+            if (ReferenceEquals(_onConfirm, handler))
+            {
+                _pending = false;
+                _open = false;
+                _onConfirm = null;
+            }
         }
     }
 }

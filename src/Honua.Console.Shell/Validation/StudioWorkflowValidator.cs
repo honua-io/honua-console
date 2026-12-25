@@ -6,9 +6,6 @@ namespace Honua.Console.Shell.Validation;
 public static class StudioWorkflowFieldKeys
 {
     public const string Cron = "workflow.schedule.cron";
-    public const string Cpu = "workflow.worker.cpu";
-    public const string MemoryGb = "workflow.worker.memoryGb";
-    public const string MaxParallelism = "workflow.worker.maxParallelism";
     public const string MaxAttempts = "workflow.retry.maxAttempts";
     public const string BackoffSeconds = "workflow.retry.backoffSeconds";
     public const string RouteSlug = "workflow.publication.routeSlug";
@@ -28,32 +25,18 @@ public sealed class StudioWorkflowValidator : IFieldValidator<StudioWorkflowPack
 
         var errors = new List<ConsoleFieldError>();
 
-        EvaluateWorkerBounds(state.WorkerProfile, errors);
-        EvaluateRetryBounds(state.RetryPolicy, errors);
+        // The page cannot change retries that differ between the steps, so they must not block a save.
+        if (!state.HasMixedRetryPolicies)
+        {
+            EvaluateRetryBounds(state.RetryPolicy, errors);
+        }
+
         EvaluateSchedule(state.Schedule, errors);
         EvaluateRouteSlug(state.PublicationIntent, errors);
         EvaluateGraph(state, errors);
         EvaluateOutputFields(state, errors);
 
         return errors;
-    }
-
-    private static void EvaluateWorkerBounds(StudioWorkflowWorkerProfile worker, List<ConsoleFieldError> errors)
-    {
-        if (!NumericBoundsRule.IsWithin(worker.Cpu, 1, 32))
-        {
-            errors.Add(Error(StudioWorkflowFieldKeys.Cpu, "workflow.worker.cpu.range", "CPU must be between 1 and 32."));
-        }
-
-        if (!NumericBoundsRule.IsWithin(worker.MemoryGb, 2, 256))
-        {
-            errors.Add(Error(StudioWorkflowFieldKeys.MemoryGb, "workflow.worker.memoryGb.range", "Memory (GB) must be between 2 and 256."));
-        }
-
-        if (!NumericBoundsRule.IsWithin(worker.MaxParallelism, 1, 64))
-        {
-            errors.Add(Error(StudioWorkflowFieldKeys.MaxParallelism, "workflow.worker.maxParallelism.range", "Max parallelism must be between 1 and 64."));
-        }
     }
 
     private static void EvaluateRetryBounds(StudioWorkflowRetryPolicy retry, List<ConsoleFieldError> errors)
@@ -288,14 +271,6 @@ public static class StudioWorkflowPathResolver
 
         switch (head)
         {
-            case "workerprofile" or "worker":
-                return leaf switch
-                {
-                    "cpu" => StudioWorkflowFieldKeys.Cpu,
-                    "memorygb" or "memory" => StudioWorkflowFieldKeys.MemoryGb,
-                    "maxparallelism" => StudioWorkflowFieldKeys.MaxParallelism,
-                    _ => null,
-                };
             case "retrypolicy" or "retry":
                 return leaf switch
                 {

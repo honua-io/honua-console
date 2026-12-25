@@ -53,28 +53,12 @@ internal static class StudioWorkflowPackageDraftContent
                 edge.Label,
                 edge.InputTypedByHand
             }).ToArray(),
-            Parameters = draft.Parameters.Select(parameter => new
-            {
-                parameter.Name,
-                parameter.Type,
-                parameter.Required,
-                parameter.DefaultValue,
-                parameter.Description
-            }).ToArray(),
             Schedule = new
             {
                 draft.Schedule.Mode,
                 draft.Schedule.Cron,
                 draft.Schedule.TimeZone,
                 draft.Schedule.Enabled
-            },
-            WorkerProfile = new
-            {
-                draft.WorkerProfile.ProfileId,
-                draft.WorkerProfile.Runtime,
-                draft.WorkerProfile.Cpu,
-                draft.WorkerProfile.MemoryGb,
-                draft.WorkerProfile.MaxParallelism
             },
             RetryPolicy = new
             {

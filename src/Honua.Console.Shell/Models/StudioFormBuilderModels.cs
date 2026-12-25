@@ -85,6 +85,9 @@ public sealed class StudioFormEditorState
 
     public string SavedSignature { get; set; } = string.Empty;
 
+    // The last draft update the server neither confirmed nor refused. It may have been stored all the same.
+    public HonuaFormPackageDocument? UnansweredSave { get; set; }
+
     public bool IsExistingPackage => !string.IsNullOrWhiteSpace(FormId);
 
     public bool IsPublished =>
@@ -262,7 +265,25 @@ public sealed record StudioFormCommandResult(
     string Message,
     StudioFormEditorState? State = null,
     StudioFormValidationView? Validation = null,
+    StudioFormCapabilityState? Issue = null)
+{
+    // Null when the command did not check them.
+    public StudioFormEarlierDrafts? EarlierDrafts { get; init; }
+}
+
+// The versions of a form that are stored as drafts, and the one among them that is the current draft.
+public sealed record StudioFormStoredDrafts(
+    IReadOnlyList<int> Versions,
+    int? Current,
     StudioFormCapabilityState? Issue = null);
+
+// Drafts that were current before, are not current now and are still stored, or the reason why they are not known.
+public sealed record StudioFormEarlierDrafts(IReadOnlyList<int> Versions, string? Problem = null)
+{
+    public static StudioFormEarlierDrafts None { get; } = new([]);
+
+    public bool IsEmpty => Versions.Count == 0 && Problem is null;
+}
 
 public sealed record StudioFormOfflinePolicyView(
     bool Enabled,

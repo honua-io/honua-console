@@ -29,14 +29,43 @@ public static class StudioWorkflowContractValues
 
 public sealed class StudioWorkflowPackageDraft
 {
+    public bool HasMixedRetryPolicies => Nodes.Select(node => node.RetryPolicy).Distinct().Skip(1).Any();
+
+    public StepRetryPolicy? RetryPolicyForNewStep()
+    {
+        if (Nodes.Count == 0)
+        {
+            return RetryPolicy.ApplyTo(StoredRetryPolicy);
+        }
+
+        return HasMixedRetryPolicies ? null : Nodes[0].RetryPolicy;
+    }
+
+    // The policy all steps had when the workflow was opened. It holds the settings the page does not show.
+    public StepRetryPolicy? StoredRetryPolicy { get; set; }
+
     public void ApplyRetryToAllNodes()
     {
-        var policy = RetryPolicy.ToExecutionPolicy();
+        var shared = RetryPolicy.ApplyTo(StoredRetryPolicy);
         foreach (var node in Nodes)
         {
-            node.RetryPolicy = policy;
+            node.RetryPolicy = shared;
         }
     }
+
+    public bool HasOnlyUnusedRetrySettings =>
+        Nodes.Any(node => node.RetryPolicy is not null) && Nodes.All(node => node.RetryPolicy is null or { MaxAttempts: <= 1 });
+
+    public void RemoveRetrySettings()
+    {
+        RetryPolicy.MaxAttempts = 1;
+        RetryPolicy.BackoffSeconds = 0;
+        StoredRetryPolicy = null;
+        ApplyRetryToAllNodes();
+    }
+
+    // The last save the server neither confirmed nor refused. It may have been stored all the same.
+    internal SaveWorkflowPackageRequest? UnansweredSave { get; set; }
 
     public string DraftId { get; set; } = string.Empty;
     public string ContentItemId { get; set; } = string.Empty;
@@ -53,6 +82,7 @@ public sealed class StudioWorkflowPackageDraft
         new Dictionary<string, string>(StringComparer.Ordinal) { ["console.origin"] = "studio-workflow-editor" };
     public IReadOnlyDictionary<string, string> EditorMetadata { get; set; } = new Dictionary<string, string>();
     public Dictionary<string, JsonElement>? UnknownAuthoringState { get; set; }
+    public string? WorkerProfile { get; set; }
 
     // Replaced connections that could not be told apart on opening. They stay recorded while the typed value does.
     public IReadOnlyList<StudioWorkflowReplacedWire> UnrestoredWires { get; set; } = [];
@@ -61,9 +91,7 @@ public sealed class StudioWorkflowPackageDraft
     public string Owner { get; set; } = "builder@honua.example";
     public List<StudioWorkflowNode> Nodes { get; set; } = [];
     public List<StudioWorkflowEdge> Edges { get; set; } = [];
-    public List<StudioWorkflowParameter> Parameters { get; set; } = [];
     public StudioWorkflowSchedule Schedule { get; set; } = new();
-    public StudioWorkflowWorkerProfile WorkerProfile { get; set; } = new();
     public StudioWorkflowRetryPolicy RetryPolicy { get; set; } = new();
     public StudioWorkflowPublicationIntent PublicationIntent { get; set; } = new();
     public List<StudioWorkflowOutputSchema> OutputSchemas { get; set; } = [];
@@ -172,15 +200,6 @@ public abstract class StudioWorkflowStoredValue
     public Dictionary<string, JsonElement>? UnknownProperties { get; set; }
 }
 
-public sealed class StudioWorkflowParameter : StudioWorkflowStoredValue
-{
-    public string Name { get; set; } = string.Empty;
-    public string Type { get; set; } = "string";
-    public bool Required { get; set; }
-    public string DefaultValue { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-}
-
 public sealed class StudioWorkflowSchedule
 {
     public const string ManualMode = "manual";
@@ -190,15 +209,6 @@ public sealed class StudioWorkflowSchedule
     public string Cron { get; set; } = "0 6 * * *";
     public string TimeZone { get; set; } = "Pacific/Honolulu";
     public bool Enabled { get; set; } = true;
-}
-
-public sealed class StudioWorkflowWorkerProfile : StudioWorkflowStoredValue
-{
-    public string ProfileId { get; set; } = "standard-geospatial";
-    public string Runtime { get; set; } = "dotnet-gdal";
-    public int Cpu { get; set; } = 4;
-    public int MemoryGb { get; set; } = 16;
-    public int MaxParallelism { get; set; } = 4;
 }
 
 public sealed class StudioWorkflowRetryPolicy
@@ -213,8 +223,31 @@ public sealed class StudioWorkflowRetryPolicy
         MaxDelaySeconds = Math.Max(1, BackoffSeconds)
     };
 
-    public int MaxAttempts { get; set; } = 3;
-    public int BackoffSeconds { get; set; } = 60;
+    // One attempt means no retry, and a step without a policy can also be published as a single job.
+    public StepRetryPolicy? ApplyTo(StepRetryPolicy? stored)
+    {
+        if (MaxAttempts <= 1)
+        {
+            return null;
+        }
+
+        return stored is null
+            ? ToExecutionPolicy()
+            : stored with
+            {
+                MaxAttempts = MaxAttempts,
+                InitialDelaySeconds = BackoffSeconds,
+                MaxDelaySeconds = LongestDelay(stored)
+            };
+    }
+
+    private int LongestDelay(StepRetryPolicy stored) =>
+        stored.MaxDelaySeconds <= 0 || BackoffSeconds == stored.InitialDelaySeconds
+            ? stored.MaxDelaySeconds
+            : Math.Max(stored.MaxDelaySeconds, BackoffSeconds);
+
+    public int MaxAttempts { get; set; } = 1;
+    public int BackoffSeconds { get; set; }
     public string FailureMode { get; set; } = StudioWorkflowContractValues.FailureModeRouteEdges;
 }
 
@@ -246,17 +279,13 @@ public sealed class StudioWorkflowValidationIssue
     public string Message { get; set; } = string.Empty;
 }
 
-public sealed class StudioWorkflowParameterValidation
-{
-    public string ParameterName { get; set; } = string.Empty;
-    public string Type { get; set; } = "string";
-    public bool Required { get; set; }
-    public bool Valid { get; set; }
-    public string Message { get; set; } = string.Empty;
-}
+public sealed record StudioWorkflowSaveConflict(string StoredTitle, DateTimeOffset StoredAt, string Detail);
 
 public sealed class StudioWorkflowSaveResult
 {
+    // Set when the stored workflow is not the one the draft is based on, so nothing was saved.
+    public StudioWorkflowSaveConflict? Conflict { get; init; }
+
     public string ContentItemId { get; set; } = string.Empty;
     public string VersionId { get; set; } = string.Empty;
     public int VersionNumber { get; set; }
@@ -296,7 +325,6 @@ public sealed class StudioWorkflowPublishResult
     public string Mode { get; set; } = StudioWorkflowContractValues.PublicationModeBatchWorkflow;
     public string? InvocationEndpoint { get; set; }
     public IReadOnlyList<StudioWorkflowValidationIssue> ValidationIssues { get; set; } = [];
-    public IReadOnlyList<StudioWorkflowParameterValidation> ParameterValidation { get; set; } = [];
     public string OperateJobUrl { get; set; } = string.Empty;
     public string OperateEventsUrl { get; set; } = string.Empty;
 

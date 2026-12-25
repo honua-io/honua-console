@@ -148,6 +148,16 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             return new StudioWorkflowSaveResult { ContentItemId = draft.ContentItemId, ValidationIssues = [policyIssue] };
         }
 
+        return await SaveCheckedAsync(draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<StudioWorkflowSaveResult> SaveCheckedAsync(StudioWorkflowPackageDraft draft, CancellationToken cancellationToken)
+    {
+        if (await FindSaveConflictAsync(draft, cancellationToken).ConfigureAwait(false) is { } conflict)
+        {
+            return conflict;
+        }
+
         var (package, persistIssue) = await PersistPackageAsync(draft, cancellationToken).ConfigureAwait(false);
         if (package is null)
         {
@@ -157,12 +167,6 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         var version = await _api.CreateVersionAsync(package.PackageId, cancellationToken).ConfigureAwait(false);
         if (!version.IsSuccess || version.Data is null)
         {
-            // PersistPackageAsync already PUT the (rejected) graph to the server's mutable package, so the
-            // prior immutable version no longer matches the draft. Invalidate the version pin: leaving it set
-            // would let EnsureVersionAsync (dry-run/publish) reuse a stale version and silently ship the old
-            // graph. Cleared for any post-persist version-create failure; VersionNumber stays for display.
-            draft.CurrentVersionId = string.Empty;
-
             // A 400 means the graph is structurally invalid - that is a validation outcome on a bound
             // surface, not a missing binding, so surface the server rules in-place rather than blocking.
             if (version.Issue?.StatusCode == 400)
@@ -404,18 +408,29 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         CancellationToken cancellationToken)
     {
         var request = ToSaveRequest(draft);
+        draft.UnansweredSave = request;
+
+        // The stored graph may change from here on, whatever the answer, so dry-run and publish must not reuse the
+        // version saved before it. VersionNumber stays for display.
+        draft.CurrentVersionId = string.Empty;
         var result = string.IsNullOrWhiteSpace(draft.ContentItemId)
             ? await _api.CreatePackageAsync(request, cancellationToken).ConfigureAwait(false)
             : await _api.UpdatePackageAsync(draft.ContentItemId, request, cancellationToken).ConfigureAwait(false);
 
         if (!result.IsSuccess || result.Data is null)
         {
+            if (IsRefusal(result.Issue))
+            {
+                draft.UnansweredSave = null;
+            }
+
             return (null, result.Issue);
         }
 
         draft.ContentItemId = result.Data.PackageId;
         draft.DraftId = result.Data.PackageId;
         draft.UpdatedAt = result.Data.UpdatedAt;
+        draft.UnansweredSave = null;
         return (result.Data, null);
     }
 
@@ -454,7 +469,6 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         draft.CurrentVersionId = FormatVersionId(version.PackageId, version.Version);
         draft.SchemaVersion = version.SchemaVersion;
         draft.LastSavedAt = version.CreatedAt;
-        draft.UpdatedAt = version.CreatedAt;
     }
 
     private static StudioWorkflowPackageDraft CreateLocalDraft()
@@ -472,7 +486,6 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             Summary = "Author a GP/ETL workflow and save a version to create it on the server.",
             Nodes = [],
             Edges = [],
-            Parameters = [],
             OutputSchemas = [],
             Schedule = new StudioWorkflowSchedule { Mode = "manual" },
             CreatedAt = now,
@@ -541,7 +554,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         {
             foreach (var node in nodes)
             {
-                node.RetryPolicy = legacyRetry.ToExecutionPolicy();
+                node.RetryPolicy = legacyRetry.ApplyTo(stored: null);
             }
         }
 
@@ -570,10 +583,10 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
             UnrestoredWires = unrestoredWires,
             Nodes = nodes,
             Edges = edges,
-            Parameters = authoringState.Parameters,
             Schedule = ToSchedule(package.Graph?.Schedule, authoringState.ScheduleMode),
-            WorkerProfile = ResolveWorkerProfile(package.Graph?.WorkerProfile, authoringState.WorkerProfile),
+            WorkerProfile = package.Graph?.WorkerProfile,
             RetryPolicy = GlobalRetryFromGraph(package.Graph, authoringState.RetryPolicy),
+            StoredRetryPolicy = SharedRetryFromGraph(package.Graph),
             PublicationIntent = authoringState.PublicationIntent,
             OutputSchemas = authoringState.OutputSchemas,
             CreatedAt = package.CreatedAt,
@@ -705,9 +718,7 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
                 Nodes = nodes,
                 Edges = edges,
                 Schedule = ToSchedule(draft.Schedule),
-                WorkerProfile = string.IsNullOrWhiteSpace(draft.WorkerProfile.ProfileId)
-                    ? null
-                    : draft.WorkerProfile.ProfileId,
+                WorkerProfile = draft.WorkerProfile,
                 EditorMetadata = editorMetadata
             },
             Metadata = draft.Metadata
@@ -932,26 +943,14 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         };
     }
 
-    private static StudioWorkflowWorkerProfile ResolveWorkerProfile(string? serverProfile, StudioWorkflowWorkerProfile editor)
-    {
-        if (!string.IsNullOrWhiteSpace(serverProfile))
-        {
-            editor.ProfileId = serverProfile;
-        }
-
-        return editor;
-    }
-
     private string SerializeAuthoringState(StudioWorkflowPackageDraft draft)
     {
         var state = new WorkflowAuthoringState
         {
-            Parameters = draft.Parameters,
             FailureMode = draft.RetryPolicy.FailureMode,
             PublicationIntent = draft.PublicationIntent,
             OutputSchemas = draft.OutputSchemas,
             ScheduleMode = draft.Schedule.Mode,
-            WorkerProfile = draft.WorkerProfile,
             UnknownProperties = draft.UnknownAuthoringState,
             ReplacedWires = draft.Edges
                 .Select((edge, position) => (Edge: edge, Position: position))
@@ -1033,7 +1032,6 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
     // opaque graph editor metadata so they round-trip without fabricating server-owned data.
     private sealed class WorkflowAuthoringState : StudioWorkflowStoredValue
     {
-        public List<StudioWorkflowParameter> Parameters { get; set; } = [];
         public string? FailureMode { get; set; }
         // Older drafts carry retry settings here; saves migrate them into executable node fields.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1041,7 +1039,6 @@ public sealed partial class ServerStudioWorkflowPackageClient : IStudioWorkflowP
         public StudioWorkflowPublicationIntent PublicationIntent { get; set; } = new();
         public List<StudioWorkflowOutputSchema> OutputSchemas { get; set; } = [];
         public string ScheduleMode { get; set; } = "manual";
-        public StudioWorkflowWorkerProfile WorkerProfile { get; set; } = new();
         public List<StudioWorkflowReplacedWire> ReplacedWires { get; set; } = [];
     }
 }

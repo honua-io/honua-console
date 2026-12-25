@@ -10,6 +10,7 @@
         </div>
     </div>
     <p class="console-muted">Upload an XLSForm workbook (.xlsx, up to 8 MB). The server creates a draft form for the layer you choose; nothing is published until you review and publish it.</p>
+    <p class="console-muted" data-xlsform-existing-form>If the workbook's form_id is the id of a form you already have, the import adds a new draft version to that form and makes it the current draft. Submit, attachment, privacy and offline settings are not copied from the existing form.</p>
 
     <FieldStateRow State="FieldState.Input" Label="XLSForm workbook">
         <InputFile @key="_fileInputKey" class="console-input" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" OnChange="OnFileSelected" disabled="@_busy" />
@@ -51,6 +52,9 @@
 
     [Parameter]
     public EventCallback<StudioFormXlsFormOutcome> OnImported { get; set; }
+
+    [Parameter]
+    public EventCallback<StudioFormXlsFormOutcome> OnImportFailed { get; set; }
 
     [Parameter]
     public EventCallback<bool> OnBusyChanged { get; set; }
@@ -97,10 +101,7 @@
             _message = outcome.Message;
             _failed = !outcome.Succeeded;
             _diagnostics = outcome.Diagnostics;
-            if (outcome.Succeeded)
-            {
-                await OnImported.InvokeAsync(outcome);
-            }
+            await (outcome.Succeeded ? OnImported : OnImportFailed).InvokeAsync(outcome);
         }
         catch (Exception ex) when (ex is IOException or JSException or OperationCanceledException)
         {

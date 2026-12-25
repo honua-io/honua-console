@@ -8,8 +8,8 @@ namespace Honua.Console.Contracts;
 
 // XLSForm import and export for forms. honua-server converts the workbook; the Console only
 // uploads it, lists the blocking cells the server reports, and downloads the exported workbook.
-//   POST /api/v1/admin/forms/packages/import?serviceId=&layerId=  multipart "file" -> 201 draft version
-//   GET  /api/v1/admin/forms/packages/{formId}/export              -> workbook of the current published version
+//   POST /api/v1/admin/forms/import?serviceId=&layerId=  multipart "file" -> 201 draft version
+//   GET  /api/v1/admin/forms/{formId}/export              -> workbook of the current published version
 // A rejected workbook (400) or a published package XLSForm cannot represent (422) answers with a problem
 // body whose "diagnostics" list names each blocking cell; those are returned alongside the issue.
 public interface IHonuaFormXlsFormClient
@@ -58,11 +58,11 @@ public sealed record HonuaFormXlsFormExport(HonuaFormXlsFormWorkbook? Workbook, 
 
 public sealed class HonuaFormXlsFormHttpClient : IHonuaFormXlsFormClient
 {
-    public const string ImportContract = "POST /api/v1/admin/forms/packages/import";
-    public const string ExportContract = "GET /api/v1/admin/forms/packages/{formId}/export";
+    public const string ImportContract = "POST /api/v1/admin/forms/import";
+    public const string ExportContract = "GET /api/v1/admin/forms/{formId}/export";
     public const string WorkbookContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-    private const string AdminBase = "/api/v1/admin/forms/packages";
+    private const string AdminBase = "/api/v1/admin/forms";
     private const string FilePartName = "file";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)

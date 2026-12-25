@@ -34,37 +34,6 @@ public sealed class StudioWorkflowValidatorTests
     public void ValidWorkflow_ProducesNoErrors() => Assert.Empty(Evaluate(Valid()));
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(33)]
-    public void CpuOutOfRange_ErrorsOnCpu(int cpu)
-    {
-        var draft = Valid();
-        draft.WorkerProfile.Cpu = cpu;
-
-        Assert.Contains(Evaluate(draft), e => e.FieldKey == StudioWorkflowFieldKeys.Cpu && e.Code == "workflow.worker.cpu.range");
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(257)]
-    public void MemoryOutOfRange_ErrorsOnMemory(int memory)
-    {
-        var draft = Valid();
-        draft.WorkerProfile.MemoryGb = memory;
-
-        Assert.Contains(Evaluate(draft), e => e.FieldKey == StudioWorkflowFieldKeys.MemoryGb);
-    }
-
-    [Fact]
-    public void MaxParallelismOutOfRange_ErrorsOnParallelism()
-    {
-        var draft = Valid();
-        draft.WorkerProfile.MaxParallelism = 65;
-
-        Assert.Contains(Evaluate(draft), e => e.FieldKey == StudioWorkflowFieldKeys.MaxParallelism);
-    }
-
-    [Theory]
     [InlineData(-1)]
     [InlineData(0)]
     [InlineData(11)]
@@ -83,6 +52,17 @@ public sealed class StudioWorkflowValidatorTests
         draft.RetryPolicy.BackoffSeconds = 3601;
 
         Assert.Contains(Evaluate(draft), e => e.FieldKey == StudioWorkflowFieldKeys.BackoffSeconds);
+    }
+
+    [Fact]
+    public void RetriesThatDifferBetweenSteps_AreNotCheckedAgainstTheHiddenInputs()
+    {
+        var draft = Valid();
+        draft.RetryPolicy = new StudioWorkflowRetryPolicy { MaxAttempts = 12, BackoffSeconds = 4000 };
+        draft.Nodes[0].RetryPolicy = draft.RetryPolicy.ToExecutionPolicy();
+        Assert.True(draft.HasMixedRetryPolicies);
+
+        Assert.Empty(Evaluate(draft));
     }
 
     [Fact]
@@ -182,16 +162,14 @@ public sealed class StudioWorkflowValidatorTests
     }
 
     [Fact]
-    public void ServerErrorBinder_ResolvesWorkerAndCronPaths()
+    public void ServerErrorBinder_ResolvesCronAndOutputFieldPaths()
     {
         var bound = StudioWorkflowServerErrorBinder.Map(
         [
-            new WorkflowPackageValidationFailure { Code = "x", Message = "cpu", FieldPath = "/workerProfile/cpu" },
             new WorkflowPackageValidationFailure { Code = "y", Message = "cron", FieldPath = "/schedule/cron" },
             new WorkflowPackageValidationFailure { Code = "z", Message = "field", FieldPath = "/outputSchemas/0/fields/1/name" },
         ]);
 
-        Assert.Contains(bound, e => e.FieldKey == StudioWorkflowFieldKeys.Cpu);
         Assert.Contains(bound, e => e.FieldKey == StudioWorkflowFieldKeys.Cron);
         Assert.Contains(bound, e => e.FieldKey == StudioWorkflowFieldKeys.OutputFieldName(0, 1));
     }

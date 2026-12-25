@@ -6,6 +6,8 @@
 
 <UnsavedChangesGuard IsDirty="_dirty.IsDirty" Message="You have unsaved workflow changes. Leave this page and discard them?" />
 
+<ConsoleConfirmDialog @key="_pageGeneration" @ref="_replaceStoredDialog" />
+
 <section class="console-page workflow-page">
     <ConsoleAgentContext Context="@AgentContext" />
     <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-builders-v4.css" />
@@ -52,6 +54,19 @@
             <button class="console-button" type="button" disabled="@(_busy || _validation.HasBlockingClientErrors)" @onclick="PublishAsync">Publish…</button>
         </header>
 
+        @if (_operationIssue is not null)
+        {
+            <p class="console-warning" role="alert" data-workflow-operation-issue>@_operationIssue</p>
+        }
+
+        @if (_saveConflict is not null)
+        {
+            <div class="workflow-choice" data-workflow-save-conflict>
+                <p class="console-muted">Reloading the page opens the stored workflow and discards your edits.</p>
+                <button class="console-button console-button-secondary" type="button" disabled="@(_busy || _validation.HasBlockingClientErrors)" @onclick="AskToReplaceStored">Replace the stored workflow</button>
+            </div>
+        }
+
         @if (_validation.HasBlockingClientErrors)
         {
             <div class="console-warning workflow-validation-summary" role="alert" data-workflow-validation="blocking">
@@ -68,7 +83,6 @@
         <nav class="console-tab-row workflow-tab-row" aria-label="Workflow editor sections">
             <a href="#workflow-graph" class="active">Graph</a>
             <a href="#workflow-schedule">Schedule</a>
-            <a href="#workflow-secrets">Secrets</a>
             <a href="#workflow-history">Run history</a>
             <a href="#workflow-package">Contract · raw</a>
         </nav>
@@ -210,47 +224,10 @@
                         }
                     </section>
 
-                    <section id="workflow-secrets" class="console-panel" aria-label="Parameters and invocation validation">
-                        <div class="workflow-section-heading">
-                            <p class="console-kicker">Parameters · secrets</p>
-                            <h2>Invocation Contract</h2>
-                        </div>
-                        <div class="workflow-table">
-                            @foreach (var parameter in _draft.Parameters)
-                            {
-                                <div class="workflow-table-row">
-                                    <input disabled="@_busy" class="console-input" aria-label="Parameter name" @bind="parameter.Name" @bind:event="oninput" @bind:after="OnEdit" />
-                                    <select disabled="@_busy" class="console-input" aria-label="Parameter type" @bind="parameter.Type" @bind:after="OnEdit">
-                                        @foreach (var type in ParameterTypes)
-                                        {
-                                            <option value="@type">@type</option>
-                                        }
-                                    </select>
-                                    <label class="workflow-checkbox">
-                                        <input disabled="@_busy" type="checkbox" @bind="parameter.Required" @bind:after="OnEdit" />
-                                        <span>Required</span>
-                                    </label>
-                                    <input disabled="@_busy" class="console-input" aria-label="Parameter default value" @bind="parameter.DefaultValue" @bind:event="oninput" @bind:after="OnEdit" />
-                                </div>
-                            }
-                        </div>
-                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="AddParameter">Add Parameter</button>
-                        <ul class="workflow-compact-list">
-                            @foreach (var validation in ParameterValidationPreview)
-                            {
-                                <li>
-                                    <span>@(validation.Valid ? "Ready" : "Blocked")</span>
-                                    <strong>@validation.ParameterName</strong>
-                                    <small>@validation.Message</small>
-                                </li>
-                            }
-                        </ul>
-                    </section>
-
-                    <section id="workflow-schedule" class="console-panel" aria-label="Schedule and worker profile">
+                    <section id="workflow-schedule" class="console-panel" aria-label="Schedule">
                         <div class="workflow-section-heading">
                             <p class="console-kicker">Runtime</p>
-                            <h2>Schedule And Worker</h2>
+                            <h2>Schedule</h2>
                         </div>
                         @if (!_draft.Schedule.Enabled)
                         {
@@ -273,33 +250,6 @@
                                 <span>Time zone</span>
                                 <input disabled="@_busy" class="console-input" @bind="_draft.Schedule.TimeZone" @bind:event="oninput" @bind:after="OnEdit" />
                             </label>
-                            <label>
-                                <span>Worker profile</span>
-                                <select disabled="@_busy" class="console-input" @bind="_draft.WorkerProfile.ProfileId" @bind:after="OnEdit">
-                                    <option value="standard-geospatial">standard-geospatial</option>
-                                    <option value="memory-optimized">memory-optimized</option>
-                                    <option value="high-throughput">high-throughput</option>
-                                </select>
-                            </label>
-                            <label>
-                                <span>Runtime</span>
-                                <input disabled="@_busy" class="console-input" @bind="_draft.WorkerProfile.Runtime" @bind:event="oninput" @bind:after="OnEdit" />
-                            </label>
-                            <label>
-                                <span>CPU</span>
-                                <input disabled="@_busy" class="console-input" type="number" min="1" max="32" @bind="_draft.WorkerProfile.Cpu" @bind:after="OnEdit" />
-                                <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.Cpu" State="_validation" />
-                            </label>
-                            <label>
-                                <span>Memory GB</span>
-                                <input disabled="@_busy" class="console-input" type="number" min="2" max="256" @bind="_draft.WorkerProfile.MemoryGb" @bind:after="OnEdit" />
-                                <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.MemoryGb" State="_validation" />
-                            </label>
-                            <label>
-                                <span>Max parallelism</span>
-                                <input disabled="@_busy" class="console-input" type="number" min="1" max="64" @bind="_draft.WorkerProfile.MaxParallelism" @bind:after="OnEdit" />
-                                <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.MaxParallelism" State="_validation" />
-                            </label>
                         </div>
                     </section>
 
@@ -308,17 +258,47 @@
                             <p class="console-kicker">Failure behavior</p>
                             <h2>Retries And Failure Edges</h2>
                         </div>
+                        @if (_draft.HasMixedRetryPolicies)
+                        {
+                            <p class="console-muted" data-workflow-mixed-retries>The steps have different retry settings. This page keeps them@(_draft.HasOnlyUnusedRetrySettings ? "." : " and cannot change them.")</p>
+                            <ul class="workflow-compact-list">
+                                @foreach (var node in _draft.Nodes)
+                                {
+                                    <li><span>@node.Label</span><strong>@DescribeRetries(node.RetryPolicy)</strong></li>
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <div class="workflow-form-grid workflow-form-grid-compact">
+                                <label>
+                                    <span>Attempts for every step</span>
+                                    <input disabled="@_busy" class="console-input" type="number" min="1" max="10" @bind="_draft.RetryPolicy.MaxAttempts" @bind:after="OnRetryEdit" />
+                                    <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.MaxAttempts" State="_validation" />
+                                </label>
+                                <label>
+                                    <span>Backoff seconds</span>
+                                    <input disabled="@(_busy || _draft.RetryPolicy.MaxAttempts <= 1)" class="console-input" type="number" min="0" max="3600" @bind="_draft.RetryPolicy.BackoffSeconds" @bind:after="OnRetryEdit" />
+                                    <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.BackoffSeconds" State="_validation" />
+                                </label>
+                            </div>
+                        }
+                        @if (_draft.HasOnlyUnusedRetrySettings)
+                        {
+                            <div class="workflow-choice" data-workflow-unused-retries>
+                                <p class="console-muted">The stored retry settings allow 1 attempt, so no step is retried.</p>
+                                <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="RemoveRetrySettings">Remove retry settings</button>
+                            </div>
+                        }
+                        else if (_draft.Nodes.Count > 0 && _draft.Nodes.All(node => node.RetryPolicy is null))
+                        {
+                            <p class="console-muted" role="status" data-workflow-no-retries>No step has retry settings.</p>
+                        }
+                        @if (DescribeRaisedDelay() is { } raisedDelay)
+                        {
+                            <p class="console-muted" data-workflow-raised-delay>@raisedDelay</p>
+                        }
                         <div class="workflow-form-grid workflow-form-grid-compact">
-                            <label>
-                                <span>Attempts</span>
-                                <input disabled="@_busy" class="console-input" type="number" min="1" max="10" @bind="_draft.RetryPolicy.MaxAttempts" @bind:after="OnRetryEdit" />
-                                <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.MaxAttempts" State="_validation" />
-                            </label>
-                            <label>
-                                <span>Backoff seconds</span>
-                                <input disabled="@_busy" class="console-input" type="number" min="0" max="3600" @bind="_draft.RetryPolicy.BackoffSeconds" @bind:after="OnRetryEdit" />
-                                <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.BackoffSeconds" State="_validation" />
-                            </label>
                             <label>
                                 <span>Failure mode</span>
                                 <select disabled="@_busy" class="console-input" @bind="_draft.RetryPolicy.FailureMode" @bind:after="OnEdit">
@@ -367,7 +347,10 @@
                         </label>
                     </div>
                     <p class="console-status" data-workflow-publish-effect>Publishing takes effect at once. Only server administrators can open or run a published workflow.</p>
-                    <p class="console-status">@EndpointEligibilityText</p>
+                    @if (ServerStudioWorkflowPackageClient.FindModeConflict(_draft) is { } modeConflict)
+                    {
+                        <p class="console-warning" data-workflow-mode-conflict>@modeConflict</p>
+                    }
                     @if (_lastSave is not null)
                     {
                         @if (!string.IsNullOrWhiteSpace(_lastSave.VersionId))
@@ -379,7 +362,7 @@
                         }
                         else
                         {
-                            <p class="console-status">Save blocked: server validation requires attention</p>
+                            <p class="console-status">The last save returned no version</p>
                         }
                         @if (_lastSave.ValidationIssues.Count > 0)
                         {
@@ -507,19 +490,6 @@
                                 }
                             </ul>
                         }
-                        @if (_lastPublish.ParameterValidation.Count > 0)
-                        {
-                            <ul class="workflow-compact-list">
-                                @foreach (var validation in _lastPublish.ParameterValidation)
-                                {
-                                    <li>
-                                        <span>@(validation.Valid ? "Ready" : "Blocked")</span>
-                                        <strong>@validation.ParameterName</strong>
-                                        <small>@validation.Message</small>
-                                    </li>
-                                }
-                            </ul>
-                        }
                     }
                 </section>
 
@@ -609,8 +579,6 @@
                         <dd>@_draft.Nodes.Count</dd>
                         <dt>Edges</dt>
                         <dd>@_draft.Edges.Count</dd>
-                        <dt>Parameters</dt>
-                        <dd>@_draft.Parameters.Count</dd>
                         <dt>Output schemas</dt>
                         <dd>@_draft.OutputSchemas.Count</dd>
                     </dl>
@@ -624,8 +592,6 @@
     private ConsoleAgentPageContext AgentContext =>
         ConsoleAgentPageContext.EditorContext(Navigation.Uri, _dirty.IsDirty ? 1 : 0, _busy ? 1 : 0);
 
-    private static readonly string[] ParameterTypes = ["string", "date", "number", "boolean", "geometry"];
-
     [Parameter]
     public string? DraftId { get; set; }
 
@@ -633,6 +599,7 @@
     private bool _busy;
     private StudioWorkflowPackageDraft? _draft;
     private StudioWorkflowBindingState? _binding;
+    private string? _operationIssue;
     private IReadOnlyList<StudioWorkflowNodeDefinition> _nodeDefinitions = [];
     private string? _activeDraftRouteId;
     private long _pageGeneration;
@@ -655,12 +622,6 @@
         _dirty.MarkDirty();
         RecomputeClientErrors();
         _validation.SetServerErrors(Array.Empty<ConsoleFieldError>());
-    }
-
-    private void OnRetryEdit()
-    {
-        _draft?.ApplyRetryToAllNodes();
-        OnEdit();
     }
 
     private void RecomputeClientErrors() =>
@@ -729,43 +690,6 @@
         _draft?.Nodes.FirstOrDefault(node => string.Equals(node.Id, _selectedNodeId, StringComparison.Ordinal)) ??
         _draft?.Nodes.FirstOrDefault();
 
-    private IReadOnlyList<StudioWorkflowParameterValidation> ParameterValidationPreview =>
-        _draft is null
-            ? []
-            : _draft.Parameters.Select(parameter => new StudioWorkflowParameterValidation
-            {
-                ParameterName = string.IsNullOrWhiteSpace(parameter.Name) ? "unnamed" : parameter.Name,
-                Type = parameter.Type,
-                Required = parameter.Required,
-                Valid = !string.IsNullOrWhiteSpace(parameter.Name) && ParameterTypes.Contains(parameter.Type),
-                Message = !string.IsNullOrWhiteSpace(parameter.Name) && ParameterTypes.Contains(parameter.Type)
-                    ? "Valid for dry-run, scheduled job, and invocation endpoint binding."
-                    : "Parameter must declare a name and supported type."
-            }).ToArray();
-
-    private string EndpointEligibilityText
-    {
-        get
-        {
-            if (_draft is null)
-            {
-                return "Endpoint eligibility unavailable";
-            }
-
-            var requested = _draft.PublicationIntent.ExposeInvocationEndpoint ||
-                _draft.PublicationIntent.Mode == StudioWorkflowContractValues.PublicationModeProcessEndpoint;
-
-            if (!requested)
-            {
-                return "Invocation endpoint not requested";
-            }
-
-            return ParameterValidationPreview.All(validation => validation.Valid)
-                ? "Endpoint eligible: parameter validation passes"
-                : "Endpoint blocked: parameter validation requires attention";
-        }
-    }
-
     protected override async Task OnParametersSetAsync()
     {
         var generation = ++_pageGeneration;
@@ -773,6 +697,7 @@
         _busy = false;
         _loading = true;
         _draft = null;
+        ClearOperationIssue();
         var draftRouteId = string.IsNullOrWhiteSpace(DraftId) ? "new" : DraftId;
         if (!string.Equals(_activeDraftRouteId, draftRouteId, StringComparison.Ordinal))
         {
@@ -824,16 +749,12 @@
         var generation = _pageGeneration;
         var draft = _draft;
         _busy = true;
+        ClearOperationIssue();
         try
         {
             var save = await Workflows.SaveVersionAsync(draft, "Saved from Studio workflow editor.");
-            if (generation != _pageGeneration) return;
+            if (generation != _pageGeneration || HasSaveIssue("Save draft", save)) return;
             _lastSave = save;
-            if (_lastSave.BindingState is not null)
-            {
-                _binding = _lastSave.BindingState;
-                return;
-            }
 
             RecomputeClientErrors();
             BindServerErrors(_lastSave.ValidationIssues);
@@ -869,25 +790,20 @@
         var generation = _pageGeneration;
         var draft = _draft;
         _busy = true;
+        ClearOperationIssue();
         try
         {
             // Dry-run/publish operate on an immutable server version; snapshot dirty edits first so the run
             // reflects the current draft and reuses that version instead of creating a redundant one.
-            if (NeedsSaveBeforePublish() && !await EnsureSavedAsync(generation, "Saved before workflow dry-run."))
+            if (NeedsSaveBeforePublish() && !await EnsureSavedAsync("Run once", "Saved before workflow dry-run."))
             {
                 return;
             }
 
             var result = await Workflows.DryRunAsync(draft);
-            if (generation != _pageGeneration) return;
+            if (generation != _pageGeneration || HasOperationIssue("Run once", result.BindingState?.Detail)) return;
             _lastDryRun = result;
             BindServerErrors(_lastDryRun.ValidationIssues);
-            if (_lastDryRun.BindingState is not null)
-            {
-                _binding = _lastDryRun.BindingState;
-                return;
-            }
-
             await RefreshRunHistoryAsync();
         }
         finally
@@ -909,22 +825,17 @@
         var generation = _pageGeneration;
         var draft = _draft;
         _busy = true;
+        ClearOperationIssue();
         try
         {
-            if (NeedsSaveBeforePublish() && !await EnsureSavedAsync(generation, "Saved before workflow publication."))
+            if (NeedsSaveBeforePublish() && !await EnsureSavedAsync("Publish", "Saved before workflow publication."))
             {
                 return;
             }
 
             var result = await Workflows.PublishAsync(draft);
-            if (generation != _pageGeneration) return;
+            if (generation != _pageGeneration || HasOperationIssue("Publish", result.BindingState?.Detail)) return;
             _lastPublish = result;
-            if (_lastPublish.BindingState is not null)
-            {
-                _binding = _lastPublish.BindingState;
-                return;
-            }
-
             RecomputeClientErrors();
             BindServerErrors(_lastPublish.ValidationIssues);
 
@@ -949,16 +860,12 @@
     // Saves a version before a dry-run/publish. Returns false when the save could not bind (surfaces the
     // blocked state) or failed server validation (no version created), so the caller stops before issuing
     // the dependent server call against a stale or non-existent version.
-    private async Task<bool> EnsureSavedAsync(long generation, string changeNote)
+    private async Task<bool> EnsureSavedAsync(string command, string changeNote)
     {
+        var generation = _pageGeneration;
         var save = await Workflows.SaveVersionAsync(_draft!, changeNote);
-        if (generation != _pageGeneration) return false;
+        if (generation != _pageGeneration || HasSaveIssue(command, save)) return false;
         _lastSave = save;
-        if (_lastSave.BindingState is not null)
-        {
-            _binding = _lastSave.BindingState;
-            return false;
-        }
 
         // No version means the save failed server validation: keep the draft dirty (do not refresh the
         // fingerprint) and report failure so dry-run/publish do not proceed on a stale prior version.
@@ -969,6 +876,13 @@
 
         _savedDraftFingerprint = StudioWorkflowPackageDraftContent.CreateFingerprint(_draft!);
         return true;
+    }
+
+    // The server may have done part of the work before it failed, so the text claims no more than that.
+    private bool HasOperationIssue(string command, string? detail)
+    {
+        _operationIssue = detail is null ? null : $"{command} was not confirmed. {detail} Your edits are still on this page.";
+        return detail is not null;
     }
 
     // A save produced a durable immutable version only when the server returned a version id; a validation
@@ -1084,7 +998,7 @@
             Type = definition.Type,
             Category = definition.Category,
             Label = definition.Label,
-            RetryPolicy = _draft.RetryPolicy.ToExecutionPolicy(),
+            RetryPolicy = _draft.RetryPolicyForNewStep(),
             Column = _draft.Nodes.Count == 0 ? 1 : _draft.Nodes.Max(item => item.Column) + 1,
             Row = definition.Category == StudioWorkflowContractValues.NodeCategorySink ? 2 : 1,
             InputPorts = definition.InputPorts.ToList(),
@@ -1125,19 +1039,6 @@
                 ]
             });
         }
-
-        OnEdit();
-    }
-
-    private void AddParameter()
-    {
-        _draft?.Parameters.Add(new StudioWorkflowParameter
-        {
-            Name = $"param_{(_draft.Parameters.Count + 1):00}",
-            Type = "string",
-            Required = false,
-            Description = "Workflow parameter."
-        });
 
         OnEdit();
     }

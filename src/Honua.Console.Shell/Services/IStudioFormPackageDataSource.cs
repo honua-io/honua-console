@@ -8,6 +8,15 @@ public interface IStudioFormPackageDataSource
 
     Task<StudioFormEditorLoad> LoadAsync(string? formId, CancellationToken cancellationToken = default);
 
+    Task<StudioFormEditorLoad> LoadVersionAsync(
+        string formId,
+        int version,
+        CancellationToken cancellationToken = default);
+
+    Task<StudioFormStoredDrafts> ReadDraftsAsync(string formId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new StudioFormStoredDrafts([], null, new StudioFormCapabilityState(
+            "Form builder", "Unsupported", "GET /api/v1/admin/forms/{formId}/versions", "This environment does not list form versions.")));
+
     Task<StudioFormCommandResult> SaveDraftAsync(
         StudioFormEditorState state,
         CancellationToken cancellationToken = default);
@@ -30,5 +39,4 @@ public interface IStudioFormPackageDataSource
     Task<StudioFormOfflinePolicyView> GetOfflinePolicyAsync(
         string formId,
         CancellationToken cancellationToken = default);
-
 }

@@ -254,7 +254,7 @@ public sealed class StudioFormBuilderRenderTests
         var data = new FakeFormDataSource
         {
             Workspace = new StudioFormWorkspace(
-                [new StudioFormPackageListItem("form-1", "Hydrant inspection", "inspections", 7, 2, null, DateTimeOffset.UtcNow)], []),
+                [new StudioFormPackageListItem("form-1", "Hydrant inspection", "inspections", 7, editor.IsPublished ? null : 2, null, DateTimeOffset.UtcNow)], []),
             EditorLoad = new StudioFormEditorLoad(editor, []),
             PendingCommand = completion.Task
         };
@@ -422,6 +422,9 @@ public sealed class StudioFormBuilderRenderTests
             LoadCalls++;
             return Task.FromResult(EditorLoad);
         }
+
+        public Task<StudioFormEditorLoad> LoadVersionAsync(string formId, int version, CancellationToken cancellationToken = default) =>
+            LoadAsync(formId, cancellationToken);
 
         public Task<StudioFormCommandResult> SaveDraftAsync(StudioFormEditorState state, CancellationToken cancellationToken = default) =>
             PendingCommand ?? Task.FromResult(new StudioFormCommandResult(true, "Saved.", state));
