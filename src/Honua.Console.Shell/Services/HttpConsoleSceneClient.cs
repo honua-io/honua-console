@@ -77,7 +77,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return SceneReadResult<SceneListResponse>.Denied(
                 SceneReadStatus.Unavailable,
@@ -152,7 +152,11 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (HttpRequestException failure) when (ConsoleWriteOutcome.IsNotSent(httpRequest))
+        {
+            return SceneReadResult<PointCloudIngestResult>.Denied(SceneReadStatus.Unavailable, $"The request was not sent. {failure.Message}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return UnverifiedIngest();
         }

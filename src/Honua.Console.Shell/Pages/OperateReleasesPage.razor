@@ -40,8 +40,8 @@
             @if (V4Enabled)
             {
 <p class="console-muted">
-                        Paused deploy-control operations awaiting an approval decision, scoped to the releases
-                        below. Open a release to review and approve or roll back a specific operation, or see
+                        Operations of the releases below that have not finished. Open a release to see its operation
+                        and the actions that Console offers for it, or see
                         <a class="console-link" href="@Navigation.ToConsoleHref(GitOpsReleaseRoutes.Deploy + "#all-operations")">every deploy operation</a>
                         on the Deploy cockpit.
                     </p>
@@ -53,8 +53,8 @@
                     <p class="console-kicker">Human-in-the-loop</p>
                     <h2 id="deploy-approvals-heading">Deploy approvals</h2>
                     <p class="console-muted">
-                        Paused deploy-control operations awaiting an approval decision, scoped to the releases
-                        below. Open a release to review and approve or roll back a specific operation, or see
+                        Operations of the releases below that have not finished. Open a release to see its operation
+                        and the actions that Console offers for it, or see
                         <a class="console-link" href="@Navigation.ToConsoleHref(GitOpsReleaseRoutes.Deploy + "#all-operations")">every deploy operation</a>
                         on the Deploy cockpit.
                     </p>
@@ -68,6 +68,7 @@
             else
             {
                 <OperateDeploymentProposalList Result="_pendingApprovals"
+                    Empty="DeployListEmptyText.NoReleaseOperation"
                     SelectedOperationId="@_selectedApprovalOperationId"
                     OnSelect="OnApprovalSelectedFromList" />
             }
@@ -113,6 +114,10 @@
             }
             else
             {
+                @if (_proposals.PartialResult)
+                {
+                    <p class="console-muted" data-releases-partial>@_proposals.Message</p>
+                }
                 <div class="@(V4Enabled ? "console-section" : "console-panel-grid")">
                     @foreach (var proposal in Proposals)
                     {
@@ -122,15 +127,13 @@
                                     <h3><a href="@Navigation.ToConsoleHref(GitOpsReleaseRoutes.ReleaseDetail(proposal.ReleasePackageId))">@proposal.Title</a></h3>
                                     <p class="console-muted">@proposal.Summary</p>
                                 </div>
-                                <span class="console-status @(proposal.HasBlockingFindings ? "console-state-danger" : "console-state-success")">
-                                    @(proposal.HasBlockingFindings ? "blocked" : "ready")
-                                </span>
+                                <ReleaseStateChip State="@GitOpsReleasePresentation.Findings(proposal)" />
                             </div>
                             <p class="console-muted operate-release-route">
                                 <span class="console-mono">@proposal.SourceEnvironmentId</span>
                                 &rarr;
                                 <span class="console-mono">@(proposal.TargetEnvironmentIds.Count == 0 ? "none" : string.Join(", ", proposal.TargetEnvironmentIds))</span>
-                                &middot; @proposal.ChangedResources.Count semantic change@(proposal.ChangedResources.Count == 1 ? "" : "s")
+                                &middot; @GitOpsReleasePresentation.ChangeCount(proposal)
                             </p>
                         </article>
                     }
@@ -152,7 +155,7 @@
     {
         <OperateSectionStatusPanel Heading="Release detail" Loading="true" />
     }
-    else if (!_detail.IsAllowed)
+    else if (!_detail.Result.IsAllowed)
     {
         <div class="operate-release-detail-head">
             <p class="console-kicker">Release detail</p>
@@ -161,15 +164,13 @@
                 <a class="console-link" href="@Navigation.ToConsoleHref(GitOpsReleaseRoutes.Releases)">Back to releases</a>
             </div>
         </div>
-        <OperateSectionStatusPanel Heading="Release detail" Status="_detail.Status" Message="@_detail.Message" />
+        <OperateSectionStatusPanel Heading="Release detail" Status="_detail.Result.Status" Message="@_detail.Result.Message" />
     }
     else
     {
-        var detail = _detail.Value!;
+        var detail = _detail.Result.Value!.WithStateOf(_operationRead);
         var proposal = detail.Proposal;
         var operation = detail.Operation;
-        var applied = operation is not null
-            && string.Equals(operation.Status, "applied", StringComparison.OrdinalIgnoreCase);
         var blocked = !detail.CanProposePullRequest;
         var changeCount = proposal.ChangedResources.Count;
         <div class="operate-release-detail-head">
@@ -179,18 +180,7 @@
             </p>
             <div class="operate-release-title-row">
                 <h2>@proposal.Title</h2>
-                @if (applied)
-                {
-                    <span class="console-status console-state-success">applied</span>
-                }
-                else if (blocked)
-                {
-                    <span class="console-status console-state-danger">blocked</span>
-                }
-                else
-                {
-                    <span class="console-status console-state-info">preflight</span>
-                }
+                <ReleaseStateChip State="@GitOpsReleasePresentation.Stage(detail)" />
                 <span class="console-muted operate-release-subline">
                     <span class="console-mono">@proposal.SourceEnvironmentId</span>
                     &rarr;
@@ -202,23 +192,10 @@
                     {
                         <a class="console-button-link console-button-secondary" href="@headPrUrl" rel="noopener noreferrer" target="_blank">View on GitHub</a>
                     }
-                    @if (applied)
-                    {
-                        <button class="console-button console-button-secondary" type="button" disabled
-                            title="Rollback re-applies the previous release bundle within the rollback window.">Rollback&hellip;</button>
-                    }
-                    else
-                    {
-                        <button class="console-button" type="button" disabled="@blocked"
-                            title="@(blocked
-                                ? "Resolve blocking findings before creating a Git PR."
-                                : "Open the Git PR for this release operation.")">
-                            Open PR &middot; proceed
-                        </button>
-                    }
                 </div>
             </div>
         </div>
+        <LastReadNotice IsStale="_detail.IsStale" />
         <nav class="console-tab-row operate-release-tabs" aria-label="Release sections">
             <a href="#semantic-diff" class="active">Semantic diff <small>@changeCount</small></a>
             <a href="#coordinated">Coordinated upgrade</a>
@@ -399,7 +376,7 @@
                             <div class="console-usage-callout operate-release-callout-warn">
                                 <strong>Awaiting approval.</strong>
                                 The coordinated upgrade is parked at the <span class="console-mono">@pendingGate.Step</span> gate.
-                                Approve it through the server's coordinated-release approve endpoint to proceed.
+                                Console has no control to approve this gate.
                             </div>
                         }
 
@@ -408,6 +385,16 @@
                             <dd class="console-mono">@coordinated.OperationId</dd>
                             <dt>Current step</dt>
                             <dd>@coordinated.CurrentStep</dd>
+                            @if (!string.IsNullOrWhiteSpace(coordinated.CurrentPhase))
+                            {
+                                <dt>Current phase</dt>
+                                <dd data-coordinated-phase>@coordinated.CurrentPhase</dd>
+                            }
+                            @if (coordinated.ErrorMessage is { } coordinatedError)
+                            {
+                                <dt>Error</dt>
+                                <dd class="console-state-danger" data-coordinated-error>@coordinatedError</dd>
+                            }
                             <dt>Container gate</dt>
                             <dd>@(coordinated.ContainerGateApproved ? "approved" : "pending")</dd>
                             <dt>Data / metadata gate</dt>
@@ -453,9 +440,7 @@
 
                         @if (detail.EnvironmentMatrix.Count > 0)
                         {
-                            <span class="console-status @(detail.HasDrift ? "console-state-warning" : "console-state-success")">
-                                @(detail.HasDrift ? "drift detected" : "all aligned")
-                            </span>
+                            <ReleaseStateChip State="@GitOpsReleasePresentation.Alignment(detail)" />
                         }
             }
             else
@@ -467,9 +452,7 @@
                         </div>
                         @if (detail.EnvironmentMatrix.Count > 0)
                         {
-                            <span class="console-status @(detail.HasDrift ? "console-state-warning" : "console-state-success")">
-                                @(detail.HasDrift ? "drift detected" : "all aligned")
-                            </span>
+                            <ReleaseStateChip State="@GitOpsReleasePresentation.Alignment(detail)" />
                         }
                     </div>
             }
@@ -479,7 +462,7 @@
                     }
                     else
                     {
-                        @if (detail.HasDrift)
+                        @if (detail.HasDrift == true)
                         {
                             <p class="console-muted operate-release-empty">Drift detected: one or more targets are not aligned with the desired revision.</p>
                         }
@@ -496,14 +479,12 @@
                                 <tbody>
                                     @foreach (var cell in detail.EnvironmentMatrix)
                                     {
-                                        <tr class="@(cell.IsAligned ? "operate-aligned-row" : "operate-drift-row")">
+                                        <tr class="@(cell.HasDrift == true ? "operate-drift-row" : "operate-aligned-row")">
                                             <td class="console-mono">@cell.Environment</td>
                                             <td class="console-mono">rev-@cell.DesiredRevision</td>
                                             <td class="console-mono">@(cell.CurrentRevision is { } current ? $"rev-{current}" : "unknown")</td>
                                             <td>
-                                                <span class="console-status @(cell.IsAligned ? "console-state-success" : "console-state-warning")">
-                                                    @cell.DriftLabel
-                                                </span>
+                                                <ReleaseStateChip State="@GitOpsReleasePresentation.Alignment(cell)" />
                                             </td>
                                         </tr>
                                     }
@@ -660,7 +641,7 @@
                     @if (operation is null)
                     {
                         <p class="console-muted operate-release-empty operate-pr-note">
-                            No release operation has opened a Git PR yet; the preview above reflects the proposed change set.
+                            @GitOpsReleasePresentation.PullRequestNote(detail)
                         </p>
                     }
         </text>;
@@ -693,8 +674,8 @@
 @if (operation is null)
                     {
                         <OperateSectionStatusPanel Heading="Release operation"
-                            Status="_detail.Value!.OperationStatus"
-                            Message="@_detail.Value!.OperationMessage" />
+                            Status="detail.OperationStatus"
+                            Message="@detail.OperationMessage" />
                     }
                     else
                     {
@@ -705,6 +686,16 @@
                             <dd>@operation.Status</dd>
                             <dt>Current stage</dt>
                             <dd>@operation.CurrentStage</dd>
+                            @if (operation.CurrentPhase is { } phase && phase != operation.CurrentStage)
+                            {
+                                <dt>Current phase</dt>
+                                <dd>@phase</dd>
+                            }
+                            @if (operation.ErrorMessage is { } operationError)
+                            {
+                                <dt>Error</dt>
+                                <dd class="console-state-danger" data-release-error>@operationError</dd>
+                            }
                             @if (!string.IsNullOrWhiteSpace(operation.CommitSha))
                             {
                                 <dt>Commit</dt>
@@ -774,19 +765,19 @@
                     RenderFragment DeployApprovalContent = @<text>
             @if (V4Enabled)
             {
-<p class="console-muted">Approve, reject, or roll back the paused deploy-control operation.</p>
+<p class="console-muted">The operation of this release and the actions that Console offers for it.</p>
             }
             else
             {
 <div class="console-panel-heading operate-release-card-head">
                             <div>
                                 <h3 id="deploy-approval-section-heading">Approval</h3>
-                                <p class="console-muted">Approve, reject, or roll back the paused deploy-control operation.</p>
+                                <p class="console-muted">The operation of this release and the actions that Console offers for it.</p>
                             </div>
                         </div>
             }
 <OperateDeploymentApprovalPanel OperationId="@approvalOperationId"
-                            OnActioned="OnApprovalActioned" />
+                            OnStatusChanged="OnOperationReadAsync" />
         </text>;
     if (V4Enabled)
     {
@@ -816,12 +807,10 @@
 <h3 id="preflight-heading">Compatibility preflight</h3>
             }
 <ul class="operate-note-list operate-preflight-list">
-                        <li class="@(blocked ? "console-state-danger" : "console-state-success")">
-                            @(blocked ? "Blocking findings present" : "No blocking findings")
-                        </li>
-                        <li class="@(detail.HasDrift ? "console-state-warning" : "console-state-success")">
-                            @(detail.HasDrift ? "Environment drift across targets" : "Targets aligned with desired revision")
-                        </li>
+                        @foreach (var check in new[] { GitOpsReleasePresentation.FindingsCheck(detail), GitOpsReleasePresentation.AlignmentCheck(detail) })
+                        {
+                            <li class="@check.CssClass">@check.Text</li>
+                        }
                         @if (detail.Scripts.Count > 0)
                         {
                             <li class="@(detail.AllDataScriptsCovered ? "console-state-success" : detail.HasDataScriptCoverageGap ? "console-state-warning" : "console-state-neutral")">
@@ -898,32 +887,6 @@
         <section class="console-panel operate-release-facts" aria-labelledby="release-facts-heading">@ReleaseFactsContent</section>
     }
 
-                @if (!applied)
-                {
-                    RenderFragment ProceedContent = @<text>
-            @if (!V4Enabled)
-            {
-<h3 id="proceed-heading">What proceed does</h3>
-            }
-<ol class="operate-note-list">
-                            <li>Open the Git PR on the config repository.</li>
-                            <li>CI runs the compatibility preflight and dry-run on the targets.</li>
-                            <li>On green, await human approval.</li>
-                            <li>Apply with the chosen strategy.</li>
-                            <li>Open the auto-rollback window.</li>
-                        </ol>
-        </text>;
-    if (V4Enabled)
-    {
-        <div id="proceed" class="console-section">
-            <ConsolePanel Title="What proceed does" HeadingId="proceed-heading">@ProceedContent</ConsolePanel>
-        </div>
-    }
-    else
-    {
-        <section class="console-panel operate-release-steps" aria-labelledby="proceed-heading">@ProceedContent</section>
-    }
-                }
                 @{
     RenderFragment RollbackContent = @<text>
             @if (!V4Enabled)
@@ -932,7 +895,7 @@
             }
 @if (operation?.RollbackPlan is null)
                     {
-                        <p class="console-muted">The release operation did not report a rollback plan yet.</p>
+                        <p class="console-muted">@GitOpsReleasePresentation.MissingRollbackPlan(detail)</p>
                     }
                     else
                     {
@@ -1013,9 +976,13 @@
     private bool _listLoaded;
     private bool _detailLoaded;
     private int _viewGeneration;
+    private bool _isReadRequested;
+    private bool _disposed;
     private int _approvalGeneration;
+    private int _detailReadGeneration;
     private OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>? _proposals;
-    private OperateSectionResult<GitOpsReleaseDetail>? _detail;
+    private LastRead<GitOpsReleaseDetail>? _detail;
+    private DeployOperationProposal? _operationRead;
 
     // The coordinated platform-upgrade release op (Demo C, honua-server#97) is an independent
     // sub-read of the detail surface: its absence surfaces its own state rather than failing the
@@ -1023,36 +990,53 @@
     private OperateSectionResult<GitOpsCoordinatedRelease>? _coordinated;
 
     private bool _pendingApprovalsLoaded;
-    private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _pendingApprovals =
-        OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed([]);
+    private static readonly OperateSectionResult<IReadOnlyList<DeployOperationProposal>> OperationsNotRead =
+        OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Denied(
+            OperateSectionStatus.Unavailable, "The operations of the releases could not be read.");
+
+    private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _pendingApprovals = OperationsNotRead;
     private string? _selectedApprovalOperationId;
 
     private IReadOnlyList<GitOpsReleaseProposal> Proposals => _proposals?.Value ?? [];
 
     private bool HasSelectedReleaseRoute => !string.IsNullOrWhiteSpace(SelectedReleaseId);
 
-    // The durable deploy-control operation id behind a release operation. The release
-    // OperationId is the release-operation lifecycle id; the deploy-control approval surface
-    // binds to the DeployOperationId the lifecycle carries (honua-server#1165). When the
-    // lifecycle has not yet produced a deploy-control operation there is nothing to approve,
-    // so the approval surface is intentionally not offered (no fabricated binding).
-    private static string? DeployApprovalOperationId(GitOpsReleaseOperation operation) =>
-        string.IsNullOrWhiteSpace(operation.DeployOperationId) ? null : operation.DeployOperationId;
+    // A release without a separate deploy operation is acted on through its own operation.
+    private static string DeployApprovalOperationId(GitOpsReleaseOperation operation) =>
+        string.IsNullOrWhiteSpace(operation.DeployOperationId) ? operation.OperationId : operation.DeployOperationId;
 
-    protected override Task OnInitializedAsync() => Capabilities.RefreshAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await Capabilities.RefreshAsync();
+        if (!_disposed) Capabilities.Changed += OnCapabilitiesChanged;
+    }
+
+    // Another refresh can replace the one of this page, and then the capabilities are known only later.
+    private void OnCapabilitiesChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_disposed || _isReadRequested) return;
+        await ReadWhenAdvertisedAsync(_viewGeneration);
+        StateHasChanged();
+    });
 
     protected override async Task OnParametersSetAsync()
     {
         var generation = ++_viewGeneration;
         _detailLoaded = false;
         _detail = null;
+        _operationRead = null;
         _coordinated = null;
         _listLoaded = false;
         _proposals = null;
         _pendingApprovalsLoaded = false;
-        _pendingApprovals = OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed([]);
+        _pendingApprovals = OperationsNotRead;
         _selectedApprovalOperationId = null;
+        _isReadRequested = false;
+        await ReadWhenAdvertisedAsync(generation);
+    }
 
+    private async Task ReadWhenAdvertisedAsync(int generation)
+    {
         // Capability-gated: when cross-environment promotion is not advertised the page renders the
         // first-class unsupported state (via ConsoleCapabilityGate), so skip the server reads entirely.
         if (!Capabilities.IsAdvertised(ConsoleCapabilityKeys.CrossEnvironmentPromotion))
@@ -1060,6 +1044,7 @@
             return;
         }
 
+        _isReadRequested = true;
         if (HasSelectedReleaseRoute)
         {
             var releaseId = SelectedReleaseId!.Trim();
@@ -1073,7 +1058,7 @@
             var coordinated = await ReleaseClient.GetCoordinatedReleaseAsync(releaseId);
             if (generation == _viewGeneration)
             {
-                _detail = detail;
+                _detail = new(detail);
                 _coordinated = coordinated;
                 _detailLoaded = true;
             }
@@ -1108,7 +1093,8 @@
         {
             if (_proposals is not { IsAllowed: true })
             {
-                _pendingApprovals = OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed([]);
+                _pendingApprovals = OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Denied(
+                    _proposals?.Status ?? OperateSectionStatus.Unavailable, _proposals?.Message ?? string.Empty);
                 return;
             }
 
@@ -1120,18 +1106,11 @@
                 return;
             }
 
-            var operationIds = details
-                .Where(d => d.IsAllowed && d.Value?.Operation is not null)
-                .Select(d => DeployApprovalOperationId(d.Value!.Operation!))
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Select(id => id!)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-
-            var approvals = await ApprovalClient.ListPendingAsync(operationIds);
+            var lookup = ReleaseOperationLookup.Of(_proposals, details);
+            var approvals = await ApprovalClient.ListPendingAsync(lookup.OperationIds);
             if (IsCurrentList(viewGeneration) && approvalGeneration == _approvalGeneration)
             {
-                _pendingApprovals = approvals;
+                _pendingApprovals = approvals.IsAllowed ? lookup.Listed(approvals.Value ?? [], approvals) : approvals;
             }
         }
         finally
@@ -1148,15 +1127,40 @@
         _selectedApprovalOperationId = proposal.OperationId;
     }
 
-    public void Dispose() => ++_viewGeneration;
-
-    private async Task OnApprovalActioned(DeployOperationProposal proposal)
+    public void Dispose()
     {
-        // After an approve/reject/rollback, refresh the queue so a now-terminal/submitted
-        // operation drops out of the pending list.
-        if (!HasSelectedReleaseRoute)
+        _disposed = true;
+        ++_viewGeneration;
+        Capabilities.Changed -= OnCapabilitiesChanged;
+    }
+
+    private async Task OnOperationReadAsync(DeployOperationProposal? read)
+    {
+        if (read is null || _detail?.Result.Value is not { } shown)
         {
-            await LoadPendingApprovalsAsync(_viewGeneration);
+            return;
         }
+
+        var before = _operationRead?.RawStatus ?? shown.Operation?.Status;
+        var after = _operationRead is null ? shown.WithStateOf(read).Operation?.Status : read.RawStatus;
+        _operationRead = read;
+        if (_detail.IsStale || DeployOperationPresentation.MapLifecycle(before) != DeployOperationPresentation.MapLifecycle(after))
+        {
+            await ReadDetailAgainAsync();
+        }
+    }
+
+    private async Task ReadDetailAgainAsync()
+    {
+        var generation = _viewGeneration;
+        var readGeneration = ++_detailReadGeneration;
+        var read = await ReleaseClient.GetReleaseDetailAsync(SelectedReleaseId!.Trim());
+        if (generation != _viewGeneration || readGeneration != _detailReadGeneration || _detail is null)
+        {
+            return;
+        }
+
+        var isOperationLost = read is { IsAllowed: true, Value.Operation: null };
+        _detail = isOperationLost ? _detail with { IsStale = true } : LastRead<GitOpsReleaseDetail>.Next(_detail, read);
     }
 }

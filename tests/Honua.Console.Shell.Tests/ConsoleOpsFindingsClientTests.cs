@@ -65,12 +65,6 @@ public sealed partial class ConsoleOpsFindingsClientTests
             (result.Status, result.Message));
     }
 
-    private sealed class BrokenStream : MemoryStream
-    {
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
-            throw new IOException("The connection was closed.");
-    }
-
     [Fact]
     public async Task ProposeReturnsProposalCreatedWithProposalId()
     {

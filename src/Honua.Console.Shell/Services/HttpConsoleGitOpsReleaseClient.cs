@@ -56,7 +56,13 @@ public sealed class HttpConsoleGitOpsReleaseClient : IConsoleGitOpsReleaseClient
             .Select(GitOpsReleaseMapper.MapProposal)
             .ToArray();
 
-        return OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed(proposals);
+        // The server returns one page and no total, so a full page may not be all of them.
+        var limit = listFetch.Value.Limit;
+        var isFullPage = limit > 0 && proposals.Length >= limit;
+        return OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed(
+            proposals,
+            isFullPage,
+            isFullPage ? $"Only the first {proposals.Length} releases were read. The server may have more." : string.Empty);
     }
 
     public async Task<OperateSectionResult<GitOpsReleaseProposal>> GetReleaseProposalAsync(
@@ -193,11 +199,11 @@ public sealed class HttpConsoleGitOpsReleaseClient : IConsoleGitOpsReleaseClient
     {
         OperateSectionStatus.Missing =>
             "No coordinated platform-upgrade release has been started for this package yet. The " +
-            "coordinated container + DB-change + metadata op appears once one is created (honua-server#97).",
+            "coordinated container + DB-change + metadata op appears once one is created.",
         OperateSectionStatus.Forbidden =>
             "The active environment profile is not permitted to read the coordinated release operation.",
         OperateSectionStatus.Unsupported =>
-            "The connected server does not expose the coordinated release operation (honua-server#97).",
+            "The connected server does not expose the coordinated release operation.",
         _ => string.IsNullOrWhiteSpace(message)
             ? "The coordinated release operation is temporarily unavailable."
             : message
@@ -207,11 +213,11 @@ public sealed class HttpConsoleGitOpsReleaseClient : IConsoleGitOpsReleaseClient
     {
         OperateSectionStatus.Missing =>
             "No release operation has been started for this package yet. The CI/GitOps timeline " +
-            "and rollback plan appear once a release operation is created (honua-server#1165).",
+            "and rollback plan appear once a release operation is created.",
         OperateSectionStatus.Forbidden =>
             "The active environment profile is not permitted to read the release operation lifecycle.",
         OperateSectionStatus.Unsupported =>
-            "The connected server does not expose the release-operation lifecycle (honua-server#1165).",
+            "The connected server does not expose the release-operation lifecycle.",
         _ => string.IsNullOrWhiteSpace(message)
             ? "The release operation lifecycle is temporarily unavailable."
             : message
@@ -253,7 +259,7 @@ public sealed class HttpConsoleGitOpsReleaseClient : IConsoleGitOpsReleaseClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return FetchResult<T>.Failed(
                 OperateSectionStatus.Unavailable,

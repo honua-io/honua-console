@@ -22,6 +22,7 @@ public static class MetadataReleaseAdminRoutes
         $"{Prefix}/coordinated-releases/{Uri.EscapeDataString(packageId)}/operation";
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<MetadataReleaseChangeClassWire>))]
 public enum MetadataReleaseChangeClassWire
 {
     [JsonStringEnumMemberName("metadata")]
@@ -40,6 +41,7 @@ public enum MetadataReleaseChangeClassWire
     Delete,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<MetadataSemanticArtifactKindWire>))]
 public enum MetadataSemanticArtifactKindWire
 {
     [JsonStringEnumMemberName("resource")]
@@ -62,8 +64,12 @@ public enum MetadataSemanticArtifactKindWire
 
     [JsonStringEnumMemberName("role")]
     Role,
+
+    [JsonStringEnumMemberName("workflow")]
+    Workflow,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<MetadataEnvironmentBindingStateWire>))]
 public enum MetadataEnvironmentBindingStateWire
 {
     [JsonStringEnumMemberName("bound")]
@@ -76,6 +82,7 @@ public enum MetadataEnvironmentBindingStateWire
     EnvironmentUnavailable,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<MetadataReleasePackageStatusWire>))]
 public enum MetadataReleasePackageStatusWire
 {
     [JsonStringEnumMemberName("draft")]
