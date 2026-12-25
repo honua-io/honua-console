@@ -19,12 +19,12 @@ else
 {
     @if (Result.PartialResult && !string.IsNullOrWhiteSpace(Result.Message))
     {
-        <p class="console-muted operate-deploy-partial">@Result.Message</p>
+        <p class="console-muted operate-deploy-partial" role="status">@Result.Message</p>
     }
     <ul class="operate-deploy-proposal-list" aria-label="Pending deploy operations">
         @foreach (var proposal in Proposals)
         {
-            <li class="operate-deploy-proposal-row @(IsSelected(proposal) ? "is-selected" : null)">
+            <li @key="proposal.OperationId" class="operate-deploy-proposal-row @(IsSelected(proposal) ? "is-selected" : null)">
                 <button type="button"
                         class="operate-deploy-proposal-select"
                         aria-pressed="@(IsSelected(proposal) ? "true" : "false")"

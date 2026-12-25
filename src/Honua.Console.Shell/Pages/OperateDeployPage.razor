@@ -41,7 +41,7 @@
         {
             <div class="operate-deploy-selected-outcome" data-selected-operation>
                 <OperateDeploymentApprovalPanel OperationId="@selected.OperationId"
-                    OnActioned="RefreshQueuesAsync" OnStatusChanged="_operationReads.Record" />
+                    OnActioned="RefreshQueuesAsync" OnStatusChanged="OnPanelRead" />
             </div>
         }
     </section>
@@ -59,7 +59,7 @@
         </div>
 
         <OperateServerUpgradeCard UpgradeOperationId="@_upgradeOperationId"
-            OnUpgradeActioned="OnUpgradeActionedAsync" OnUpgradeRead="_operationReads.Record" />
+            OnUpgradeActioned="RefreshQueuesAsync" OnUpgradeRead="OnPanelRead" />
     </section>
 
     @* ── CROSS-ENVIRONMENT METADATA PROMOTION ───────────────────────────────── *@
@@ -100,7 +100,7 @@
         {
             @if (PromotionRead.PartialResult)
             {
-                <p class="console-muted" data-releases-partial>@PromotionRead.Message</p>
+                <p class="console-muted" role="status" data-releases-partial>@PromotionRead.Message</p>
             }
             <ul class="operate-deploy-promote-list" data-promote-available aria-label="Release proposals available to promote">
                 @foreach (var proposal in PromotionProposals)
@@ -134,11 +134,11 @@
                 SelectedOperationId="@_selectedOperationId"
                 OnSelect="Select" />
 
-            @if (_selected is { IsMetadataPromotion: true } promotion)
+            @if (_shownPromotion is { } promotion)
             {
                 <div class="operate-deploy-selected-outcome" data-promotion-outcome>
                     <OperateDeploymentApprovalPanel OperationId="@promotion.OperationId"
-                        OnActioned="RefreshQueuesAsync" OnStatusChanged="_operationReads.Record" />
+                        OnActioned="RefreshQueuesAsync" OnStatusChanged="OnPanelRead" />
                 </div>
             }
         }
@@ -236,7 +236,9 @@
     private int _openGeneration;
     // Stays shown when it finishes, so that what was typed and compared for it is kept until a newer upgrade is found.
     private DeployOperationProposal? _shownUpgrade;
-    private string? _actedUpgradeOperationId;
+    private DeployOperationProposal? _shownPromotion;
+    private readonly HashSet<string> _refreshedFor = new(StringComparer.Ordinal);
+    private bool _isRefreshing;
 
     private enum OpenOrigin
     {
@@ -249,7 +251,7 @@
     private string? _selectedOperationId => _selected?.OperationId;
 
     private string? _upgradeOperationId =>
-        _selected is { IsServerUpgrade: true } ? _selected.OperationId : _actedUpgradeOperationId ?? _shownUpgrade?.OperationId;
+        _selected is { IsServerUpgrade: true } ? _selected.OperationId : _shownUpgrade?.OperationId;
 
     // The upgrade card shows deploys and the promotion section shows promotions, when this server has that section.
     private DeployOperationProposal? SelectedElsewhere =>
@@ -269,6 +271,32 @@
     {
         if (_disposed || _areReleasesRequested || !HasPromotionSection) return;
         _promotionLoaded = false;
+        StateHasChanged();
+        await RefreshAndDrawAsync();
+    });
+
+    // An operation can be opened again, by this person or by another one, after the lists were read without it.
+    private void OnPanelRead(DeployOperationProposal? read)
+    {
+        if (read is null) return;
+
+        _operationReads.Record(read);
+        if (read.IsTerminal)
+        {
+            _refreshedFor.Remove(read.OperationId);
+            return;
+        }
+
+        var isListed = (_open.Value ?? []).Any(p => p.OperationId == read.OperationId);
+        if (!isListed && !_isRefreshing && _refreshedFor.Add(read.OperationId))
+        {
+            Track(read.OperationId);
+            _ = InvokeAsync(RefreshAndDrawAsync);
+        }
+    }
+
+    private async Task RefreshAndDrawAsync()
+    {
         try
         {
             await RefreshQueuesAsync();
@@ -277,7 +305,15 @@
         {
             StateHasChanged();
         }
-    });
+    }
+
+    private void Track(string id)
+    {
+        if (!_trackedOperationIds.Contains(id, StringComparer.Ordinal))
+        {
+            _trackedOperationIds.Add(id);
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -315,7 +351,11 @@
             return;
         }
 
-        if (await OpenAsync(id, OpenOrigin.TrackedId))
+        var isOpened = await OpenAsync(id, OpenOrigin.TrackedId);
+        if (_disposed) return;
+
+        // Another id can have been typed while this one was read.
+        if (isOpened && _trackOperationIdInput.Trim() == id)
         {
             _trackOperationIdInput = string.Empty;
         }
@@ -339,11 +379,7 @@
             return false;
         }
 
-        if (!_trackedOperationIds.Contains(id, StringComparer.Ordinal))
-        {
-            _trackedOperationIds.Add(id);
-        }
-
+        Track(id);
         Select(operation);
         return true;
     }
@@ -355,8 +391,11 @@
         _selected = operation;
         if (operation.IsServerUpgrade)
         {
-            _actedUpgradeOperationId = null;
             _shownUpgrade = operation;
+        }
+        else if (operation.IsMetadataPromotion)
+        {
+            _shownPromotion = operation;
         }
 
         ShowInAddress(operation.OperationId);
@@ -376,11 +415,13 @@
     {
         var generation = ++_queueGeneration;
         var isRead = false;
+        _isRefreshing = true;
         try
         {
-            var lookup = (await LookUpReleaseOperationsAsync()).After(_lookup);
+            var lookup = (await LookUpReleaseOperationsAsync(generation)).After(_lookup);
+            string[] shownUpgrade = _shownUpgrade is { } shown ? [shown.OperationId] : [];
             var open = await KeepUnreadAsync(await ApprovalClient.ListPendingAsync(
-                lookup.OperationIds.Concat(_trackedOperationIds).Distinct(StringComparer.Ordinal).ToArray()));
+                [.. lookup.OperationIds.Concat(_trackedOperationIds).Concat(shownUpgrade).Distinct(StringComparer.Ordinal)]));
             if (generation != _queueGeneration)
             {
                 return;
@@ -389,20 +430,32 @@
             _lookup = lookup;
             _open = open;
             isRead = true;
-            _shownUpgrade = (_open.Value ?? [])
-                .Where(p => p.IsServerUpgrade && (_shownUpgrade is null || p.CreatedAt > _shownUpgrade.CreatedAt))
-                .OrderByDescending(p => p.IsAwaitingApproval)
-                .ThenByDescending(p => p.UpdatedAt)
-                .FirstOrDefault() ?? _shownUpgrade;
+            _shownUpgrade = UpgradeToShow();
         }
         finally
         {
             if (generation == _queueGeneration)
             {
                 _promotionLoaded = true;
+                _isRefreshing = false;
                 if (!isRead) _lookup = _lookup with { Gap = GitOpsReleasePresentation.OperationsMayBeMissing };
             }
         }
+    }
+
+    // An unfinished upgrade stays, because its panel can hold a typed reason, an open review or a request without an answer.
+    private DeployOperationProposal? UpgradeToShow()
+    {
+        var open = _open.Value ?? [];
+        if (_shownUpgrade is { } shown)
+        {
+            var isMissing = open.All(p => p.OperationId != shown.OperationId);
+            var isFinished = isMissing && (_open is { IsAllowed: true, PartialResult: false } || _operationReads.Latest(shown).IsTerminal);
+            if (!isFinished) return shown;
+        }
+
+        return open.Where(p => p.IsServerUpgrade && (_shownUpgrade is null || p.CreatedAt > _shownUpgrade.CreatedAt)).InListOrder().FirstOrDefault()
+            ?? _shownUpgrade;
     }
 
     // The answer does not name the operations that could not be read, so the ones that are missing in it are read one by one.
@@ -418,14 +471,14 @@
 
         var again = await BoundedFanOut.RunAsync(missing, (p, ct) => ApprovalClient.GetOperationAsync(p.OperationId, ct));
         var unread = missing.Zip(again).Where(pair => !pair.Second.IsAllowed).Select(pair => pair.First).ToArray();
-        DeployOperationProposal[] shown = [.. listed, .. again.Select(answer => answer.Value).OfType<DeployOperationProposal>().Where(p => !p.IsTerminal)];
+        var shown = listed.Concat(again.Select(answer => answer.Value).OfType<DeployOperationProposal>().Where(p => !p.IsTerminal)).InListOrder().ToArray();
         if (unread.Length == 0)
         {
             return shown.Length == 0 ? read : read with { Status = OperateSectionStatus.Allowed, Value = shown, PartialResult = true };
         }
 
         return OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed(
-            [.. shown, .. unread], true, shown.Length == 0 ? LastReadNotice.Text : SomeOperationsUnread);
+            [.. shown.Concat(unread).InListOrder()], true, shown.Length == 0 ? LastReadNotice.Text : SomeOperationsUnread);
     }
 
     private const string SomeOperationsUnread =
@@ -445,7 +498,7 @@
 
     private IReadOnlyList<GitOpsReleaseProposal> PromotionProposals => PromotionRead.Value ?? [];
 
-    private async Task<ReleaseOperationLookup> LookUpReleaseOperationsAsync()
+    private async Task<ReleaseOperationLookup> LookUpReleaseOperationsAsync(int generation)
     {
         if (!HasPromotionSection)
         {
@@ -454,17 +507,15 @@
 
         _areReleasesRequested = true;
         var releases = await ReleaseClient.GetReleaseProposalsAsync();
+        if (generation != _queueGeneration)
+        {
+            return ReleaseOperationLookup.None;
+        }
+
         _releases = LastRead<IReadOnlyList<GitOpsReleaseProposal>>.Next(_releases, releases);
         var details = await Task.WhenAll(
             (releases.Value ?? []).Select(release => ReleaseClient.GetReleaseDetailAsync(release.ReleasePackageId)));
         return ReleaseOperationLookup.Of(releases, details);
-    }
-
-    // The card keeps showing the upgrade that was acted on, also when it leaves the list of open operations.
-    private Task OnUpgradeActionedAsync(DeployOperationProposal operation)
-    {
-        _actedUpgradeOperationId = operation.OperationId;
-        return RefreshQueuesAsync();
     }
 
     // An operation that is read after the page was left must not change the address of the next page.
@@ -472,6 +523,7 @@
     {
         _disposed = true;
         _openGeneration++;
+        _queueGeneration++;
         Capabilities.Changed -= OnCapabilitiesChanged;
     }
 }

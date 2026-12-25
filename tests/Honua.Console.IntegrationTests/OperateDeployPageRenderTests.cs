@@ -489,6 +489,8 @@ public sealed partial class OperateDeployPageRenderTests
     {
         public IReadOnlyList<GitOpsReleaseProposal> Proposals { get; set; } = proposals;
 
+        public Queue<TaskCompletionSource<OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>>> HeldProposals { get; } = new();
+
         public GitOpsReleaseDetail? Detail { get; init; }
 
         public string? Failure { get; set; }
@@ -497,7 +499,7 @@ public sealed partial class OperateDeployPageRenderTests
 
         public Task<OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>> GetReleaseProposalsAsync(
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Failure is null
+            HeldProposals.TryDequeue(out var held) ? held.Task : Task.FromResult(Failure is null
                 ? OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed(Proposals)
                 : OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Denied(OperateSectionStatus.Unavailable, Failure));
 

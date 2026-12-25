@@ -1,0 +1,147 @@
+using Bunit;
+using Honua.Console.Shell.Components;
+using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Pages;
+using Honua.Console.Shell.Services;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Honua.Console.IntegrationTests;
+
+public sealed partial class OperateDeployPageRenderTests
+{
+    [Theory]
+    [InlineData("upgrade-op")]
+    [InlineData("op-9")]
+    public async Task FinishedOperationThatIsOpenAgain_IsListed(string operationId)
+    {
+        var approvals = new InMemoryConsoleDeployApprovalClient([Finished(SubmittedUpgrade("upgrade-op")), OperationOfRelease("Succeeded")]);
+        using var ctx = NewContext(approvals);
+        var page = RenderLinked(ctx, operationId);
+        page.WaitForAssertion(() => Assert.NotNull(Panel(page, operationId)), TimeSpan.FromSeconds(5));
+        Assert.Empty(page.FindAll("#deploy-approvals .operate-deploy-proposal-id"));
+
+        var changed = await approvals.RollbackAsync(operationId, "by a second operator");
+        await page.InvokeAsync(() => Panel(page, operationId)!.OnStatusChanged.InvokeAsync(changed.Value));
+
+        Assert.Equal(operationId, page.Find("#deploy-approvals .operate-deploy-proposal-id").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task OperationThatTheListDoesNotReturn_IsLookedUpOnce()
+    {
+        var approvals = new RecoveringApprovalClient(OperationOfRelease("Succeeded")) { IsReachable = true };
+        using var ctx = NewContext(approvals);
+        var page = RenderLinked(ctx, "op-9");
+        page.WaitForAssertion(() => Assert.NotNull(Panel(page, "op-9")), TimeSpan.FromSeconds(5));
+        var before = approvals.LookedUp.Count;
+
+        await page.InvokeAsync(() => Panel(page, "op-9")!.OnStatusChanged.InvokeAsync(OperationOfRelease("RollbackRequested")));
+        await page.InvokeAsync(() => Panel(page, "op-9")!.OnStatusChanged.InvokeAsync(OperationOfRelease("RollbackRequested")));
+
+        Assert.Equal(before + 1, approvals.LookedUp.Count);
+    }
+
+    [Fact]
+    public async Task ReleasesThatAreStillBeingRead_AreNotShownAsNone()
+    {
+        var held = new TaskCompletionSource<OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>>();
+        var releases = new StubReleaseClient([]);
+        releases.HeldProposals.Enqueue(held);
+        using var ctx = NewContext(new InMemoryConsoleDeployApprovalClient([]), releaseClient: releases);
+        var capabilities = new LateCapabilityManifest { FirstRefresh = new() };
+        ctx.Services.AddSingleton<IConsoleCapabilityManifest>(capabilities);
+        var page = ctx.Render<OperateDeployPage>();
+        await page.InvokeAsync(capabilities.FirstRefresh.SetResult);
+
+        await page.InvokeAsync(capabilities.Complete);
+
+        Assert.NotNull(page.Find("#cross-env-promote"));
+        Assert.DoesNotContain("No promotions available", page.Markup, StringComparison.Ordinal);
+        await page.InvokeAsync(() => held.SetResult(OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed([])));
+        Assert.Contains("No promotions available", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(OperateSectionStatus.Allowed)]
+    [InlineData(OperateSectionStatus.Unavailable)]
+    public async Task Releases_AreNotReplacedByAnOlderReadThatEndsLater(OperateSectionStatus older)
+    {
+        var held = new TaskCompletionSource<OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>>();
+        var releases = new StubReleaseClient([Promotion() with { Title = "First read" }]);
+        using var ctx = NewContext(new InMemoryConsoleDeployApprovalClient([AwaitingPromotion("promo-op")]), releaseClient: releases);
+        var page = RenderLinked(ctx, "promo-op");
+        page.WaitForAssertion(() => Assert.Contains("First read", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        releases.HeldProposals.Enqueue(held);
+        var olderRead = TrackAsync(page, "promo-op");
+        releases.Proposals = [Promotion() with { Title = "Newer read" }];
+        await TrackAsync(page, "promo-op");
+
+        await page.InvokeAsync(() => held.SetResult(older == OperateSectionStatus.Allowed
+            ? OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed([Promotion() with { Title = "Older read" }])
+            : OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Denied(older, "not reachable")));
+        await olderRead;
+
+        Assert.Contains("Newer read", page.Find("[data-promote-available]").TextContent, StringComparison.Ordinal);
+        Assert.Empty(page.FindAll("#cross-env-promote > [data-not-read-again]"));
+    }
+
+    [Fact]
+    public async Task UnfinishedUpgrade_IsNotReplacedByANewerOne()
+    {
+        var awaiting = SubmittedUpgrade("upgrade-op") with { Lifecycle = DeployOperationLifecycle.AwaitingApproval, RawStatus = "AwaitingApproval" };
+        var newer = SubmittedUpgrade("newer-op") with { CreatedAt = DateTimeOffset.UtcNow.AddHours(1) };
+        var release = OperateReleasesPageRenderTests.BuildDetail(blocked: false);
+        using var ctx = NewContext(
+            new InMemoryConsoleDeployApprovalClient([awaiting, newer, AwaitingPromotion("promo-op")]),
+            releaseClient: new StubReleaseClient([release.Proposal])
+            {
+                Detail = release with { Operation = release.Operation! with { DeployOperationId = "newer-op" } },
+            });
+        var page = RenderLinked(ctx, "upgrade-op");
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-upgrade-outcome] h3")), TimeSpan.FromSeconds(5));
+
+        await TrackAsync(page, "promo-op");
+
+        Assert.Contains("newer-op", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
+        Assert.Equal("upgrade-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim());
+    }
+
+    [Fact]
+    public void OpeningAnUpgrade_KeepsTheOpenPromotionAndItsTypedReason()
+    {
+        const string reason = "[data-promotion-outcome] textarea";
+        using var ctx = NewContext(new InMemoryConsoleDeployApprovalClient([SubmittedUpgrade("upgrade-op"), AwaitingPromotion("promo-op")]));
+        var page = RenderLinked(ctx, "promo-op");
+        page.WaitForAssertion(() => Assert.NotNull(page.Find(reason)), TimeSpan.FromSeconds(5));
+        page.Find(reason).Change("typed for the promotion");
+
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/deploy?operationId=upgrade-op");
+
+        page.WaitForAssertion(() => Assert.Equal("upgrade-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim()), TimeSpan.FromSeconds(5));
+        Assert.Equal("typed for the promotion", page.Find(reason).GetAttribute("value"));
+    }
+
+    [Fact]
+    public async Task IdThatWasTypedWhileAnotherOneWasRead_IsKept()
+    {
+        var approvals = new RecoveringApprovalClient(AwaitingPromotion("promo-op")) { IsReachable = true };
+        using var ctx = NewContext(approvals);
+        var page = ctx.Render<OperateDeployPage>();
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-track-operation-id]")), TimeSpan.FromSeconds(5));
+        approvals.Held = new();
+        var tracked = TrackAsync(page, "promo-op");
+        page.Find("[data-track-operation-id]").Change("typed next");
+
+        await page.InvokeAsync(approvals.Held.SetResult);
+        await tracked;
+
+        Assert.Equal("typed next", page.Find("[data-track-operation-id]").GetAttribute("value"));
+    }
+
+    private static DeployOperationProposal Finished(DeployOperationProposal operation) =>
+        operation with { Lifecycle = DeployOperationLifecycle.Succeeded, RawStatus = "Succeeded" };
+
+    private static OperateDeploymentApprovalPanel? Panel(IRenderedComponent<OperateDeployPage> page, string operationId) =>
+        page.FindComponents<OperateDeploymentApprovalPanel>().SingleOrDefault(panel => panel.Instance.OperationId == operationId)?.Instance;
+}
