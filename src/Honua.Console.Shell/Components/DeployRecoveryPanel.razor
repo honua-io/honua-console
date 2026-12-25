@@ -76,7 +76,7 @@
     else if (Request is not null)
     {
         <p class="console-state-warning" role="status" data-recovery-message>
-            @ServerReason.AsSentence(Request.RefusalMessage)
+            @ServerMessageText.AsSentence(Request.RefusalMessage)
             Check <a class="console-link" href="@ConsoleNavigation.ToConsoleHref("/inbox")">Approvals</a> before you propose it again.
         </p>
     }

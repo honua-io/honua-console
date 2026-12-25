@@ -71,7 +71,7 @@ public sealed partial class ConsoleOpsFindingsClientTests
         var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StreamContent(new BrokenStream()),
-        }));
+        }), sessions: BearerSessions());
 
         var result = await client.ProposeAsync("finding-1");
 
