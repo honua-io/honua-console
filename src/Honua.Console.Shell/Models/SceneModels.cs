@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Honua.Console.Contracts;
 
 namespace Honua.Console.Shell.Models;
 
@@ -55,6 +56,7 @@ public sealed record SceneSummary
 
 public sealed record SceneListResponse
 {
+    [JsonRequired]
     [JsonPropertyName("scenes")]
     public IReadOnlyList<SceneSummary> Scenes { get; init; } = [];
 }
@@ -89,7 +91,9 @@ public enum SceneReadStatus
     PaymentRequired,
     Conflict,
     InvalidInput,
-    Unavailable
+    Unavailable,
+    // Sent, but the answer was lost or could not be read.
+    Unverified
 }
 
 public sealed record SceneReadResult<T>
@@ -120,6 +124,8 @@ public sealed record PointCloudIngestRequest
     public string? Description { get; init; }
 
     public int? SourceCrs { get; init; }
+
+    public bool RequiresAuth { get; init; } = true;
 }
 
 public static class ScenePresentation
@@ -135,6 +141,7 @@ public static class ScenePresentation
         SceneReadStatus.PaymentRequired => "Enterprise feature",
         SceneReadStatus.Conflict => "Conflict",
         SceneReadStatus.InvalidInput => "Invalid input",
+        SceneReadStatus.Unverified => ConsoleWriteOutcome.UnverifiedState,
         _ => "Temporarily unavailable"
     };
 
