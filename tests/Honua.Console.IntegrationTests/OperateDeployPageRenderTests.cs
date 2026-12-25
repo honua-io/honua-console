@@ -454,7 +454,7 @@ public sealed partial class OperateDeployPageRenderTests
 
         public TaskCompletionSource? Held { get; set; }
 
-        public DeployOperationProposal? SubmitAnswer { get; init; }
+        public OperateSectionResult<DeployOperationProposal>? SubmitAnswer { get; init; }
 
         public void Change(DeployOperationProposal operation)
         {
@@ -488,8 +488,8 @@ public sealed partial class OperateDeployPageRenderTests
             ConsoleDeployApprovalReview review, string? reason, CancellationToken cancellationToken = default)
         {
             if (SubmitAnswer is not { } answer) return Current.SubmitAsync(review, reason, cancellationToken);
-            Change(answer);
-            return Task.FromResult(OperateSectionResult<DeployOperationProposal>.Allowed(answer));
+            if (answer.Value is { } changed) Change(changed);
+            return Task.FromResult(answer);
         }
 
         public Task<OperateSectionResult<DeployOperationProposal>> RollbackAsync(

@@ -101,7 +101,7 @@
     {
         <div class="operate-upgrade-outcome" data-upgrade-outcome>
             <OperateDeploymentApprovalPanel OperationId="@upgradeOperationId"
-                OnActioned="OnOutcome" OnStatusChanged="OnUpgradeStatusChangedAsync" />
+                OnActioned="OnUpgradeActioned" OnRequestSent="OnUpgradeRequestSent" OnStatusChanged="OnUpgradeStatusChangedAsync" />
         </div>
     }
 
@@ -123,6 +123,9 @@
 
     [Parameter]
     public EventCallback<DeployOperationProposal> OnUpgradeActioned { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnUpgradeRequestSent { get; set; }
 
     [Parameter]
     public EventCallback<DeployOperationProposal?> OnUpgradeRead { get; set; }
@@ -181,8 +184,6 @@
         _secondReading = null;
         _verifySummary = null;
     }
-
-    private Task OnOutcome(DeployOperationProposal proposal) => OnUpgradeActioned.InvokeAsync(proposal);
 
     private async Task OnUpgradeStatusChangedAsync(DeployOperationProposal? proposal)
     {

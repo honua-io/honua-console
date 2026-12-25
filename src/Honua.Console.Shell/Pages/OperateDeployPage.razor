@@ -60,7 +60,7 @@
         </div>
 
         <OperateServerUpgradeCard UpgradeOperationId="@_upgradeOperationId"
-            OnUpgradeActioned="OnUpgradeActionedAsync" OnUpgradeRead="OnPanelRead" />
+            OnUpgradeActioned="RefreshQueuesAsync" OnUpgradeRequestSent="KeepUpgradeShown" OnUpgradeRead="OnPanelRead" />
     </section>
 
     @* ── CROSS-ENVIRONMENT METADATA PROMOTION ───────────────────────────────── *@
@@ -416,12 +416,8 @@
         }
     }
 
-    // The answer to the action is on the card, so the card keeps that upgrade until another one is opened.
-    private Task OnUpgradeActionedAsync(DeployOperationProposal operation)
-    {
-        _actedUpgradeId = operation.OperationId;
-        return RefreshQueuesAsync();
-    }
+    // The answer to a request is on the card, so the card keeps that upgrade until another one is opened.
+    private void KeepUpgradeShown(string operationId) => _actedUpgradeId = operationId;
 
     private async Task RefreshQueuesAsync()
     {
@@ -462,7 +458,7 @@
         var open = _open.Value ?? [];
         if (_shownUpgrade is { } shown)
         {
-            if (shown.OperationId == _actedUpgradeId) return shown;
+            if (_selected is { IsServerUpgrade: true } || shown.OperationId == _actedUpgradeId) return shown;
 
             var isMissing = open.All(p => p.OperationId != shown.OperationId);
             var isFinished = isMissing && (_open is { IsAllowed: true, PartialResult: false } || _operationReads.Latest(shown).IsTerminal);

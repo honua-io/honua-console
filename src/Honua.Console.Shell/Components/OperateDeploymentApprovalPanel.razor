@@ -308,6 +308,10 @@ else
     [Parameter]
     public EventCallback<DeployOperationProposal> OnActioned { get; set; }
 
+    // Raised with the operation id when a request is sent, whatever its answer will be.
+    [Parameter]
+    public EventCallback<string> OnRequestSent { get; set; }
+
     // Raised for every state that is read, also by polling, so that a parent can follow the operation without its own poll.
     [Parameter]
     public EventCallback<DeployOperationProposal?> OnStatusChanged { get; set; }
