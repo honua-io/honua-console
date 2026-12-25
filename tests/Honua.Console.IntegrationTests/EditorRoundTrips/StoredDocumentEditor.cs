@@ -51,7 +51,9 @@ internal abstract class StoredDocumentEditor
         return page;
     }
 
-    public virtual void VisitEveryMode(IRenderedComponent<IComponent> page)
+    public void VisitEveryMode(IRenderedComponent<IComponent> page) => page.Use(() => ShowEveryMode(page));
+
+    protected virtual void ShowEveryMode(IRenderedComponent<IComponent> page)
     {
     }
 
@@ -81,12 +83,12 @@ internal abstract class StoredDocumentEditor
 
     protected abstract Task SeedAsync();
 
-    protected virtual void PressSave(IRenderedComponent<IComponent> page) => page.Find(SaveButton).Click();
+    protected virtual void PressSave(IRenderedComponent<IComponent> page) => page.Press(SaveButton);
 
     protected abstract IRenderedComponent<IComponent> Render(LiveConsole console);
 
     protected static void AcceptConfirmation(IRenderedComponent<IComponent> page) =>
-        page.Await("[data-console-confirm-accept]").Click();
+        page.Press("[data-console-confirm-accept]");
 
     protected static IReadOnlyList<PageWrite> Writes<TComponent>(params string[] operations) =>
         [.. operations.Select(operation => new PageWrite(typeof(TComponent).Name, operation))];

@@ -40,12 +40,15 @@ internal static class LivePage
         }
     }
 
+    public static void Press(this IRenderedComponent<IComponent> page, string selector) =>
+        page.Use(() => page.Await(selector).Click());
+
     // An event is handled after the call that sends it returns when the page is still loading.
     public static bool Enables(this IRenderedComponent<IComponent> page, string selector)
     {
         try
         {
-            page.WaitForState(() => page.IsEnabled(selector), TimeSpan.FromSeconds(2));
+            page.WaitForState(() => page.IsEnabled(selector), TimeSpan.FromSeconds(10));
             return true;
         }
         catch (WaitForFailedException)

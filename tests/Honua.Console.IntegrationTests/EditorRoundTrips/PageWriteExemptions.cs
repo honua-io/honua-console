@@ -10,7 +10,6 @@ internal static class PageWriteExemptions
             "ApprovalInboxPage -> IConsoleApprovalInboxClient.GetInboxAsync",
             "ConsoleApprovalCount -> IConsoleApprovalInboxClient.GetInboxAsync",
             "ConsoleHomeWorkQueue -> IConsoleApprovalInboxClient.GetInboxAsync",
-            "OperateConnectionObjectStorageNewPage -> IConsoleExportsClient.GetObjectStorageSetupAsync",
             "OperateCopilotPage -> IConsoleProposalsClient.ListAsync",
             "OperateDeployPage -> IConsoleDeployApprovalClient.ListPendingAsync",
             "OperateDeploymentApprovalPanel -> IConsoleDeployApprovalClient.GetOperationAsync",
@@ -19,7 +18,7 @@ internal static class PageWriteExemptions
             "OpsSummaryStrip -> IConsoleApprovalInboxClient.GetInboxAsync",
             "ProposalApprovalPanel -> IConsoleProposalsClient.GetAsync"
         ],
-        ["Checks a draft or a connection. Nothing is stored."] =
+        ["Checks a draft or an item. No stored document is replaced."] =
         [
             "OperateAlertRuleDetailPage -> IOperateAlertRulesDataSource.GetRuleAsync",
             "OperateAlertRuleDetailPage -> IOperateAlertRulesDataSource.TestRuleAsync",
@@ -32,10 +31,9 @@ internal static class PageWriteExemptions
             "OperateImportServicePage -> IConsoleServiceImportOperation.DiscoverAsync",
             "OperateTemporalPage -> ITemporalCapabilityClient.CreateRollbackPlanAsync",
             "StudioFormBuilderPage -> IStudioFormPackageDataSource.ValidateAsync",
-            "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.DryRunAsync",
             "SupportIntakePreflightSection -> IConsoleSupportPortalClient.RunPreflightAsync"
         ],
-        ["Makes a new item. There is no stored document to keep."] =
+        ["Makes a new item from what is filled in. The page opens no stored document."] =
         [
             "ConsolePublicationNodeMenu -> IConsoleFolderClient.CreateAsync",
             "FolderManagement -> IConsoleFolderClient.CreateAsync",
@@ -44,22 +42,20 @@ internal static class PageWriteExemptions
             "OperateApiKeysPage -> IHonuaAdminOperateClient.CreateApiKeyAsync",
             "OperateConnectionNewPage -> IConsoleConnectionCreateOperation.CreateAsync",
             "OperateConnectionObjectStorageNewPage -> IConsoleExportsClient.CreateObjectStorageAsync",
+            "OperateConnectionObjectStorageNewPage -> IConsoleExportsClient.GetObjectStorageSetupAsync",
             "OperateDataSecurityPage -> IHonuaAdminOperateClient.CreateFieldMaskPolicyAsync",
             "OperateDataSecurityPage -> IHonuaAdminOperateClient.CreateRlsPolicyAsync",
             "OperateExportNewPage -> IConsoleExportsClient.CreateAsync",
             "OperateIdentityProvidersPage -> IHonuaAdminOperateClient.CreateOidcProviderAsync",
-            "OperateImportFilePage -> IConsoleFileImportOperation.ImportAsync",
-            "OperateImportServicePage -> IConsoleServiceImportOperation.StartLayerImportAsync",
             "OperateOAuthClientsPage -> IHonuaAdminOperateClient.CreateOAuthClientAsync",
             "OperatePublishLayerPage -> IServiceLayerPublishOperation.PublishAsync",
             "OperateScenesPage -> IConsoleSceneClient.IngestPointCloudAsync",
             "OperateVersionsPage -> IVersionManagementOperation.CreateVersionAsync",
             "PublishWizardWorkspace -> IServiceLayerPublishOperation.PublishAsync",
-            "StudioFormXlsFormImportPanel -> IStudioFormXlsFormDataSource.ImportAsync",
             "SupportIntakePreflightSection -> IConsoleSupportPortalClient.CreateTicketAsync",
             "SupportPage -> IConsoleSupportTicketClient.CreateTicketAsync"
         ],
-        ["Asks for an action on an item by its id. The page sends no copy of the document."] =
+        ["Asks for an action, or sets what one control shows. The page sends no copy of a document."] =
         [
             "ConsoleHomeImportAttention -> IHonuaImportReportClient.AcknowledgeAsync",
             "LayerFieldsAndFilterPanel -> IConsoleLayerFilterOperation.ClearFilterAsync",
@@ -104,8 +100,18 @@ internal static class PageWriteExemptions
             "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.ChangePublicationAsync",
             "SupportRemoteSessionBanner -> IConsoleSupportTicketClient.RevokeSessionAsync"
         ],
-        ["Stores the document with the code of the page's save, which has a row, and then publishes it."] =
+        ["Fills a table with the rows of a file or a service, and asks before it replaces rows. No document is edited."] =
         [
+            "OperateImportFilePage -> IConsoleFileImportOperation.ImportAsync",
+            "OperateImportServicePage -> IConsoleServiceImportOperation.StartLayerImportAsync"
+        ],
+        ["Makes a draft from a workbook. The page says that an existing form's other settings are not copied."] =
+        [
+            "StudioFormXlsFormImportPanel -> IStudioFormXlsFormDataSource.ImportAsync"
+        ],
+        ["Stores the document with the code of the page's save, which has a row, and then runs or publishes it."] =
+        [
+            "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.DryRunAsync",
             "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.PublishAsync"
         ],
         ["Not covered yet: an editor of a stored document that still needs a row."] =

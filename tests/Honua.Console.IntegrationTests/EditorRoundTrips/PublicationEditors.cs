@@ -72,8 +72,8 @@ internal abstract class PublicationEditor : StoredDocumentEditor
     protected IRenderedComponent<IComponent> OpenReport(LiveConsole console)
     {
         var page = RenderAt<StudioReportBuilderPage>(console, "/studio/report");
-        page.Await("[data-report-publication]")
-            .QuerySelectorAll("button").Single(button => button.TextContent == "Edit / republish").Click();
+        page.Use(() => page.Await("[data-report-publication]")
+            .QuerySelectorAll("button").Single(button => button.TextContent == "Edit / republish").Click());
         return page;
     }
 

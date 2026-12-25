@@ -137,7 +137,7 @@ internal sealed class LayerStyleEditor : LayerEditor
 
     protected override string NothingToSaveMessage => "[data-layer-style-unchanged]";
 
-    public override void VisitEveryMode(IRenderedComponent<IComponent> page)
+    protected override void ShowEveryMode(IRenderedComponent<IComponent> page)
     {
         page.Find("[data-style-renderer-type='simple']").Click();
         page.Find("[data-style-renderer-type='classBreaks']").Click();

@@ -9,18 +9,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 
-internal abstract class SharedStyleRendererEditor : StoredDocumentEditor
+internal abstract class SharedStylePageEditor : StoredDocumentEditor
 {
     protected const string StylesPath = "/ogc/styles";
 
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<StudioStyleEditorPage>("IStudioMapStyleCatalogDataSource.SaveStylesheetBoundAsync");
-
-    public override SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.Refused;
-
-    public override SaveOutcome OutcomeOfTheChange => SaveOutcome.Refused;
-
-    public override IReadOnlyList<string> PathsTheChangeTouches => [];
 
     protected abstract string StyleId { get; }
 
@@ -28,11 +22,50 @@ internal abstract class SharedStyleRendererEditor : StoredDocumentEditor
 
     protected override string SaveButton => "[data-style-save]";
 
-    protected override string RefusalMessage => "[data-style-save-block]";
-
     public override Task<JsonNode> ReadAsync() => Server.GetAsync($"{StylesPath}/{StyleId}");
 
-    public override void VisitEveryMode(IRenderedComponent<IComponent> page)
+    protected JsonNode ShownDocument(IRenderedComponent<IComponent> page)
+    {
+        page.Await($"{SaveButton}:not([disabled])");
+        return JsonNode.Parse(page.Find("[data-style-content]").GetAttribute("value")!)!;
+    }
+
+    protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
+        console.Render<StudioStyleEditorPage>(page => page.Add(component => component.StyleId, StyleId));
+
+    protected void Show(IRenderedComponent<IComponent> page, string mode)
+    {
+        page.Find("[data-style-mode]").Change(mode);
+        page.Await($"{SaveButton}:not([disabled])");
+    }
+
+    protected async Task CreateCatalogStyleAsync()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, StylesPath) { Headers = { { "X-Style-Id", StyleId } } };
+        request.Content = JsonContent.Create(JsonNode.Parse("""
+            {"version":8,"name":"City","metadata":{"author":"Roads"},"glyphs":"https://example.org/fonts/{fontstack}/{range}.pbf",
+             "sources":{"city":{"type":"vector","tiles":["https://example.org/city/{z}/{x}/{y}.pbf"],"minzoom":3,"maxzoom":16}},
+             "layers":[
+               {"id":"places","type":"circle","source":"city","source-layer":"places","minzoom":4,"maxzoom":18,"filter":["==",["get","kind"],"school"],"paint":{"circle-color":"#c81e1e","circle-radius":6}},
+               {"id":"districts","type":"fill","source":"city","source-layer":"districts","paint":{"fill-color":"#336699","fill-opacity":0.4}},
+               {"id":"names","type":"symbol","source":"city","source-layer":"places","minzoom":9,"layout":{"text-field":["get","name"],"text-size":12},"paint":{"text-color":"#111111","text-halo-width":1}}]}
+            """));
+        var (status, answer) = await Server.TrySendAsync(request);
+        Assert.True(status == 201, $"The style was not created: {status} {answer?.ToJsonString()}");
+    }
+}
+
+internal abstract class SharedStyleRendererEditor : SharedStylePageEditor
+{
+    public override SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.Refused;
+
+    public override SaveOutcome OutcomeOfTheChange => SaveOutcome.Refused;
+
+    public override IReadOnlyList<string> PathsTheChangeTouches => [];
+
+    protected override string RefusalMessage => "[data-style-save-losses]";
+
+    protected override void ShowEveryMode(IRenderedComponent<IComponent> page)
     {
         Show(page, SharedStyleEditor.RendererMode);
         Show(page, SharedStyleEditor.MapLibreMode);
@@ -42,18 +75,9 @@ internal abstract class SharedStyleRendererEditor : StoredDocumentEditor
     protected override void ChangeOneControl(IRenderedComponent<IComponent> page)
     {
         Show(page, SharedStyleEditor.RendererMode);
-        var document = JsonNode.Parse(page.Find("[data-style-content]").GetAttribute("value")!)!;
+        var document = ShownDocument(page);
         document["transparency"] = 35;
         page.Find("[data-style-content]").Input(document.ToJsonString());
-    }
-
-    protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
-        console.Render<StudioStyleEditorPage>(page => page.Add(component => component.StyleId, StyleId));
-
-    private void Show(IRenderedComponent<IComponent> page, string mode)
-    {
-        page.Find("[data-style-mode]").Change(mode);
-        page.Await($"{SaveButton}:not([disabled])");
     }
 }
 
@@ -86,18 +110,29 @@ internal sealed class CatalogStyleInRendererModeEditor : SharedStyleRendererEdit
 
     protected override string StyleId { get; } = $"round-trip-{Guid.NewGuid():N}";
 
-    protected override async Task SeedAsync()
+    protected override Task SeedAsync() => CreateCatalogStyleAsync();
+}
+
+internal sealed class CatalogStyleInMapLibreModeEditor : SharedStylePageEditor
+{
+    public override string Name => "Shared style with labels, extra layers and zoom ranges, in MapLibre mode";
+
+    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layers[0].paint.circle-radius"];
+
+    protected override string StyleId { get; } = $"round-trip-{Guid.NewGuid():N}";
+
+    protected override Task SeedAsync() => CreateCatalogStyleAsync();
+
+    protected override void ShowEveryMode(IRenderedComponent<IComponent> page)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, StylesPath) { Headers = { { "X-Style-Id", StyleId } } };
-        request.Content = JsonContent.Create(JsonNode.Parse("""
-            {"version":8,"name":"City","metadata":{"author":"Roads"},"glyphs":"https://example.org/fonts/{fontstack}/{range}.pbf",
-             "sources":{"city":{"type":"vector","tiles":["https://example.org/city/{z}/{x}/{y}.pbf"],"minzoom":3,"maxzoom":16}},
-             "layers":[
-               {"id":"places","type":"circle","source":"city","source-layer":"places","minzoom":4,"maxzoom":18,"filter":["==",["get","kind"],"school"],"paint":{"circle-color":"#c81e1e","circle-radius":6}},
-               {"id":"districts","type":"fill","source":"city","source-layer":"districts","paint":{"fill-color":"#336699","fill-opacity":0.4}},
-               {"id":"names","type":"symbol","source":"city","source-layer":"places","minzoom":9,"layout":{"text-field":["get","name"],"text-size":12},"paint":{"text-color":"#111111","text-halo-width":1}}]}
-            """));
-        var (status, answer) = await Server.TrySendAsync(request);
-        Assert.True(status == 201, $"The style was not created: {status} {answer?.ToJsonString()}");
+        Show(page, SharedStyleEditor.RendererMode);
+        Show(page, SharedStyleEditor.MapLibreMode);
+    }
+
+    protected override void ChangeOneControl(IRenderedComponent<IComponent> page)
+    {
+        var document = ShownDocument(page);
+        document["layers"]![0]!["paint"]!["circle-radius"] = 9;
+        page.Find("[data-style-content]").Input(document.ToJsonString());
     }
 }

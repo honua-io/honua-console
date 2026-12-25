@@ -86,14 +86,17 @@ public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
 
         page.Await($"[data-export-service-select] option[value='{layer.ServiceName}']");
         page.Find("[data-export-service-select]").Change(layer.ServiceName);
-        page.Await("[data-export-layer-select]:not([disabled])");
+        page.Await($"[data-export-layer-select] option[value='{SeededLayer.InspectionsIndexInService}']");
+        page.Find("[data-export-layer-select]").Change($"{SeededLayer.InspectionsIndexInService}");
         page.Find("[data-export-id]").Input(exportId);
         page.Find("[data-export-create]").Click();
 
+        const string exports = "/api/v1/admin/exports";
+        await AssertStoredAsync(page, (exports, export => (string?)export["id"] == exportId), new JsonObject { ["id"] = exportId });
         await AssertStoredAsync(
             page,
-            ("/api/v1/admin/exports", source => (string?)source["serviceId"] == layer.ServiceName),
-            new JsonObject { ["kind"] = "layer", ["serviceId"] = layer.ServiceName, ["layerId"] = SeededLayer.IndexInService });
+            (exports, source => (string?)source["serviceId"] == layer.ServiceName),
+            new JsonObject { ["kind"] = "layer", ["serviceId"] = layer.ServiceName, ["layerId"] = SeededLayer.InspectionsIndexInService });
     }
 
     private async Task<SeededLayer> SeedLayerAsync()
