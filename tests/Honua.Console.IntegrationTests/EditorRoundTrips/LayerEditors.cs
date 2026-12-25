@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Bunit;
 using Honua.Console.Shell.Components;
@@ -14,6 +15,9 @@ internal abstract class LayerEditor : StoredDocumentEditor
 
     public override IReadOnlyList<AllowedDifference> AllowedDifferences =>
         [new("$.everythingElse.revision", "The server counts every saved change of its metadata.")];
+
+    protected override IReadOnlyList<string> IdsInTheSavePath =>
+        [Layer.LayerId.ToString(CultureInfo.InvariantCulture), Layer.ServiceName, Layer.ResourceId];
 
     public override Task<JsonNode> ReadAsync() => Layer.ReadAsync();
 
@@ -52,6 +56,8 @@ internal sealed class LayerFieldsEditor : LayerEditor
         Writes<LayerFieldsAndFilterPanel>("IConsoleLayerFieldsOperation.SetFieldsConfigurationAsync");
 
     public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.schemaFields[2].alias"];
+
+    public override SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.NothingToSave;
 
     protected override string SaveButton => "[data-fields-save-all]";
 

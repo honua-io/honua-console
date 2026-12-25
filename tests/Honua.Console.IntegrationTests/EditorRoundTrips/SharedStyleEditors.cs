@@ -16,11 +16,15 @@ internal abstract class SharedStyleRendererEditor : StoredDocumentEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<StudioStyleEditorPage>("IStudioMapStyleCatalogDataSource.SaveStylesheetBoundAsync");
 
+    public override SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.Refused;
+
     public override SaveOutcome OutcomeOfTheChange => SaveOutcome.Refused;
 
     public override IReadOnlyList<string> PathsTheChangeTouches => [];
 
     protected abstract string StyleId { get; }
+
+    protected override IReadOnlyList<string> IdsInTheSavePath => [StyleId];
 
     protected override string SaveButton => "[data-style-save]";
 

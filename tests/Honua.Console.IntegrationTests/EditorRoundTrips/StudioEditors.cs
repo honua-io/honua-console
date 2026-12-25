@@ -25,6 +25,8 @@ internal sealed class FormEditor : StoredDocumentEditor
     public override IReadOnlyList<string> PathsTheChangeTouches =>
         ["$.package.fields[1].visibility.value", "$.package.metadata.honua.formBuilder.fieldUi"];
 
+    protected override IReadOnlyList<string> IdsInTheSavePath => [_formId];
+
     protected override string SaveButton => "button.console-button.sfb-btn-secondary:not(.console-button-secondary)";
 
     protected override string RefusalMessage => "[data-validation-summary='blocking']";
@@ -72,6 +74,8 @@ internal sealed class WorkflowEditor : StoredDocumentEditor
     ];
 
     public override IReadOnlyList<string> PathsTheChangeTouches => ["$.name"];
+
+    protected override IReadOnlyList<string> IdsInTheSavePath => [_packageId];
 
     protected override string SaveButton => ".workflow-editor-header button:nth-of-type(2)";
 

@@ -5,12 +5,11 @@ internal static class PageWriteExemptions
 {
     public static IReadOnlyDictionary<string, string[]> ByReason { get; } = new Dictionary<string, string[]>
     {
-        ["Reads only. The server takes the query as a POST."] =
+        ["Reads only: a GET, or a query that the server takes as a POST."] =
         [
             "ApprovalInboxPage -> IConsoleApprovalInboxClient.GetInboxAsync",
             "ConsoleApprovalCount -> IConsoleApprovalInboxClient.GetInboxAsync",
             "ConsoleHomeWorkQueue -> IConsoleApprovalInboxClient.GetInboxAsync",
-            "OperateAlertRuleDetailPage -> IOperateAlertRulesDataSource.GetRuleAsync",
             "OperateConnectionObjectStorageNewPage -> IConsoleExportsClient.GetObjectStorageSetupAsync",
             "OperateCopilotPage -> IConsoleProposalsClient.ListAsync",
             "OperateDeployPage -> IConsoleDeployApprovalClient.ListPendingAsync",
@@ -22,6 +21,7 @@ internal static class PageWriteExemptions
         ],
         ["Checks a draft or a connection. Nothing is stored."] =
         [
+            "OperateAlertRuleDetailPage -> IOperateAlertRulesDataSource.GetRuleAsync",
             "OperateAlertRuleDetailPage -> IOperateAlertRulesDataSource.TestRuleAsync",
             "OperateConnectionDetailPage -> IConsoleConnectionCreateOperation.TestExistingAsync",
             "OperateConnectionNewPage -> IConsoleConnectionCreateOperation.TestAsync",

@@ -21,9 +21,14 @@ internal abstract class StoredDocumentEditor
 
     public abstract IReadOnlyList<string> PathsTheChangeTouches { get; }
 
+    public virtual SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.Saved;
+
     public virtual SaveOutcome OutcomeOfTheChange => SaveOutcome.Saved;
 
     protected abstract string SaveButton { get; }
+
+    // Other writes, such as a check of the draft, do not count as the save.
+    protected abstract IReadOnlyList<string> IdsInTheSavePath { get; }
 
     protected virtual string? RefusalMessage => null;
 
@@ -87,10 +92,13 @@ internal abstract class StoredDocumentEditor
         [.. operations.Select(operation => new PageWrite(typeof(TComponent).Name, operation))];
 
     private SaveOutcome? OutcomeOf(LiveConsole console, IRenderedComponent<IComponent> page) =>
-        !console.Writes.IsEmpty ? SaveOutcome.Saved
+        console.Writes.Any(IsTheSave) ? SaveOutcome.Saved
         : Shows(page, RefusalMessage) ? SaveOutcome.Refused
         : Shows(page, NothingToSaveMessage) ? SaveOutcome.NothingToSave
         : null;
+
+    private bool IsTheSave(SentWrite write) =>
+        write.Target.AbsolutePath.Split('/').Intersect(IdsInTheSavePath).Any();
 
     private bool IsSaving(IRenderedComponent<IComponent> page) =>
         page.FindAll(SaveButton) is [var button] && button.TextContent.Contains("Saving", StringComparison.Ordinal);

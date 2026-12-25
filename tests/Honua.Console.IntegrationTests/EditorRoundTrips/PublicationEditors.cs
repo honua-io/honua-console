@@ -30,6 +30,8 @@ internal abstract class PublicationEditor : StoredDocumentEditor
             "$.activeVersion.correlationId", "$.activeVersion.auditRef")
     ];
 
+    protected override IReadOnlyList<string> IdsInTheSavePath => [PublicationId];
+
     public override async Task<JsonNode> ReadAsync()
     {
         var route = (await Server.GetAsync(PublicationsPath + PublicationId))["route"]!.DeepClone();

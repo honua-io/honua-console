@@ -53,17 +53,21 @@ REQUIRED_COUNTS: dict[str, int] = {
 }
 
 # Replica tests lack GeoServices createReplica / offline-sync entitlement on the pinned image.
-# The report content tests need a server that returns the stored content of a published report, and the role test
-# needs one that stores custom roles.
 # FieldErrors validation test is skipped while the pinned image returns empty FieldErrors on invalid publish.
 KNOWN_INTEGRATION_SKIPS: frozenset[str] = frozenset({
     "NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt",
     "TemporalViewer_RendersReplicaConflictReview_FromLiveServer",
     "LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands",
-    "SavingAReportWithoutAChange_KeepsItsContent",
-    "ChangingAReport_ChangesOnlyThatPart",
-    "CreatedRole_IsStoredAsItWasFilledIn",
 })
+
+# Only the nightly server returns the stored content of a published report, and only the pinned one stores custom roles.
+PINNED_SERVER_COUNTS: dict[str, int] = {
+    "CreatedRole_IsStoredAsItWasFilledIn": 1,
+}
+NIGHTLY_SERVER_COUNTS: dict[str, int] = {
+    "SavingAReportWithoutAChange_KeepsItsContent": 1,
+    "ChangingAReport_ChangesOnlyThatPart": 1,
+}
 
 SHELL_REQUIRED_COUNTS: dict[str, int] = {
     "OperatePageRendersLiveHonuaServerDataFromTestcontainers": 1,
@@ -143,6 +147,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="With --shell, require source-build live tests to pass with zero skips.",
     )
+    parser.add_argument("--nightly", action="store_true", help="The tests ran against the nightly server image.")
     args = parser.parse_args(argv)
     if args.require_source_build and not args.shell:
         parser.error("--require-source-build requires --shell")
@@ -161,8 +166,11 @@ def main(argv: list[str]) -> int:
             allowed_skips = frozenset(SHELL_SOURCE_BUILD_COUNTS)
         label = "shell"
     else:
-        required = REQUIRED_COUNTS
-        allowed_skips = KNOWN_INTEGRATION_SKIPS
+        this_server, other_server = PINNED_SERVER_COUNTS, NIGHTLY_SERVER_COUNTS
+        if args.nightly:
+            this_server, other_server = other_server, this_server
+        required = REQUIRED_COUNTS | this_server
+        allowed_skips = KNOWN_INTEGRATION_SKIPS | other_server.keys()
         label = "live-integration"
 
     total = verify_trx_dir(results_dir, required, allowed_skips)

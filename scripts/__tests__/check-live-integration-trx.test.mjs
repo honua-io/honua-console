@@ -54,6 +54,9 @@ const REQUIRED_INTEGRATION_TESTS = [
   ...casesOf('PublishWizard_AsksBeforeItChangesTheServer', 2),
 ];
 
+const PINNED_SERVER_TESTS = ['CreatedRole_IsStoredAsItWasFilledIn'];
+const NIGHTLY_SERVER_TESTS = ['SavingAReportWithoutAChange_KeepsItsContent', 'ChangingAReport_ChangesOnlyThatPart'];
+
 function casesOf(method, count) {
   return Array.from({ length: count }, (_, index) => `${method}(case: ${index})`);
 }
@@ -89,7 +92,7 @@ function runChecker(args) {
 test('integration checker passes when all required proofs pass and only known skips are NotExecuted', () => {
   withTempDir(dir => {
     const entries = [
-      ...REQUIRED_INTEGRATION_TESTS.map(name => ({ name, outcome: 'Passed' })),
+      ...[...REQUIRED_INTEGRATION_TESTS, ...PINNED_SERVER_TESTS].map(name => ({ name, outcome: 'Passed' })),
       { name: 'NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt', outcome: 'NotExecuted' },
       { name: 'TemporalViewer_RendersReplicaConflictReview_FromLiveServer', outcome: 'NotExecuted' },
       { name: 'LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands', outcome: 'NotExecuted' },
@@ -98,7 +101,24 @@ test('integration checker passes when all required proofs pass and only known sk
 
     const result = runChecker([dir]);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Verified 86 live-integration proof\(s\) across 41 test\(s\)/);
+    assert.match(result.stdout, /Verified 87 live-integration proof\(s\) across 42 test\(s\)/);
+  });
+});
+
+test('integration checker requires the tests that only its server can run', () => {
+  withTempDir(dir => {
+    const write = (passed, skipped) => writeFileSync(join(dir, 'integration.trx'), makeTrx([
+      ...[...REQUIRED_INTEGRATION_TESTS, ...passed].map(name => ({ name, outcome: 'Passed' })),
+      ...skipped.map(name => ({ name, outcome: 'NotExecuted' })),
+    ]));
+
+    write(PINNED_SERVER_TESTS, NIGHTLY_SERVER_TESTS);
+    assert.equal(runChecker([dir]).status, 0);
+    assert.notEqual(runChecker(['--nightly', dir]).status, 0);
+
+    write(NIGHTLY_SERVER_TESTS, PINNED_SERVER_TESTS);
+    assert.equal(runChecker(['--nightly', dir]).status, 0);
+    assert.notEqual(runChecker([dir]).status, 0);
   });
 });
 
@@ -113,7 +133,7 @@ test('integration checker fails closed on missing dir, empty TRX, malformed XML,
     assert.notEqual(runChecker([dir]).status, 0);
 
     const withUnexpectedSkip = [
-      ...REQUIRED_INTEGRATION_TESTS.map(name => ({ name, outcome: 'Passed' })),
+      ...[...REQUIRED_INTEGRATION_TESTS, ...PINNED_SERVER_TESTS].map(name => ({ name, outcome: 'Passed' })),
       { name: 'SomeUnrelatedLiveTest_Skipped', outcome: 'NotExecuted' },
     ];
     writeFileSync(join(dir, 'integration.trx'), makeTrx(withUnexpectedSkip));
@@ -126,13 +146,13 @@ test('integration checker fails closed on missing dir, empty TRX, malformed XML,
 test('integration checker fails closed on unrelated Failed outcome and skipped required proof', () => {
   withTempDir(dir => {
     const withUnrelatedFailure = [
-      ...REQUIRED_INTEGRATION_TESTS.map(name => ({ name, outcome: 'Passed' })),
+      ...[...REQUIRED_INTEGRATION_TESTS, ...PINNED_SERVER_TESTS].map(name => ({ name, outcome: 'Passed' })),
       { name: 'UnrelatedIntegrationTest', outcome: 'Failed' },
     ];
     writeFileSync(join(dir, 'integration.trx'), makeTrx(withUnrelatedFailure));
     assert.notEqual(runChecker([dir]).status, 0);
 
-    const withSkippedRequired = REQUIRED_INTEGRATION_TESTS.map((name, index) => ({
+    const withSkippedRequired = [...REQUIRED_INTEGRATION_TESTS, ...PINNED_SERVER_TESTS].map((name, index) => ({
       name,
       outcome: index === 0 ? 'NotExecuted' : 'Passed',
     }));

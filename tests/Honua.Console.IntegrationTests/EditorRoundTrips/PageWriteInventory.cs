@@ -21,10 +21,10 @@ internal sealed class PageWriteInventory
     private readonly Dictionary<MethodBase, MethodBase[]> _calls = [];
     private readonly Dictionary<MethodBase, bool> _writes = [];
 
-    private PageWriteInventory()
+    private PageWriteInventory(Assembly pages)
     {
         var types = ConsoleAssemblies.SelectMany(assembly => assembly.GetTypes()).ToArray();
-        foreach (var method in types.SelectMany(MethodsOf))
+        foreach (var method in types.Union(pages.GetTypes()).SelectMany(MethodsOf))
         {
             _calls[method] = [.. IlReferences.CalledFrom(method).Distinct()];
         }
@@ -35,10 +35,12 @@ internal sealed class PageWriteInventory
         }
     }
 
-    public static IReadOnlySet<PageWrite> Read()
+    public static IReadOnlySet<PageWrite> Read() => Read(ConsoleAssemblies[0]);
+
+    public static IReadOnlySet<PageWrite> Read(Assembly pages)
     {
-        var inventory = new PageWriteInventory();
-        return ConsoleAssemblies[0].GetTypes()
+        var inventory = new PageWriteInventory(pages);
+        return pages.GetTypes()
             .Where(type => typeof(IComponent).IsAssignableFrom(type) && !type.IsAbstract)
             .SelectMany(inventory.WritesOf)
             .ToHashSet();
@@ -50,22 +52,23 @@ internal sealed class PageWriteInventory
         var pending = new Stack<MethodBase>(TypesWithin(component).SelectMany(MethodsOf));
         while (pending.TryPop(out var method))
         {
-            if (!seen.Add(method) || !_calls.TryGetValue(method, out var calls))
+            if (!seen.Add(method))
             {
                 continue;
             }
 
-            if (method.DeclaringType!.IsInterface)
+            var isContract = method.DeclaringType is { IsInterface: true };
+            if (isContract ? ReachesAWrite(method) : SendsAWrite(method))
             {
-                if (ReachesAWrite(method))
-                {
-                    yield return new PageWrite(component.Name, $"{method.DeclaringType.Name}.{method.Name}");
-                }
+                yield return new PageWrite(component.Name, $"{method.DeclaringType!.Name}.{method.Name}");
+            }
 
+            if (isContract)
+            {
                 continue;
             }
 
-            foreach (var call in calls)
+            foreach (var call in _calls.GetValueOrDefault(method, []))
             {
                 pending.Push(call);
             }

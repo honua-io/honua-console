@@ -11,7 +11,7 @@ test('console-nightly validates both shell and integration TRX artifacts', () =>
   const workflow = read('.github/workflows/console-nightly.yml');
   assert.match(workflow, /check-live-integration-trx\.py --shell --require-source-build artifacts\/test-results\/shell/);
   assert.match(workflow, /check-live-integration-trx\.py --shell artifacts\/test-results\/shell/);
-  assert.match(workflow, /check-live-integration-trx\.py artifacts\/test-results\/integration/);
+  assert.match(workflow, /check-live-integration-trx\.py --nightly artifacts\/test-results\/integration/);
 });
 
 test('Shell live-server and Testcontainers tests do not skip on Docker failures after opt-in', () => {

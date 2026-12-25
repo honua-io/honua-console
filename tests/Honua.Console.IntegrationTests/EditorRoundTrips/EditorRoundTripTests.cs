@@ -20,9 +20,10 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
 
         var page = editor.Open(console);
         editor.VisitEveryMode(page);
-        editor.Save(console, page);
+        var outcome = editor.Save(console, page);
 
         Assert.Empty(UnexpectedDifferences(editor, stored, await editor.ReadAsync()));
+        Assert.Equal(editor.OutcomeOfAnUnchangedSave, outcome);
     }
 
     [SkippableTheory]

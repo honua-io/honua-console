@@ -1,3 +1,6 @@
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Components;
+
 namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 
 public sealed class PageWriteGuardTests
@@ -21,4 +24,18 @@ public sealed class PageWriteGuardTests
     [Fact]
     public void AWriteIsCoveredOrExempt_NotBoth() =>
         Assert.Empty(Covered.Intersect(Exempt));
+
+    [Fact]
+    public void APageThatWritesWithoutAnInterface_IsFound() =>
+        Assert.Contains(
+            new PageWrite(nameof(PageWithItsOwnHttpClient), "HttpClientJsonExtensions.PutAsJsonAsync"),
+            PageWriteInventory.Read(typeof(PageWithItsOwnHttpClient).Assembly));
+
+    private sealed class PageWithItsOwnHttpClient : ComponentBase
+    {
+        [Inject]
+        public HttpClient Http { get; set; } = null!;
+
+        public Task SaveAsync() => Http.PutAsJsonAsync("items/1", "value");
+    }
 }

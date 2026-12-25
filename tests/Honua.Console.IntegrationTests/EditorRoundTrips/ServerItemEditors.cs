@@ -19,6 +19,8 @@ internal sealed class ConnectionBySecretReferenceEditor : StoredDocumentEditor
 
     public override IReadOnlyList<string> PathsTheChangeTouches => ["$.description"];
 
+    protected override IReadOnlyList<string> IdsInTheSavePath => [_path.Split('/')[^1]];
+
     protected override string SaveButton => "[data-connection-edit-save]";
 
     public override Task<JsonNode> ReadAsync() => Server.GetAsync(_path);
@@ -62,6 +64,8 @@ internal sealed class ApiKeyLimitsEditor : StoredDocumentEditor
 
     public override IReadOnlyList<string> PathsTheChangeTouches => ["$.allowedReferrers"];
 
+    protected override IReadOnlyList<string> IdsInTheSavePath => [_id];
+
     protected override string SaveButton => "[data-edit-restrictions-save]";
 
     public override async Task<JsonNode> ReadAsync() =>
@@ -101,6 +105,8 @@ internal class AlertRuleEditor : StoredDocumentEditor
     protected virtual string Trigger => "threshold";
 
     protected virtual string Conditions => """{"field":"height","operator":">","value":12.5,"note":"kept"}""";
+
+    protected override IReadOnlyList<string> IdsInTheSavePath => [_id];
 
     protected override string SaveButton => "[data-rule-save]";
 

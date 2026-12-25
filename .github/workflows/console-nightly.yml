@@ -150,7 +150,7 @@ jobs:
 
       - name: Require live-integration evidence from all 13 fixtures and license proof
         if: ${{ !cancelled() }}
-        run: python3 scripts/check-live-integration-trx.py artifacts/test-results/integration
+        run: python3 scripts/check-live-integration-trx.py --nightly artifacts/test-results/integration
 
       - name: Write step summary
         if: always()
