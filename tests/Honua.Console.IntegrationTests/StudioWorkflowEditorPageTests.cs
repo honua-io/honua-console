@@ -39,7 +39,7 @@ public sealed partial class StudioWorkflowEditorPageTests
         Assert.Equal(["manual", "cron"], page.FindAll("#workflow-schedule label:first-child option").Select(option => option.GetAttribute("value")));
         var labels = page.FindAll("label > span").Select(label => label.TextContent).ToArray();
         Assert.Equal(
-            ["Title", "Summary", "Schedule mode", "Cron", "Time zone", "Attempts for every step", "Backoff seconds", "Failure mode", "Mode", "Route slug", "Expose invocation endpoint"],
+            ["Title", "Summary", "Schedule mode", "Cron", "Time zone", "Attempts for every step", "Backoff seconds", "Failure mode", "Mode", "Route slug (optional)", "Expose invocation endpoint"],
             labels);
     }
 
