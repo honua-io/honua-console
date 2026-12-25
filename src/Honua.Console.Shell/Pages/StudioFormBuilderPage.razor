@@ -214,12 +214,17 @@
                             <p class="sfb-banner @(_statusFailed ? "sfb-banner--danger console-warning" : "sfb-banner--ok console-status")" role="status" aria-live="polite">@_status</p>
                         }
 
-                        @if (_replacedDraftVersion is { } replacedVersion)
+                        @foreach (var earlier in _earlierDrafts.Versions)
                         {
-                            <div class="sfb-banner sfb-banner--warn" data-replaced-draft>
-                                <span>Draft version @replacedVersion is no longer the current draft of this form. It is still stored on the server.</span>
-                                <button class="sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" @onclick="OpenReplacedDraft">Open draft version @replacedVersion</button>
+                            <div @key="earlier" class="sfb-banner sfb-banner--warn" data-replaced-draft>
+                                <span>Draft version @earlier is no longer the current draft of this form. It is still stored on the server.</span>
+                                <button class="sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" @onclick="() => OpenEarlierDraft(earlier)">Open draft version @earlier</button>
                             </div>
+                        }
+
+                        @if (_earlierDrafts.Problem is { } draftsProblem)
+                        {
+                            <p class="sfb-banner sfb-banner--warn" data-replaced-draft-problem>@draftsProblem</p>
                         }
 
                         <StudioFormXlsFormDiagnostics Diagnostics="_exportDiagnostics" Caption="XLSForm cannot represent these parts of the published form." />

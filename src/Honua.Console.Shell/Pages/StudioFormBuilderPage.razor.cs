@@ -43,10 +43,7 @@ public partial class StudioFormBuilderPage : IDisposable
     private StudioFormEditorState? _editor;
     private bool _importOpen;
     private long? _importVisit; // the page visit in which a running import started
-    private int? _replacedDraftVersion;
-
-    // The draft that stops being the current one when the open, older draft is saved.
-    private int? _currentDraftVersion;
+    private StudioFormEarlierDrafts _earlierDrafts = StudioFormEarlierDrafts.None;
     private ConsoleConfirmDialog? _replaceDraftDialog;
     private IReadOnlyList<HonuaFormXlsFormDiagnostic> _exportDiagnostics = [];
     private string? _status;
@@ -112,8 +109,7 @@ public partial class StudioFormBuilderPage : IDisposable
     {
         _editor = null;
         _importOpen = false;
-        _replacedDraftVersion = null;
-        _currentDraftVersion = null;
+        _earlierDrafts = StudioFormEarlierDrafts.None;
         _exportDiagnostics = [];
         _status = null;
         _statusFailed = false;
@@ -178,10 +174,22 @@ public partial class StudioFormBuilderPage : IDisposable
     // False when the page moved on before the form was loaded.
     private async Task<bool> OpenForm(string formId)
     {
-        var loaded = await RunLoadAsync(() => FormData.LoadAsync(formId));
+        var earlierDrafts = StudioFormEarlierDrafts.None;
+        var loaded = await RunLoadAsync(async () =>
+        {
+            var visit = _viewGeneration;
+            var load = await FormData.LoadAsync(formId);
+            if (visit == _viewGeneration && load.State is { } opened)
+            {
+                _draftMemory.Forget(formId, opened.Version);
+                earlierDrafts = await _draftMemory.CheckAsync(FormData, formId);
+            }
+
+            return load;
+        });
         if (loaded)
         {
-            _replacedDraftVersion = DraftBeforeUnansweredTry(_editor);
+            _earlierDrafts = earlierDrafts;
         }
 
         return loaded;
@@ -246,7 +254,16 @@ public partial class StudioFormBuilderPage : IDisposable
 
     private Task Validate() => RunCommandAsync(async () => await FormData.ValidateAsync(_editor!));
 
-    private Task Publish() => RunCommandAsync(async () => await FormData.PublishAsync(_editor!));
+    private Task Publish() => RunCommandAsync(async () =>
+    {
+        var result = await FormData.PublishAsync(_editor!);
+        if (result is { Succeeded: true, State: { FormId: { } formId } published })
+        {
+            _draftMemory.Forget(formId, published.Version);
+        }
+
+        return result;
+    });
 
     private async Task RunCommandAsync(Func<Task<StudioFormCommandResult?>> command)
     {
@@ -281,11 +298,7 @@ public partial class StudioFormBuilderPage : IDisposable
     {
         _status = result.Message;
         _statusFailed = !result.Succeeded;
-        if (result.ReplacedDraftVersion is { } replacedDraft)
-        {
-            _replacedDraftVersion = replacedDraft;
-            _currentDraftVersion = null;
-        }
+        _earlierDrafts = result.EarlierDrafts ?? _earlierDrafts;
 
         if (result.State is not null)
         {
@@ -312,7 +325,7 @@ public partial class StudioFormBuilderPage : IDisposable
 
     private bool HasAnyBanner(StudioFormEditorState editor, StudioFormPublishReadiness readiness) =>
         !string.IsNullOrEmpty(_status)
-        || _replacedDraftVersion is not null
+        || !_earlierDrafts.IsEmpty
         || _exportDiagnostics.Count > 0
         || _validation.HasBlockingClientErrors
         || (!editor.IsPublished && !readiness.CanPublish)

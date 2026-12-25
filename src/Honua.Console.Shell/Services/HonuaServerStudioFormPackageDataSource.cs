@@ -10,6 +10,7 @@ public sealed class HonuaServerStudioFormPackageDataSource : IStudioFormPackageD
     private const string ListContract = "GET /api/v1/admin/forms";
     private const string LoadContract = "GET /api/v1/admin/forms/{formId}";
     private const string LoadVersionContract = "GET /api/v1/admin/forms/{formId}/versions/{version}";
+    private const string ListVersionsContract = "GET /api/v1/admin/forms/{formId}/versions";
     private const string SaveContract = "POST/PUT /api/v1/admin/forms";
     private const string ValidateContract = "POST /api/v1/admin/forms/{formId}/versions/{version}/validate";
     private const string PublishContract = "POST /api/v1/admin/forms/{formId}/versions/{version}/publish";
@@ -60,6 +61,27 @@ public sealed class HonuaServerStudioFormPackageDataSource : IStudioFormPackageD
         ArgumentException.ThrowIfNullOrWhiteSpace(formId);
 
         return ToEditorLoad(LoadVersionContract, await _client.GetVersionAsync(formId, version, cancellationToken).ConfigureAwait(false));
+    }
+
+    public async Task<StudioFormStoredDrafts> ReadDraftsAsync(string formId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(formId);
+
+        var versions = await _client.ListVersionsAsync(formId, cancellationToken).ConfigureAwait(false);
+        if (versions.Issue is { } versionsIssue)
+        {
+            return new StudioFormStoredDrafts([], null, ToCapabilityState(ListVersionsContract, versionsIssue));
+        }
+
+        var forms = await _client.ListPackagesAsync(cancellationToken).ConfigureAwait(false);
+        if (forms.Issue is { } formsIssue)
+        {
+            return new StudioFormStoredDrafts([], null, ToCapabilityState(ListContract, formsIssue));
+        }
+
+        return new StudioFormStoredDrafts(
+            [.. (versions.Data ?? []).Where(version => version.Status == HonuaFormPackageStatus.Draft).Select(version => version.Version).Order()],
+            (forms.Data ?? []).FirstOrDefault(form => form.FormId == formId)?.CurrentDraftVersion);
     }
 
     public async Task<StudioFormCommandResult> SaveDraftAsync(
@@ -215,7 +237,7 @@ public sealed class HonuaServerStudioFormPackageDataSource : IStudioFormPackageD
             var state = ToCapabilityState(ReopenContract, issue);
             return issue.IsRefusal
                 ? Failure(issue.Detail, state)
-                : Failure($"{issue.Detail} The version may have been reopened all the same.", state) with { MayHaveHappened = true };
+                : Failure($"{issue.Detail} The version may have been reopened all the same.", state);
         }
 
         var draft = StudioFormPackageMapper.ToEditorState(result.Data!);
@@ -283,9 +305,12 @@ public sealed class HonuaServerStudioFormPackageDataSource : IStudioFormPackageD
             return Failure($"The draft could not be checked, so nothing was published. {readIssue.Detail}", ToCapabilityState(LoadVersionContract, readIssue));
         }
 
-        if (!string.Equals(stored.Data!.ETag, state.ETag, StringComparison.Ordinal))
+        if (!string.Equals(stored.Data!.ETag, state.ETag, StringComparison.Ordinal)
+            && !StoredContent.Matches(
+                StudioFormPackageMapper.AsLoaded(stored.Data.Package),
+                StudioFormPackageMapper.AsLoaded(StudioFormPackageMapper.ToDocument(state))))
         {
-            return Failure("This draft was changed on the server after you opened it, so nothing was published. Go back to the forms list and open the form again to review the change.");
+            return Failure("The stored draft differs from the one on this page, so nothing was published. Go back to the forms list and open the form again.");
         }
 
         return null;

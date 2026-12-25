@@ -28,6 +28,11 @@ internal sealed class DraftStoreServer : HttpMessageHandler
     // The next import or reopen is carried out, but its answer never arrives.
     public bool LoseNextNewDraftAnswer { get; set; }
 
+    // The next import or reopen is cut off before it is carried out.
+    public bool DropNextNewDraft { get; set; }
+
+    public bool RefuseVersionList { get; set; }
+
     public int? RefusedVersion { get; set; }
 
     public Task ImportGate { get; set; } = Task.CompletedTask;
@@ -59,8 +64,11 @@ internal sealed class DraftStoreServer : HttpMessageHandler
         SubmitPolicy = new HonuaFormSubmitPolicy { AllowedOperations = ["create"] }
     });
 
-    public void SaveElsewhere(HonuaFormPackageVersion draft, string title) =>
+    public void SaveElsewhere(HonuaFormPackageVersion draft, string title)
+    {
+        _currentDrafts[draft.FormId] = draft.Version;
         Replace(draft with { Package = draft.Package with { Title = title }, ETag = NextETag() });
+    }
 
     public HonuaFormPackageVersion Publish(HonuaFormPackageVersion draft)
     {
@@ -91,12 +99,23 @@ internal sealed class DraftStoreServer : HttpMessageHandler
             [] => await AnswerListAsync(),
             ["import"] => await ImportAsync(request),
             [var formId] => await AnswerCurrentAsync(formId),
+            [_, "versions"] when RefuseVersionList => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+            [var formId, "versions"] => Answer(_versions.Where(stored => stored.FormId == formId).OrderByDescending(stored => stored.Version).ToArray()),
             [_, "versions", var version] when int.Parse(version) == RefusedVersion => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
             [var formId, "versions", var version] => Answer(Version(formId, int.Parse(version))),
+            [_, "versions", _, "validate"] => Answer(new HonuaFormPackageValidationResult { IsValid = true }),
             [var formId, "versions", var version, "publish"] => Answer(Publish(Version(formId, int.Parse(version)))),
+            [_, "versions", _, "reopen"] when TakeDrop() => throw new HttpRequestException("The connection was cut."),
             [var formId, "versions", var version, "reopen"] => AnswerNewDraft(Add(formId, Version(formId, int.Parse(version)).Package), HttpStatusCode.OK),
             _ => throw new NotSupportedException(request.RequestUri.AbsolutePath)
         };
+    }
+
+    private bool TakeDrop()
+    {
+        var drop = DropNextNewDraft;
+        DropNextNewDraft = false;
+        return drop;
     }
 
     private static HttpResponseMessage Answer<T>(T body, HttpStatusCode status = HttpStatusCode.OK) => new(status) { Content = JsonContent.Create(body) };
@@ -140,6 +159,11 @@ internal sealed class DraftStoreServer : HttpMessageHandler
 
         Imports++;
         await ImportGate;
+        if (TakeDrop())
+        {
+            throw new HttpRequestException("The connection was cut.");
+        }
+
         return AnswerNewDraft(Store(ImportFormId, "From the workbook"), HttpStatusCode.Created);
     }
 

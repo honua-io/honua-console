@@ -362,7 +362,7 @@
                         }
                         else
                         {
-                            <p class="console-status">No version was saved</p>
+                            <p class="console-status">The last save returned no version</p>
                         }
                         @if (_lastSave.ValidationIssues.Count > 0)
                         {
@@ -881,7 +881,7 @@
     // The server may have done part of the work before it failed, so the text claims no more than that.
     private bool HasOperationIssue(string command, string? detail)
     {
-        _operationIssue = detail is null ? null : $"{command} did not finish. {detail} Your edits are still on this page.";
+        _operationIssue = detail is null ? null : $"{command} was not confirmed. {detail} Your edits are still on this page.";
         return detail is not null;
     }
 

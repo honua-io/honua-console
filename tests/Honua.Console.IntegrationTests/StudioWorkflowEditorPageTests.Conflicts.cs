@@ -25,7 +25,7 @@ public sealed partial class StudioWorkflowEditorPageTests
 
         var alert = page.Find("[data-workflow-operation-issue]");
         Assert.Equal(
-            ("alert", $"{command} did not finish. The stored workflow has changed. Your edits are still on this page."),
+            ("alert", $"{command} was not confirmed. The stored workflow has changed. Your edits are still on this page."),
             (alert.GetAttribute("role"), alert.TextContent));
         Assert.Equal(
             "Reloading the page opens the stored workflow and discards your edits.",

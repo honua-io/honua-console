@@ -13,6 +13,10 @@ public interface IStudioFormPackageDataSource
         int version,
         CancellationToken cancellationToken = default);
 
+    Task<StudioFormStoredDrafts> ReadDraftsAsync(string formId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new StudioFormStoredDrafts([], null, new StudioFormCapabilityState(
+            "Form builder", "Unsupported", "GET /api/v1/admin/forms/{formId}/versions", "This environment does not list form versions.")));
+
     Task<StudioFormCommandResult> SaveDraftAsync(
         StudioFormEditorState state,
         CancellationToken cancellationToken = default);

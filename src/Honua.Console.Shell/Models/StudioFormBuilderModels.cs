@@ -267,11 +267,22 @@ public sealed record StudioFormCommandResult(
     StudioFormValidationView? Validation = null,
     StudioFormCapabilityState? Issue = null)
 {
-    // The draft that was current before this command made another one current.
-    public int? ReplacedDraftVersion { get; init; }
+    // Null when the command did not check them.
+    public StudioFormEarlierDrafts? EarlierDrafts { get; init; }
+}
 
-    // The command failed without a refusal, so the server may have carried it out.
-    public bool MayHaveHappened { get; init; }
+// The versions of a form that are stored as drafts, and the one among them that is the current draft.
+public sealed record StudioFormStoredDrafts(
+    IReadOnlyList<int> Versions,
+    int? Current,
+    StudioFormCapabilityState? Issue = null);
+
+// Drafts that were current before, are not current now and are still stored, or the reason why they are not known.
+public sealed record StudioFormEarlierDrafts(IReadOnlyList<int> Versions, string? Problem = null)
+{
+    public static StudioFormEarlierDrafts None { get; } = new([]);
+
+    public bool IsEmpty => Versions.Count == 0 && Problem is null;
 }
 
 public sealed record StudioFormOfflinePolicyView(

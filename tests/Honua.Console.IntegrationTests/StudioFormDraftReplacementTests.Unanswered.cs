@@ -56,7 +56,7 @@ public sealed partial class StudioFormDraftReplacementTests
     }
 
     [Fact]
-    public void ImportAfterTheImportedDraftWasSaved_NamesThatDraft()
+    public void ImportAfterTheImportedDraftWasSaved_NamesThatDraftToo()
     {
         var server = new DraftStoreServer { LoseNextNewDraftAnswer = true };
         server.Store("form-1", FormTitle);
@@ -76,6 +76,7 @@ public sealed partial class StudioFormDraftReplacementTests
         SubmitImport(page);
 
         page.WaitForAssertion(() => Button(page, "Open draft version 2"));
+        Button(page, "Open draft version 1");
     }
 
     [Fact]
@@ -112,7 +113,7 @@ public sealed partial class StudioFormDraftReplacementTests
         gate.SetResult();
 
         page.WaitForAssertion(() => Assert.Equal(
-            $"The XLSForm import failed. {NoAnswer} The workbook may have been imported all the same.",
+            $"XLSForm import: {NoAnswer} The workbook may have been imported all the same.",
             page.Find(".sfb-banners .console-warning[role=status]").TextContent));
         Assert.Equal("Valves", Title(page));
     }

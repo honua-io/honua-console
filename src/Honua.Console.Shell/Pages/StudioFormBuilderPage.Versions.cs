@@ -1,5 +1,6 @@
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
@@ -9,8 +10,7 @@ namespace Honua.Console.Shell.Pages;
 // XLSForm import and export, and reopening: the commands that move between a form's versions.
 public partial class StudioFormBuilderPage
 {
-    // Kept from an import or reopen without an answer until one is confirmed: each form's current draft before the first try.
-    private readonly Dictionary<string, int> _draftsBeforeUnansweredTry = new(StringComparer.Ordinal);
+    private readonly StudioFormDraftMemory _draftMemory = new();
     private (string Message, bool Failed)? _importNotice;
 
     private bool IsImporting => _importVisit is not null;
@@ -24,25 +24,16 @@ public partial class StudioFormBuilderPage
             await LoadWorkspaceAsync();
         }
 
-        if (_draftsBeforeUnansweredTry.Remove(outcome.FormId!, out var firstReplaced) && !ReplacedTheOpenDraft(outcome))
+        var formId = outcome.FormId!;
+        var earlierDrafts = await _draftMemory.CheckAsync(FormData, formId, outcome.ReplacedDraftVersion);
+        if (_viewGeneration == _importVisit && await OpenForm(formId))
         {
-            outcome = outcome with { ReplacedDraftVersion = firstReplaced };
-        }
-
-        if (_viewGeneration == _importVisit && await OpenForm(outcome.FormId!))
-        {
-            _status = _editor is null ? $"{outcome.Message}{DescribeReplacedDraft(outcome)}" : outcome.Message;
+            _status = _editor is null ? $"{outcome.Message}{DescribeEarlierDrafts(formId, earlierDrafts)}" : outcome.Message;
             _statusFailed = false;
-            _replacedDraftVersion = outcome.ReplacedDraftVersion;
             return;
         }
 
-        if (_editor is { IsPublished: false } open && open.FormId == outcome.FormId && open.Version != outcome.DraftVersion)
-        {
-            _currentDraftVersion = outcome.DraftVersion;
-        }
-
-        _importNotice = ($"{outcome.Message} Open it from the forms list.{DescribeReplacedDraft(outcome)}", false);
+        _importNotice = ($"{outcome.Message} Open it from the forms list.{DescribeEarlierDrafts(formId, earlierDrafts)}", false);
         ShowImportNotice();
     }
 
@@ -50,54 +41,59 @@ public partial class StudioFormBuilderPage
     {
         foreach (var (formId, draft) in outcome.DraftsBeforeUnansweredImport)
         {
-            _draftsBeforeUnansweredTry.TryAdd(formId, draft);
+            _draftMemory.Remember(formId, draft);
         }
 
         if (_viewGeneration != _importVisit)
         {
-            _importNotice = ($"The XLSForm import failed. {outcome.Message}", true);
+            _importNotice = ($"XLSForm import: {outcome.Message}", true);
             ShowImportNotice();
         }
     }
 
-    private int? DraftBeforeUnansweredTry(StudioFormEditorState? opened) =>
-        opened is { IsPublished: false, FormId: { } formId }
-            && _draftsBeforeUnansweredTry.TryGetValue(formId, out var draft)
-            && draft != opened.Version
-                ? draft
-                : null;
-
-    private bool ReplacedTheOpenDraft(StudioFormXlsFormOutcome outcome) =>
-        _editor is not null && _editor.FormId == outcome.FormId && _editor.Version == outcome.ReplacedDraftVersion;
-
-    private string? DescribeReplacedDraft(StudioFormXlsFormOutcome outcome)
+    private string DescribeEarlierDrafts(string formId, StudioFormEarlierDrafts drafts)
     {
-        if (outcome.ReplacedDraftVersion is not { } replaced)
-        {
-            return null;
-        }
-
-        return ReplacedTheOpenDraft(outcome)
-            ? $" The draft you have open, version {replaced}, is no longer the current draft of this form. Save it to make it the current draft again."
-            : $" Draft version {replaced} is no longer the current draft of that form. It is still stored on the server.";
+        var open = _editor?.FormId == formId ? _editor.Version : (int?)null;
+        var sentences = drafts.Versions.Select(version => version == open
+            ? $" The draft you have open, version {version}, is no longer the current draft of this form. Save it to make it the current draft again."
+            : $" Draft version {version} is no longer the current draft of that form. It is still stored on the server.");
+        return string.Concat(sentences.Append(drafts.Problem is null ? "" : $" {drafts.Problem}"));
     }
 
     private Task Save() => RunCommandAsync(async () =>
     {
-        var currentDraft = _currentDraftVersion;
-        var result = await FormData.SaveDraftAsync(_editor!);
+        var form = _editor!;
+        if (!form.IsExistingPackage)
+        {
+            return await FormData.SaveDraftAsync(form);
+        }
+
+        var formId = form.FormId!;
+        var (currentDraft, issue) = await ReadCurrentDraftAsync(formId);
+        var otherDraft = currentDraft == form.Version ? null : currentDraft;
+        _draftMemory.Remember(formId, otherDraft);
+        var result = await FormData.SaveDraftAsync(form);
         if (!result.Succeeded)
         {
             return result;
         }
 
-        if (result.State?.FormId is { } formId)
+        _draftMemory.Forget(formId, form.Version);
+        return result with
         {
-            _draftsBeforeUnansweredTry.Remove(formId);
-        }
-
-        return result with { ReplacedDraftVersion = currentDraft };
+            EarlierDrafts = issue is null
+                ? await _draftMemory.CheckAsync(FormData, formId, otherDraft)
+                : StudioFormDraftMemory.NotChecked(formId, issue)
+        };
     });
+
+    private async Task<(int? Draft, StudioFormCapabilityState? Issue)> ReadCurrentDraftAsync(string formId)
+    {
+        var workspace = await FormData.GetWorkspaceAsync();
+        return (
+            workspace.Packages.FirstOrDefault(form => form.FormId == formId)?.DraftVersion,
+            workspace.CapabilityStates.FirstOrDefault());
+    }
 
     // Opening a form clears the status, so the notice waits until the page has loaded.
     private void ShowImportNotice()
@@ -163,15 +159,15 @@ public partial class StudioFormBuilderPage
     }
 
     private Task Reopen() =>
-        _discardPrompt!.RunAsync(EventCallback.Factory.Create(this, () => RunCommandAsync(AskOrReopenAsync)));
+        _discardPrompt!.RunAsync(EventCallback.Factory.Create(this, () => RunCommandAsync(() => AskOrReopenAsync(confirmedDraft: null))));
 
-    // Reopening makes a new draft the current one, so an open draft is only replaced after a question.
-    private async Task<StudioFormCommandResult?> AskOrReopenAsync()
+    // Reopening makes a new draft the current one, so an open draft is only replaced after a question that names it.
+    private async Task<StudioFormCommandResult?> AskOrReopenAsync(int? confirmedDraft)
     {
-        var formId = _editor!.FormId!;
+        var (formId, reopened) = (_editor!.FormId!, _editor.Version);
         var visit = _viewGeneration;
-        var workspace = await FormData.GetWorkspaceAsync();
-        if (workspace.CapabilityStates is [var issue, ..])
+        var (openDraft, issue) = await ReadCurrentDraftAsync(formId);
+        if (issue is not null)
         {
             return new StudioFormCommandResult(false, $"The Console could not check for an open draft, so nothing was reopened. {issue.Detail}", Issue: issue);
         }
@@ -181,46 +177,37 @@ public partial class StudioFormBuilderPage
             return null;
         }
 
-        if (workspace.Packages.FirstOrDefault(form => form.FormId == formId)?.DraftVersion is not { } openDraft)
+        if (openDraft is { } draft && draft != confirmedDraft)
         {
-            return await ReopenAsync(replacedDraft: null);
+            AskToReplace(draft);
+            return null;
         }
 
+        _draftMemory.Remember(formId, openDraft);
+        var result = await FormData.ReopenAsync(formId, reopened);
+        return result.Succeeded
+            ? result with { EarlierDrafts = await _draftMemory.CheckAsync(FormData, formId, openDraft) }
+            : result;
+    }
+
+    private void AskToReplace(int openDraft)
+    {
         _status = null;
         _statusFailed = false;
         _replaceDraftDialog!.Open(
             $"Replace draft version {openDraft}?",
-            EventCallback.Factory.Create(this, () => RunCommandAsync(() => ReopenAsync(openDraft))).InvokeAsync,
-            $"This form already has an open draft, version {openDraft}. Reopening version {_editor.Version} makes a new draft the current one.",
+            EventCallback.Factory.Create(this, () => RunCommandAsync(() => AskOrReopenAsync(openDraft))).InvokeAsync,
+            $"This form already has an open draft, version {openDraft}. Reopening version {_editor!.Version} makes a new draft the current one.",
             "Reopen as new draft",
             "Keep the open draft");
-        return null;
     }
 
-    private async Task<StudioFormCommandResult?> ReopenAsync(int? replacedDraft)
+    private Task OpenEarlierDraft(int version) =>
+        _discardPrompt!.RunAsync(EventCallback.Factory.Create(this, () => LoadEarlierDraftAsync(version)));
+
+    private async Task LoadEarlierDraftAsync(int version)
     {
-        var formId = _editor!.FormId!;
-        var result = await FormData.ReopenAsync(formId, _editor.Version);
-        if (!result.Succeeded)
-        {
-            if (result.MayHaveHappened && replacedDraft is { } draft)
-            {
-                _draftsBeforeUnansweredTry.TryAdd(formId, draft);
-            }
-
-            return result;
-        }
-
-        _currentDraftVersion = null;
-        return result with { ReplacedDraftVersion = _draftsBeforeUnansweredTry.Remove(formId, out var first) ? first : replacedDraft };
-    }
-
-    private Task OpenReplacedDraft() =>
-        _discardPrompt!.RunAsync(EventCallback.Factory.Create(this, LoadReplacedDraftAsync));
-
-    private async Task LoadReplacedDraftAsync()
-    {
-        if (_busy || _editor is not { FormId: { } formId } current || _replacedDraftVersion is not { } version)
+        if (_busy || _editor?.FormId is not { } formId)
         {
             return;
         }
@@ -228,6 +215,7 @@ public partial class StudioFormBuilderPage
         var visit = _viewGeneration;
         _busy = true;
         var load = await FormData.LoadVersionAsync(formId, version);
+        var drafts = load.State is null ? _earlierDrafts : await _draftMemory.CheckAsync(FormData, formId);
         if (visit != _viewGeneration)
         {
             return;
@@ -242,10 +230,16 @@ public partial class StudioFormBuilderPage
         }
 
         await RunLoadAsync(() => Task.FromResult(load));
+        ShowEarlierDraftOpened(formId, version, drafts);
+    }
+
+    private void ShowEarlierDraftOpened(string formId, int version, StudioFormEarlierDrafts drafts)
+    {
+        _draftMemory.Forget(formId, version);
+        _earlierDrafts = drafts with { Versions = [.. drafts.Versions.Where(draft => draft != version)] };
         if (_editor is { IsPublished: false })
         {
-            _status = $"Opened draft version {version}. Save it to make it the current draft again.";
-            _currentDraftVersion = current.IsPublished ? null : current.Version;
+            _status = $"Opened draft version {version}.{(drafts.Versions.Contains(version) ? " Save it to make it the current draft again." : "")}";
         }
     }
 }

@@ -24,7 +24,7 @@ public sealed partial class StudioWorkflowEditorPageTests
         await FindButton(page, command).ClickAsync(new());
 
         Assert.Equal(
-            $"{command} did not finish. The server did not answer. Your edits are still on this page.",
+            $"{command} was not confirmed. The server did not answer. Your edits are still on this page.",
             page.Find("[data-workflow-operation-issue]").TextContent);
         Assert.Equal("Unsaved title", TitleInput(page).GetAttribute("value"));
         Assert.True(page.FindComponent<UnsavedChangesGuard>().Instance.IsDirty);
@@ -55,7 +55,7 @@ public sealed partial class StudioWorkflowEditorPageTests
 
         Assert.Equal(1, client.DryRunCalls + client.PublishCalls);
         Assert.Equal(
-            $"{command} did not finish. The server did not answer. Your edits are still on this page.",
+            $"{command} was not confirmed. The server did not answer. Your edits are still on this page.",
             page.Find("[data-workflow-operation-issue]").TextContent);
         Assert.Equal("New title", TitleInput(page).GetAttribute("value"));
     }

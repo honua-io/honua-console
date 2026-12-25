@@ -150,7 +150,7 @@ public sealed partial class StudioWorkflowEditorPageTests
         FindButton(page, "Save draft").Click();
         page.WaitForAssertion(
             () => Assert.Contains(
-                "No version was saved",
+                "The last save returned no version",
                 page.Markup,
                 StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
@@ -165,7 +165,7 @@ public sealed partial class StudioWorkflowEditorPageTests
             TimeSpan.FromSeconds(5));
         Assert.Equal(0, client.PublishCalls);
         Assert.Contains(
-            "No version was saved",
+            "The last save returned no version",
             page.Markup,
             StringComparison.Ordinal);
         Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
