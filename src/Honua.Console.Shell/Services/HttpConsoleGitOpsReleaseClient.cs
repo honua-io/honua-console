@@ -259,7 +259,7 @@ public sealed class HttpConsoleGitOpsReleaseClient : IConsoleGitOpsReleaseClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return FetchResult<T>.Failed(
                 OperateSectionStatus.Unavailable,
