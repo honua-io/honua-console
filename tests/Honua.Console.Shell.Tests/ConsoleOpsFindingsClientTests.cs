@@ -51,6 +51,27 @@ public sealed partial class ConsoleOpsFindingsClientTests
     }
 
     [Fact]
+    public async Task AnswerThatBreaksOff_IsAFailedRead()
+    {
+        var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new BrokenStream()),
+        }));
+
+        var result = await client.ListAsync();
+
+        Assert.Equal(
+            (OperateSectionStatus.Unavailable, "The honua-server ops-findings API is unreachable or returned an unreadable response."),
+            (result.Status, result.Message));
+    }
+
+    private sealed class BrokenStream : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            throw new IOException("The connection was closed.");
+    }
+
+    [Fact]
     public async Task ProposeReturnsProposalCreatedWithProposalId()
     {
         var handler = new RecordingHandler(request =>
