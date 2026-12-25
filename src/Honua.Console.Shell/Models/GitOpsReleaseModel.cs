@@ -102,6 +102,7 @@ public sealed record GitOpsEnvironmentMatrixCell(
 
 public enum GitOpsTimelineStatus
 {
+    Unknown,
     Pending,
     Running,
     Succeeded,

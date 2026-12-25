@@ -240,11 +240,12 @@ internal static class GitOpsReleaseMapper
         (status ?? string.Empty).Trim().ToLowerInvariant() switch
         {
             "succeeded" or "completed" or "complete" or "applied" => GitOpsTimelineStatus.Succeeded,
-            "failed" or "faulted" or "error" => GitOpsTimelineStatus.Failed,
+            "failed" or "faulted" or "error" or "manualinterventionrequired" => GitOpsTimelineStatus.Failed,
             "rolledback" or "rolled-back" or "rollbackcompleted" => GitOpsTimelineStatus.RolledBack,
             "submitted" or "reconciling" or "running" or "inprogress" or "in-progress" or "rollbackrequested" =>
                 GitOpsTimelineStatus.Running,
-            _ => GitOpsTimelineStatus.Pending
+            "planned" or "awaitingapproval" => GitOpsTimelineStatus.Pending,
+            _ => GitOpsTimelineStatus.Unknown
         };
 
     private static string ResolveDesiredRevision(
