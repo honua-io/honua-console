@@ -41,39 +41,18 @@ public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
     }
 
     [SkippableFact]
-    public async Task CreatedRole_IsStoredAsItWasFilledIn()
+    [Trait("Server", "Nightly")]
+    public void TheRolesPage_OffersNoCustomRoleAndSaysWhereRolesComeFrom()
     {
         Skip.If(server.SkipReason is not null, server.SkipReason ?? string.Empty);
-        var name = $"Surveyor {Guid.NewGuid():N}";
         using var console = new LiveConsole(server);
-        var page = console.Render<OperateAccessRolesPage>();
-        var customRole = page.Await("[data-rbac-custom-role]:not([title^='Available once'])");
-        Skip.If(customRole.IsDisabled(), "This server version takes roles from the identity provider and stores no custom roles.");
-        customRole.Click();
 
-        page.Await("[data-rbac-new-role-name]");
-        page.Find("[data-rbac-new-role-name]").Input(name);
-        page.Find("[data-rbac-new-role-name]").Closest("label")!.NextElementSibling!.QuerySelector("input")!.Input("Checks field data");
-        foreach (var label in new[] { "Comment", "Publish" })
-        {
-            page.FindAll(".rbac-create-grant").Single(grant => grant.TextContent.Trim() == label).QuerySelector("input")!.Change(true);
-        }
+        var customRole = console.Render<OperateAccessRolesPage>().Await("[data-rbac-custom-role]:not([title^='Available once'])");
 
-        page.Find("[data-rbac-create-form]").Submit();
-        page.WaitForState(() => !console.Writes.IsEmpty, LivePage.Patience);
-
-        // The server counts every other permission as one to view public content.
-        await AssertStoredAsync(
-            page,
-            (console.Writes.Single().Target.PathAndQuery, role => (string?)role["name"] == name),
-            JsonNode.Parse($$"""
-                {"name":"{{name}}","description":"Checks field data","isCustom":true,"grants":[
-                  {"permission":"view-public","grant":"granted","qualifier":null},
-                  {"permission":"comment","grant":"granted","qualifier":null},
-                  {"permission":"draft","grant":"not-granted","qualifier":null},
-                  {"permission":"publish","grant":"granted","qualifier":null},
-                  {"permission":"manage-roles","grant":"not-granted","qualifier":null}]}
-                """)!.AsObject());
+        Assert.True(customRole.IsDisabled(), "The page offers to create a custom role.");
+        Assert.Equal(
+            "Custom roles are not available. Per-service read and write roles come from identity-provider groups.",
+            customRole.GetAttribute("title"));
     }
 
     [SkippableFact]

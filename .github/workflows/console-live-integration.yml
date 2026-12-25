@@ -139,7 +139,7 @@ jobs:
           docker pull "$HONUA_CONSOLE_SERVER_IMAGE"
           dotnet test tests/Honua.Console.IntegrationTests/Honua.Console.IntegrationTests.csproj \
             --no-restore --nologo --verbosity normal \
-            --filter "FullyQualifiedName!~ConsoleEndToEndSmokeHarnessTests&FullyQualifiedName!~LicenseExpiryBannerIntegrationTests" \
+            --filter "FullyQualifiedName!~ConsoleEndToEndSmokeHarnessTests&FullyQualifiedName!~LicenseExpiryBannerIntegrationTests&Server!=Nightly" \
             --logger "trx;LogFileName=integration.trx" \
             --results-directory artifacts/test-results/integration
 

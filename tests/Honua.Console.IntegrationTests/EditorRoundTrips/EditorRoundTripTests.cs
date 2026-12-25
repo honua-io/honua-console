@@ -45,19 +45,16 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         Assert.Equal(editor.OutcomeOfTheChange, outcome);
     }
 
+    // The pinned server does not return the content of a published report.
     [SkippableFact]
-    public async Task SavingAReportWithoutAChange_KeepsItsContent()
-    {
-        await SkipWhenTheServerCannotReturnReportContentAsync();
-        await SavingWithoutAChange_KeepsTheWholeDocument(new ReportContentEditor().Name);
-    }
+    [Trait("Server", "Nightly")]
+    public Task SavingAReportWithoutAChange_KeepsItsContent() =>
+        SavingWithoutAChange_KeepsTheWholeDocument(new ReportContentEditor().Name);
 
     [SkippableFact]
-    public async Task ChangingAReport_ChangesOnlyThatPart()
-    {
-        await SkipWhenTheServerCannotReturnReportContentAsync();
-        await ChangingOneControl_ChangesOnlyThatPath(new ReportContentEditor().Name);
-    }
+    [Trait("Server", "Nightly")]
+    public Task ChangingAReport_ChangesOnlyThatPart() =>
+        ChangingOneControl_ChangesOnlyThatPath(new ReportContentEditor().Name);
 
     [SkippableFact]
     public async Task AnInvalidCustomFieldEntry_IsRefusedAndTheStoredValueStays()
@@ -101,13 +98,6 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         var offered = page.FindAll("[data-layer-column]").Select(column => column.GetAttribute("data-layer-column")).ToArray();
         Assert.Contains("result", offered);
         Assert.DoesNotContain("floors", offered);
-    }
-
-    private async Task SkipWhenTheServerCannotReturnReportContentAsync()
-    {
-        var report = (ReportContentEditor)await SeedAsync(new ReportContentEditor().Name);
-        var (status, _) = await report.TryReadContentAsync();
-        Skip.If(status == 404, "This server version does not return the content of a published report.");
     }
 
     private async Task<StoredDocumentEditor> SeedAsync(string name)

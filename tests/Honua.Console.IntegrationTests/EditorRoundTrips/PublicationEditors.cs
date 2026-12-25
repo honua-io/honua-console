@@ -151,12 +151,6 @@ internal sealed class ReportContentEditor : PublicationEditor
         new("$.content.title", "The document takes the title the report was given elsewhere.")
     ];
 
-    public async Task<(int Status, JsonNode? Answer)> TryReadContentAsync()
-    {
-        var version = (await base.ReadAsync())["activeVersion"]!["versionId"];
-        return await Server.TrySendAsync(HttpMethod.Get, $"{PublicationsPath}{PublicationId}/versions/{version}/document");
-    }
-
     protected override string Kind => "report";
 
     protected override string ContentPayload => """
@@ -171,8 +165,9 @@ internal sealed class ReportContentEditor : PublicationEditor
     public override async Task<JsonNode> ReadAsync()
     {
         var stored = await base.ReadAsync();
-        var (status, answer) = await TryReadContentAsync();
-        Assert.Equal(200, status);
+        var version = stored["activeVersion"]!["versionId"];
+        var (status, answer) = await Server.TrySendAsync(HttpMethod.Get, $"{PublicationsPath}{PublicationId}/versions/{version}/document");
+        Assert.True(status == 200, $"The server did not return the content of the published report: HTTP {status}.");
         stored["content"] = JsonNode.Parse((string)answer!["contentPayload"]!);
         return stored;
     }

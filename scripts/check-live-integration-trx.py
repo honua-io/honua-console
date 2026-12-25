@@ -62,13 +62,12 @@ KNOWN_INTEGRATION_SKIPS: frozenset[str] = frozenset({
     "LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands",
 })
 
-# Only the nightly server returns the stored content of a published report, and only the pinned one stores custom roles.
-PINNED_SERVER_COUNTS: dict[str, int] = {
-    "CreatedRole_IsStoredAsItWasFilledIn": 1,
-}
+# The pinned server does not return the content of a published report, and still offers custom roles.
+# The Server trait of these tests keeps them out of its job.
 NIGHTLY_SERVER_COUNTS: dict[str, int] = {
     "SavingAReportWithoutAChange_KeepsItsContent": 1,
     "ChangingAReport_ChangesOnlyThatPart": 1,
+    "TheRolesPage_OffersNoCustomRoleAndSaysWhereRolesComeFrom": 1,
 }
 
 SHELL_REQUIRED_COUNTS: dict[str, int] = {
@@ -168,11 +167,8 @@ def main(argv: list[str]) -> int:
             allowed_skips = frozenset(SHELL_SOURCE_BUILD_COUNTS)
         label = "shell"
     else:
-        this_server, other_server = PINNED_SERVER_COUNTS, NIGHTLY_SERVER_COUNTS
-        if args.nightly:
-            this_server, other_server = other_server, this_server
-        required = REQUIRED_COUNTS | this_server
-        allowed_skips = KNOWN_INTEGRATION_SKIPS | other_server.keys()
+        required = REQUIRED_COUNTS | (NIGHTLY_SERVER_COUNTS if args.nightly else {})
+        allowed_skips = KNOWN_INTEGRATION_SKIPS
         label = "live-integration"
 
     total = verify_trx_dir(results_dir, required, allowed_skips)
