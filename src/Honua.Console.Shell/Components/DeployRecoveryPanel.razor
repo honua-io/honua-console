@@ -43,9 +43,10 @@
             }
             else if (Operation.IsDeploy)
             {
-                <text>First look under</text>
-                <a class="console-link" href="@ConsoleNavigation.ToConsoleLinkHref(GitOpsReleaseRoutes.Deploy + "#all-operations")">All deploy operations</a>
-                <text>for a later deploy of the same target. If there is none, create a new deploy operation for the target.</text>
+                <text>
+                    First look under <a class="console-link" href="@ConsoleNavigation.ToConsoleLinkHref(GitOpsReleaseRoutes.Deploy + "#all-operations")">All deploy operations</a>
+                    for a later deploy of the same target. If there is none, create a new deploy operation for the target.
+                </text>
             }
         </p>
     }
