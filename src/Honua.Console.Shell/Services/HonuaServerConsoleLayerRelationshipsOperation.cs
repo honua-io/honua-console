@@ -87,7 +87,9 @@ public sealed class HonuaServerConsoleLayerRelationshipsOperation : IConsoleLaye
             };
         }
 
-        var issue = result.Issue?.AsWriteOutcome();
+        var issue = result.Issue is { StatusCode: >= 200 and < 300 } withoutData
+            ? withoutData with { State = ConsoleWriteOutcome.UnverifiedState }
+            : result.Issue?.AsWriteOutcome();
         return new ConsoleSetRelationshipsResult
         {
             Succeeded = false,

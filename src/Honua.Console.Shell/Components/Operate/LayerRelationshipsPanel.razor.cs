@@ -68,7 +68,9 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
 
     private IReadOnlyList<CatalogLayerChoice> CatalogLayerChoices => BuildCatalogChoices();
 
-    private int ChangedFields => LayerRelationshipDraftRow.CountChanges(_rows, _knownLists[0]) + NumberCheck.InvalidTextCount;
+    private int ChangedFields => ChangedValues + NumberCheck.InvalidTextCount;
+
+    private int ChangedValues => LayerRelationshipDraftRow.CountChanges(_rows, _knownLists[0]);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -376,7 +378,7 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
     {
         await ReadStoredListAsync(layerId, generation);
         if (generation != _generation) return;
-        if (_isStoredListUnreadable || _listChange is not null || ChangedFields == 0)
+        if (_isStoredListUnreadable || _listChange is not null || ChangedValues == 0)
         {
             _refusal = DescribeRefusal();
             return;
@@ -384,7 +386,7 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
 
         if (!CurrentRelationships().SequenceEqual(submitted))
         {
-            _refusal = SaveRefusal.EditedMeanwhile;
+            _refusal = SaveRefusal.EditedMeanwhile(() => ChangedFields);
             return;
         }
 
@@ -397,12 +399,12 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
         await ReadStoredListAsync(layerId, generation);
         if (generation != _generation || !_isStoredListUnreadable) return;
         _result = result with { Detail = $"{result.Detail} The stored list could not be read again." };
-        if (result.Stored is { Count: > 0 } answered && answered.Count != submitted.Length) await FollowStoredListAsync(answered, generation);
+        if (result.Stored is { Count: > 0 } answered && !RelationshipListMerge.HasSameRows(answered, submitted)) await FollowStoredListAsync(answered, generation);
     }
 
     private void TakeOverSavedList(ConsoleLayerRelationship[] submitted, IReadOnlyList<ConsoleLayerRelationship>? answered)
     {
-        var stored = Normalize(answered?.Count == submitted.Length ? answered : submitted);
+        var stored = Normalize(answered is not null && RelationshipListMerge.HasSameRows(answered, submitted) ? answered : submitted);
         RelationshipListMerge.TakeOver(_rows, [submitted], stored);
         foreach (var row in _rows) row.ChangedElsewhere = null;
         _knownLists = [stored];
@@ -419,7 +421,7 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
         }
 
         return _listChange is null
-            ? new(SaveRefusal.NoChanges, () => ChangedFields == 0)
+            ? new(SaveRefusal.NoChanges, () => ChangedValues == 0)
             : new("Nothing was saved, because the stored list had changed.", () => _listChange is not null);
     }
 
@@ -441,7 +443,7 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
         _knownLists = [stored];
         _isSentListUnread = false;
         if (_result?.State == ConsoleWriteOutcome.UnverifiedState) _result = _result with { Detail = SaveRefusal.ReadAgainDetail };
-        if (_listChange is not null) await LoadRelatedLayerFieldsAsync(generation);
+        await LoadRelatedLayerFieldsAsync(generation);
     }
 
     private ConsoleLayerRelationship[] CurrentRelationships() => _rows.Select(row => row.ToModel()).ToArray();
