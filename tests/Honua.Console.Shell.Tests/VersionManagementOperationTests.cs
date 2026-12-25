@@ -211,7 +211,7 @@ public sealed class VersionManagementOperationTests
             Task.FromResult(Versions ?? HonuaAdminEndpointResult<IReadOnlyList<HonuaVersionInfo>>.FromData([]));
 
         public Task<HonuaAdminEndpointResult<HonuaVersionInfo>> CreateVersionAsync(
-            string serviceId, string versionName, string? owner, HonuaVersionAccess access, string? description,
+            string serviceId, string versionName, HonuaVersionAccess access, string? description,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(HonuaAdminEndpointResult<HonuaVersionInfo>.FromData(new HonuaVersionInfo { VersionName = versionName }));
 
