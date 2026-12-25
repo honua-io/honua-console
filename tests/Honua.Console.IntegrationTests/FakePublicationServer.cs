@@ -114,9 +114,10 @@ internal sealed class FakePublicationServer : HttpMessageHandler
             return Json(new { route = Route() });
         }
 
-        if (path.EndsWith("/republish", StringComparison.Ordinal))
+        // Without a content the live one stays.
+        if (path.EndsWith("/republish", StringComparison.Ordinal) && LastBody.TryGetProperty("contentPayload", out var content))
         {
-            Document = LastBody.GetProperty("contentPayload").GetString();
+            Document = content.GetString();
         }
 
         return Json(Detail());
