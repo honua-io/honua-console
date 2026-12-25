@@ -190,7 +190,7 @@ public sealed partial class OperateReleasesPageRenderTests
         var page = ctx.Render<OperateReleasesPage>();
         await page.InvokeAsync(capabilities.Complete);
 
-        page.Render();
+        await page.InvokeAsync(capabilities.Complete);
 
         Assert.Contains("The operations of the releases could not be read.", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("is open", page.Markup, StringComparison.Ordinal);
