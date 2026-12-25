@@ -252,7 +252,12 @@ public sealed class ServerOperateAlertRulesDataSource : IOperateAlertRulesDataSo
             }
 
             conditions = System.Text.Json.JsonSerializer.Serialize(
-                new AlertThresholdConditions { Field = draft.Condition.Subject, Operator = draft.Condition.Operator, Value = value },
+                new AlertThresholdConditions
+                {
+                    Field = draft.Condition.Subject.Trim(),
+                    Operator = draft.Condition.Operator.Trim(),
+                    Value = value
+                },
                 AlertAdminJsonContext.Default.AlertThresholdConditions);
         }
         else if (string.Equals(draft.TriggerType, "dwell", StringComparison.OrdinalIgnoreCase))

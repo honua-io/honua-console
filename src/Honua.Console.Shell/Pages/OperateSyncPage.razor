@@ -373,7 +373,10 @@
         {
             foreach (var layer in service.Layers)
             {
-                _sourceEntities[TemporalSourceCandidate.FormatSourceId(service.Name, layer.LayerId)] = ConsoleAgentEntity.ForLayer(layer);
+                if (layer.ServiceLayerIndex is { } index)
+                {
+                    _sourceEntities[TemporalSourceCandidate.FormatSourceId(service.Name, index.Value)] = ConsoleAgentEntity.ForLayer(layer);
+                }
             }
         }
     }
