@@ -50,8 +50,8 @@ public sealed partial class DeployApprovalOutcomeRenderTests
     }
 
     [Theory]
-    [InlineData("MetadataRelease", "A rollback can be requested again with Rollback on this panel. Console does not know whether it will succeed.")]
-    [InlineData("Deploy", "To recover, create a new deploy operation for the same target. It then appears under All deploy operations.")]
+    [InlineData("MetadataRelease", "A rollback can be requested with Rollback on this panel. Console does not know whether it will succeed.")]
+    [InlineData("Deploy", "First look under All deploy operations for a later deploy of the same target. If there is none, create a new deploy operation for the target.")]
     [InlineData("Migration", "")]
     public void WithoutARecordedRecovery_TheNextStepFitsTheOperation(string kind, string nextStep)
     {
@@ -150,6 +150,73 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         Assert.NotNull(panel.Find("[data-recovery-executed] [data-correlation-id='op-2']"));
     }
 
+    [Fact]
+    public async Task AnswerToARecovery_StaysWhenAPollFailsAndTheNextOneSucceeds()
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = RecoveryFinding(), Proposed = Created() });
+        var client = new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired));
+        var panel = Render(ctx, client, TimeSpan.FromMilliseconds(20));
+        await panel.Find("[data-propose-recovery]").ClickAsync(new());
+
+        client.Current = OperateSectionResult<DeployOperationProposal>.Denied(OperateSectionStatus.Unavailable, "not reachable");
+        panel.WaitForAssertion(() => Assert.NotNull(panel.Find("[data-operation-unread]")), Wait);
+        Assert.NotNull(panel.Find("[data-recovery-proposal] [data-correlation-id='prop-1']"));
+        client.Current = Allowed(In(DeployOperationLifecycle.ManualInterventionRequired));
+        panel.WaitForAssertion(() => Assert.Empty(panel.FindAll("[data-operation-unread]")), Wait);
+
+        Assert.NotNull(panel.Find("[data-recovery-proposal] [data-correlation-id='prop-1']"));
+        Assert.Empty(panel.FindAll("[data-propose-recovery]"));
+    }
+
+    [Fact]
+    public async Task AnswerThatArrivesAfterASwitch_IsShownOnlyForItsOwnOperation()
+    {
+        using var ctx = new BunitContext();
+        var answer = new TaskCompletionSource<OperateSectionResult<OpsFindingProposeResponse>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = RecoveryFinding(), Pending = answer.Task });
+        var client = new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired));
+        var panel = Render(ctx, client);
+        var proposing = panel.Find("[data-propose-recovery]").ClickAsync(new());
+
+        Show(panel, client, In(DeployOperationLifecycle.Submitted) with { OperationId = "op-other" });
+        Assert.Empty(panel.FindAll("[data-manual-intervention-panel]"));
+        Show(panel, client, In(DeployOperationLifecycle.ManualInterventionRequired));
+        Assert.True(panel.Find("[data-propose-recovery]").HasAttribute("disabled"));
+        Assert.Equal("The recovery was requested. The server has not answered yet.", Text(panel.Find("[data-recovery-waiting]")));
+        Show(panel, client, In(DeployOperationLifecycle.Submitted) with { OperationId = "op-other" });
+        answer.SetResult(Created());
+        await proposing;
+
+        Assert.Empty(panel.FindAll("[data-manual-intervention-panel]"));
+        Show(panel, client, In(DeployOperationLifecycle.ManualInterventionRequired));
+        Assert.NotNull(panel.Find("[data-recovery-proposal] [data-correlation-id='prop-1']"));
+    }
+
+    [Fact]
+    public async Task FindingsCanBeReadAgain_AfterAProposalWasCreated()
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = RecoveryFinding(), Proposed = Created() });
+        var panel = Render(ctx, new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired)));
+        await panel.Find("[data-propose-recovery]").ClickAsync(new());
+
+        await panel.Find("[data-look-again]").ClickAsync(new());
+
+        Assert.Equal("status", panel.Find("[data-recovery-proposal]").GetAttribute("role"));
+        Assert.Empty(panel.FindAll("[data-propose-recovery]"));
+    }
+
+    private static void Show(
+        IRenderedComponent<OperateDeploymentApprovalPanel> panel, ScriptedApprovalClient client, DeployOperationProposal operation)
+    {
+        client.Current = Allowed(operation);
+        panel.Render(p => p.Add(x => x.OperationId, operation.OperationId));
+    }
+
+    private static OperateSectionResult<OpsFindingProposeResponse> Created() =>
+        OperateSectionResult<OpsFindingProposeResponse>.Allowed(new() { Status = "ProposalCreated", ProposalId = "prop-1" });
+
     private static OperateSectionResult<OpsFindingsListResponse> RecoveryFinding() =>
         OperateSectionResult<OpsFindingsListResponse>.Allowed(new()
         {
@@ -160,11 +227,12 @@ public sealed partial class DeployApprovalOutcomeRenderTests
     {
         public required OperateSectionResult<OpsFindingsListResponse> Current { get; set; }
         public OperateSectionResult<OpsFindingProposeResponse>? Proposed { get; init; }
+        public Task<OperateSectionResult<OpsFindingProposeResponse>>? Pending { get; init; }
 
         public Task<OperateSectionResult<OpsFindingsListResponse>> ListAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Current);
 
         public Task<OperateSectionResult<OpsFindingProposeResponse>> ProposeAsync(string findingId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Proposed ?? throw new InvalidOperationException("No recovery was proposed by this scenario."));
+            Pending ?? Task.FromResult(Proposed ?? throw new InvalidOperationException("No recovery was proposed by this scenario."));
     }
 }

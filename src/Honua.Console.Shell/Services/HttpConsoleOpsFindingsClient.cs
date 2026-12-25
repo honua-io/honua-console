@@ -12,6 +12,9 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
     private const string NoProfileMessage =
         "No active environment profile is selected. Connect an environment to load ops findings.";
 
+    private const string IncompleteOperationsMessage =
+        "The server did not report that it read all its workflow operations, so findings about them can be missing.";
+
     private readonly HttpClient _http;
     private readonly IConsoleEnvironmentProfileStore _profileStore;
     private readonly IConsoleAccountSessionStore _sessionStore;
@@ -83,7 +86,10 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
                 ? OperateSectionResult<OpsFindingsListResponse>.Denied(
                     OperateSectionStatus.Unavailable,
                     "The honua-server ops-findings API returned an empty response.")
-                : OperateSectionResult<OpsFindingsListResponse>.Allowed(value);
+                : OperateSectionResult<OpsFindingsListResponse>.Allowed(
+                    value,
+                    partialResult: !value.AreWorkflowOperationsComplete,
+                    value.AreWorkflowOperationsComplete ? string.Empty : IncompleteOperationsMessage);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
