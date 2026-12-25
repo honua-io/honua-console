@@ -1,5 +1,6 @@
 using Bunit;
 using Honua.Console.Shell.Services;
+using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.IntegrationTests;
 
