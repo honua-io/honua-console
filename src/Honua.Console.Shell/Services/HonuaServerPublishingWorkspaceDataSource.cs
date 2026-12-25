@@ -166,7 +166,7 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
 
         var result = await _client.RepublishAsync(publicationId, request, cancellationToken).ConfigureAwait(false);
         return result.Issue is { } issue
-            ? PublishingLookupResult.FromCapabilityState(ToCapabilityState(RepublishContract, issue, publicationId))
+            ? await ExplainAsync(new(_client, publicationId, request.ExpectedEtag), issue, cancellationToken).ConfigureAwait(false)
             : ToLookupResult(result.Data!);
     }
 
@@ -219,8 +219,20 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
 
         var result = await _client.RollbackAsync(publicationId, request, cancellationToken).ConfigureAwait(false);
         return result.Issue is { } issue
-            ? PublishingLookupResult.FromCapabilityState(ToCapabilityState(RollbackContract, issue, publicationId))
+            ? await ExplainAsync(new(_client, publicationId, request.ExpectedEtag), issue, cancellationToken).ConfigureAwait(false)
             : ToLookupResult(result.Data!);
+    }
+
+    private static async Task<PublishingLookupResult> ExplainAsync(
+        PublicationConflict conflict,
+        HonuaAdminEndpointIssue issue,
+        CancellationToken cancellationToken)
+    {
+        var (explained, _) = await conflict.ExplainAsync(issue, cancellationToken).ConfigureAwait(false);
+        return PublishingLookupResult.FromCapabilityState(ToCapabilityState(issue.Contract, explained, conflict.PublicationId)) with
+        {
+            Unconfirmed = !issue.IsRefusal
+        };
     }
 
     private static PublishingLookupResult NothingRepublished(
@@ -236,7 +248,8 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
         new(
             PublishingWorkspaceMapper.ToReview(detail),
             PublishingWorkspaceMapper.ToVersions(detail),
-            []);
+            [])
+        { LiveRevision = detail.Route?.ActiveRevision ?? 0 };
 
     private static OperateCapabilityState ToListCapabilityState(HonuaAdminEndpointIssue issue)
     {

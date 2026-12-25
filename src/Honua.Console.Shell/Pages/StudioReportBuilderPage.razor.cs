@@ -112,6 +112,7 @@ public partial class StudioReportBuilderPage
         _loading = false;
         _attempted = false;
         _publication = null;
+        _unconfirmed = null;
         _bindingState = null;
         _states = [];
         CloseEditor();
@@ -155,6 +156,7 @@ public partial class StudioReportBuilderPage
     private void ShowEditor(StudioReportEditorLoad result)
     {
         _publication = result.Publication ?? _publication;
+        _unconfirmed = null;
         _editor = result.Editor;
         ApplyStates(result.CapabilityStates);
         RecomputeClientErrors();
@@ -216,9 +218,6 @@ public partial class StudioReportBuilderPage
             () => ReportData.RollbackAsync(publication.PublicationId, version.VersionId, publication.Etag),
             ReportCommand.Rollback));
 
-    private Task RunCommandAsync(Func<Task<StudioReportCommandResult>> command, ReportCommand kind) =>
-        RunExclusiveAsync(command, result => ApplyCommandResult(result, kind));
-
     private async Task RunExclusiveAsync<T>(Func<Task<T>> read, Action<T> apply)
     {
         if (_busy)
@@ -261,6 +260,8 @@ public partial class StudioReportBuilderPage
         {
             ShowPublication(publication, command);
         }
+
+        _publication = result.Changed ?? _publication;
 
         ApplyStates(result.Issue is null ? [] : [result.Issue]);
     }

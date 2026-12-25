@@ -365,6 +365,7 @@ public sealed class StudioReportPublicationDataSourceTests
     {
         var client = new FakePublicationClient
         {
+            GetResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromData(ReportDetail("pub-report-1", revision: 2)),
             RollbackResult = HonuaAdminEndpointResult<HonuaContentPublicationDetail>.FromIssue(
                 new HonuaAdminEndpointIssue("Conflict", "POST ...", "Route changed; reload.", 409))
         };

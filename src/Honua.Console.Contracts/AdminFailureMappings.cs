@@ -14,6 +14,17 @@ internal static class AdminFailureMappings
 
     public static readonly AdminFailureMapping StatusDetail = AdminEndpointIssueFactory.CreateIssueAsync;
 
+    // Sign-in, permission and retry failures keep the Console's own text, which says what to do next.
+    public static readonly AdminFailureMapping StatusDetailWithRefusalReason = async (contract, response, cancellationToken) =>
+    {
+        var payload = await AdminEndpointIssueFactory.ReadBodyAsync(response, cancellationToken).ConfigureAwait(false);
+        var issue = AdminEndpointIssueFactory.CreateIssue(contract, response, payload);
+        return response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed or HttpStatusCode.ServiceUnavailable
+            && !IsOnlyTheStatusPhrase(response.StatusCode, payload)
+                ? WithServerMessage(issue, payload)
+                : issue;
+    };
+
     public static readonly AdminFailureMapping ServerMessage = async (contract, response, cancellationToken) =>
     {
         var payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -53,12 +64,18 @@ internal static class AdminFailureMappings
             return WithServerMessage(createIssue(contract, response.StatusCode) with { FieldErrors = fieldErrors }, payload);
         };
 
+    private static bool IsOnlyTheStatusPhrase(HttpStatusCode status, string? payload)
+    {
+        using var standard = new HttpResponseMessage(status);
+        return string.Equals(ParseServerMessage(payload), standard.ReasonPhrase, StringComparison.OrdinalIgnoreCase);
+    }
+
     public static AdminResponseReader<T> AsReader<T>(AdminFailureMapping mapFailure) =>
         async (contract, response, cancellationToken) => HonuaAdminEndpointResult<T>.FromIssue(
             await mapFailure(contract, response, cancellationToken).ConfigureAwait(false));
 
     // A request refused as invalid can carry its reasons only in the field errors, so those are part of the text.
-    public static HonuaAdminEndpointIssue WithServerMessage(HonuaAdminEndpointIssue issue, string payload)
+    public static HonuaAdminEndpointIssue WithServerMessage(HonuaAdminEndpointIssue issue, string? payload)
     {
         var message = issue.StatusCode is { } status && AdminEndpointIssueFactory.IsRefusedAsInvalid((HttpStatusCode)status)
             ? AdminEndpointIssueFactory.ReadRefusalReason(payload, issue.FieldErrors)

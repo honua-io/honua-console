@@ -47,4 +47,33 @@ public sealed partial class PublishingNavigationTests
         page.WaitForAssertion(() => Assert.Contains("Release third-updated", page.Markup));
         Assert.False(page.Find("input[aria-label='Republish title']").HasAttribute("disabled"));
     }
+
+    [Fact]
+    public async Task AnUnconfirmedAnswer_DoesNotLockOrReadThePublicationOpenedAfterIt()
+    {
+        using var context = CreateContext(enabled: true);
+        var source = new PublishingSource();
+        var republish = new TaskCompletionSource<PublishingLookupResult>();
+        source.PendingRepublishes.Add("second", republish);
+        context.Services.AddSingleton<IPublishingWorkspaceDataSource>(source);
+        var navigation = context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/operate/publishing?publicationId=second");
+        var page = context.Render<OperatePublishingPage>();
+        page.FindAll("[data-publication-lookup] button.console-button")
+            .Single(button => button.TextContent.Trim() == "Republish").Click();
+        page.Find("[data-console-confirm-accept]").Click();
+        await page.InvokeAsync(() => navigation.NavigateTo("/operate/publishing?publicationId=third"));
+        page.WaitForAssertion(() => Assert.Contains("Release third", page.Markup));
+        var lookups = source.Lookups.Count;
+
+        var lost = PublishingLookupResult.FromCapabilityState(new("Publishing", "Unavailable", "POST", "Publication 'second': no answer."));
+        await page.InvokeAsync(() => republish.SetResult(lost with { Unconfirmed = true }));
+
+        Assert.Equal(lookups, source.Lookups.Count);
+        Assert.Empty(page.FindAll("[data-publication-unconfirmed]"));
+        Assert.Contains("Release third", page.Markup);
+        Assert.False(page.Find("input[aria-label='Republish title']").HasAttribute("disabled"));
+        var notification = Assert.Single(context.Services.GetRequiredService<IConsoleNotificationService>().Notifications);
+        Assert.Contains("Publication 'second'", notification.Message);
+    }
 }
