@@ -138,6 +138,7 @@ jobs:
           path: static-release
       - name: Check the bundle against its receipt
         id: bundle
+        shell: bash
         run: |
           receipt="$(ls static-release/honua-console-*.zip.json)"
           bundle="static-release/$(jq -r .asset "$receipt")"
