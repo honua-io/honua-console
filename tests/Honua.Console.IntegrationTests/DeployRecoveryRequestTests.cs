@@ -9,11 +9,13 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class DeployRecoveryRequestTests
 {
-    private const string OfferedAgainAfter = "The recovery is offered again only after the proposal was rejected, cancelled or expired.";
+    private const string OfferedAgainAfter = "The recovery is offered again only after the proposal was read as rejected or expired.";
+    private const string CancelledAfterStart = "Approved replay was cancelled after canonical dispatch began.";
 
     [Theory]
     [InlineData(ConsoleProposalStatus.Rejected, "The proposal was read as rejected.", 1)]
     [InlineData(ConsoleProposalStatus.Expired, "The proposal was read as expired.", 1)]
+    [InlineData(ConsoleProposalStatus.Cancelled, $"The proposal was read as cancelled. {CancelledAfterStart} {OfferedAgainAfter}", 0)]
     [InlineData(ConsoleProposalStatus.AwaitingApproval, "The proposal was read as awaiting approval. " + OfferedAgainAfter, 0)]
     [InlineData(ConsoleProposalStatus.Failed, "The proposal was read as failed. " + OfferedAgainAfter, 0)]
     public void Recovery_IsOfferedAgainOnlyAfterItsProposalNeverRan(ConsoleProposalStatus status, string state, int offers)
@@ -82,5 +84,8 @@ public sealed class DeployRecoveryRequestTests
 
     private static ConsoleProposalDetail Proposal(ConsoleProposalStatus status) => new(
         "prop-1", ConsoleProposalKind.Unknown, status, null, null, "Deploy rev-1 again.", [], [], ConsoleProposalRisk.Unknown,
-        [], [], null, null, null, null, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null);
+        [], [], null, null, null, null, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null)
+    {
+        ResolutionReason = status == ConsoleProposalStatus.Cancelled ? CancelledAfterStart : null,
+    };
 }

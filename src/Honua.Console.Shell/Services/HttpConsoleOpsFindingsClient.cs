@@ -173,7 +173,8 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
                     response,
                     $"The honua-server ops-findings API returned {(int)response.StatusCode} {response.ReasonPhrase}.",
                     cancellationToken).ConfigureAwait(false);
-                return OperateSectionResult<T>.Denied(MapStatus(response.StatusCode), problem.Message, problem.Detail);
+                return UnansweredRequest.Describe<T>(request, response.StatusCode, problem)
+                    ?? OperateSectionResult<T>.Denied(MapStatus(response.StatusCode), problem.Message, problem.Detail);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);

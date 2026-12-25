@@ -11,6 +11,7 @@ public sealed class ConsoleProposalsClientTests
     [Theory]
     [InlineData("Completed", "completed", true)]
     [InlineData("Cancelled", "cancelled", true)]
+    [InlineData("Expired", "expired", true)]
     [InlineData("Indeterminate", "indeterminate", true)]
     [InlineData("Executing", "executing", false)]
     public async Task DetailMapsActualExecutorStates(string wireStatus, string label, bool terminal)
@@ -278,7 +279,7 @@ public sealed class ConsoleProposalsClientTests
     }
 
     [Fact]
-    public void ExpiredProposalIsFinished()
+    public void ExpiredProposalHasItsOwnLabel()
     {
         var status = ConsoleProposalPresentation.MapStatus("Expired");
 
