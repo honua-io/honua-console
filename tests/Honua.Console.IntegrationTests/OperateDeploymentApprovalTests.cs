@@ -69,7 +69,7 @@ public sealed class OperateDeploymentApprovalTests
             () =>
             {
                 Assert.Contains("submitted", panel.Markup, StringComparison.Ordinal);
-                Assert.Contains("Approved", panel.Markup, StringComparison.Ordinal);
+                Assert.Equal("The deployment is submitted.", panel.Find(".operate-deploy-action-message").TextContent.Trim());
             },
             TimeSpan.FromSeconds(5));
     }

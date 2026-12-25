@@ -64,6 +64,22 @@ else
             }
         </dl>
 
+        @if (!string.IsNullOrWhiteSpace(proposal.CurrentPhase) || !string.IsNullOrWhiteSpace(proposal.ErrorMessage))
+        {
+            <dl class="console-definition-list operate-deploy-progress">
+                @if (!string.IsNullOrWhiteSpace(proposal.CurrentPhase))
+                {
+                    <dt>Current phase</dt>
+                    <dd data-operation-phase>@proposal.CurrentPhase</dd>
+                }
+                @if (!string.IsNullOrWhiteSpace(proposal.ErrorMessage))
+                {
+                    <dt>Error</dt>
+                    <dd class="console-state-danger" data-operation-error>@proposal.ErrorMessage</dd>
+                }
+            </dl>
+        }
+
         <div class="operate-deploy-change-summary">
             <h4>Change summary</h4>
             <p class="console-muted">@proposal.ChangeSummary</p>
@@ -115,8 +131,6 @@ else
             </ul>
         }
 
-        @* SUGGESTED ROLLBACK — surfaced before any action so rollback readiness and the
-           data-affecting confirmation requirement are visible up-front. *@
         @if (proposal.RollbackPlan is { } rollback)
         {
             <div class="operate-deploy-rollback-summary">
@@ -167,15 +181,15 @@ else
                       class="operate-deploy-reason"
                       rows="2"
                       placeholder="Why are you approving / rolling back?"
-                      disabled="@_busy"
+                      disabled="@(_busy || _rollbackRequest is not null)"
                       @bind="_reason"></textarea>
 
             <div class="operate-deploy-action-row">
-                @if (proposal.IsAwaitingApproval)
+                @if (proposal.IsAwaitingApproval && proposal.IsDeploy)
                 {
                     <button type="button"
                             class="console-button"
-                            disabled="@(ActionsOff || proposal.BlockingReasons.Count > 0)"
+                            disabled="@ApproveOff"
                             title="@(proposal.BlockingReasons.Count > 0
                                 ? "Resolve blocking findings before approving."
                                 : _review is null ? "Review the current deployment before approving."
@@ -196,16 +210,13 @@ else
                     <button type="button"
                             class="console-button console-button-secondary operate-deploy-rollback-button"
                             disabled="@ActionsOff"
-                            @onclick="RequestRollbackAsync">
+                            @onclick="RequestRollback">
                         Rollback&hellip;
                     </button>
                 }
             </div>
 
-            @* DATA-AFFECTING ROLLBACK CONFIRMATION — a destructive rollback must be
-               explicitly confirmed before the request is sent. The server gate also
-               enforces this; the UI never weakens it. *@
-            @if (_confirmingRollback)
+            @if (_rollbackRequest is { } request)
             {
                 <ConsoleOverlayFocusTrap CanDismiss="!_busy"
                                          OnDismiss="CancelRollback"
@@ -213,18 +224,27 @@ else
                                          role="alertdialog"
                                          aria-modal="true"
                                          aria-label="Confirm rollback">
-                    @if (proposal.RollbackPlan?.RequiresConfirmation == true)
+                    <p><strong>Roll back this operation?</strong></p>
+                    @if (request.IsDataAffecting)
                     {
-                        <p>
-                            <strong>This rollback is data-affecting.</strong>
-                            It may revert data and requires explicit confirmation. The server's approval gate
-                            must also permit it.
-                        </p>
+                        <p data-rollback-data-affecting>This rollback is data-affecting. It may revert data.</p>
                     }
-                    else
+                    else if (!request.HasPlan)
                     {
-                        <p>Roll this operation back to the prior revision?</p>
+                        <p data-rollback-effect-unknown>The server reported no rollback plan, so the effect on data is not known.</p>
                     }
+                    <dl class="console-definition-list" data-rollback-request>
+                        <dt>Operation</dt>
+                        <dd class="console-mono">@request.OperationId</dd>
+                        <dt>Service</dt>
+                        <dd class="console-mono">@request.Service</dd>
+                        <dt>Environment</dt>
+                        <dd class="console-mono">@request.Environment</dd>
+                        <dt>Revision to roll back</dt>
+                        <dd class="console-mono">@request.Revision</dd>
+                        <dt>Reason</dt>
+                        <dd>@(request.Reason ?? "none")</dd>
+                    </dl>
                     <div class="operate-deploy-action-row">
                         <button type="button"
                                 class="console-button console-button-danger"
@@ -243,15 +263,23 @@ else
                 </ConsoleOverlayFocusTrap>
             }
 
-            @if (!string.IsNullOrWhiteSpace(_actionMessage))
+            @if (_closedConfirmation is { } closedConfirmation)
             {
-                <p class="operate-deploy-action-message @_actionMessageClass" role="status">@_actionMessage</p>
+                <p class="console-state-warning" role="status" data-confirmation-closed>@closedConfirmation</p>
+            }
+
+            @if (_answer is { } answer)
+            {
+                var outcome = DeployActionOutcome.Of(answer, proposal.Lifecycle);
+                <p class="operate-deploy-action-message @outcome.CssClass" role="status">@outcome.Message</p>
             }
 
             @if (proposal.IsAwaitingApproval)
             {
                 <p class="console-muted operate-deploy-no-reject" data-no-reject-note>
-                    Console cannot decline a waiting deployment. It is not submitted until it is approved.
+                    @(proposal.IsDeploy
+                        ? "Console cannot decline a waiting deployment. It is not submitted until it is approved."
+                        : "Console has no control to approve or decline this kind of operation.")
                 </p>
             }
         </div>
@@ -271,27 +299,16 @@ else
 }
 
 @code {
-    /// <summary>The deploy-control operation id under review.</summary>
     [Parameter, EditorRequired]
     public required string OperationId { get; set; }
 
-    /// <summary>
-    /// Poll interval for reflecting lifecycle transitions. Disabled when null/zero.
-    /// </summary>
     [Parameter]
     public TimeSpan? PollInterval { get; set; } = TimeSpan.FromSeconds(5);
 
-    /// <summary>Raised after a successful approve/rollback so the parent can refresh its list.</summary>
     [Parameter]
     public EventCallback<DeployOperationProposal> OnActioned { get; set; }
 
-    /// <summary>
-    /// Raised every time the loaded proposal changes (initial load, poll tick, or action
-    /// result) — including background poll ticks that never call <see cref="OnActioned"/>. Lets
-    /// a parent (the upgrade card's post-upgrade verify summary) react to a lifecycle
-    /// transition — most importantly reaching a terminal state — without duplicating the
-    /// polling loop.
-    /// </summary>
+    // Raised for every state that is read, also by polling, so that a parent can follow the operation without its own poll.
     [Parameter]
     public EventCallback<DeployOperationProposal?> OnStatusChanged { get; set; }
 
@@ -303,15 +320,13 @@ else
     private bool _loading;
     private bool _disposed;
     private int _operationGeneration;
-    private bool _confirmingRollback;
-    private string? _actionMessage;
-    private string _actionMessageClass = string.Empty;
-    private string? _loadedOperationId;
+    private RollbackRequest? _rollbackRequest;
     private string? _unreadStateMessage;
+    private DeployActionAnswer? _answer;
+    private string? _closedConfirmation;
+    private string? _loadedOperationId;
 
-    // Resolved OPTIONALLY (GetService, never a required inject — mirrors OpsSummaryStrip /
-    // OperateServerUpgradeCard): a host that has not wired up Copilot Findings degrades by
-    // skipping the manual-intervention recovery lookup, never throwing at render time.
+    // A host without this client shows the panel without the recovery lookup.
     private IConsoleOpsFindingsClient? _findingsClient;
 
     // Kept per operation, because an answer can arrive after another operation was opened.
@@ -341,9 +356,10 @@ else
             _loading = true;
             _review = null;
             _reviewGeneration++;
-            _confirmingRollback = false;
-            _actionMessage = null;
+            _rollbackRequest = null;
             _unreadStateMessage = null;
+            _answer = null;
+            _closedConfirmation = null;
             await LoadAsync();
             if (!IsCurrentOperation(generation)) return;
             StartPolling();
@@ -362,7 +378,14 @@ else
     private async Task ApplyAsync(OperateSectionResult<DeployOperationProposal> result)
     {
         Apply(result);
-        await OnStatusChanged.InvokeAsync(result.IsAllowed ? result.Value : null);
+        await ReportStateAsync(result);
+    }
+
+    // What was read is shown first, because the parent can start slower reads of its own.
+    private Task ReportStateAsync(OperateSectionResult<DeployOperationProposal> result)
+    {
+        StateHasChanged();
+        return OnStatusChanged.InvokeAsync(result.IsAllowed ? result.Value : null);
     }
 
     // A failed read after a good one keeps the last known operation, and with it the reason that was typed.
@@ -377,83 +400,29 @@ else
         }
 
         _unreadStateMessage = null;
+        var previous = _proposal?.Lifecycle;
         _proposal = result.IsAllowed ? result.Value : null;
+        if (_proposal?.Lifecycle != previous)
+        {
+            ForgetAnswer();
+        }
+
+        if (_rollbackRequest is not null && _proposal is { IsRollbackEligible: false } changed)
+        {
+            _rollbackRequest = null;
+            _closedConfirmation = "The rollback confirmation was closed. The operation was read as "
+                + $"{DeployOperationPresentation.Label(changed.Lifecycle)}, and Console offers no rollback from that state.";
+        }
     }
+
+    // What was said about an earlier state no longer holds. That an answer is missing holds until the next request is sent.
+    private void ForgetAnswer() => _answer = _answer is { Kind: DeployAnswerKind.Unanswered } ? _answer : null;
+
+    // A finished operation that can be rolled back can still change, by this person or by another one.
+    private bool CanStillChange =>
+        _unreadStateMessage is not null || _proposal is not { IsTerminal: true, IsRollbackEligible: false };
 
     private bool ActionsOff => _busy || _unreadStateMessage is not null;
-
-    private async Task ReadAgainAsync()
-    {
-        if (_busy) return;
-        _busy = true;
-        _reviewGeneration++;
-        var generation = _operationGeneration;
-        try
-        {
-            await LoadAsync();
-        }
-        finally
-        {
-            if (IsCurrentOperation(generation)) _busy = false;
-        }
-    }
-
-    private void RequestRollbackAsync()
-    {
-        // Always require an explicit confirm step before a rollback request is sent, and make
-        // the data-affecting case loud. The confirm dialog gates the actual POST.
-        _actionMessage = null;
-        _confirmingRollback = true;
-    }
-
-    private void CancelRollback() => _confirmingRollback = false;
-
-    private async Task ConfirmRollbackAsync()
-    {
-        if (ActionsOff) return;
-        _confirmingRollback = false;
-        await RunActionAsync(
-            () => ApprovalClient.RollbackAsync(OperationId, _reason),
-            successMessage: "Rollback requested.");
-    }
-
-    private async Task RunActionAsync(
-        Func<Task<OperateSectionResult<DeployOperationProposal>>> action,
-        string successMessage)
-    {
-        if (_busy)
-        {
-            return;
-        }
-
-        _busy = true;
-        _actionMessage = null;
-        var generation = _operationGeneration;
-        try
-        {
-            var result = await action();
-            if (!IsCurrentOperation(generation)) return;
-            if (result.IsAllowed && result.Value is not null)
-            {
-                await ApplyAsync(result);
-                if (!IsCurrentOperation(generation)) return;
-                _actionMessage = successMessage;
-                _actionMessageClass = "console-state-success";
-                await OnActioned.InvokeAsync(result.Value);
-            }
-            else
-            {
-                _actionMessage = string.IsNullOrWhiteSpace(result.Message)
-                    ? OperateSectionPresentation.FallbackMessage(result.Status)
-                    : result.Message;
-                _actionMessageClass = "console-state-danger";
-            }
-        }
-        finally
-        {
-            if (IsCurrentOperation(generation)) _busy = false;
-        }
-    }
 
     private bool IsCurrentOperation(int generation) => !_disposed && generation == _operationGeneration;
 
@@ -476,8 +445,7 @@ else
         {
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
-                // Stop polling once the operation is terminal; nothing further changes.
-                if (_proposal is { IsTerminal: true })
+                if (!CanStillChange)
                 {
                     break;
                 }
@@ -493,13 +461,12 @@ else
                 {
                     if (_busy || _review is not null || generation != _reviewGeneration) return;
                     await ApplyAsync(result);
-                    StateHasChanged();
                 });
             }
         }
         catch (OperationCanceledException)
         {
-            // Component disposed or operation id changed; expected.
+            // The panel was closed or shows another operation.
         }
     }
 
