@@ -354,25 +354,24 @@ public sealed partial class HttpConsoleDeployApprovalClient : IConsoleDeployAppr
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
 
+            if (ConsoleWriteOutcome.IsUnverified(request))
+            {
+                return UnansweredRequest.Describe<T>(request);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                var problem = await ConsoleServerHttp.ReadProblemAsync(
-                    response,
-                    fallbackMessage(response.StatusCode),
-                    cancellationToken).ConfigureAwait(false);
-                return OperateSectionResult<T>.Denied(
-                    MapStatus(response.StatusCode),
-                    problem.Message,
-                    problem.Detail);
+                var problem = await ConsoleServerHttp
+                    .ReadProblemAsync(response, fallbackMessage(response.StatusCode), cancellationToken)
+                    .ConfigureAwait(false);
+                return Refusal<T>(request, response.StatusCode, problem);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             var value = await JsonSerializer.DeserializeAsync(stream, typeInfo, cancellationToken).ConfigureAwait(false);
 
             return value is null
-                ? OperateSectionResult<T>.Denied(
-                    OperateSectionStatus.Unavailable,
-                    "The honua-server deploy-control API returned an empty response.")
+                ? UnansweredRequest.Describe<T>(request)
                 : OperateSectionResult<T>.Allowed(value);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -381,11 +380,14 @@ public sealed partial class HttpConsoleDeployApprovalClient : IConsoleDeployAppr
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
-            return OperateSectionResult<T>.Denied(
-                OperateSectionStatus.Unavailable,
-                "The honua-server deploy-control API is unreachable or returned an unreadable response.");
+            return UnansweredRequest.Describe<T>(request, ex);
         }
     }
+
+    private static OperateSectionResult<T> Refusal<T>(
+        HttpRequestMessage request, HttpStatusCode code, ConsoleServerHttp.ProblemResponse problem) =>
+        UnansweredRequest.Describe<T>(request, code, problem)
+        ?? OperateSectionResult<T>.Denied(MapStatus(code), problem.Message, problem.Detail);
 
     private static OperateSectionResult<DeployOperationProposal> ToProposalResult(
         OperateSectionResult<DeployOperationResponse> result) =>
