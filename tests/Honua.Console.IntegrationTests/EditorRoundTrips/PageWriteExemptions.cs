@@ -11,6 +11,7 @@ internal static class PageWriteExemptions
             "ConsoleApprovalCount -> IConsoleApprovalInboxClient.GetInboxAsync",
             "ConsoleHomeWorkQueue -> IConsoleApprovalInboxClient.GetInboxAsync",
             "OperateCopilotPage -> IConsoleProposalsClient.ListAsync",
+            "OperateDeployPage -> IConsoleDeployApprovalClient.GetOperationAsync",
             "OperateDeployPage -> IConsoleDeployApprovalClient.ListPendingAsync",
             "OperateDeploymentApprovalPanel -> IConsoleDeployApprovalClient.GetOperationAsync",
             "OperateDeploymentApprovalPanel -> IConsoleDeployApprovalClient.OpenSubmitReviewAsync",

@@ -28,6 +28,11 @@ public sealed record ReleaseOperationLookup(IReadOnlyList<string> OperationIds, 
             JoinTexts(gaps));
     }
 
+    // An operation that was found before is still looked up when this lookup is not complete.
+    public ReleaseOperationLookup After(ReleaseOperationLookup previous) => Gap is null
+        ? this
+        : this with { OperationIds = OperationIds.Union(previous.OperationIds, StringComparer.Ordinal).ToArray() };
+
     public OperateSectionResult<IReadOnlyList<DeployOperationProposal>> Listed(
         IReadOnlyList<DeployOperationProposal> operations,
         OperateSectionResult<IReadOnlyList<DeployOperationProposal>> read) =>

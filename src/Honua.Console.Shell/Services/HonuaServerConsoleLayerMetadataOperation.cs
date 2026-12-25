@@ -291,13 +291,13 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
         LayerPutCommand command,
         CancellationToken cancellationToken)
     {
+        var uri = HttpAdminAccessClient.ResolveEndpointUri(_httpClient!.BaseAddress, command.Path);
+        using var request = new HttpRequestMessage(HttpMethod.Put, uri)
+        {
+            Content = JsonContent.Create(command.Payload, options: JsonOptions),
+        };
         try
         {
-            var uri = HttpAdminAccessClient.ResolveEndpointUri(_httpClient!.BaseAddress, command.Path);
-            using var request = new HttpRequestMessage(HttpMethod.Put, uri)
-            {
-                Content = JsonContent.Create(command.Payload, options: JsonOptions),
-            };
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (ConsoleWriteOutcome.IsUnverified(request))
             {
@@ -310,7 +310,9 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
         catch (Exception ex) when (ex is HttpRequestException or IOException
             || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return Unverified();
+            return ConsoleWriteOutcome.IsNotSent(request)
+                ? new() { Succeeded = false, State = "Unavailable", Detail = ConsoleWriteOutcome.NotSentDetail(ex) }
+                : Unverified();
         }
     }
 

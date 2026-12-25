@@ -35,7 +35,7 @@
                               EmptyText="This dataset is not published yet. Publish it, or pick Map on a published layer."
                               OnProtocolSelected="OnPreviewProtocolChanged" />
         }
-        @if (_unpublishedTables.Count > 0 || _tableNotice is not null)
+        @if (_unpublishedTables.Count > 0 || _unlistedSchemas.Count > 0 || _tableNotice is not null)
         {
             <ConsolePanel Title="Unpublished tables" HeadingId="data-unpublished-tables-heading" Class="operate-unpublished-tables">
                 @UnpublishedTablesTable
@@ -61,6 +61,10 @@
     private RenderFragment UnpublishedTablesTable => @<text>
         <p class="console-muted">Imported or database tables that are not yet published as layers.</p>
         <p role="status" data-unpublished-table-notice>@_tableNotice</p>
+        @foreach (var connection in _unlistedSchemas)
+        {
+            <UnlistedSchemasNotice Tables="connection.Tables" ConnectionName="@connection.ConnectionName" />
+        }
         @if (_unpublishedTables.Count > 0)
         {
             <ConsoleTableRegion Class="console-table-wrap" Label="Unpublished tables">
@@ -114,6 +118,8 @@
         _tableNotice = $"Table {deleted.Table.QualifiedName} deleted.";
     }
 
+    private sealed record ConnectionTables(string ConnectionName, ServiceLayerTableList Tables);
+
     private sealed record UnpublishedTableRow(string ConnectionId, string ConnectionName, ServiceLayerPublishTable Table);
 
     [SupplyParameterFromQuery(Name = "focus")]
@@ -122,6 +128,7 @@
     private IReadOnlyList<ResourceTreeNode> _nodes = [];
     private IReadOnlyList<OperateCapabilityState> _states = [];
     private IReadOnlyList<UnpublishedTableRow> _unpublishedTables = [];
+    private IReadOnlyList<ConnectionTables> _unlistedSchemas = [];
     private string? _tableNotice;
     private LayerPreviewPane.PreviewSelection? _preview;
     private IReadOnlyList<LayerPreviewPane.PreviewSelection> _previewProtocols = [];
@@ -182,6 +189,7 @@
         _nodes = [];
         _catalogRows = [];
         _unpublishedTables = [];
+        _unlistedSchemas = [];
         _tableNotice = null;
         _states = [];
         _preview = null;
@@ -267,13 +275,15 @@
 
             var publishedLayers = servicesView.Services.SelectMany(service => service.Layers).ToArray();
             var rows = new List<UnpublishedTableRow>();
+            var unlisted = new List<ConnectionTables>();
             foreach (var connection in connectionsView.Connections)
             {
                 if (generation != _loadGeneration) return [];
                 try
                 {
-                    var tables = await publishOp.ListTablesAsync(connection.Id);
-                    foreach (var table in tables)
+                    var listing = await publishOp.ListTablesAsync(connection.Id);
+                    if (listing.UnlistedSchemas.Count > 0) unlisted.Add(new(connection.Name, listing));
+                    foreach (var table in listing.Tables)
                     {
                         if (!IsTablePublished(connection.Id, table, publishedLayers))
                         {
@@ -287,6 +297,7 @@
                 }
             }
 
+            if (generation == _loadGeneration) _unlistedSchemas = unlisted;
             return rows;
         }
         catch
