@@ -50,3 +50,49 @@ test("tokens that never apply are named", async () => {
   page.waitForFunction = async () => { throw new Error("Timeout"); };
   await assert.rejects(openStyledPage(page, url), /no --text-2xl from tokens\.css/);
 });
+
+const networkChanged = "net::ERR_NETWORK_CHANGED";
+const lostShell = request("v4-shell.css", "stylesheet", networkChanged);
+const lostScript = request("theme.js", "script", networkChanged);
+
+function pageThatLoses(...lostByLoad) {
+  const loads = lostByLoad.values();
+  return pageThat(page => (loads.next().value ?? []).forEach(lost => page.emit("requestfailed", lost)));
+}
+
+test("a page that lost files to a network change is loaded once more, and the log names the cause", async context => {
+  const warn = context.mock.method(console, "warn", () => {});
+  const page = pageThatLoses([lostShell, lostScript]);
+  const goto = context.mock.method(page, "goto");
+  await openStyledPage(page, url);
+  assert.equal(goto.mock.callCount(), 2);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.match(warn.mock.calls[0].arguments[0], /ERR_NETWORK_CHANGED/);
+});
+
+test("a second network change is reported with the files", async context => {
+  context.mock.method(console, "warn", () => {});
+  const page = pageThatLoses([lostShell], [lostShell]);
+  const goto = context.mock.method(page, "goto");
+  await assert.rejects(openStyledPage(page, url), /\/css\/v4-shell\.css: net::ERR_NETWORK_CHANGED/);
+  assert.equal(goto.mock.callCount(), 2);
+});
+
+test("a network change together with another failure is not loaded again", async context => {
+  const page = pageThatLoses([lostShell, request("tokens.css", "stylesheet", "net::ERR_FAILED")]);
+  const goto = context.mock.method(page, "goto");
+  await assert.rejects(openStyledPage(page, url), /v4-shell\.css: net::ERR_NETWORK_CHANGED\n\/css\/tokens\.css: net::ERR_FAILED/);
+  assert.equal(goto.mock.callCount(), 1);
+});
+
+test("a stylesheet that is not found is not loaded again", async context => {
+  const page = pageThat(page => page.emit("response", { status: () => 404, request: () => request("tokens.css", "stylesheet") }));
+  const goto = context.mock.method(page, "goto");
+  await assert.rejects(openStyledPage(page, url), /\/css\/tokens\.css: 404/);
+  assert.equal(goto.mock.callCount(), 1);
+});
+
+test("a script of the page that fails is named", async () => {
+  const page = pageThatLoses([request("theme.js", "script", "net::ERR_FAILED")]);
+  await assert.rejects(openStyledPage(page, url), /\/css\/theme\.js: net::ERR_FAILED/);
+});
