@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -189,7 +186,6 @@ public interface IHonuaVersionManagementClient
     Task<HonuaAdminEndpointResult<HonuaVersionInfo>> CreateVersionAsync(
         string serviceId,
         string versionName,
-        string? owner,
         HonuaVersionAccess access,
         string? description,
         CancellationToken cancellationToken = default);
@@ -286,14 +282,13 @@ public sealed class HonuaVersionManagementHttpClient : IHonuaVersionManagementCl
             Call(
                 () => Get(path),
                 contract,
-                Body<VersionListBody, IReadOnlyList<HonuaVersionInfo>>(body => body.Versions ?? [])),
+                Body<VersionListBody, IReadOnlyList<HonuaVersionInfo>>(body => body.Versions!)),
             cancellationToken);
     }
 
     public Task<HonuaAdminEndpointResult<HonuaVersionInfo>> CreateVersionAsync(
         string serviceId,
         string versionName,
-        string? owner,
         HonuaVersionAccess access,
         string? description,
         CancellationToken cancellationToken = default)
@@ -307,11 +302,6 @@ public sealed class HonuaVersionManagementHttpClient : IHonuaVersionManagementCl
             ["versionName"] = versionName,
             ["accessPermission"] = AccessToString(access)
         };
-        if (!string.IsNullOrWhiteSpace(owner))
-        {
-            form["owner"] = owner;
-        }
-
         if (!string.IsNullOrWhiteSpace(description))
         {
             form["description"] = description;
@@ -484,7 +474,7 @@ public sealed class HonuaVersionManagementHttpClient : IHonuaVersionManagementCl
         Func<HttpRequestMessage> createRequest,
         string contract,
         AdminResponseReader<T> readBody) =>
-        new(() => AcceptingJson(createRequest()), contract, new AdminResponseHandling<T>(MapFailureAsync, readBody));
+        new(() => AcceptingJson(createRequest()), contract, new AdminResponseHandling<T>(VersionManagementResponses.MapFailureAsync, readBody));
 
     private static HttpRequestMessage AcceptingJson(HttpRequestMessage request)
     {
@@ -495,62 +485,8 @@ public sealed class HonuaVersionManagementHttpClient : IHonuaVersionManagementCl
     private static AdminResponseReader<T> Body<T>() => Body<T, T>(body => body);
 
     private static AdminResponseReader<TResult> Body<TBody, TResult>(Func<TBody, TResult> project) =>
-        AdminResponseBodies.Required(BodyFormat, "The Honua server VersionManagementServer response did not include a body.", project);
-
-    private static async Task<HonuaAdminEndpointIssue> MapFailureAsync(
-        string contract,
-        HttpResponseMessage response,
-        CancellationToken cancellationToken)
-    {
-        var payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        return CreateIssue(contract, response.StatusCode, payload);
-    }
-
-    private static HonuaAdminEndpointIssue CreateIssue(string contract, HttpStatusCode statusCode, string? payload)
-    {
-        var state = statusCode switch
-        {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "Missing permission",
-            HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented => "Unsupported",
-            HttpStatusCode.Conflict => "Rejected",
-            _ => "Unavailable"
-        };
-
-        var serverMessage = ParseFailureMessage(payload);
-        var detail = !string.IsNullOrWhiteSpace(serverMessage)
-            ? serverMessage
-            : statusCode switch
-            {
-                HttpStatusCode.Unauthorized => "The Honua server rejected the request because admin authentication is missing.",
-                HttpStatusCode.Forbidden => "The current principal lacks permission to manage branch versions.",
-                HttpStatusCode.NotFound => "The Honua server does not expose the VersionManagementServer for this service.",
-                HttpStatusCode.NotImplemented => "Branch versioning is not supported by the configured data provider.",
-                _ => string.Format(
-                    CultureInfo.InvariantCulture,
-                    "The Honua server returned HTTP {0} ({1}).",
-                    (int)statusCode,
-                    statusCode)
-            };
-
-        return new HonuaAdminEndpointIssue(state, contract, detail, (int)statusCode);
-    }
-
-    // A GeoServices error body ({ error: { message } }) takes precedence over the ApiResponse/ProblemDetails text.
-    private static string? ParseFailureMessage(string? payload) =>
-        ParseGeoServicesErrorMessage(payload) ?? AdminFailureMappings.ParseServerMessage(payload);
-
-    private static string? ParseGeoServicesErrorMessage(string? payload)
-    {
-        using var document = AdminFailureMappings.TryParseObject(payload);
-        return document is not null
-            && document.RootElement.TryGetProperty("error", out var error)
-            && error.ValueKind == JsonValueKind.Object
-            && error.TryGetProperty("message", out var message)
-            && message.ValueKind == JsonValueKind.String
-            && ServerMessageText.Clean(message.GetString()) is { Length: > 0 } text
-                ? text
-                : null;
-    }
+        VersionManagementResponses.UnlessError(
+            AdminResponseBodies.Required(BodyFormat, "The Honua server VersionManagementServer response did not include a body.", project));
 
     private static string PolicyToString(HonuaVersionReconcilePolicy policy) => policy switch
     {
