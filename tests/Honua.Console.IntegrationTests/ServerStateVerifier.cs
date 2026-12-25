@@ -459,58 +459,6 @@ public sealed partial class ServerStateVerifier : IDisposable
     }
 
     // ---------------------------------------------------------------------------------------------
-    //  Replica management: GET /api/v1/admin/services/{serviceId}/replicas (+ /{replicaId})
-    // ---------------------------------------------------------------------------------------------
-
-    public async Task<IReadOnlyList<VerifiedReplica>> ListReplicasAsync(
-        string serviceId,
-        CancellationToken cancellationToken = default)
-    {
-        var path = $"/api/v1/admin/services/{Uri.EscapeDataString(serviceId)}/replicas/";
-        using var document = await GetJsonAsync(path, cancellationToken).ConfigureAwait(false);
-        if (document is null || !document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
-        {
-            return [];
-        }
-
-        if (!data.TryGetProperty("replicas", out var replicas) || replicas.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        var results = new List<VerifiedReplica>();
-        foreach (var replica in replicas.EnumerateArray())
-        {
-            results.Add(ToVerifiedReplica(replica));
-        }
-
-        return results;
-    }
-
-    public async Task<VerifiedReplica?> GetReplicaAsync(
-        string serviceId,
-        string replicaId,
-        CancellationToken cancellationToken = default)
-    {
-        var path = $"/api/v1/admin/services/{Uri.EscapeDataString(serviceId)}/replicas/{Uri.EscapeDataString(replicaId)}";
-        using var document = await GetJsonAsync(path, cancellationToken).ConfigureAwait(false);
-        if (document is null || !document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        return ToVerifiedReplica(data);
-    }
-
-    private static VerifiedReplica ToVerifiedReplica(JsonElement replica) =>
-        new(
-            GetString(replica, "replicaId"),
-            GetString(replica, "replicaName"),
-            GetString(replica, "serviceId"),
-            GetString(replica, "syncModel"),
-            GetLong(replica, "lastSyncGeneration"));
-
-    // ---------------------------------------------------------------------------------------------
     //  Catalog discovery registry: GET /api/v1/console/catalog-endpoints/{environmentId}
     // ---------------------------------------------------------------------------------------------
 
@@ -1176,13 +1124,6 @@ public sealed record VerifiedTemporalAsOf(
 {
     public int Count => Changes.Count;
 }
-
-public sealed record VerifiedReplica(
-    string? ReplicaId,
-    string? ReplicaName,
-    string? ServiceId,
-    string? SyncModel,
-    long? LastSyncGeneration);
 
 public sealed record VerifiedCatalogEndpoint(string? Key, string? Dialect, bool? Enabled, int? Entries);
 

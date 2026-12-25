@@ -39,8 +39,6 @@ test.describe('Operate · Import a file (live)', () => {
     // Progress indicator appears during the upload/import (the ~1 MB read streams over the circuit).
     await expect(page.locator('[data-import-progress]')).toBeVisible({ timeout: 10_000 });
 
-    // The upload reaches honua-server and the console surfaces a result heading (a successful import once the
-    // server-side import bug is fixed; today the server reports a failure, which the console surfaces cleanly).
-    await expect(page.getByRole('heading', { name: /File imported|Import failed/ })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('heading', { name: 'File imported' })).toBeVisible({ timeout: 60_000 });
   });
 });
