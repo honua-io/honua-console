@@ -7,7 +7,7 @@ import pathlib
 import sys
 import xml.etree.ElementTree as ET
 
-# Covers all 12 Testcontainers fixtures plus LicenseExpiryBannerIntegrationTests.
+# Covers all 13 Testcontainers fixtures plus LicenseExpiryBannerIntegrationTests.
 REQUIRED_COUNTS: dict[str, int] = {
     "PaidServer_ActualLicenseStatusRendersExpiryWarning": 1,
     "Catalog_SeedsContentAndRendersFromLiveServer": 1,
@@ -43,6 +43,12 @@ REQUIRED_COUNTS: dict[str, int] = {
     "TemporalViewer_RendersTemporalHistory_FromLiveServer": 1,
     "TemporalCapability_ForPublishedLayer_ConsoleReflectionMatchesServerCapability": 1,
     "TemporalCapability_ForUnconfiguredSource_ConsoleReportsCapabilityState_NeverFabricates": 1,
+    "SavingWithoutAChange_KeepsTheWholeDocument": 14,
+    "ChangingOneControl_ChangesOnlyThatPath": 14,
+    "AnInvalidCustomFieldEntry_IsRefusedAndTheStoredValueStays": 1,
+    "RepublishingAReport_WhenItsContentCannotBeRead_IsRefused": 1,
+    "PublishedForm_GivesTheExpectedVerdict": 8,
+    "PublishWizard_AsksBeforeItChangesTheServer": 2,
 }
 
 # Replica tests lack GeoServices createReplica / offline-sync entitlement on the pinned image.

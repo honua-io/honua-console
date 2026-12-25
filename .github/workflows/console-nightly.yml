@@ -148,7 +148,7 @@ jobs:
             --logger "trx;LogFileName=integration.trx" \
             --results-directory artifacts/test-results/integration
 
-      - name: Require live-integration evidence from all 12 fixtures and license proof
+      - name: Require live-integration evidence from all 13 fixtures and license proof
         if: ${{ !cancelled() }}
         run: python3 scripts/check-live-integration-trx.py artifacts/test-results/integration
 
