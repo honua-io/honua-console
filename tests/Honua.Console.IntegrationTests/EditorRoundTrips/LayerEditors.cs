@@ -115,6 +115,13 @@ internal sealed class LayerSettingsEditor : LayerEditor
 
     public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.display.minScale"];
 
+    public override SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.NothingToSave;
+
+    // The page shows a refused number in the same place.
+    protected override string NothingToSaveMessage => "[data-settings-not-saved]";
+
+    protected override string NothingToSaveText => "There are no changes to save.";
+
     protected override string SaveButton => "[data-settings-save]";
 
     protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>

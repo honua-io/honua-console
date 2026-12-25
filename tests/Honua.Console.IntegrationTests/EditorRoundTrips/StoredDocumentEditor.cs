@@ -34,6 +34,8 @@ internal abstract class StoredDocumentEditor
 
     protected virtual string? NothingToSaveMessage => null;
 
+    protected virtual string? NothingToSaveText => null;
+
     protected EditorRoundTripFixture Server { get; private set; } = null!;
 
     public Task SeedAsync(EditorRoundTripFixture server)
@@ -96,7 +98,7 @@ internal abstract class StoredDocumentEditor
     private SaveOutcome? OutcomeOf(LiveConsole console, IRenderedComponent<IComponent> page) =>
         console.Writes.Any(IsTheSave) ? SaveOutcome.Saved
         : Shows(page, RefusalMessage) ? SaveOutcome.Refused
-        : Shows(page, NothingToSaveMessage) ? SaveOutcome.NothingToSave
+        : Shows(page, NothingToSaveMessage, NothingToSaveText) ? SaveOutcome.NothingToSave
         : null;
 
     private bool IsTheSave(SentWrite write) =>
@@ -105,6 +107,6 @@ internal abstract class StoredDocumentEditor
     private bool IsSaving(IRenderedComponent<IComponent> page) =>
         page.FindAll(SaveButton) is [var button] && button.TextContent.Contains("Saving", StringComparison.Ordinal);
 
-    private static bool Shows(IRenderedComponent<IComponent> page, string? selector) =>
-        selector is not null && page.FindAll(selector).Count > 0;
+    private static bool Shows(IRenderedComponent<IComponent> page, string? selector, string? text = null) =>
+        selector is not null && page.FindAll(selector).Any(element => text is null || element.TextContent.Trim() == text);
 }
