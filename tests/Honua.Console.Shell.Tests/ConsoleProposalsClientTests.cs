@@ -277,6 +277,16 @@ public sealed class ConsoleProposalsClientTests
             });
     }
 
+    [Fact]
+    public void ExpiredProposalIsFinished()
+    {
+        var status = ConsoleProposalPresentation.MapStatus("Expired");
+
+        Assert.Equal(ConsoleProposalStatus.Expired, status);
+        Assert.Equal("expired", ConsoleProposalPresentation.StatusLabel(status));
+        Assert.Equal("console-state-neutral", ConsoleProposalPresentation.StatusClass(status));
+    }
+
     // On servers without the approval-review route the Console falls back to the
     // plain approve so their own grant and separation-of-duties refusal (403) still reaches the operator.
     [Theory]

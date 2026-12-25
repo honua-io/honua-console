@@ -14,6 +14,7 @@ internal sealed record ConsoleProposalDecisionFeedback(string Message, string Cs
             ConsoleProposalStatus.RolledBack => ("Approval recorded — change was rolled back.", "danger"),
             ConsoleProposalStatus.Cancelled => ("Approval recorded — execution was cancelled.", "warning"),
             ConsoleProposalStatus.Rejected => ("Approval recorded — proposal was rejected.", "warning"),
+            ConsoleProposalStatus.Expired => ("Not approved — the proposal had already expired.", "warning"),
             ConsoleProposalStatus.Indeterminate => ("Approval recorded — execution outcome is indeterminate.", "warning"),
             ConsoleProposalStatus.Reconciling => ("Approval recorded — execution is being reconciled.", "warning"),
             ConsoleProposalStatus.Planned => ("Approval recorded — execution is planned.", "warning"),

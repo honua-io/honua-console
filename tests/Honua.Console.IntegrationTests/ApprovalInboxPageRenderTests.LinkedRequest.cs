@@ -59,7 +59,9 @@ public sealed partial class ApprovalInboxPageRenderTests
         Assert.DoesNotContain("api-key:7f1c", page.Find(".proposal-approval-facts").TextContent, StringComparison.Ordinal);
         var layout = page.Find(".approval-inbox-layout.is-linked-request");
         Assert.True(layout.Children[0].HasAttribute("data-approval-review"));
-        Assert.Single(page.FindAll(LinkedNext));
+        Assert.Contains(
+            "If you do nothing, the proposal is not carried out. It can expire.",
+            page.Find(LinkedNext).TextContent, StringComparison.Ordinal);
         CatalogAdminPreview.Capture("approvals-request", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
     }
 
@@ -105,10 +107,24 @@ public sealed partial class ApprovalInboxPageRenderTests
         var page = ctx.Render<ApprovalInboxPage>();
 
         page.WaitForAssertion(() => Assert.Equal("This request is no longer waiting for approval", page.Find($"{LinkedIntro} h2").TextContent));
-        Assert.DoesNotContain("stays waiting", page.Find(LinkedNext).TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("If you do nothing", page.Find(LinkedNext).TextContent, StringComparison.Ordinal);
         Assert.Equal("Lee Park", page.Find("[data-proposal-resolved-by]").TextContent);
         Assert.Contains("Publish / update data", page.Find(".proposal-approval-facts").TextContent, StringComparison.Ordinal);
         Assert.Contains("subject:issuer:lee", page.Find("details[data-proposal-actor-ids]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LinkedRequest_ThatExpired_IsNoLongerWaiting()
+    {
+        var proposals = new FakeConsoleProposalsClient(
+            proposals: [],
+            details: [FakeProposalFactory.Detail("expired-1", ConsoleProposalKind.Deploy, ConsoleProposalStatus.Expired)]);
+        using var ctx = NewLinkedRequestContext(proposals, "expired-1");
+        var page = ctx.Render<ApprovalInboxPage>();
+
+        page.WaitForAssertion(() => Assert.Equal(
+            "This request is no longer waiting for approval", page.Find($"{LinkedIntro} h2").TextContent));
+        Assert.Empty(page.FindAll("[data-proposal-approve]"));
     }
 
     [Fact]
