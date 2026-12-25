@@ -61,6 +61,23 @@ public sealed partial class StudioWorkflowEditorPageTests
     }
 
     [Fact]
+    public async Task PublishingWithoutAnAddress_ShowsTheEndpointOfTheServer()
+    {
+        const string endpoint = "/api/v1/console/workflow-publications/pub-1/runs";
+        var client = new RecordingWorkflowPackageClient
+        {
+            PendingPublish = Task.FromResult(new StudioWorkflowPublishResult { Status = "published", InvocationEndpoint = endpoint })
+        };
+        using var ctx = EditorContext(client);
+        var page = ctx.Render<StudioWorkflowEditorPage>(p => p.Add(x => x.DraftId, "current"));
+
+        await FindButton(page, "Publish").ClickAsync(new());
+
+        Assert.Equal(1, client.PublishCalls);
+        Assert.Contains(page.FindAll("dd"), value => value.TextContent == endpoint);
+    }
+
+    [Fact]
     public void StepsWithDifferentRetries_AreListedAndCannotBeOverwritten()
     {
         var client = new RecordingWorkflowPackageClient();

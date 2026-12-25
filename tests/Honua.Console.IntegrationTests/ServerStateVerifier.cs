@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Honua.Console.IntegrationTests;
 
 // The verifier calls a different API so it does not re-read the operation's own projection.
-public sealed class ServerStateVerifier : IDisposable
+public sealed partial class ServerStateVerifier : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -69,15 +69,15 @@ public sealed class ServerStateVerifier : IDisposable
         GetBool(layer, "enabled"));
 
     // ---------------------------------------------------------------------------------------------
-    //  FeatureServer metadata: GET /rest/services/{service}/FeatureServer/{layerId}
+    //  FeatureServer metadata: GET /rest/services/{service}/FeatureServer/{serviceLayerNumber}
     // ---------------------------------------------------------------------------------------------
 
     public async Task<VerifiedFeatureServerLayer?> GetFeatureServerLayerAsync(
         string serviceName,
-        int layerId,
+        int serviceLayerNumber,
         CancellationToken cancellationToken = default)
     {
-        var path = $"/rest/services/{Uri.EscapeDataString(serviceName)}/FeatureServer/{layerId.ToString(CultureInfo.InvariantCulture)}?f=json";
+        var path = $"/rest/services/{Uri.EscapeDataString(serviceName)}/FeatureServer/{serviceLayerNumber.ToString(CultureInfo.InvariantCulture)}?f=json";
         using var document = await GetJsonAsync(path, cancellationToken).ConfigureAwait(false);
         if (document is null)
         {
@@ -134,17 +134,17 @@ public sealed class ServerStateVerifier : IDisposable
     }
 
     // ---------------------------------------------------------------------------------------------
-    //  FeatureServer query: GET /rest/services/{service}/FeatureServer/{layerId}/query
+    //  FeatureServer query: GET /rest/services/{service}/FeatureServer/{serviceLayerNumber}/query
     // ---------------------------------------------------------------------------------------------
 
     public async Task<VerifiedQueryResult?> QueryFeatureServerAsync(
         string serviceName,
-        int layerId,
+        int serviceLayerNumber,
         string where,
         string outFields = "*",
         CancellationToken cancellationToken = default)
     {
-        var path = $"/rest/services/{Uri.EscapeDataString(serviceName)}/FeatureServer/{layerId.ToString(CultureInfo.InvariantCulture)}/query"
+        var path = $"/rest/services/{Uri.EscapeDataString(serviceName)}/FeatureServer/{serviceLayerNumber.ToString(CultureInfo.InvariantCulture)}/query"
             + $"?f=json&where={Uri.EscapeDataString(where)}&outFields={Uri.EscapeDataString(outFields)}&returnGeometry=false";
         using var document = await GetJsonAsync(path, cancellationToken).ConfigureAwait(false);
         if (document is null)
@@ -396,10 +396,10 @@ public sealed class ServerStateVerifier : IDisposable
     // A descriptor with supportsHistory false means the route is mounted but unsupported; null also covers transport failure, an empty body, invalid JSON, or a missing supportsHistory field, so null does not prove the route is absent.
     public async Task<VerifiedTemporalCapability?> GetTemporalCapabilityAsync(
         string serviceId,
-        int layerId,
+        int serviceLayerNumber,
         CancellationToken cancellationToken = default)
     {
-        var path = $"/api/v1/temporal/services/{Uri.EscapeDataString(serviceId)}/layers/{layerId.ToString(CultureInfo.InvariantCulture)}/capabilities";
+        var path = $"/api/v1/temporal/services/{Uri.EscapeDataString(serviceId)}/layers/{serviceLayerNumber.ToString(CultureInfo.InvariantCulture)}/capabilities";
         using var document = await GetJsonAsync(path, cancellationToken).ConfigureAwait(false);
         if (document is null)
         {
@@ -425,12 +425,12 @@ public sealed class ServerStateVerifier : IDisposable
     // An absent route and an unsupported as-of response both become null here, so this result cannot tell them apart.
     public async Task<VerifiedTemporalAsOf?> ReadTemporalAsOfAsync(
         string serviceId,
-        int layerId,
+        int serviceLayerNumber,
         long? generation = null,
         CancellationToken cancellationToken = default)
     {
         var query = generation is { } gen ? $"?generation={gen.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
-        var path = $"/api/v1/temporal/services/{Uri.EscapeDataString(serviceId)}/layers/{layerId.ToString(CultureInfo.InvariantCulture)}/as-of{query}";
+        var path = $"/api/v1/temporal/services/{Uri.EscapeDataString(serviceId)}/layers/{serviceLayerNumber.ToString(CultureInfo.InvariantCulture)}/as-of{query}";
         using var document = await GetJsonAsync(path, cancellationToken).ConfigureAwait(false);
         if (document is null)
         {

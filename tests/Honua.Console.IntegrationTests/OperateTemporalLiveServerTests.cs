@@ -28,10 +28,10 @@ public sealed class OperateTemporalLiveServerTests
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var seeded = await PublishedLayerSeeder.SeedPublishedLayerAsync(_fixture, suffix);
-        var sourceKey = $"{seeded.ServiceName}/{seeded.LayerId.ToString(CultureInfo.InvariantCulture)}";
+        var sourceKey = $"{seeded.ServiceName}/{seeded.ServiceLayerNumber.ToString(CultureInfo.InvariantCulture)}";
 
         using var verifier = _fixture.CreateVerifier();
-        var serverCapability = await verifier.GetTemporalCapabilityAsync(seeded.ServiceName, seeded.LayerId);
+        var serverCapability = await verifier.GetTemporalCapabilityAsync(seeded.ServiceName, seeded.ServiceLayerNumber);
         Assert.True(serverCapability is not null, "The live server did not serve the temporal capability route.");
 
         var client = CreateClient(seeded);
@@ -136,7 +136,7 @@ public sealed class OperateTemporalLiveServerTests
     private HonuaServerTemporalCapabilityClient CreateClient(PublishedLayerSeeder.SeededLayer seeded) =>
         new(
             _fixture.CreateTemporalClient(),
-            new HonuaServerTemporalOptions([new TemporalSourceCandidate(seeded.ServiceName, seeded.LayerId)]));
+            new HonuaServerTemporalOptions([new TemporalSourceCandidate(seeded.ServiceName, seeded.ServiceLayerNumber)]));
 
     private static BunitContext CreateContext(ITemporalCapabilityClient client)
     {

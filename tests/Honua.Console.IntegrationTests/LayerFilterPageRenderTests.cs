@@ -167,10 +167,11 @@ public sealed class LayerFilterPageRenderTests
         public int ClearCalls { get; private set; }
         public Task<ConsoleLayerFilter> GetFilterAsync(int layerId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ConsoleLayerFilter { Bound = true, LayerId = layerId, HasFilter = SavedExpression is not null, Expression = layerId == 1 ? SavedExpression ?? string.Empty : string.Empty });
-        public Task<ConsoleSetLayerFilterResult> SaveFilterAsync(int layerId, ConsoleLayerFilterDraft draft, CancellationToken cancellationToken = default)
+        public async Task<ConsoleSetLayerFilterResult> SaveFilterAsync(int layerId, ConsoleLayerFilterDraft draft, CancellationToken cancellationToken = default)
         {
-            SavedExpression = draft.Expression.Trim();
-            return Completion.Task;
+            var result = await Completion.Task;
+            if (result.Succeeded) SavedExpression = draft.Expression.Trim();
+            return result;
         }
         public Task<ConsoleSetLayerFilterResult> ClearFilterAsync(int layerId, CancellationToken cancellationToken = default)
         {

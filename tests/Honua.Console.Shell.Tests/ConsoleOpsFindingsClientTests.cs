@@ -12,6 +12,9 @@ namespace Honua.Console.Shell.Tests;
 // A cleared-condition 404 is a stale-finding refresh, the body is bare JSON, and mutations go through the approval gateway.
 public sealed partial class ConsoleOpsFindingsClientTests
 {
+    private const string UnreadOperations =
+        "The server did not report that it read all its workflow operations, so findings about them can be missing.";
+
     [Fact]
     public async Task ListDeserializesFindingsAndAttachesAdminKey()
     {
@@ -29,6 +32,43 @@ public sealed partial class ConsoleOpsFindingsClientTests
         var request = Assert.Single(handler.Requests);
         Assert.True(request.Headers.TryGetValues("X-API-Key", out var values) && values.Single() == "admin-key");
         Assert.EndsWith("/api/v1/admin/observability/findings", request.RequestUri!.AbsolutePath, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"findings":[],"evidencePosture":{"status":"complete","sources":[{"sourceId":"honua_ops_findings.workflow_operations","completeness":"complete"}]}}""", "")]
+    [InlineData("""{"findings":[],"evidencePosture":{"status":"partial","sources":[{"sourceId":"honua_ops_findings.gp_queue","completeness":"complete"},{"sourceId":"honua_ops_findings.workflow_operations","completeness":"unavailable","reasonCodes":["sourceUnavailable"]}]}}""", UnreadOperations)]
+    [InlineData("""{"findings":[]}""", UnreadOperations)]
+    public async Task ListIsPartialUnlessTheWorkflowOperationsWereRead(string body, string message)
+    {
+        var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        }));
+
+        var result = await client.ListAsync();
+
+        Assert.Equal((message.Length > 0, message), (result.PartialResult, result.Message));
+    }
+
+    [Fact]
+    public async Task AnswerThatBreaksOff_IsAFailedRead()
+    {
+        var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new BrokenStream()),
+        }));
+
+        var result = await client.ListAsync();
+
+        Assert.Equal(
+            (OperateSectionStatus.Unavailable, "The honua-server ops-findings API is unreachable or returned an unreadable response."),
+            (result.Status, result.Message));
+    }
+
+    private sealed class BrokenStream : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            throw new IOException("The connection was closed.");
     }
 
     [Fact]
