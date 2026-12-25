@@ -50,7 +50,7 @@ public static class VersionConflictDiffBuilder
     private sealed record SentSide(string? Attributes, string? Geometry, string TypeOfAbsence);
 
     // A type can name a side without the record although the server sent one, and the server can withhold a side
-    // that has the record. A field comparison is only sent together with all three sides.
+    // that has the record.
     private static ConflictSideState StateOf(HonuaVersionConflict conflict, SentSide side)
     {
         if (side.Attributes is not null || side.Geometry is not null || conflict.FieldDiffs.Count > 0) return ConflictSideState.Present;
@@ -59,7 +59,7 @@ public static class VersionConflictDiffBuilder
             : ConflictSideState.NotSent;
     }
 
-    // The server lists no field differences when a side has no record, only the attributes of each side.
+    // Used when the server sent no field differences.
     private static IEnumerable<VersionFieldDiffView> CompareImages(HonuaVersionConflict conflict, ConflictSides sides)
     {
         var baseValues = ReadAttributes(conflict.BaseAttributes);
