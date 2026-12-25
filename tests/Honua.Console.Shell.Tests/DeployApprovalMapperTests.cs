@@ -188,6 +188,21 @@ public sealed class DeployApprovalMapperTests
     }
 
     [Fact]
+    public void PhaseAndErrorOfTheServer_AreKept()
+    {
+        var proposal = DeployApprovalMapper.MapProposal(new DeployOperationResponse
+        {
+            OperationId = "op-failed",
+            Kind = "Deploy",
+            Status = "Failed",
+            CurrentPhase = "admission",
+            ErrorMessage = "No deploy backend is registered.",
+        });
+
+        Assert.Equal(("admission", "No deploy backend is registered."), (proposal.CurrentPhase, proposal.ErrorMessage));
+    }
+
+    [Fact]
     public void Proposal_RollbackEligibility_TracksLifecycle()
     {
         Assert.True(SampleWith(DeployOperationLifecycle.Submitted).IsRollbackEligible);

@@ -64,6 +64,16 @@ public sealed class DeployActionOutcomeTests
         }
     }
 
+    [Theory]
+    [InlineData("The target is busy", "The target is busy.")]
+    [InlineData("The target is busy. ", "The target is busy.")]
+    [InlineData("Is the target busy?", "Is the target busy?")]
+    public void ReasonOfTheServer_DoesNotRunIntoTheNextSentence(string reason, string expected) =>
+        AssertOutcome(
+            ($"{expected} The last state that was read is: succeeded.", Danger),
+            new(DeployAction.Rollback, DeployAnswerKind.Refused, reason),
+            DeployOperationLifecycle.Succeeded);
+
     [Fact]
     public void OnlyAStateThatShowsTheActionCountsAsTakenUp()
     {

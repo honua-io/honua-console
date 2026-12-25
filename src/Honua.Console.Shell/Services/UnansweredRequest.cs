@@ -27,17 +27,19 @@ internal static class UnansweredRequest
     // and the change may still have started by then.
     public static OperateSectionResult<T>? Describe<T>(HttpRequestMessage request, HttpStatusCode code, ConsoleServerHttp.ProblemResponse problem)
     {
+        var mayHaveStarted = IsChange(request.Method)
+            && code is >= HttpStatusCode.InternalServerError and not HttpStatusCode.NotImplemented;
         if (!problem.HasServerMessage)
         {
-            return code is HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout or HttpStatusCode.RequestTimeout
-                || (IsChange(request.Method) && code >= HttpStatusCode.InternalServerError)
+            return mayHaveStarted
+                || code is HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout or HttpStatusCode.RequestTimeout
                 ? Describe<T>(request)
                 : null;
         }
 
-        return IsChange(request.Method) && code is >= HttpStatusCode.InternalServerError and not HttpStatusCode.NotImplemented
+        return mayHaveStarted
             ? OperateSectionResult<T>.Denied(
-                OperateSectionStatus.Unavailable, $"{problem.Message.TrimEnd(' ', '.')}. {UnclearMessage}", problem.Detail)
+                OperateSectionStatus.Unavailable, $"{ServerReason.AsSentence(problem.Message)} {UnclearMessage}", problem.Detail)
             : null;
     }
 
