@@ -4,6 +4,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { startPresentationFixtureServer } from "./presentation-fixture-server.mjs";
+import { openStyledPage } from "./styled-page.mjs";
 
 const previews = path.resolve(process.env.HONUA_CATALOG_PREVIEW_DIR ?? "artifacts/catalog-preview");
 const states = { v4: ["initial", "expanded", "search", "empty"] };
@@ -26,9 +27,7 @@ try {
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
-      const stylesheet = page.waitForResponse(response => response.url().endsWith("/css/publication-tree.css"));
-      await page.goto(`http://127.0.0.1:${server.address().port}/${name}`);
-      assert.equal((await stylesheet).status(), 200);
+      await openStyledPage(page, `http://127.0.0.1:${server.address().port}/${name}`, "publication-tree.css");
       await page.evaluate(() => document.fonts.ready);
       const sidebar = page.locator(".console-publication-sidebar");
       const toggle = page.locator("[data-tree-toggle]");

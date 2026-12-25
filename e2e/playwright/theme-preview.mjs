@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { runV4PagePresentation } from "./console-presentation.mjs";
 import { startPresentationFixtureServer } from "./presentation-fixture-server.mjs";
+import { openStyledPage } from "./styled-page.mjs";
 
 const previews = path.resolve(process.env.HONUA_CATALOG_PREVIEW_DIR ?? "artifacts/catalog-preview");
 const markup = await fs.readFile(path.join(previews, "navigation-v4-true.html"), "utf8");
@@ -31,7 +32,7 @@ try {
   const configure = (target, name) => target.evaluate(name =>
     window.honuaConsoleTheme.enable(name === "anonymous" ? null : `honua-theme:${name}`), name);
   const navigate = async (target, name) => {
-    await target.goto(`${origin}/${name}`);
+    await openStyledPage(target, `${origin}/${name}`);
     await configure(target, name);
   };
   const theme = () => page.locator("html").getAttribute("data-theme");

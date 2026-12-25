@@ -4,6 +4,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { startPresentationFixtureServer } from "./presentation-fixture-server.mjs";
+import { openStyledPage } from "./styled-page.mjs";
 import { checkKeyboardControls, inspectSharedPresentation, inspectCatalogCounts, catalogKeyboardTargets } from "./console-presentation.mjs";
 
 import { inspectV4NavigationPresentation } from "./v4-navigation-presentation.mjs";
@@ -55,9 +56,7 @@ async function capturePresentationCase(page, sample) {
 async function inspectPresentation(page, { name, width }) {
   await page.setViewportSize({ width, height: 844 });
   await page.emulateMedia({ colorScheme: "light", forcedColors: "none" });
-  const stylesheet = page.waitForResponse(response => response.url().endsWith("/css/catalog-admin.css"));
-  await page.goto(`http://127.0.0.1:${server.address().port}/${name}`);
-  assert.equal((await stylesheet).status(), 200);
+  await openStyledPage(page, `http://127.0.0.1:${server.address().port}/${name}`, "catalog-admin.css");
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), "light");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflows at ${width}`);
   if (navigationPreviews.includes(name)) return inspectV4NavigationPresentation(page, { name, width }, previews);
