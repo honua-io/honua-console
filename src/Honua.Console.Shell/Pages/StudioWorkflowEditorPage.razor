@@ -337,7 +337,7 @@
                             </select>
                         </label>
                         <label>
-                            <span>Route slug</span>
+                            <span>Route slug (optional)</span>
                             <input disabled="@_busy" class="console-input" @bind="_draft.PublicationIntent.RouteSlug" @bind:event="oninput" @bind:after="OnEdit" />
                             <ValidationMessageInline FieldKey="@StudioWorkflowFieldKeys.RouteSlug" State="_validation" />
                         </label>

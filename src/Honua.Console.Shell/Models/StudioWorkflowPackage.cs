@@ -254,7 +254,7 @@ public sealed class StudioWorkflowRetryPolicy
 public sealed class StudioWorkflowPublicationIntent : StudioWorkflowStoredValue
 {
     public string Mode { get; set; } = StudioWorkflowContractValues.PublicationModeBatchWorkflow;
-    public string RouteSlug { get; set; } = "parcel-nightly-normalizer";
+    public string RouteSlug { get; set; } = string.Empty;
     public bool ExposeInvocationEndpoint { get; set; }
 }
 
