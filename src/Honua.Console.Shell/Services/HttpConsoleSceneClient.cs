@@ -154,7 +154,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
         catch (HttpRequestException failure) when (ConsoleWriteOutcome.IsNotSent(httpRequest))
         {
-            return SceneReadResult<PointCloudIngestResult>.Denied(SceneReadStatus.Unavailable, $"The request was not sent. {failure.Message}");
+            return SceneReadResult<PointCloudIngestResult>.Denied(SceneReadStatus.Unavailable, ConsoleWriteOutcome.NotSentDetail(failure));
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {

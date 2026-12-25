@@ -74,7 +74,7 @@ public sealed class HonuaServerConsoleLayerFilterOperation : IConsoleLayerFilter
         return new ConsoleSetLayerFilterResult
         {
             Succeeded = false,
-            IsOutcomeOpen = issue is not { IsRefusal: true },
+            IsOutcomeOpen = issue is not { LeavesChangeOpen: false },
             State = issue?.State ?? "Unavailable",
             Detail = issue?.Detail ?? "The Honua server did not accept the permanent filter.",
         };
@@ -102,7 +102,7 @@ public sealed class HonuaServerConsoleLayerFilterOperation : IConsoleLayerFilter
         return new ConsoleSetLayerFilterResult
         {
             Succeeded = false,
-            IsOutcomeOpen = issue is not { IsRefusal: true },
+            IsOutcomeOpen = issue is not { LeavesChangeOpen: false },
             State = issue?.State ?? "Unavailable",
             Detail = issue?.Detail ?? "The Honua server did not accept the filter change.",
         };
