@@ -284,9 +284,11 @@ else
             }
         </div>
 
-        @if (_findingsClient is not null && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || _isRecoveryAnswered))
+        @if (_findingsClient is not null
+            && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || RecoveryRequest is not null))
         {
-            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" OnAnswered="() => _isRecoveryAnswered = true" />
+            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest"
+                RequestChanged="request => _recoveryRequests[request.OperationId] = request" />
         }
 
         <p class="operate-deploy-governed console-state-danger">
@@ -322,11 +324,15 @@ else
     private string? _unreadStateMessage;
     private DeployActionAnswer? _answer;
     private string? _closedConfirmation;
-    private bool _isRecoveryAnswered;
     private string? _loadedOperationId;
 
     // A host without this client shows the panel without the recovery lookup.
     private IConsoleOpsFindingsClient? _findingsClient;
+
+    // Kept per operation, because an answer can arrive after another operation was opened.
+    private readonly Dictionary<string, DeployRecoveryRequest> _recoveryRequests = new(StringComparer.Ordinal);
+
+    private DeployRecoveryRequest? RecoveryRequest => _recoveryRequests.GetValueOrDefault(OperationId);
 
     private PeriodicTimer? _timer;
     private CancellationTokenSource? _pollCts;
@@ -354,7 +360,6 @@ else
             _unreadStateMessage = null;
             _answer = null;
             _closedConfirmation = null;
-            _isRecoveryAnswered = false;
             await LoadAsync();
             if (!IsCurrentOperation(generation)) return;
             StartPolling();
