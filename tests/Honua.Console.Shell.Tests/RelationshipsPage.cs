@@ -91,6 +91,12 @@ internal sealed class StoredRelationships : IConsoleLayerRelationshipsOperation
     // While set, reads of the list wait for it.
     public TaskCompletionSource? HeldRead { get; set; }
 
+    // While set, saves are stored but wait for it before they are answered.
+    public TaskCompletionSource? HeldAnswer { get; set; }
+
+    // The list a confirmed save is answered with; the stored one by default.
+    public Func<IReadOnlyList<ConsoleLayerRelationship>, IReadOnlyList<ConsoleLayerRelationship>?> AnsweredList { get; set; } = saved => saved;
+
     public bool LosesReadsAfterSave { get; set; }
 
     public bool LosesAnswers { get; set; }
@@ -115,17 +121,18 @@ internal sealed class StoredRelationships : IConsoleLayerRelationshipsOperation
     public Task<ConsoleLayerForeignKeys> GetForeignKeysAsync(int layerId, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConsoleLayerForeignKeys.Unsupported());
 
-    public Task<ConsoleSetRelationshipsResult> SetRelationshipsAsync(
+    public async Task<ConsoleSetRelationshipsResult> SetRelationshipsAsync(
         int layerId, IReadOnlyList<ConsoleLayerRelationship> relationships, CancellationToken cancellationToken = default)
     {
         Saved.Add(relationships);
         FailsReads |= LosesReadsAfterSave;
-        if (Refusal is not null) return Task.FromResult(Refusal);
+        if (Refusal is not null) return Refusal;
         var saved = AsStored(relationships);
         if (!StoresNothing) Stored = saved;
-        return Task.FromResult(LosesAnswers
+        if (HeldAnswer is { } held) await held.Task;
+        return LosesAnswers
             ? new ConsoleSetRelationshipsResult { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail }
-            : new ConsoleSetRelationshipsResult { Succeeded = true, State = "Updated", Detail = "Saved.", Stored = saved });
+            : new ConsoleSetRelationshipsResult { Succeeded = true, State = "Updated", Detail = "Saved.", Stored = AnsweredList(saved) };
     }
 
     public ConsoleLayerRelationship[] AsStored(IEnumerable<ConsoleLayerRelationship> sent) =>

@@ -67,6 +67,60 @@ public sealed class LayerRelationshipsServerAnswerTests
         Assert.Equal("9", page.Panel.Find("[data-rel-related-custom]").GetAttribute("value"));
     }
 
+    public static TheoryData<ConsoleLayerRelationship[]?> IncompleteLists => new() { null, Array.Empty<ConsoleLayerRelationship>() };
+
+    [Theory]
+    [MemberData(nameof(IncompleteLists))]
+    public void ASaveAnsweredWithoutTheFullListKeepsTheRows(ConsoleLayerRelationship[]? answered)
+    {
+        using var page = new RelationshipsPage();
+        page.AddRow("permits");
+        page.Server.AnsweredList = _ => answered;
+        page.Server.LosesReadsAfterSave = true;
+
+        page.Save();
+
+        Assert.Equal(["owners", "permits"], page.Names);
+        page.AssertHasNoListChange();
+        Assert.Equal(0, page.UnsavedCount);
+    }
+
+    [Fact]
+    public void EditsDuringTheSendStayUnsavedWhenTheAnsweredListIsTakenOver()
+    {
+        using var page = new RelationshipsPage();
+        page.AddRow("permits");
+        var answer = page.Server.HeldAnswer = new();
+        page.Panel.Find("[data-rel-save]").Click();
+
+        page.Rename("current owners");
+        page.RenameLast("building permits");
+        page.Server.HeldAnswer = null;
+        answer.SetResult();
+
+        page.Panel.WaitForElement("[data-relationships-result]");
+        page.AssertHasNoListChange();
+        Assert.Equal(["current owners", "building permits"], page.Names);
+        Assert.Equal(2, page.UnsavedCount);
+
+        page.Save();
+
+        Assert.Equal(["current owners", "building permits"], page.Server.Saved[1].Select(relationship => relationship.Name));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<html></html>")]
+    public async Task ASuccessWithoutAReadableAnswerIsNotASavedList(string body)
+    {
+        var operation = Operation((_, _) => Task.FromResult(ScriptedHttpHandler.Response(HttpStatusCode.OK, body)));
+
+        var result = await operation.SetRelationshipsAsync(5, [Owners]);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Stored);
+    }
+
     [Fact]
     public void AnEditOfANewRowStaysWhenItsUnansweredSaveIsStoredLate()
     {
