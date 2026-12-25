@@ -18,7 +18,7 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
             Row("Overall status", beforeView?.Overall, afterView?.Overall),
             Row("Health checks", beforeView?.Health.Status, afterView?.Health.Status),
             Row("Alert dispatch", beforeView?.AlertDispatch.Status, afterView?.AlertDispatch.Status),
-            Row("Database", beforeView?.Database.ErrorRate.Status, afterView?.Database.ErrorRate.Status),
+            DatabaseRow(beforeView, afterView),
         };
 
         if (beforeView is not null && afterView is not null)
@@ -27,10 +27,26 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
                 "SLO breaches",
                 beforeView.BreachCount.ToString(),
                 afterView.BreachCount.ToString(),
-                BreachCountVerdict(beforeView.BreachCount, afterView.BreachCount)));
+                HasUnmeasuredErrorRate(beforeView, afterView) && afterView.BreachCount <= beforeView.BreachCount
+                    ? ErrorRateNotMeasured
+                    : BreachCountVerdict(beforeView.BreachCount, afterView.BreachCount)));
         }
 
         return new OperateUpgradeVerifySummaryData(rows, beforeView is not null, afterView is not null);
+    }
+
+    private static readonly OperateStatus ErrorRateNotMeasured =
+        new("unknown", "The error rate was not measured in at least one of the two snapshots.");
+
+    private static bool HasUnmeasuredErrorRate(OpsHealthView before, OpsHealthView after) =>
+        before.HasUnmeasuredErrorRate || after.HasUnmeasuredErrorRate;
+
+    private static OperateUpgradeVerifyRow DatabaseRow(OpsHealthView? before, OpsHealthView? after)
+    {
+        var row = Row("Database", before?.Database.ErrorRate.Status, after?.Database.ErrorRate.Status);
+        return before is { Database.ErrorRate.HasData: false } || after is { Database.ErrorRate.HasData: false }
+            ? row with { Verdict = ErrorRateNotMeasured }
+            : row;
     }
 
     private static OperateUpgradeVerifyRow Row(string label, OperateStatus? beforeStatus, OperateStatus? afterStatus) => new(

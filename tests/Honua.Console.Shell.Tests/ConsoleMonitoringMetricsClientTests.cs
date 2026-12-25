@@ -95,7 +95,7 @@ public sealed class ConsoleMonitoringMetricsClientTests
 
         Assert.Equal(OperateSectionStatus.Allowed, result.Status);
         Assert.True(result.Value!.Resilience!.CircuitBreakerEnabled);
-        Assert.Equal(0.12, result.Value.Resilience.ErrorRate, 3);
+        Assert.Equal<double?>(0.12, result.Value.Resilience.ErrorRate);
         Assert.Contains("utilization is very high", result.Value.Alerts!.Single(), StringComparison.Ordinal);
     }
 
