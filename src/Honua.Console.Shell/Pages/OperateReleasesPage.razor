@@ -979,6 +979,7 @@
     private bool _isReadRequested;
     private bool _disposed;
     private int _approvalGeneration;
+    private int _detailReadGeneration;
     private OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>? _proposals;
     private LastRead<GitOpsReleaseDetail>? _detail;
     private DeployOperationProposal? _operationRead;
@@ -989,8 +990,11 @@
     private OperateSectionResult<GitOpsCoordinatedRelease>? _coordinated;
 
     private bool _pendingApprovalsLoaded;
-    private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _pendingApprovals =
-        OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed([]);
+    private static readonly OperateSectionResult<IReadOnlyList<DeployOperationProposal>> OperationsNotRead =
+        OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Denied(
+            OperateSectionStatus.Unavailable, "The operations of the releases could not be read.");
+
+    private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _pendingApprovals = OperationsNotRead;
     private string? _selectedApprovalOperationId;
 
     private IReadOnlyList<GitOpsReleaseProposal> Proposals => _proposals?.Value ?? [];
@@ -1025,7 +1029,7 @@
         _listLoaded = false;
         _proposals = null;
         _pendingApprovalsLoaded = false;
-        _pendingApprovals = OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed([]);
+        _pendingApprovals = OperationsNotRead;
         _selectedApprovalOperationId = null;
         _isReadRequested = false;
         await ReadWhenAdvertisedAsync(generation);
@@ -1149,8 +1153,9 @@
     private async Task ReadDetailAgainAsync()
     {
         var generation = _viewGeneration;
+        var readGeneration = ++_detailReadGeneration;
         var read = await ReleaseClient.GetReleaseDetailAsync(SelectedReleaseId!.Trim());
-        if (generation != _viewGeneration || _detail is null)
+        if (generation != _viewGeneration || readGeneration != _detailReadGeneration || _detail is null)
         {
             return;
         }

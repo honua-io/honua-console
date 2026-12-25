@@ -1,3 +1,4 @@
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 
@@ -41,6 +42,19 @@ public sealed class GitOpsReleaseStateTests
 
         Assert.Equal(stage, GitOpsReleasePresentation.Stage(detail).Text);
         Assert.Equal(new ReleaseStateLabel(findings, Neutral), GitOpsReleasePresentation.FindingsCheck(detail));
+    }
+
+    [Theory]
+    [InlineData("ManualInterventionRequired", GitOpsTimelineStatus.Failed)]
+    [InlineData("AwaitingApproval", GitOpsTimelineStatus.Pending)]
+    [InlineData("Planned", GitOpsTimelineStatus.Pending)]
+    [InlineData("SomethingNew", GitOpsTimelineStatus.Unknown)]
+    [InlineData("", GitOpsTimelineStatus.Unknown)]
+    public void Timeline_AgreesWithTheStatusOfTheOperation(string status, GitOpsTimelineStatus expected)
+    {
+        var operation = GitOpsReleaseMapper.MapOperation(new DeployOperationResponse { OperationId = "op-9", Status = status });
+
+        Assert.Equal(expected, operation.Timeline.Single(step => step.Stage == "CI/GitOps").Status);
     }
 
     [Fact]
