@@ -44,7 +44,7 @@ public partial class OperatePublishingPage
             async () =>
             {
                 var answer = await change.SendAsync(review.ResourceId);
-                AnnounceOutcome(answer, change);
+                AnnounceOutcome(answer, change, review.ResourceId);
                 if (generation != _lookupGeneration) return;
                 if (answer.HasReview) change.Confirmed();
                 await ShowOutcomeAsync(before, answer);
@@ -55,10 +55,14 @@ public partial class OperatePublishingPage
 
     private async Task ShowOutcomeAsync(PublishingLookupResult before, PublishingLookupResult answer)
     {
-        _unconfirmed = answer.Unconfirmed ? new(ReasonOf(answer), before.LiveRevision) : null;
-        _lookup = answer.HasReview ? answer : before with { CapabilityStates = answer.Unconfirmed ? [] : answer.CapabilityStates };
-        if (answer.Unconfirmed)
+        _lookup = answer.HasReview ? answer : before with { CapabilityStates = answer.CapabilityStates };
+        if (answer.HasReview)
         {
+            _unconfirmed = null;
+        }
+        else if (answer.UnconfirmedReason is { } reason)
+        {
+            _unconfirmed = new(reason, before.LiveRevision);
             await ReadUnconfirmedAsync();
         }
     }
@@ -87,15 +91,15 @@ public partial class OperatePublishingPage
         catch (OperationCanceledException) when (_disposed) { }
     }
 
-    private void AnnounceOutcome(PublishingLookupResult answer, PublicationChange change)
+    private void AnnounceOutcome(PublishingLookupResult answer, PublicationChange change, string publicationId)
     {
         if (answer.HasReview)
         {
             Notifications.Success(change.SuccessMessage);
         }
-        else if (answer.Unconfirmed)
+        else if (answer.UnconfirmedReason is { } reason)
         {
-            Notifications.Warning($"Not confirmed: the change may be live. {ReasonOf(answer)}".TrimEnd());
+            Notifications.Warning($"Not confirmed: the change of publication '{publicationId}' may be live. {reason}");
         }
         else
         {

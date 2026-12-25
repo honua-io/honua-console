@@ -52,11 +52,16 @@ internal sealed class ReportEditor : IDisposable
         Page.WaitForState(() => !Page.FindAll("button").First(candidate => candidate.TextContent.Trim() == "New report").HasAttribute("disabled"));
     }
 
-    // A rollback asks first when there are unsaved edits.
-    public void Change(string text)
+    public void Confirm(string text)
     {
         Click(text);
         Page.FindAll("[data-console-confirm-accept]").SingleOrDefault()?.Click();
+    }
+
+    // A rollback asks first when there are unsaved edits.
+    public void Change(string text)
+    {
+        Confirm(text);
         Page.WaitForState(() => Server.Changes.Count > 0 && !Button("New report").HasAttribute("disabled"));
     }
 

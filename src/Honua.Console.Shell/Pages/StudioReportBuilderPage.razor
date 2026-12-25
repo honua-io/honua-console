@@ -114,8 +114,18 @@
                 @if (EditsAreBehind)
                 {
                     <p class="console-warning" role="status" data-report-edits-behind>
-                        This publication changed since you opened it for editing. Your edits are still here, but they cannot be saved over that change.
-                        Copy what you want to keep, then choose Edit / republish. That opens the live version and drops these edits.
+                        This publication changed since you opened it for editing.
+                        @if (HasUnsavedChanges)
+                        {
+                            <text>
+                                Your edits are still here, but they cannot be saved over that change.
+                                Copy what you want to keep, then choose Edit / republish. That opens the live version and drops these edits.
+                            </text>
+                        }
+                        else
+                        {
+                            <text>Choose Edit / republish to open the live version.</text>
+                        }
                     </p>
                 }
 
@@ -125,7 +135,7 @@
                         <p class="console-kicker">Saved content</p>
                         <h3 id="report-content-issue-heading">Report content is not loaded</h3>
                         <p role="alert">@editor.ContentIssue</p>
-                        <p class="console-muted">Republishing is off so the live report keeps its content. You can still change who can see it.</p>
+                        <p class="console-muted">Republishing is off so the live report keeps its content. @(EditsAreBehind || MustReadFirst ? null : "You can still change who can see it.")</p>
                         <StudioReportAccessFields Editor="editor" Validation="_validation" Disabled="_busy" Changed="OnAccessEdit" />
                         <div class="console-action-row">
                             <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => EditPublishedAsync(editor.PublicationId!)">Try again</button>

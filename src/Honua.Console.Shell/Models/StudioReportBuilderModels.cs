@@ -246,5 +246,7 @@ public sealed record StudioReportCommandResult(
     public StudioReportPublicationView? Changed { get; init; }
 
     // The change was sent, and no answer says whether the server made it.
-    public bool Unconfirmed { get; init; }
+    public string? UnconfirmedReason { get; init; }
+
+    public bool Unconfirmed => UnconfirmedReason is not null;
 }

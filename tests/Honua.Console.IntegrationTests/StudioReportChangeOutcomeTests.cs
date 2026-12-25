@@ -1,3 +1,4 @@
+using System.Net;
 using Bunit;
 using Honua.Console.Contracts;
 using Microsoft.AspNetCore.Components;
@@ -8,6 +9,7 @@ public sealed class StudioReportChangeOutcomeTests
 {
     private const string TitleInput = "input[aria-label='Report title']";
     private const string Notice = "[data-publication-unconfirmed]";
+    private const string AccessStaysOpen = "You can still change who can see it";
     private const string EditsBehind = "[data-report-edits-behind]";
 
     public static TheoryData<string> LostAnswers() => new(PublicationChangeAnswers.Lost);
@@ -47,6 +49,7 @@ public sealed class StudioReportChangeOutcomeTests
         view.Change("Republish…");
 
         Assert.Contains("Revision 2 was live when this page last read the publication, the same as before", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
+        PublicationChangeAnswers.AssertDoesNotInviteARepeat(view.Page.Find(Notice).TextContent);
         Assert.Equal("Mine", view.Page.Find(TitleInput).GetAttribute("value"));
         Assert.True(view.IsDirty);
         Assert.False(view.Button("Republish…").HasAttribute("disabled"));
@@ -62,6 +65,7 @@ public sealed class StudioReportChangeOutcomeTests
         view.Click("Roll back to r1");
 
         Assert.Contains("Not confirmed", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
+        PublicationChangeAnswers.AssertDoesNotInviteARepeat(view.Page.Find(Notice).TextContent);
         Assert.False(view.Button("Roll back to r1").HasAttribute("disabled"));
         Assert.Single(view.Server.Changes);
     }
@@ -95,6 +99,111 @@ public sealed class StudioReportChangeOutcomeTests
         Assert.False(view.Button("Republish…").HasAttribute("disabled"));
         Assert.Equal("Mine", view.Page.Find(TitleInput).GetAttribute("value"));
         Assert.Single(view.Server.Changes);
+    }
+
+    [Theory]
+    [InlineData("Republish…")]
+    [InlineData("Roll back to r1")]
+    public void AChangeThatWasNotSent_IsReportedAsNotMade(string action)
+    {
+        using var view = Edited(new() { ChangesAreNotSent = true });
+
+        view.Confirm(action);
+
+        view.Page.WaitForAssertion(() =>
+            Assert.Equal("The request was not sent. The Console session changed.", view.Page.Find("[role='status']").TextContent.Trim()));
+        Assert.Empty(view.Page.FindAll(Notice));
+        Assert.Equal("Mine", view.Page.Find(TitleInput).GetAttribute("value"));
+    }
+
+    [Fact]
+    public void AfterALostRollback_AFailedTryAgainLeavesTheActionsOff()
+    {
+        using var view = new ReportEditor(new()
+        {
+            DocumentStatus = HttpStatusCode.Forbidden,
+            ChangeAnswer = () => PublicationChangeAnswers.Lose("timeout"),
+            ReadsFailAfterAChange = true
+        });
+        view.Click("Edit / republish");
+        view.Change("Roll back to r1");
+        Assert.DoesNotContain(AccessStaysOpen, view.Page.Markup, StringComparison.Ordinal);
+
+        view.Click("Try again");
+
+        Assert.Contains("the change may be live", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
+        Assert.True(view.Button("Roll back to r1").HasAttribute("disabled"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALaterRefusal_KeepsTheEarlierChangeUnconfirmed(bool readFails)
+    {
+        using var view = Edited(new() { ChangeAnswer = () => PublicationChangeAnswers.Lose("504") });
+        view.Change("Republish…");
+        view.Server.ChangeAnswer = PublicationChangeAnswers.RefuseForAMissingLayer;
+        view.Server.ReadsFail = readFails;
+
+        view.Change("Republish…");
+
+        Assert.Contains("HTTP 504", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
+        Assert.Equal(readFails ? 1 : 2, view.Server.Changes.Count);
+    }
+
+    [Fact]
+    public void ALaterRefusalBecauseThePublicationChanged_ShowsTheRevisionThatIsLiveNow()
+    {
+        using var view = Edited(new() { ChangeAnswer = () => PublicationChangeAnswers.Lose("504") });
+        view.Change("Republish…");
+        view.Server.ChangeAnswer = null;
+        view.Server.StoreAnEarlierChange();
+
+        view.Change("Republish…");
+
+        Assert.Contains("Revision 3 was live", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
+        AssertEditsAreBehind(view);
+    }
+
+    [Fact]
+    public void ALaterChangeThatIsConfirmed_RemovesTheNotice()
+    {
+        using var view = Edited(new() { ChangeAnswer = () => PublicationChangeAnswers.Lose("504") });
+        view.Change("Republish…");
+        view.Server.ChangeAnswer = null;
+
+        view.Change("Republish…");
+
+        Assert.Empty(view.Page.FindAll(Notice));
+    }
+
+    [Fact]
+    public void AnAccessChangeRefusedBecauseThePublicationChanged_SaysSoWithoutNamingEdits()
+    {
+        using var view = new ReportEditor(new() { DocumentStatus = HttpStatusCode.Forbidden });
+        view.Click("Edit / republish");
+        Assert.Contains(AccessStaysOpen, view.Page.Markup, StringComparison.Ordinal);
+        view.Server.ChangeElsewhere();
+
+        view.Change("Update policy");
+
+        Assert.Contains("This publication changed since you opened it", view.Page.Find("[role='status']").TextContent, StringComparison.Ordinal);
+        Assert.Contains("open the live version", view.Page.Find(EditsBehind).TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Your edits are still here", view.Page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain(AccessStaysOpen, view.Page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARefusedRepublishWhoseCauseCannotBeChecked_SaysNeitherChangedNorUnchanged()
+    {
+        using var view = Edited(new() { ChangeAnswer = PublicationChangeAnswers.RefuseForAMissingLayer, ReadsFailAfterAChange = true });
+
+        view.Change("Republish…");
+
+        var status = view.Page.Find("[role='status']").TextContent;
+        Assert.StartsWith(PublicationChangeAnswers.MissingLayer, status.Trim(), StringComparison.Ordinal);
+        Assert.Contains("could not check whether the publication changed", status, StringComparison.Ordinal);
+        Assert.Empty(view.Page.FindAll(EditsBehind));
     }
 
     [Fact]

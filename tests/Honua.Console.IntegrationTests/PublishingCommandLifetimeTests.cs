@@ -66,14 +66,13 @@ public sealed partial class PublishingNavigationTests
         page.WaitForAssertion(() => Assert.Contains("Release third", page.Markup));
         var lookups = source.Lookups.Count;
 
-        var lost = PublishingLookupResult.FromCapabilityState(new("Publishing", "Unavailable", "POST", "Publication 'second': no answer."));
-        await page.InvokeAsync(() => republish.SetResult(lost with { Unconfirmed = true }));
+        await page.InvokeAsync(() => republish.SetResult(new(null, [], []) { UnconfirmedReason = "No answer." }));
 
         Assert.Equal(lookups, source.Lookups.Count);
         Assert.Empty(page.FindAll("[data-publication-unconfirmed]"));
         Assert.Contains("Release third", page.Markup);
         Assert.False(page.Find("input[aria-label='Republish title']").HasAttribute("disabled"));
         var notification = Assert.Single(context.Services.GetRequiredService<IConsoleNotificationService>().Notifications);
-        Assert.Contains("Publication 'second'", notification.Message);
+        Assert.Contains("publication 'second'", notification.Message);
     }
 }

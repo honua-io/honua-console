@@ -69,7 +69,9 @@ public sealed record PublishingLookupResult(
     public long LiveRevision { get; init; }
 
     // A change was sent, and no answer says whether the server made it.
-    public bool Unconfirmed { get; init; }
+    public string? UnconfirmedReason { get; init; }
+
+    public bool Unconfirmed => UnconfirmedReason is not null;
 
     public static PublishingLookupResult FromCapabilityState(OperateCapabilityState state) =>
         new(null, [], [state]);

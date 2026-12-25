@@ -80,7 +80,7 @@ internal static class AdminFailureMappings
         var message = issue.StatusCode is { } status && AdminEndpointIssueFactory.IsRefusedAsInvalid((HttpStatusCode)status)
             ? AdminEndpointIssueFactory.ReadRefusalReason(payload, issue.FieldErrors)
             : ParseServerMessage(payload);
-        return string.IsNullOrEmpty(message) ? issue : issue with { Detail = message };
+        return string.IsNullOrEmpty(message) ? issue : issue with { Detail = message, HasServerReason = true };
     }
 
     // A flat ApiResponse failure ({ success:false, message }) or an RFC 7807 ProblemDetails ({ detail, title }).

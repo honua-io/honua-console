@@ -1,8 +1,18 @@
+using Honua.Console.Contracts;
+
 namespace Honua.Console.Shell.Models;
 
 // A change that was sent without an answer that says whether the server made it.
 public sealed record UnconfirmedPublicationChange(string Reason, long RevisionBefore)
 {
+    // The Console's text for a failed request would say that the change was not made, and invite a repeat.
+    public static string ReasonFrom(HonuaAdminEndpointIssue issue) => issue switch
+    {
+        { HasServerReason: true } => ServerReason.AsSentence(issue.Detail),
+        { StatusCode: { } status } => $"The server gave no usable answer (HTTP {status}).",
+        _ => "The server gave no usable answer."
+    };
+
     // Empty until the publication is read after the change.
     public long? LiveRevision { get; init; }
 

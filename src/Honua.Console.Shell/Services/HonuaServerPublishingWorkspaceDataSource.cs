@@ -165,7 +165,7 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
         };
 
         var result = await _client.RepublishAsync(publicationId, request, cancellationToken).ConfigureAwait(false);
-        return result.Issue is { } issue
+        return result.FindIssue(RepublishContract) is { } issue
             ? await ExplainAsync(new(_client, publicationId, request.ExpectedEtag), issue, cancellationToken).ConfigureAwait(false)
             : ToLookupResult(result.Data!);
     }
@@ -218,7 +218,7 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
         };
 
         var result = await _client.RollbackAsync(publicationId, request, cancellationToken).ConfigureAwait(false);
-        return result.Issue is { } issue
+        return result.FindIssue(RollbackContract) is { } issue
             ? await ExplainAsync(new(_client, publicationId, request.ExpectedEtag), issue, cancellationToken).ConfigureAwait(false)
             : ToLookupResult(result.Data!);
     }
@@ -228,11 +228,13 @@ public sealed class HonuaServerPublishingWorkspaceDataSource : IPublishingWorksp
         HonuaAdminEndpointIssue issue,
         CancellationToken cancellationToken)
     {
-        var (explained, _) = await conflict.ExplainAsync(issue, cancellationToken).ConfigureAwait(false);
-        return PublishingLookupResult.FromCapabilityState(ToCapabilityState(issue.Contract, explained, conflict.PublicationId)) with
+        if (issue.LeavesChangeOpen)
         {
-            Unconfirmed = !issue.IsRefusal
-        };
+            return new(null, [], []) { UnconfirmedReason = UnconfirmedPublicationChange.ReasonFrom(issue) };
+        }
+
+        var (explained, _) = await conflict.ExplainAsync(issue, cancellationToken).ConfigureAwait(false);
+        return PublishingLookupResult.FromCapabilityState(ToCapabilityState(issue.Contract, explained, conflict.PublicationId));
     }
 
     private static PublishingLookupResult NothingRepublished(

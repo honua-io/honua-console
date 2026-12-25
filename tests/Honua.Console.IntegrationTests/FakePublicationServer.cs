@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Honua.Console.Contracts;
 
 namespace Honua.Console.IntegrationTests;
 
@@ -48,6 +49,8 @@ internal sealed class FakePublicationServer : HttpMessageHandler
     // Answers a change in place of the server, for a refusal or a lost answer.
     public Func<HttpResponseMessage>? ChangeAnswer { get; set; }
 
+    public bool ChangesAreNotSent { get; init; }
+
     public bool StoresTheChangeFirst { get; init; }
 
     public bool ChangesElsewhereBeforeAChange { get; init; }
@@ -58,12 +61,24 @@ internal sealed class FakePublicationServer : HttpMessageHandler
 
     public void ChangeElsewhere() => _generation++;
 
+    public void StoreAnEarlierChange()
+    {
+        LiveRevision++;
+        ChangeElsewhere();
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var path = request.RequestUri!.AbsolutePath;
         if (request.Method == HttpMethod.Get)
         {
             return Read(path);
+        }
+
+        if (ChangesAreNotSent)
+        {
+            request.Options.Set(ConsoleWriteOutcome.NotSent, true);
+            throw new HttpRequestException("The Console session changed.");
         }
 
         Changes.Add(path);
@@ -128,8 +143,7 @@ internal sealed class FakePublicationServer : HttpMessageHandler
     {
         if (StoresTheChangeFirst)
         {
-            LiveRevision++;
-            _generation++;
+            StoreAnEarlierChange();
         }
     }
 

@@ -155,8 +155,12 @@ public partial class StudioReportBuilderPage
 
     private void ShowEditor(StudioReportEditorLoad result)
     {
-        _publication = result.Publication ?? _publication;
-        _unconfirmed = null;
+        if (result.Publication is { } publication)
+        {
+            _publication = publication;
+            _unconfirmed = null;
+        }
+
         _editor = result.Editor;
         ApplyStates(result.CapabilityStates);
         RecomputeClientErrors();

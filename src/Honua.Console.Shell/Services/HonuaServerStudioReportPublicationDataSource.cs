@@ -163,7 +163,7 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
 
         var request = StartFromStoredVersion(state) with { Title = state.Title, ContentPayload = payload };
         var result = await _client.RepublishAsync(state.PublicationId!, request, cancellationToken).ConfigureAwait(false);
-        return result.Issue is { } issue
+        return result.FindIssue(RepublishContract) is { } issue
             ? await RefusedOrUnconfirmedAsync(new(_client, state.PublicationId!, request.ExpectedEtag), issue, cancellationToken).ConfigureAwait(false)
             : ToCommandResult(RepublishContract, result, "Republished report");
     }
@@ -182,8 +182,16 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
     private static async Task<StudioReportCommandResult> RefusedOrUnconfirmedAsync(
         PublicationConflict conflict,
         HonuaAdminEndpointIssue issue,
-        CancellationToken cancellationToken) =>
-        await RefusedAsync(conflict, issue, cancellationToken).ConfigureAwait(false) with { Unconfirmed = !issue.IsRefusal };
+        CancellationToken cancellationToken)
+    {
+        if (!issue.LeavesChangeOpen)
+        {
+            return await RefusedAsync(conflict, issue, cancellationToken).ConfigureAwait(false);
+        }
+
+        var reason = UnconfirmedPublicationChange.ReasonFrom(issue);
+        return new(false, reason) { UnconfirmedReason = reason };
+    }
 
     private static async Task<StudioReportCommandResult> RefusedAsync(
         PublicationConflict conflict,
@@ -224,7 +232,7 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return result.Issue is { } issue
+        return result.FindIssue(RollbackContract) is { } issue
             ? await RefusedOrUnconfirmedAsync(new(_client, publicationId, expectedEtag), issue, cancellationToken).ConfigureAwait(false)
             : ToCommandResult(RollbackContract, result, $"Rolled back to {targetVersionId}");
     }

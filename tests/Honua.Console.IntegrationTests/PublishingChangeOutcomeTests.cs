@@ -75,6 +75,7 @@ public sealed class PublishingChangeOutcomeTests
         Assert.Contains("Not confirmed", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
         Assert.Contains("Revision 2 was live when this page last read the publication, the same as before", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
         Assert.StartsWith("Not confirmed", view.Announcement, StringComparison.Ordinal);
+        PublicationChangeAnswers.AssertDoesNotInviteARepeat(view.Page.Find(Notice).TextContent + view.Announcement);
         Assert.DoesNotContain("Couldn't", view.Announcement, StringComparison.Ordinal);
         Assert.Single(view.Server.Changes);
         Assert.False(view.Button(action).HasAttribute("disabled"));
@@ -111,6 +112,59 @@ public sealed class PublishingChangeOutcomeTests
         Assert.Single(view.Server.Changes);
     }
 
+    [Fact]
+    public void AnUnavailableServerWithAReason_ShowsThatReasonAsNotConfirmed()
+    {
+        using var view = new PublishingView(new() { ChangeAnswer = PublicationChangeAnswers.BeUnavailableWithAReason });
+
+        view.Change("Republish");
+
+        Assert.Contains($"Not confirmed. {PublicationChangeAnswers.Maintenance}.", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
+        Assert.Contains(PublicationChangeAnswers.Maintenance, view.Announcement, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Republish")]
+    [InlineData("Roll back to rev 1")]
+    public void AChangeThatWasNotSent_IsReportedAsNotMade(string action)
+    {
+        using var view = new PublishingView(new() { ChangesAreNotSent = true });
+
+        view.Change(action);
+
+        Assert.Contains("The request was not sent. The Console session changed.", view.Announcement, StringComparison.Ordinal);
+        Assert.StartsWith("Couldn't", view.Announcement, StringComparison.Ordinal);
+        Assert.Empty(view.Page.FindAll(Notice));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALaterRefusal_KeepsTheEarlierChangeUnconfirmed(bool readFails)
+    {
+        using var view = new PublishingView(new() { ChangeAnswer = () => PublicationChangeAnswers.Lose("504") });
+        view.Change("Republish");
+        view.Server.ChangeAnswer = PublicationChangeAnswers.RefuseForAMissingLayer;
+        view.Server.ReadsFail = readFails;
+
+        view.ChangeAgain("Republish");
+
+        Assert.Contains("HTTP 504", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
+        Assert.Equal(readFails ? 1 : 2, view.Server.Changes.Count);
+    }
+
+    [Fact]
+    public void ALaterChangeThatIsConfirmed_RemovesTheNotice()
+    {
+        using var view = new PublishingView(new() { ChangeAnswer = () => PublicationChangeAnswers.Lose("504") });
+        view.Change("Republish");
+        view.Server.ChangeAnswer = null;
+
+        view.ChangeAgain("Republish");
+
+        view.Page.WaitForAssertion(() => Assert.Empty(view.Page.FindAll(Notice)));
+    }
+
     private sealed class PublishingView : IDisposable
     {
         private readonly BunitContext _context = new();
@@ -136,18 +190,23 @@ public sealed class PublishingChangeOutcomeTests
 
         public IRenderedComponent<OperatePublishingPage> Page { get; }
 
-        public string Announcement =>
-            Assert.Single(_context.Services.GetRequiredService<IConsoleNotificationService>().Notifications).Message;
+        public string Announcement => Assert.Single(Notifications).Message;
+
+        private IReadOnlyList<ConsoleNotification> Notifications =>
+            _context.Services.GetRequiredService<IConsoleNotificationService>().Notifications;
 
         public AngleSharp.Dom.IElement Button(string text) =>
             Page.FindAll("[data-publication-lookup] button").Single(button => button.TextContent.Trim() == text);
 
-        public void Change(string action)
+        public void Change(string action) => Change(action, 1);
+
+        public void ChangeAgain(string action) => Change(action, 2);
+
+        private void Change(string action, int announcements)
         {
             Button(action).Click();
             Page.Find("[data-console-confirm-accept]").Click();
-            Page.WaitForState(() => _context.Services.GetRequiredService<IConsoleNotificationService>().Notifications.Count > 0
-                && !Button("Review").HasAttribute("disabled"));
+            Page.WaitForState(() => Notifications.Count == announcements && !Button("Review").HasAttribute("disabled"));
         }
 
         public void Dispose() => _context.Dispose();
