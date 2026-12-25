@@ -109,7 +109,7 @@
                                         <td>@row.Protocol</td>
                                         <td>@row.RequestCount</td>
                                         <td>@row.ErrorCount</td>
-                                        <td>@row.ErrorRateLabel</td>
+                                        <td>@(row.ErrorRateLabel ?? "Not enough data")</td>
                                         <td>@row.P50Label</td>
                                         <td>@row.P95Label</td>
                                         <td>@row.P99Label</td>
@@ -479,8 +479,15 @@
                                     <h3>@series.SeriesLabel error rate</h3>
                                 </div>
                             </div>
-                            <ChartPreview Title="Error rate" Spec="@ErrorRateSpec(series)"
-                                          AriaLabel="@($"{series.SeriesLabel} error rate trend")" />
+                            @if (series.HasMeasuredErrorRate)
+                            {
+                                <ChartPreview Title="Error rate" Spec="@ErrorRateSpec(series)"
+                                              AriaLabel="@($"{series.SeriesLabel} error rate trend")" />
+                            }
+                            else
+                            {
+                                <p class="console-muted" data-trend-error-rate-unknown>Not enough data</p>
+                            }
                         </article>
                     }
 
