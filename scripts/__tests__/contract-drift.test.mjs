@@ -53,7 +53,7 @@ async function writeContractFixture(baseDir, entryOverrides = {}) {
 test("repository vendored contracts match their provenance manifests", () => {
   const result = checkContractDrift(root, { checkStaleness: true, asOfDate: "2026-12-22" });
   assert.equal(result.ok, true, result.errors.join("\n"));
-  assert.equal(result.checked, 3);
+  assert.equal(result.checked, 4);
 });
 
 test("upstream drift check flags drift, skips age failure for matching entries, and reports HTTP errors", async () => {

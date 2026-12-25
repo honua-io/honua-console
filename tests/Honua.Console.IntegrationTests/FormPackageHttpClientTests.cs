@@ -68,6 +68,37 @@ public sealed class FormPackageHttpClientTests
         Assert.Equal("asset_id", issue.FieldId);
     }
 
+    public static TheoryData<string, Func<HonuaFormPackageHttpClient, Task>> Calls() => new()
+    {
+        { "list", client => client.ListPackagesAsync() },
+        { "create", client => client.CreateDraftAsync(new HonuaFormPackageDocument()) },
+        { "current", client => client.GetCurrentAsync("tree survey") },
+        { "versions", client => client.ListVersionsAsync("tree survey") },
+        { "version", client => client.GetVersionAsync("tree survey", 2) },
+        { "update", client => client.UpdateDraftAsync("tree survey", 2, "\"2\"", new HonuaFormPackageDocument()) },
+        { "validate", client => client.ValidateAsync("tree survey", 2) },
+        { "publish", client => client.PublishAsync("tree survey", 2) },
+        { "reopen", client => client.ReopenAsync("tree survey", 2) },
+        { "offline policy", client => client.GetOfflinePolicyAsync("tree survey") },
+    };
+
+    [Theory]
+    [MemberData(nameof(Calls), DisableDiscoveryEnumeration = true)]
+    public async Task EachCall_UsesARouteTheServerLists(string name, Func<HonuaFormPackageHttpClient, Task> call)
+    {
+        var requests = new List<HttpRequestMessage>();
+        using var client = CreateClient(new StaticResponseHandler(request =>
+        {
+            requests.Add(request);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        await call(client);
+
+        var request = Assert.Single(requests);
+        Assert.True(ServerFormRoutes.Maps(request), $"{name}: {request.Method} {request.RequestUri} is not a form route of the server.");
+    }
+
     private static HonuaFormPackageHttpClient CreateClient(HttpMessageHandler handler, TimeSpan? timeout = null)
     {
         var httpClient = new HttpClient(handler) { BaseAddress = BaseAddress };

@@ -221,6 +221,9 @@ internal static class FormBuilderTestHarness
         public Task<StudioFormEditorLoad> LoadAsync(string? formId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new StudioFormEditorLoad(editor, []));
 
+        public Task<StudioFormEditorLoad> LoadVersionAsync(string formId, int version, CancellationToken cancellationToken = default) =>
+            LoadAsync(formId, cancellationToken);
+
         public Task<StudioFormCommandResult> SaveDraftAsync(StudioFormEditorState state, CancellationToken cancellationToken = default)
         {
             var document = StudioFormPackageMapper.ToDocument(state);

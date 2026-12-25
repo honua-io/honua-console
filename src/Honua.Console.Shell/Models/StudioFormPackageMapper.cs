@@ -203,6 +203,10 @@ public static class StudioFormPackageMapper
         return JsonSerializer.Serialize(ToDocument(state), SignatureOptions);
     }
 
+    // The document as the builder sends it back unedited, so that omitted and default values compare as equal.
+    public static HonuaFormPackageDocument AsLoaded(HonuaFormPackageDocument document) =>
+        ToDocument(ToEditorState(new HonuaFormPackageVersion { FormId = document.FormId ?? string.Empty, Package = document }));
+
     public static bool HasUnsavedEdits(StudioFormEditorState state)
     {
         ArgumentNullException.ThrowIfNull(state);

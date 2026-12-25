@@ -18,6 +18,14 @@ public sealed record StudioFormXlsFormOutcome
     // Import: the new draft to open.
     public string? FormId { get; private init; }
 
+    public int? DraftVersion { get; init; }
+
+    // Import: the draft that was current before the import made another one current.
+    public int? ReplacedDraftVersion { get; init; }
+
+    // Import that failed without a refusal, so it may have happened: the current draft of each form before it.
+    public IReadOnlyDictionary<string, int> DraftsBeforeUnansweredImport { get; init; } = new Dictionary<string, int>();
+
     // Export: the workbook to download.
     public HonuaFormXlsFormWorkbook? Workbook { get; private init; }
 

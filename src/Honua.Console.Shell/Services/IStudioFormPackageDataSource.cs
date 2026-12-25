@@ -8,6 +8,11 @@ public interface IStudioFormPackageDataSource
 
     Task<StudioFormEditorLoad> LoadAsync(string? formId, CancellationToken cancellationToken = default);
 
+    Task<StudioFormEditorLoad> LoadVersionAsync(
+        string formId,
+        int version,
+        CancellationToken cancellationToken = default);
+
     Task<StudioFormCommandResult> SaveDraftAsync(
         StudioFormEditorState state,
         CancellationToken cancellationToken = default);
@@ -30,5 +35,4 @@ public interface IStudioFormPackageDataSource
     Task<StudioFormOfflinePolicyView> GetOfflinePolicyAsync(
         string formId,
         CancellationToken cancellationToken = default);
-
 }

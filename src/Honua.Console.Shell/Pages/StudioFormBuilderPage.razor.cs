@@ -5,7 +5,6 @@ using Honua.Console.Shell.Services;
 using Honua.Console.Shell.Validation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.JSInterop;
 
 namespace Honua.Console.Shell.Pages;
 
@@ -43,7 +42,12 @@ public partial class StudioFormBuilderPage : IDisposable
     private IReadOnlyList<StudioFormCapabilityState> _states = [];
     private StudioFormEditorState? _editor;
     private bool _importOpen;
-    private bool _importBusy;
+    private long? _importVisit; // the page visit in which a running import started
+    private int? _replacedDraftVersion;
+
+    // The draft that stops being the current one when the open, older draft is saved.
+    private int? _currentDraftVersion;
+    private ConsoleConfirmDialog? _replaceDraftDialog;
     private IReadOnlyList<HonuaFormXlsFormDiagnostic> _exportDiagnostics = [];
     private string? _status;
     private bool _statusFailed;
@@ -87,6 +91,8 @@ public partial class StudioFormBuilderPage : IDisposable
         {
             await OpenForm(formId);
         }
+
+        ShowImportNotice();
     }
 
     public void Dispose() => _viewGeneration++;
@@ -105,6 +111,9 @@ public partial class StudioFormBuilderPage : IDisposable
     private void ResetEditor()
     {
         _editor = null;
+        _importOpen = false;
+        _replacedDraftVersion = null;
+        _currentDraftVersion = null;
         _exportDiagnostics = [];
         _status = null;
         _statusFailed = false;
@@ -166,13 +175,23 @@ public partial class StudioFormBuilderPage : IDisposable
 
     private Task NewForm() => RunLoadAsync(() => FormData.LoadAsync(null));
 
-    private Task OpenForm(string formId) => RunLoadAsync(() => FormData.LoadAsync(formId));
+    // False when the page moved on before the form was loaded.
+    private async Task<bool> OpenForm(string formId)
+    {
+        var loaded = await RunLoadAsync(() => FormData.LoadAsync(formId));
+        if (loaded)
+        {
+            _replacedDraftVersion = DraftBeforeUnansweredTry(_editor);
+        }
 
-    private async Task RunLoadAsync(Func<Task<StudioFormEditorLoad>> load)
+        return loaded;
+    }
+
+    private async Task<bool> RunLoadAsync(Func<Task<StudioFormEditorLoad>> load)
     {
         if (_busy)
         {
-            return;
+            return false;
         }
 
         var visit = ++_viewGeneration;
@@ -183,16 +202,10 @@ public partial class StudioFormBuilderPage : IDisposable
             var result = await load();
             if (visit != _viewGeneration)
             {
-                return;
+                return false;
             }
 
-            ApplyStates(result.CapabilityStates);
-            _editor = result.State;
-            _validation.Clear();
-            _dirty.MarkClean();
-            RecomputeClientErrors();
-            BindServerErrors();
-            SelectInitialTarget();
+            ShowLoadedForm(result);
         }
         finally
         {
@@ -206,6 +219,19 @@ public partial class StudioFormBuilderPage : IDisposable
         {
             _ = LoadSchemaAndServicesInBackgroundAsync(visit);
         }
+
+        return true;
+    }
+
+    private void ShowLoadedForm(StudioFormEditorLoad load)
+    {
+        ApplyStates(load.CapabilityStates);
+        _editor = load.State;
+        _validation.Clear();
+        _dirty.MarkClean();
+        RecomputeClientErrors();
+        BindServerErrors();
+        SelectInitialTarget();
     }
 
     private Task BackToList() =>
@@ -215,81 +241,14 @@ public partial class StudioFormBuilderPage : IDisposable
     {
         BeginVisit();
         await LoadWorkspaceAsync();
+        ShowImportNotice();
     }
 
-    private void ToggleImport() => _importOpen = !_importOpen && !_importBusy;
+    private Task Validate() => RunCommandAsync(async () => await FormData.ValidateAsync(_editor!));
 
-    private async Task OpenImportedForm(StudioFormXlsFormOutcome outcome)
-    {
-        _importOpen = false;
-        _importBusy = false;
-        await LoadWorkspaceAsync();
-        await OpenForm(outcome.FormId!);
-        _status = outcome.Message;
-        _statusFailed = false;
-    }
+    private Task Publish() => RunCommandAsync(async () => await FormData.PublishAsync(_editor!));
 
-    private async Task ExportXlsForm()
-    {
-        if (_busy || _editor?.FormId is not { } formId || XlsForm is not { } xlsForm)
-        {
-            return;
-        }
-
-        var visit = _viewGeneration;
-        _busy = true;
-        try
-        {
-            var outcome = await xlsForm.ExportAsync(formId);
-            if (visit != _viewGeneration)
-            {
-                return;
-            }
-
-            _status = outcome.Message;
-            _statusFailed = !outcome.Succeeded;
-            _exportDiagnostics = outcome.Diagnostics;
-            ApplyStates(outcome.Issue is null ? [] : [outcome.Issue]);
-            if (outcome.Workbook is { } workbook && !await SaveWorkbookAsync(workbook))
-            {
-                _status = $"The browser could not save {workbook.FileName}. Try Export XLSForm again.";
-                _statusFailed = true;
-            }
-        }
-        finally
-        {
-            if (visit == _viewGeneration)
-            {
-                _busy = false;
-            }
-        }
-    }
-
-    private async Task<bool> SaveWorkbookAsync(HonuaFormXlsFormWorkbook workbook)
-    {
-        try
-        {
-            await using var download = await Services.GetRequiredService<IJSRuntime>()
-                .InvokeAsync<IJSObjectReference>("import", "./_content/Honua.Console.Shell/console-file-download.js");
-            await download.InvokeVoidAsync("save", workbook.FileName, workbook.ContentType, workbook.Content);
-            return true;
-        }
-        catch (JSException)
-        {
-            return false;
-        }
-    }
-
-    private Task Save() => RunCommandAsync(() => FormData.SaveDraftAsync(_editor!));
-
-    private Task Validate() => RunCommandAsync(() => FormData.ValidateAsync(_editor!));
-
-    private Task Publish() => RunCommandAsync(() => FormData.PublishAsync(_editor!));
-
-    private Task Reopen() => _discardPrompt!.RunAsync(EventCallback.Factory.Create(this,
-        () => RunCommandAsync(() => FormData.ReopenAsync(_editor!.FormId!, _editor.Version))));
-
-    private async Task RunCommandAsync(Func<Task<StudioFormCommandResult>> command)
+    private async Task RunCommandAsync(Func<Task<StudioFormCommandResult?>> command)
     {
         if (_busy || _editor is null)
         {
@@ -302,7 +261,7 @@ public partial class StudioFormBuilderPage : IDisposable
         try
         {
             var result = await command();
-            if (visit != _viewGeneration)
+            if (visit != _viewGeneration || result is null)
             {
                 return;
             }
@@ -322,6 +281,11 @@ public partial class StudioFormBuilderPage : IDisposable
     {
         _status = result.Message;
         _statusFailed = !result.Succeeded;
+        if (result.ReplacedDraftVersion is { } replacedDraft)
+        {
+            _replacedDraftVersion = replacedDraft;
+            _currentDraftVersion = null;
+        }
 
         if (result.State is not null)
         {
@@ -348,6 +312,7 @@ public partial class StudioFormBuilderPage : IDisposable
 
     private bool HasAnyBanner(StudioFormEditorState editor, StudioFormPublishReadiness readiness) =>
         !string.IsNullOrEmpty(_status)
+        || _replacedDraftVersion is not null
         || _exportDiagnostics.Count > 0
         || _validation.HasBlockingClientErrors
         || (!editor.IsPublished && !readiness.CanPublish)

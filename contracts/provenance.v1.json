@@ -16,6 +16,19 @@
       "maxAgeDays": 90
     },
     {
+      "id": "forms-admin-api",
+      "group": "honua-server",
+      "sourceRepository": "honua-io/honua-server",
+      "sourceCommit": "97b9d1340f1bfc213e4a79fcdf159e6b12590056",
+      "sourcePath": "docs/reference/admin-api/forms.md",
+      "localPath": "contracts/honua-server/forms-admin-api.md",
+      "provenanceFile": "contracts/honua-server/forms-admin-api.provenance.json",
+      "sha256": "c7f668156304809feeb1d4ab0f66912df957d1d84925aa8332ea57c72a59a77a",
+      "bytes": 10306,
+      "syncedAt": "2026-12-24",
+      "maxAgeDays": 90
+    },
+    {
       "id": "ops-parity-map",
       "group": "honua-server",
       "sourceRepository": "honua-io/honua-server",
