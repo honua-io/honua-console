@@ -33,7 +33,7 @@ public sealed partial class ConsoleAlertRulesClientTests
             ConditionsJson = $$"""{"field":"{{storedField}}","operator":">","value":60,"note":"kept"}"""
         };
 
-        var saved = ConditionsAfterSaving(stored, condition => condition with { Subject = condition.Subject.Trim(), Threshold = threshold });
+        var saved = ConditionsAfterSaving(stored, condition => condition with { Threshold = threshold });
 
         AssertSameJson($$"""{"field":"speed","operator":">","value":{{expectedValue}},"note":"kept"}""", saved);
     }
