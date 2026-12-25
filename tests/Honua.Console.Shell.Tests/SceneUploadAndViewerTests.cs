@@ -153,6 +153,26 @@ public sealed class SceneUploadAndViewerTests
         Assert.Empty(viewer.FindAll("[data-scene-viewer-message]"));
     }
 
+    [Fact]
+    public void ASceneIsRemovedWhenNoneIsSelectedAndLoadedWhenItIsSelectedAgain()
+    {
+        using var context = new BunitContext();
+        var module = context.JSInterop.SetupModule("./_content/Honua.Console.Shell/scene-viewer.js");
+        module.Setup<bool>("init", _ => true).SetResult(true);
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
+        var viewer = context.Render<SceneViewer>(parameters => parameters.Add(v => v.TilesetUrl, "first"));
+
+        viewer.Render(parameters => parameters.Add(v => v.TilesetUrl, null));
+
+        Assert.Equal("No scene is loaded.", viewer.Find("[data-scene-viewer-message]").TextContent);
+        module.VerifyInvoke("dispose");
+
+        viewer.Render(parameters => parameters.Add(v => v.TilesetUrl, "first"));
+
+        Assert.Empty(viewer.FindAll("[data-scene-viewer-message]"));
+        module.VerifyInvoke("init", 2);
+    }
+
     private static string FormValue(string body, string name)
     {
         var field = body[(body.IndexOf($"name={name}", StringComparison.Ordinal) + 1)..];
