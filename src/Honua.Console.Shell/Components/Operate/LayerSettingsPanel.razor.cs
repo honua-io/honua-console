@@ -362,7 +362,6 @@ public sealed partial class LayerSettingsPanel : IAsyncDisposable
     {
         Address = AddressFor(_form.ServiceName),
         Baseline = _baseline,
-        Read = _snapshot,
         HasFeatureServer = _editableExposures.Count > 0,
     });
 
