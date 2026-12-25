@@ -45,7 +45,9 @@ trap 'rm -rf "$tmp_dir"' EXIT
 downloaded_map="$tmp_dir/ops-parity-map.yaml"
 source_url="https://raw.githubusercontent.com/$source_repository/$source_commit/$source_path"
 
-curl --fail --location --silent --show-error "$source_url" --output "$downloaded_map"
+curl --fail --location --silent --show-error \
+  --retry 5 --retry-delay 3 --retry-connrefused --max-time 60 \
+  "$source_url" --output "$downloaded_map"
 grep -q '^routes:$' "$downloaded_map" || {
   echo "Downloaded file is not the expected ops parity map: $source_url" >&2
   exit 1

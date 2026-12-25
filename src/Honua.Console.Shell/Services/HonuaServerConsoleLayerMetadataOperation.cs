@@ -154,7 +154,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
         var displaySource = FindObjectProperty(root, "display") ?? root;
         builder.ApplyDisplay(displaySource);
 
-        if (builder.TimeField is null && FindObjectProperty(root, "timeInfo") is { } timeInfo)
+        if (!builder.TimeHydrated && FindObjectProperty(root, "timeInfo") is { } timeInfo)
         {
             builder.ApplyTimeInfo(timeInfo);
         }
@@ -166,7 +166,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
     {
         var request = new HonuaAdminUpdateLayerMetadataRequest
         {
-            Editing = new HonuaAdminLayerEditingPatch
+            Editing = !change.HasEditingChanges ? null : new HonuaAdminLayerEditingPatch
             {
                 GlobalIdField = change.GlobalIdField,
                 SupportsAttachments = change.SupportsAttachments,
@@ -179,6 +179,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             .UpdateServiceLayerMetadataAsync(new HonuaAdminServiceLayer(change.ServiceName, change.ServiceLayerIndex!.Value), request, cancellationToken)
             .ConfigureAwait(false);
 
+        var issue = result.Issue?.AsWriteOutcome();
         return result.Data is not null
             ? new ConsoleSetLayerMetadataResult
             {
@@ -189,8 +190,8 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             : new ConsoleSetLayerMetadataResult
             {
                 Succeeded = false,
-                State = result.Issue?.State ?? "Unavailable",
-                Detail = result.Issue?.Detail ?? "The Honua server did not accept the editing policy update.",
+                State = issue?.State ?? "Unavailable",
+                Detail = issue?.Detail ?? "The Honua server did not accept the editing policy update.",
             };
     }
 
@@ -200,7 +201,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             $"/api/v1/admin/services/{Uri.EscapeDataString(change.ServiceName)}/layers/{change.ServiceLayerIndex}/metadata";
         var payload = new ExtendedLayerMetadataPutRequest
         {
-            Editing = new EditingPatchDto
+            Editing = !change.HasEditingChanges ? null : new EditingPatchDto
             {
                 GlobalIdField = change.GlobalIdField,
                 SupportsAttachments = change.SupportsAttachments,
@@ -244,6 +245,8 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
     private static TimeInfoPatchDto BuildTimePatch(ConsoleLayerEditingChange change) => new()
     {
         StartTimeField = change.ClearTimeField ? string.Empty : change.TimeField,
+        EndTimeField = change.EndTimeField,
+        TrackIdField = change.TrackIdField,
     };
 
     private async Task<JsonDocument?> TryGetJsonDataAsync(string path, CancellationToken cancellationToken)
@@ -298,12 +301,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (ConsoleWriteOutcome.IsUnverified(request))
             {
-                return new ConsoleSetLayerMetadataResult
-                {
-                    Succeeded = false,
-                    State = ConsoleWriteOutcome.UnverifiedState,
-                    Detail = ConsoleWriteOutcome.UnverifiedDetail,
-                };
+                return Unverified();
             }
 
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -312,14 +310,16 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
         catch (Exception ex) when (ex is HttpRequestException or IOException
             || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return new ConsoleSetLayerMetadataResult
-            {
-                Succeeded = false,
-                State = "Unavailable",
-                Detail = "The Honua server could not be reached. Check that the server is running and try again.",
-            };
+            return Unverified();
         }
     }
+
+    private static ConsoleSetLayerMetadataResult Unverified() => new()
+    {
+        Succeeded = false,
+        State = ConsoleWriteOutcome.UnverifiedState,
+        Detail = ConsoleWriteOutcome.UnverifiedDetail,
+    };
 
     private static ConsoleSetLayerMetadataResult MapPutResponse(
         LayerPutCommand command,
@@ -331,13 +331,24 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
             return MapPutFailure(statusCode, body);
         }
 
+        if (!IsJsonObject(body)) return Unverified();
+        if (ReportsFailure(body))
+        {
+            return new ConsoleSetLayerMetadataResult
+            {
+                Succeeded = false,
+                State = "Rejected",
+                Detail = ExtractErrorMessage(body) ?? "The Honua server reported that the settings update failed.",
+            };
+        }
+
         if (command.DisplayRequested && !HasDisplayConfirmation(body))
         {
             return new ConsoleSetLayerMetadataResult
             {
                 Succeeded = false,
                 State = "Unsupported",
-                Detail = "The Honua server did not confirm display settings (scale range and display field). Save again once the server update completes.",
+                Detail = "The Honua server did not confirm display settings (scale range and display field).",
             };
         }
 
@@ -346,6 +357,8 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
 
     private static ConsoleSetLayerMetadataResult MapPutFailure(HttpStatusCode statusCode, string body)
     {
+        if (statusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout) return Unverified();
+
         var message = ExtractErrorMessage(body)
             ?? $"The Honua server rejected the settings update (HTTP {(int)statusCode}).";
         var state = statusCode switch
@@ -407,6 +420,25 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
         return null;
     }
 
+    private static bool ReportsFailure(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        return ReadNullableBool(document.RootElement, "success") == false;
+    }
+
+    private static bool IsJsonObject(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.ValueKind == JsonValueKind.Object;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private static bool HasDisplayConfirmation(string body)
     {
         if (string.IsNullOrWhiteSpace(body)) return false;
@@ -431,10 +463,13 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
         public ConsoleLayerSettingsAddress Address { get; } = address;
         public bool EditingHydrated { get; private set; }
         public bool DisplayHydrated { get; private set; }
+        public bool TimeHydrated { get; private set; }
         public double? MinScale { get; private set; }
         public double? MaxScale { get; private set; }
         public string? DisplayField { get; private set; }
         public string? TimeField { get; private set; }
+        public string? EndTimeField { get; private set; }
+        public string? TrackIdField { get; private set; }
         public string? GlobalIdField { get; private set; }
         public bool? SupportsAttachments { get; private set; }
         public bool? AllowCreate { get; private set; }
@@ -461,8 +496,11 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
 
         public void ApplyTimeInfo(JsonElement timeInfo)
         {
+            TimeHydrated = true;
             TimeField = ReadNullableString(timeInfo, "startTimeField")
                 ?? ReadNullableString(timeInfo, "timeField");
+            EndTimeField = ReadNullableString(timeInfo, "endTimeField");
+            TrackIdField = ReadNullableString(timeInfo, "trackIdField");
         }
 
         public ConsoleLayerSettingsSnapshot Build() =>
@@ -479,6 +517,8 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
                     MaxScale = MaxScale,
                     DisplayField = DisplayField,
                     TimeField = TimeField,
+                    EndTimeField = EndTimeField,
+                    TrackIdField = TrackIdField,
                     GlobalIdField = GlobalIdField,
                     SupportsAttachments = SupportsAttachments,
                     AllowCreate = AllowCreate,
@@ -525,5 +565,7 @@ public sealed class HonuaServerConsoleLayerMetadataOperation : IConsoleLayerMeta
     private sealed record TimeInfoPatchDto
     {
         public string? StartTimeField { get; init; }
+        public string? EndTimeField { get; init; }
+        public string? TrackIdField { get; init; }
     }
 }

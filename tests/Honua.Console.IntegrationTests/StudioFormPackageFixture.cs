@@ -23,8 +23,6 @@ public sealed class StudioFormPackageFixture : IAsyncLifetime
 
     public string TargetServiceId { get; private set; } = "console-form-fixture";
 
-    public int TargetLayerId { get; private set; }
-
     public async Task InitializeAsync()
     {
         if (SkipReason is not null)
@@ -110,8 +108,6 @@ public sealed class StudioFormPackageFixture : IAsyncLifetime
             capabilities = new[] { "Query", "Create", "Update" }
         });
         publishResponse.EnsureSuccessStatusCode();
-        using var published = JsonDocument.Parse(await publishResponse.Content.ReadAsStringAsync());
-        TargetLayerId = published.RootElement.GetProperty("data").GetProperty("layerId").GetInt32();
     }
 
     public IHonuaFormPackageClient CreateFormClient()

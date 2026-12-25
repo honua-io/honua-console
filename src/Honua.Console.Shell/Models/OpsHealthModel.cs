@@ -17,6 +17,8 @@ public sealed record OpsHealthView(
 
     public int BreachCount => Breaches.Count;
 
+    public bool HasUnmeasuredErrorRate => !Database.ErrorRate.HasData || ServingLatency.Rows.Any(row => row.ErrorRateLabel is null);
+
     public IReadOnlyList<string> Breaches =>
     [
         .. ServingLatency.Rows.Where(row => row.Status.IsBreach).Select(row => $"{row.Protocol} latency or error rate"),
@@ -46,11 +48,12 @@ public sealed record OpsServingLatencyView(
     public bool HasBreach => Rows.Any(row => row.Status.IsFailure || row.Status.NormalizedState == "warning");
 }
 
+// A null ErrorRateLabel means the rate was not measured.
 public sealed record OpsServingLatencyRowView(
     string Protocol,
     long RequestCount,
     long ErrorCount,
-    string ErrorRateLabel,
+    string? ErrorRateLabel,
     string P50Label,
     string P95Label,
     string P99Label,

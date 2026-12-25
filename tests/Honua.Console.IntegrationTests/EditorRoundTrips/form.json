@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "honua.form-package.v1",
+  "title": "Building survey",
+  "description": "One visit to one building",
+  "expressionLanguage": "xlsform",
+  "sections": [
+    { "sectionId": "building", "label": "Building", "description": "The building itself", "fieldIds": ["name", "category", "floors"], "repeatable": false },
+    { "sectionId": "visit", "label": "Visit", "description": "One entry per visit", "fieldIds": ["height", "recorded_at", "photo"], "repeatable": true, "minInstances": 1, "maxInstances": 25 }
+  ],
+  "fields": [
+    {
+      "fieldId": "name", "label": "Name", "hint": "As on the sign", "type": "text", "targetField": "name", "sectionId": "building",
+      "required": true, "readOnly": false, "private": true, "defaultValue": "Alpha",
+      "validation": [
+        { "ruleId": "name-format", "type": "regex", "message": "Use letters", "parameters": { "pattern": "^[A-Z][a-z]+$" } },
+        { "ruleId": "name-length", "type": "maxLength", "message": "Too long", "parameters": { "value": 40 } }
+      ]
+    },
+    {
+      "fieldId": "category", "label": "Category", "type": "choice", "targetField": "category", "sectionId": "building",
+      "required": false, "readOnly": false, "private": false, "validation": [],
+      "domain": { "type": "codedValue", "choices": [{ "code": "school", "label": "School" }, { "code": 7, "label": "Other" }] },
+      "visibility": { "dependsOnFieldId": "name", "operator": "notEquals", "value": "Alpha" }
+    },
+    {
+      "fieldId": "floors", "label": "Floors", "type": "integer", "targetField": "floors", "sectionId": "building",
+      "required": false, "readOnly": false, "private": false, "validation": [], "defaultValue": 2,
+      "visibility": { "dependsOnFieldId": "category", "operator": "equals", "value": "school" }
+    },
+    {
+      "fieldId": "height", "label": "Height", "type": "number", "targetField": "height", "sectionId": "visit",
+      "required": false, "readOnly": false, "private": false, "validation": [],
+      "domain": { "type": "range", "choices": [], "min": 0, "max": 120.5 },
+      "relevanceExpression": "${category} != ''", "constraintExpression": ". > 0", "constraintMessage": "Enter the height in metres"
+    },
+    {
+      "fieldId": "recorded_at", "label": "Recorded at", "type": "datetime", "targetField": "recorded_at", "sectionId": "visit",
+      "required": false, "readOnly": true, "private": false, "validation": [], "calculatedExpression": "now()"
+    },
+    {
+      "fieldId": "photo", "label": "Photo", "type": "attachment", "sectionId": "visit",
+      "required": true, "readOnly": false, "private": false, "validation": []
+    }
+  ],
+  "submitPolicy": { "allowedOperations": ["create", "update"], "requiresGeometry": false, "allowAttachments": true, "maxOfflineAgeSeconds": 86400 },
+  "attachmentPolicy": {
+    "enabled": true, "maxAttachmentsPerSubmission": 30, "maxAttachmentBytes": 5000000, "maxTotalBytes": 90000000,
+    "allowedContentTypes": ["image/jpeg"],
+    "fields": [{ "fieldId": "photo", "maxCount": 2, "allowedContentTypes": ["image/jpeg"], "required": true }],
+    "requireExifStripping": true, "requireFaceBlur": true, "requireRedaction": true
+  },
+  "privacyPolicy": { "privateFieldIds": ["name"], "requiredTransformations": ["auditOnly"], "captureActor": false, "captureDeviceId": false, "retentionDays": 90 },
+  "offlinePolicy": {
+    "enabled": true, "preferredTransports": ["fieldcollection"], "replicaTransportEnabled": false,
+    "fieldCollectionTransportEnabled": true, "conflictReviewMode": "lastWriteWins"
+  },
+  "provenance": { "source": "xlsform", "sourceVersion": "2026-12" },
+  "metadata": {
+    "owner": "city",
+    "honua.formBuilder.fieldUi": "{\"category\":{\"sectionRule\":{\"dependsOnFieldId\":\"name\",\"operator\":\"notEquals\",\"value\":\"Alpha\"}},\"height\":{\"placeholder\":\"12.5\",\"laterSetting\":true}}"
+  }
+}
