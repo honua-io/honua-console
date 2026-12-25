@@ -23,7 +23,7 @@ public partial class OperateDeploymentApprovalPanel
         if (_review is { } review)
         {
             _review = null;
-            await RunActionAsync(DeployAction.Approval, () => ApprovalClient.SubmitAsync(review, _reason));
+            await RunActionAsync(DeployAction.Approval, limit => ApprovalClient.SubmitAsync(review, _reason, limit));
             return;
         }
 
@@ -33,7 +33,7 @@ public partial class OperateDeploymentApprovalPanel
         var operationGeneration = _operationGeneration;
         try
         {
-            var result = await ApprovalClient.OpenSubmitReviewAsync(OperationId);
+            var result = await TimeLimited.ReadAsync(limit => ApprovalClient.OpenSubmitReviewAsync(OperationId, limit), AnswerLimit);
             if (!IsCurrentOperation(operationGeneration) || generation != _reviewGeneration) return;
             if (result.IsAllowed && result.Value is { } opened)
             {

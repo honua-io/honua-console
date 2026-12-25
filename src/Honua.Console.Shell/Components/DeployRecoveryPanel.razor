@@ -76,7 +76,7 @@
     else if (Request is not null)
     {
         <p class="console-state-warning" role="status" data-recovery-message>
-            @Request.RefusalMessage
+            @ServerReason.AsSentence(Request.RefusalMessage)
             Check <a class="console-link" href="@ConsoleNavigation.ToConsoleHref("/inbox")">Approvals</a> before you propose it again.
         </p>
     }
@@ -112,7 +112,7 @@
     private OperateSectionResult<ConsoleProposalDetail>? _proposal;
 
     [Parameter]
-    public TimeSpan AnswerLimit { get; set; } = TimeSpan.FromSeconds(100);
+    public TimeSpan AnswerLimit { get; set; } = TimeLimited.Limit;
 
     private string? ProposalId => Request?.Answer?.Value?.ProposalId;
 
@@ -147,7 +147,7 @@
     private Task LookAsync() => RunAsync(async () =>
     {
         var request = Request;
-        var read = await FindingsClient.ListAsync();
+        var read = await TimeLimited.ReadAsync(FindingsClient.ListAsync, AnswerLimit);
         var isLost = read is { IsAllowed: true, PartialResult: true } && FindingIn(read) is null && Finding is not null;
         _findings = isLost ? _findings! with { IsStale = true } : LastRead<OpsFindingsListResponse>.Next(_findings, read);
         _proposal = await ReadProposalAsync(request);
@@ -158,7 +158,7 @@
     {
         if (request is not { IsProposalCreated: true, Answer.Value.ProposalId: { } proposalId }) return null;
         return ServiceProvider.GetService<IConsoleProposalsClient>() is { } proposals
-            ? await proposals.GetAsync(proposalId)
+            ? await TimeLimited.ReadAsync(limit => proposals.GetAsync(proposalId, limit), AnswerLimit)
             : OperateSectionResult<ConsoleProposalDetail>.Denied(OperateSectionStatus.Unsupported, "Console has no access to proposals here.");
     }
 
@@ -168,23 +168,9 @@
             var request = new DeployRecoveryRequest(Operation.OperationId);
             await RequestChanged.InvokeAsync(request);
             _proposal = null;
-            await RequestChanged.InvokeAsync(request with { Answer = await SendAsync(findingId) });
+            await RequestChanged.InvokeAsync(request with { Answer = await TimeLimited.ChangeAsync(limit => FindingsClient.ProposeAsync(findingId, limit), AnswerLimit) });
         })
         : Task.CompletedTask;
-
-    // A request that breaks off or gets no answer in time may still have been carried out.
-    private async Task<OperateSectionResult<OpsFindingProposeResponse>> SendAsync(string findingId)
-    {
-        using var limit = new CancellationTokenSource(AnswerLimit);
-        try
-        {
-            return await FindingsClient.ProposeAsync(findingId, limit.Token).WaitAsync(limit.Token);
-        }
-        catch (Exception)
-        {
-            return OperateSectionResult<OpsFindingProposeResponse>.Denied(OperateSectionStatus.Unavailable, UnansweredRequest.Message);
-        }
-    }
 
     private async Task RunAsync(Func<Task> request)
     {

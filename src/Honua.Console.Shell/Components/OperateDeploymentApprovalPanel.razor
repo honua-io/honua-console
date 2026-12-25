@@ -287,7 +287,7 @@ else
         @if (_findingsClient is not null
             && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || RecoveryRequest is not null))
         {
-            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest" ActionsOff="ActionsOff"
+            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest" ActionsOff="ActionsOff" AnswerLimit="AnswerLimit"
                 RequestChanged="Recoveries.Keep" />
         }
 
@@ -331,6 +331,9 @@ else
 
     private readonly DeployRecoveryRequests _ownRecoveries = new();
 
+    [Parameter]
+    public TimeSpan AnswerLimit { get; set; } = TimeLimited.Limit;
+
     // A page with more than one panel keeps the requests for all of them.
     [CascadingParameter]
     public DeployRecoveryRequests? PageRecoveries { get; set; }
@@ -372,12 +375,15 @@ else
         }
     }
 
+    private Task<OperateSectionResult<DeployOperationProposal>> ReadOperationAsync() =>
+        TimeLimited.ReadAsync(limit => ApprovalClient.GetOperationAsync(OperationId, limit), AnswerLimit);
+
     private void ShowRecovery() => _ = InvokeAsync(StateHasChanged);
 
     private async Task LoadAsync()
     {
         var generation = _operationGeneration;
-        var result = await ApprovalClient.GetOperationAsync(OperationId);
+        var result = await ReadOperationAsync();
         if (!IsCurrentOperation(generation)) return;
         _loading = false;
         await ApplyAsync(result);
@@ -464,7 +470,7 @@ else
                 }
 
                 var generation = _reviewGeneration;
-                var result = await ApprovalClient.GetOperationAsync(OperationId, cancellationToken);
+                var result = await ReadOperationAsync().WaitAsync(cancellationToken);
                 await InvokeAsync(async () =>
                 {
                     if (_busy || _review is not null || generation != _reviewGeneration) return;
