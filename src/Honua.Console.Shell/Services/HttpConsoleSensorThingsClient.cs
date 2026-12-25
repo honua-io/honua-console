@@ -112,6 +112,7 @@ public sealed class HttpConsoleSensorThingsClient : IConsoleSensorThingsClient
             UnitSymbol: datastream?.UnitOfMeasurement?.Symbol ?? string.Empty,
             Points: points)
         {
+            HasDatastream = datastream is not null,
             LoadedObservations = observationsFetch.Value.Value.Count,
             TotalObservations = observationsFetch.Value.Count
         };
