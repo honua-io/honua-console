@@ -157,9 +157,13 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         ctx.Services.AddSingleton<IConsoleOpsFindingsClient>(new ScriptedFindingsClient { Current = RecoveryFinding(), Proposed = Created() });
         var client = new ScriptedApprovalClient(In(DeployOperationLifecycle.ManualInterventionRequired));
         var panel = Render(ctx, client, TimeSpan.FromMilliseconds(20));
+        client.Current = Unread();
+        panel.WaitForAssertion(() => Assert.True(panel.Find("[data-propose-recovery]").HasAttribute("disabled")), Wait);
+        client.Current = Allowed(In(DeployOperationLifecycle.ManualInterventionRequired));
+        panel.WaitForAssertion(() => Assert.False(panel.Find("[data-propose-recovery]").HasAttribute("disabled")), Wait);
         await panel.Find("[data-propose-recovery]").ClickAsync(new());
 
-        client.Current = OperateSectionResult<DeployOperationProposal>.Denied(OperateSectionStatus.Unavailable, "not reachable");
+        client.Current = Unread();
         panel.WaitForAssertion(() => Assert.NotNull(panel.Find("[data-operation-unread]")), Wait);
         Assert.NotNull(panel.Find("[data-recovery-proposal] [data-correlation-id='prop-1']"));
         client.Current = Allowed(In(DeployOperationLifecycle.ManualInterventionRequired));
@@ -167,6 +171,25 @@ public sealed partial class DeployApprovalOutcomeRenderTests
 
         Assert.NotNull(panel.Find("[data-recovery-proposal] [data-correlation-id='prop-1']"));
         Assert.Empty(panel.FindAll("[data-propose-recovery]"));
+    }
+
+    [Fact]
+    public async Task ReadAgain_TurnsTheActionsOnOnlyAfterAGoodRead()
+    {
+        using var ctx = new BunitContext();
+        var client = new ScriptedApprovalClient(In(DeployOperationLifecycle.Submitted));
+        var panel = Render(ctx, client, TimeSpan.FromMilliseconds(20));
+        client.Current = Unread();
+        panel.WaitForAssertion(() => Assert.NotNull(panel.Find("[data-operation-unread]")), Wait);
+        await client.HoldNextRead().Started.Task.WaitAsync(Wait);
+        await panel.Find("[data-read-operation]").ClickAsync(new());
+        Assert.True(panel.Find(".operate-deploy-rollback-button").HasAttribute("disabled"));
+
+        client.Current = Allowed(In(DeployOperationLifecycle.Submitted));
+        await panel.Find("[data-read-operation]").ClickAsync(new());
+
+        Assert.Empty(panel.FindAll("[data-operation-unread]"));
+        Assert.False(panel.Find(".operate-deploy-rollback-button").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -206,6 +229,9 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         Assert.Equal("status", panel.Find("[data-recovery-proposal]").GetAttribute("role"));
         Assert.Empty(panel.FindAll("[data-propose-recovery]"));
     }
+
+    private static OperateSectionResult<DeployOperationProposal> Unread() =>
+        OperateSectionResult<DeployOperationProposal>.Denied(OperateSectionStatus.Unavailable, "not reachable");
 
     private static void Show(
         IRenderedComponent<OperateDeploymentApprovalPanel> panel, ScriptedApprovalClient client, DeployOperationProposal operation)

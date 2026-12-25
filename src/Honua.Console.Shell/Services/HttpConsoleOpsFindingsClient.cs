@@ -95,7 +95,7 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return OperateSectionResult<OpsFindingsListResponse>.Denied(
                 OperateSectionStatus.Unavailable,
@@ -190,7 +190,7 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return OperateSectionResult<T>.Denied(
                 OperateSectionStatus.Unavailable,
