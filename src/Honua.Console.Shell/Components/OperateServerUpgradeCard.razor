@@ -15,6 +15,7 @@
         <p>Console does not create an upgrade here, and it cannot tell how this server was installed. Use the step for your installation:</p>
         <ul class="operate-note-list">
             <li>Make a database backup and check it first.</li>
+            <li>Upgrade through each release in order. Start each upgrade only when the server is healthy.</li>
             <li>
                 AWS Launch Stack: in CloudFormation, update the existing stack with the template of the new release.
                 If <span class="console-mono">ServerImageUri</span> is set on the stack, clear it or set it to the image of the new release.
@@ -27,20 +28,16 @@
         </p>
     </div>
 
-    @if (!_versionLoaded)
+    @if (_version.Shown is not { } version)
     {
         <OperateSectionStatusPanel Heading="Server version" Loading="true" />
     }
-    else if (_versionResult is not { IsAllowed: true, Value: { } detected })
+    else if (version.Result is not { IsAllowed: true, Value: { } current })
     {
-        <OperateSectionStatusPanel Heading="Server version"
-            Status="@(_versionResult?.Status ?? OperateSectionStatus.Unavailable)"
-            Message="@(_versionResult?.Message ?? string.Empty)" />
+        <OperateSectionStatusPanel Heading="Server version" Status="@version.Result.Status" Message="@version.Result.Message" />
     }
     else
     {
-        var current = detected;
-
         <dl class="console-definition-list operate-upgrade-facts">
             <dt>Environment</dt>
             <dd class="console-mono">@(string.IsNullOrWhiteSpace(current.DeploymentEnvironment) ? "—" : current.DeploymentEnvironment)</dd>
@@ -49,23 +46,20 @@
             <dt>API version</dt>
             <dd class="console-mono">@(string.IsNullOrWhiteSpace(current.ApiVersion) ? "—" : current.ApiVersion)</dd>
         </dl>
+        <LastReadNotice IsStale="version.IsStale" />
 
         @if (_deployOperationsClient is not null)
         {
-            <OperateDeployPreflightPanel Result="_preflight" />
+            <OperateDeployPreflightPanel Result="_preflight.Shown?.Result" />
+            <LastReadNotice IsStale="_preflight.Shown?.IsStale == true" />
         }
 
-        @if (_preflight is { IsAllowed: true, Value.BackupHook: { } backupHook })
+        @if (_preflight.Shown?.Result is { IsAllowed: true, Value.BackupHook: { } backupHook })
         {
             <div class="console-usage-callout operate-upgrade-backup-status" data-backup-status>
                 <strong>Backup safety.</strong>
                 <span>@DeployBackupHookPresentation.Describe(backupHook)</span>
             </div>
-        }
-
-        @if (_verifySummary is { } verify)
-        {
-            <OperateUpgradeVerifySummary Summary="@verify" />
         }
 
         <div class="operate-upgrade-target">
@@ -90,14 +84,6 @@
             }
         </div>
 
-        @if (UpgradeOperationId is { Length: > 0 } upgradeOperationId)
-        {
-            <div class="operate-upgrade-outcome" data-upgrade-outcome>
-                <OperateDeploymentApprovalPanel OperationId="@upgradeOperationId"
-                    OnActioned="OnOutcome" OnStatusChanged="OnUpgradeStatusChangedAsync" />
-            </div>
-        }
-
         <details class="operate-upgrade-details">
             <summary>Version details</summary>
             <dl class="console-definition-list">
@@ -110,6 +96,25 @@
             </dl>
         </details>
     }
+
+    @if (UpgradeOperationId is { Length: > 0 } upgradeOperationId)
+    {
+        <div class="operate-upgrade-outcome" data-upgrade-outcome>
+            <OperateDeploymentApprovalPanel OperationId="@upgradeOperationId"
+                OnActioned="OnOutcome" OnStatusChanged="OnUpgradeStatusChangedAsync" />
+        </div>
+    }
+
+    @if (_verifySummary is { } verify)
+    {
+        <OperateUpgradeVerifySummary Summary="@verify" />
+    }
+    else if (_openedTooLate)
+    {
+        <p class="console-muted" data-upgrade-not-compared>
+            There is no health reading from before this operation, so nothing is compared.
+        </p>
+    }
 </section>
 
 @code {
@@ -119,65 +124,123 @@
     [Parameter]
     public EventCallback<DeployOperationProposal> OnUpgradeActioned { get; set; }
 
-    private OperateSectionResult<ServerVersionInfo>? _versionResult;
-    private bool _versionLoaded;
+    [Parameter]
+    public EventCallback<DeployOperationProposal?> OnUpgradeRead { get; set; }
+
+    private readonly LatestRead<ServerVersionInfo> _version = new();
+    private readonly LatestRead<DeployPreflightView> _preflight = new();
     private string _comparedVersion = string.Empty;
 
     // A host without these services shows the card without the preflight and the health comparison.
     private IConsoleDeployOperationsClient? _deployOperationsClient;
     private IOpsHealthDataSource? _healthDataSource;
 
-    private OperateSectionResult<DeployPreflightView>? _preflight;
-
-    // Before/after health-snapshot verify state (console#290 addendum item 1b). "Before" is
-    // captured the first time this card observes a bound upgrade operation id (an honest
-    // proxy for "state just before the operator engaged with this upgrade" — the server does
-    // not expose a snapshot pinned to the exact submit instant); "after" is captured once, the
-    // first time the bound operation reports Succeeded.
+    // The first reading is taken when the operation is opened and the second one when it succeeds.
     private OperateSectionResult<OpsHealthView>? _beforeSnapshot;
     private OperateUpgradeVerifySummaryData? _verifySummary;
-    private string? _snapshotForOperationId;
-    private bool _afterCaptured;
+    private string? _followedOperationId;
+    private DeployOperationLifecycle? _followedState;
+    private bool _firstStateSeen;
+    private bool _openedTooLate;
+
+    // OnParametersSet waits for the first reads of the server, and an operation has to be followed before that.
+    protected override void OnInitialized() => FollowOperation();
+
+    protected override void OnParametersSet() => FollowOperation();
 
     protected override async Task OnInitializedAsync()
     {
         _deployOperationsClient = ServiceProvider.GetService<IConsoleDeployOperationsClient>();
         _healthDataSource = ServiceProvider.GetService<IOpsHealthDataSource>();
 
-        _versionResult = await ServerVersionClient.GetServerVersionAsync();
-        _versionLoaded = true;
+        await ReadServerAsync();
+    }
 
-        if (_deployOperationsClient is not null)
+    private async Task ReadServerAsync()
+    {
+        await _version.ReadAsync(() => ServerVersionClient.GetServerVersionAsync());
+        StateHasChanged();
+        if (_deployOperationsClient is { } client)
         {
-            _preflight = await _deployOperationsClient.GetPreflightAsync(includeDiagnostics: true);
+            await _preflight.ReadAsync(() => client.GetPreflightAsync(includeDiagnostics: true));
         }
     }
 
-    protected override async Task OnParametersSetAsync()
+    // An operation that has finished leaves the queues of the page. Its comparison stays until another operation is opened.
+    private void FollowOperation()
     {
-        if (_healthDataSource is not null
-            && UpgradeOperationId is { Length: > 0 } id
-            && !string.Equals(_snapshotForOperationId, id, StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(UpgradeOperationId) || string.Equals(_followedOperationId, UpgradeOperationId, StringComparison.Ordinal))
         {
-            _snapshotForOperationId = id;
-            _afterCaptured = false;
-            _verifySummary = null;
-            _beforeSnapshot = await _healthDataSource.GetSnapshotAsync();
+            return;
         }
+
+        _followedOperationId = UpgradeOperationId;
+        _followedState = null;
+        _firstStateSeen = false;
+        _openedTooLate = false;
+        _beforeSnapshot = null;
+        _verifySummary = null;
     }
 
     private Task OnOutcome(DeployOperationProposal proposal) => OnUpgradeActioned.InvokeAsync(proposal);
 
     private async Task OnUpgradeStatusChangedAsync(DeployOperationProposal? proposal)
     {
-        if (_healthDataSource is null || _afterCaptured || proposal is not { Lifecycle: DeployOperationLifecycle.Succeeded })
+        await OnUpgradeRead.InvokeAsync(proposal);
+        if (proposal is null || !IsFollowed(proposal))
         {
             return;
         }
 
-        _afterCaptured = true;
-        var after = await _healthDataSource.GetSnapshotAsync();
-        _verifySummary = OperateUpgradeVerifySummaryData.Build(_beforeSnapshot, after);
+        var hasJustEnded = _followedState is { } before && before != proposal.Lifecycle && proposal.IsTerminal;
+        _followedState = proposal.Lifecycle;
+        if (hasJustEnded)
+        {
+            await ReadServerAsync();
+            StateHasChanged();
+        }
+
+        if (_healthDataSource is null || !IsFollowed(proposal))
+        {
+            return;
+        }
+
+        if (!_firstStateSeen)
+        {
+            await TakeFirstReadingAsync(proposal);
+        }
+        else if (proposal.Lifecycle == DeployOperationLifecycle.Succeeded && !_openedTooLate && _verifySummary is null)
+        {
+            await CompareAsync(proposal);
+        }
+    }
+
+    private async Task TakeFirstReadingAsync(DeployOperationProposal proposal)
+    {
+        _firstStateSeen = true;
+        _openedTooLate = proposal.Lifecycle is not (DeployOperationLifecycle.Planned
+            or DeployOperationLifecycle.AwaitingApproval
+            or DeployOperationLifecycle.Submitted
+            or DeployOperationLifecycle.Reconciling);
+        if (!_openedTooLate)
+        {
+            var before = await _healthDataSource!.GetSnapshotAsync();
+            if (IsFollowed(proposal)) _beforeSnapshot = before;
+        }
+
         StateHasChanged();
     }
+
+    private async Task CompareAsync(DeployOperationProposal proposal)
+    {
+        var after = await _healthDataSource!.GetSnapshotAsync();
+        if (IsFollowed(proposal))
+        {
+            _verifySummary = OperateUpgradeVerifySummaryData.Build(_beforeSnapshot, after);
+            StateHasChanged();
+        }
+    }
+
+    private bool IsFollowed(DeployOperationProposal proposal) =>
+        string.Equals(proposal.OperationId, _followedOperationId, StringComparison.Ordinal);
 }

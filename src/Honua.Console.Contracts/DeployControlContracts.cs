@@ -246,7 +246,7 @@ public sealed record DeployPreflightBackupHookResponse
 public sealed record DeployPreflightDatabaseCompatibilityResponse
 {
     [JsonPropertyName("isCompatible")]
-    public bool IsCompatible { get; init; }
+    public bool? IsCompatible { get; init; }
 
     [JsonPropertyName("engineVersion")]
     public string EngineVersion { get; init; } = string.Empty;
