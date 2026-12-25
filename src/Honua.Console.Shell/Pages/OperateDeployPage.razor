@@ -372,6 +372,7 @@
     private async Task RefreshQueuesAsync()
     {
         var generation = ++_queueGeneration;
+        var isRead = false;
         try
         {
             var lookup = (await LookUpReleaseOperationsAsync()).After(_lookup);
@@ -384,6 +385,7 @@
 
             _lookup = lookup;
             _open = open;
+            isRead = true;
             _shownUpgrade = (_open.Value ?? [])
                 .Where(p => p.IsServerUpgrade && (_shownUpgrade is null || p.CreatedAt > _shownUpgrade.CreatedAt))
                 .OrderByDescending(p => p.IsAwaitingApproval)
@@ -392,7 +394,11 @@
         }
         finally
         {
-            _promotionLoaded |= generation == _queueGeneration;
+            if (generation == _queueGeneration)
+            {
+                _promotionLoaded = true;
+                if (!isRead) _lookup = _lookup with { Gap = GitOpsReleasePresentation.OperationsMayBeMissing };
+            }
         }
     }
 
