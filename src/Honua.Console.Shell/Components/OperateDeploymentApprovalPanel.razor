@@ -287,7 +287,7 @@ else
         @if (_findingsClient is not null
             && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || RecoveryRequest is not null))
         {
-            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest"
+            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" Request="RecoveryRequest" ActionsOff="ActionsOff"
                 RequestChanged="request => _recoveryRequests[request.OperationId] = request" />
         }
 
