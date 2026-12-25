@@ -92,7 +92,7 @@ public sealed class VersionManagementAnswersTests
     {
         const string DuplicateInsert = """
             { "success": true, "hasConflicts": true, "conflicts": [ { "layerId": 3, "objectId": 42, "conflictType": "duplicateInsert",
-              "defaultAttributes": { "name": "Hana" }, "versionAttributes": { "name": "Hana Bay" } } ] }
+              "defaultAttributes": "{\"name\":\"Hana\"}", "versionAttributes": "{\"name\":\"Hana Bay\"}" } ] }
             """;
         List<string> sent = [];
         using var context = Context(
