@@ -148,7 +148,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         var client = new ScriptedApprovalClient(Operation()) { Rollback = () => Allowed(In(DeployOperationLifecycle.RollbackRequested)) };
         var panel = Render(ctx, client);
         panel.Find("textarea").Change("bad release");
-        await panel.Find(RollbackButton).ClickAsync(new());
+        panel.Find(RollbackButton).Click();
 
         Assert.Equal(["op-1", "roads", "prod", "rev-2", "bad release"],
             panel.FindAll("[data-rollback-request] dd").Select(Text));
@@ -217,10 +217,10 @@ public sealed partial class DeployApprovalOutcomeRenderTests
             .Add(x => x.PollInterval, pollInterval));
     }
 
-    private static async Task ConfirmRollbackAsync(IRenderedComponent<OperateDeploymentApprovalPanel> panel)
+    private static Task ConfirmRollbackAsync(IRenderedComponent<OperateDeploymentApprovalPanel> panel)
     {
-        await panel.Find(RollbackButton).ClickAsync(new());
-        await panel.Find(".console-button-danger").ClickAsync(new());
+        panel.Find(RollbackButton).Click();
+        return panel.Find(".console-button-danger").ClickAsync(new());
     }
 
     private static string ActionMessage(IRenderedComponent<OperateDeploymentApprovalPanel> panel) =>
