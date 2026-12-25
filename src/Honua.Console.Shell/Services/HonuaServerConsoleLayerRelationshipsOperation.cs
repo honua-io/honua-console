@@ -74,7 +74,7 @@ public sealed class HonuaServerConsoleLayerRelationshipsOperation : IConsoleLaye
         };
 
         var result = await _client.UpdateLayerRelationshipsAsync(layerId, request, cancellationToken).ConfigureAwait(false);
-        if (result.Data is not null)
+        if (result.Data is { } data)
         {
             return new ConsoleSetRelationshipsResult
             {
@@ -83,10 +83,11 @@ public sealed class HonuaServerConsoleLayerRelationshipsOperation : IConsoleLaye
                 Detail = relationships.Count == 0
                     ? "Cleared all relationships on this layer."
                     : $"Saved {relationships.Count} relationship(s) on this layer.",
+                Stored = data.Relationships?.Select(Map).ToArray(),
             };
         }
 
-        var issue = result.Issue;
+        var issue = result.Issue?.AsWriteOutcome();
         return new ConsoleSetRelationshipsResult
         {
             Succeeded = false,
