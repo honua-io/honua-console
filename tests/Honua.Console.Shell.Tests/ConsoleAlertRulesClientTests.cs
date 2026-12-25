@@ -7,7 +7,7 @@ using Honua.Console.Shell.Services;
 
 namespace Honua.Console.Shell.Tests;
 
-public sealed class ConsoleAlertRulesClientTests
+public sealed partial class ConsoleAlertRulesClientTests
 {
     private const long RuleId = 42;
 
