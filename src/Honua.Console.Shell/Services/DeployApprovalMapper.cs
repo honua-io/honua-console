@@ -15,11 +15,7 @@ public static class DeployApprovalMapper
         var target = operation.Target;
         var lifecycle = DeployOperationPresentation.MapLifecycle(operation.Status);
 
-        // Environment/revision provenance prefers the metadata-release context (a promotion
-        // op) and falls back to the deploy target (a server-upgrade/rollback op); the server
-        // omits whichever side does not apply to this operation's kind, so BOTH must be
-        // treated as possibly absent (console#290, honua-server PR #2577 null-omission
-        // contract) — never default an absent value to "" and read it as a real revision.
+        // A promotion carries the release context and a server deploy carries the target; the server omits the other one.
         var environment = release is { TargetEnvironment: { Length: > 0 } env }
             ? env
             : target is { Environment: { Length: > 0 } targetEnv } ? targetEnv : "unknown";
@@ -73,6 +69,8 @@ public static class DeployApprovalMapper
             UpdatedAt: operation.UpdatedAt)
         {
             Version = operation.Version,
+            CurrentPhase = operation.CurrentPhase,
+            ErrorMessage = operation.ErrorMessage,
         };
     }
 

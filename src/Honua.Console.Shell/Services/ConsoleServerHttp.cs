@@ -24,6 +24,7 @@ internal static class ConsoleServerHttp
 
     internal readonly record struct ProblemResponse(string Message, string Detail)
     {
+        public bool HasServerMessage { get; init; }
         public bool Retryable { get; init; }
         public double? RetryAfterSeconds { get; init; }
     }
@@ -177,6 +178,7 @@ internal static class ConsoleServerHttp
             message.ReplaceLineEndings(" "),
             string.Join("; ", details.Distinct(StringComparer.OrdinalIgnoreCase)))
         {
+            HasServerMessage = !string.IsNullOrWhiteSpace(serverMessage),
             Retryable = receipt.Retryable,
             RetryAfterSeconds = receipt.RetryAfterSeconds
         };

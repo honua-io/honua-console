@@ -13,8 +13,11 @@ public partial class LayerFieldsAndFilterPanel
     private string _baselineFilterExpression = string.Empty;
     private string _baselineFilterLanguage = "arcgis-sql";
     private bool _savingFilter;
+    private bool _filterUnconfirmed;
     private ConsoleSetLayerFilterResult? _filterResult;
     private ConsoleConfirmDialog? _confirmDialog;
+
+    private bool CanClearFilter => !_savingFilter && (_filter.HasFilter || _filterUnconfirmed);
 
     private int FilterChangedCount => ShowFilter && _filter.Bound
         ? (_editFilterExpression == _baselineFilterExpression ? 0 : 1)
@@ -26,7 +29,7 @@ public partial class LayerFieldsAndFilterPanel
         _filter = ConsoleLayerFilter.Unbound("Loading…");
         _editFilterExpression = _baselineFilterExpression = string.Empty;
         _editFilterLanguage = _baselineFilterLanguage = "arcgis-sql";
-        _savingFilter = false;
+        _savingFilter = _filterUnconfirmed = false;
         _filterResult = null;
     }
 
@@ -67,22 +70,27 @@ public partial class LayerFieldsAndFilterPanel
 
     private void ConfirmClearFilter()
     {
-        if (_confirmDialog is null || !_filter.HasFilter) return;
+        if (_confirmDialog is null || !CanClearFilter) return;
         var generation = _generation;
         _confirmDialog.Open(
             title: "Clear the permanent filter?",
             onConfirm: () => generation == _generation ? WriteFilterAsync(FilterWriteOperation.Clear) : Task.CompletedTask,
-            body: "This removes the server-enforced query filter from this layer. All reads will be unrestricted until a new filter is set. This cannot be undone.",
+            body: "This removes the stored filter from this layer. Copy the expression first if you may need it again.",
             confirmLabel: "Clear filter");
     }
 
-    private sealed record FilterWriteSnapshot(long Generation, string Expression, string Language);
+    private sealed record FilterWriteSnapshot(long Generation, string Expression, string Language)
+    {
+        public required FilterWriteOperation Operation { get; init; }
+
+        public bool IsStored { get; init; }
+    }
 
     private Task WriteFilterAsync(FilterWriteOperation operation)
     {
         if (LayerFilter is not { } filterOp || _savingFilter) return Task.CompletedTask;
         var layerId = LayerId;
-        var snapshot = new FilterWriteSnapshot(_generation, _editFilterExpression, _editFilterLanguage);
+        var snapshot = new FilterWriteSnapshot(_generation, _editFilterExpression, _editFilterLanguage) { Operation = operation };
         _filterResult = null;
         var failureMessage = operation == FilterWriteOperation.Clear ? "Couldn't clear the filter" : "Couldn't save the filter";
         return RunGuardedAsync(
@@ -93,21 +101,28 @@ public partial class LayerFieldsAndFilterPanel
                     : await filterOp.SaveFilterAsync(layerId, new ConsoleLayerFilterDraft(snapshot.Expression, snapshot.Language));
                 if (snapshot.Generation != _generation) return;
                 _filterResult = result;
-                if (!result.Succeeded) return;
-                await RefreshFilterAfterWriteAsync(filterOp, snapshot);
+                _filterUnconfirmed = !result.Succeeded && (_filterUnconfirmed || result.IsOutcomeOpen);
+                await ReadFilterAgainAsync(filterOp, snapshot with { IsStored = result.Succeeded });
             },
             BusySetter(snapshot.Generation, busy => _savingFilter = busy),
             failureMessage);
     }
 
-    private async Task RefreshFilterAfterWriteAsync(IConsoleLayerFilterOperation filterOp, FilterWriteSnapshot snapshot)
+    private async Task ReadFilterAgainAsync(IConsoleLayerFilterOperation filterOp, FilterWriteSnapshot snapshot)
     {
         var refreshed = await filterOp.GetFilterAsync(LayerId);
         if (snapshot.Generation != _generation) return;
+        if (!refreshed.Bound)
+        {
+            if (!snapshot.IsStored) return;
+            var expression = snapshot.Operation == FilterWriteOperation.Clear ? string.Empty : snapshot.Expression;
+            refreshed = _filter with { HasFilter = !string.IsNullOrWhiteSpace(expression), Expression = expression, Language = snapshot.Language };
+        }
+
         _filter = refreshed;
-        if (!refreshed.Bound) return;
-        if (_editFilterExpression == snapshot.Expression) _editFilterExpression = refreshed.Expression;
-        if (_editFilterLanguage == snapshot.Language) _editFilterLanguage = refreshed.Language;
+        if (snapshot.IsStored && _editFilterExpression == snapshot.Expression) _editFilterExpression = refreshed.Expression;
+        if (snapshot.IsStored && _editFilterLanguage == snapshot.Language) _editFilterLanguage = refreshed.Language;
+        _filterUnconfirmed = false;
         _baselineFilterExpression = refreshed.Expression;
         _baselineFilterLanguage = refreshed.Language;
         await EmitCountsAsync();
@@ -157,6 +172,12 @@ public partial class LayerFieldsAndFilterPanel
             _lastReportedPending = pending;
             _ = PendingCountChanged.InvokeAsync(pending);
         }
+    }
+
+    private static string SyncStateClass(ConsoleSyncSchemaResult sync)
+    {
+        if (sync.Unsupported || (sync.Succeeded && sync.UnpublishedSourceColumns.Count > 0)) return "console-state-warning";
+        return sync.Succeeded ? "console-state-success" : "console-state-danger";
     }
 
     private static bool IsFieldDirty(ConsoleLayerField layerField, FieldEdit edit) =>

@@ -3,6 +3,7 @@ using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Components;
 
@@ -57,6 +58,7 @@ public sealed class LayerMetadataPageRenderTests
         var page = RenderPage(metadata);
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-editing-save]")));
 
+        page.Find("[data-editing-delete]").Change("false");
         page.Find("[data-editing-save]").Click();
 
         page.WaitForAssertion(() =>
@@ -102,8 +104,8 @@ public sealed class LayerMetadataPageRenderTests
         Assert.Empty(page.FindAll("[data-editing-result]"));
         page.Find("[data-editing-save]").Click();
 
-        page.WaitForAssertion(() => Assert.Equal(2, metadata.Changes.Count));
-        Assert.Equal(new ConsoleLayerEditingChange { ServiceName = "cadastre", ServiceLayerIndex = new ServiceLayerIndex(1) }, metadata.Changes[1]);
+        page.WaitForAssertion(() => Assert.Equal("There are no changes to save.", page.Find("[data-settings-not-saved]").TextContent));
+        Assert.Single(metadata.Changes);
     }
 
     [Fact]
@@ -146,6 +148,7 @@ public sealed class LayerMetadataPageRenderTests
     private static BunitContext CreateContext(RecordingMetadata metadata, params OperateServiceDetail[] services)
     {
         var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.AddConsoleNotifications();
         var data = services.Length == 0 ? FixedServicesDataSource.WithLayer(Parcels) : new FixedServicesDataSource(services);
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(data);

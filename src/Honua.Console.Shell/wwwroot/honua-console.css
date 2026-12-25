@@ -8556,8 +8556,17 @@ p {
     margin-bottom: 16px;
 }
 
+[data-version-manager] :is(h2, [data-version-result], [data-loaded-service], [data-version-owner]) {
+    overflow-wrap: anywhere;
+}
+
+.version-conflict-choice small {
+    flex-basis: 100%;
+}
+
 .version-conflict-choice {
     display: flex;
+    flex-wrap: wrap;
     gap: 14px;
     align-items: center;
     border: 0;
@@ -8590,8 +8599,8 @@ p {
 
 /* ── Operate → Deploy (server upgrade + cross-env promotion) ─────────────────
    The cards lean on the shared console-* primitives (panel, status, field,
-   usage-callout) like the #197 deploy approval surface; only the upgrade-path
-   row, the version input, and the details toggle need bespoke layout. */
+   usage-callout) like the deploy approval surface; only the
+   version input and the details toggle need bespoke layout. */
 .operate-upgrade-target {
     display: flex;
     flex-direction: column;
@@ -8603,16 +8612,11 @@ p {
     max-width: 16rem;
 }
 
-.operate-upgrade-path {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.operate-upgrade-actions {
-    display: flex;
-    gap: 0.5rem;
+/* Beside a long version the labels would break inside a word. */
+@media (max-width: 640px) {
+    .console-shell .operate-upgrade-card .console-definition-list.operate-upgrade-facts {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .operate-upgrade-details {

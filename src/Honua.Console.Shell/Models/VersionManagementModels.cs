@@ -66,8 +66,6 @@ public sealed record CreateVersionCommand
 
     public required string VersionName { get; init; }
 
-    public string? Owner { get; init; }
-
     public string Access { get; init; } = "private";
 
     public string? Description { get; init; }
@@ -136,9 +134,10 @@ public sealed record ReconcileResultView
 
     public bool CanPost { get; init; }
 
-    public int AutoResolvedCount { get; init; }
+    // Null when the server did not report a count.
+    public int? AutoResolvedCount { get; init; }
 
-    public int RemainingConflictCount { get; init; }
+    public int? RemainingConflictCount { get; init; }
 }
 
 public sealed record VersionConflictsView
@@ -182,6 +181,8 @@ public sealed record VersionConflictView
 
     public bool GeometryChanged { get; init; }
 
+    public ConflictSides Sides { get; init; } = ConflictSides.AllPresent;
+
     public IReadOnlyList<VersionFieldDiffView> FieldDiffs { get; init; } = [];
 
     public string Key => $"{LayerId}:{ObjectId}";
@@ -198,47 +199,4 @@ public sealed record VersionFieldDiffView
     public string? Version { get; init; }
 
     public bool Changed { get; init; }
-}
-
-public static class VersionConflictDiffBuilder
-{
-    public static VersionConflictView Build(HonuaVersionConflict conflict)
-    {
-        ArgumentNullException.ThrowIfNull(conflict);
-
-        var fieldDiffs = conflict.FieldDiffs
-            .Select(diff => new VersionFieldDiffView
-            {
-                Name = diff.Name,
-                Base = diff.Base,
-                Default = diff.Default,
-                Version = diff.Version,
-                Changed = IsChanged(diff.Base, diff.Default, diff.Version)
-            })
-            .ToArray();
-
-        return new VersionConflictView
-        {
-            LayerId = conflict.LayerId,
-            ObjectId = conflict.ObjectId,
-            ConflictType = conflict.ConflictType,
-            BaseGeometry = conflict.BaseGeometry,
-            DefaultGeometry = conflict.DefaultGeometry,
-            VersionGeometry = conflict.VersionGeometry,
-            GeometryChanged = IsChanged(conflict.BaseGeometry, conflict.DefaultGeometry, conflict.VersionGeometry),
-            FieldDiffs = fieldDiffs
-        };
-    }
-
-    public static IReadOnlyList<VersionConflictView> Build(IEnumerable<HonuaVersionConflict> conflicts)
-    {
-        ArgumentNullException.ThrowIfNull(conflicts);
-        return conflicts.Select(Build).ToArray();
-    }
-
-    // A value triple is "changed" when the three images are not all equal (an ordinal compare of the JSON/WKT
-    // text images), i.e. DEFAULT or version diverged from base. Used to highlight only the differing rows.
-    private static bool IsChanged(string? @base, string? @default, string? version) =>
-        !(string.Equals(@base, @default, StringComparison.Ordinal)
-          && string.Equals(@base, version, StringComparison.Ordinal));
 }

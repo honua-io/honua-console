@@ -21,4 +21,8 @@ public sealed record ConsoleLayerFilter
 // Language is one of arcgis-sql, cql2-text, or cql2-json.
 public sealed record ConsoleLayerFilterDraft(string Expression, string Language);
 
-public sealed record ConsoleSetLayerFilterResult : ConsoleOperationResult<ConsoleSetLayerFilterResult>;
+public sealed record ConsoleSetLayerFilterResult : ConsoleOperationResult<ConsoleSetLayerFilterResult>
+{
+    // The change was sent, and no answer says whether it was stored.
+    public bool IsOutcomeOpen { get; init; }
+}

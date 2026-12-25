@@ -17,7 +17,7 @@
             <ChildContent><p>Review conflicting edits before posting this version to DEFAULT.</p></ChildContent>
             <Actions>
                 <a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/versions")">Back to versions</a>
-                <button class="console-button console-button-secondary" type="button" @onclick="LoadAsync" disabled="@(_loading || _busy)">Refresh conflicts</button>
+                <button class="console-button console-button-secondary" type="button" @onclick="LoadAsync" disabled="@(_loading || _busy)" data-refresh-conflicts>Refresh conflicts</button>
             </Actions>
         </ConsolePageHeading>
     }
@@ -26,20 +26,46 @@
     <div class="console-page-heading">
         <p class="console-kicker">Operate / Versions</p>
         <h1>Conflict resolution</h1>
-        <p>Review the pending conflicts for this branch version as a three-way diff (base vs DEFAULT vs version) for attributes and geometry. Pick a per-feature resolution — take the version edit, take the DEFAULT edit, or revert to the common-ancestor base — then submit. Post to DEFAULT stays disabled until no conflicts remain.</p>
+        <p>Review the pending conflicts for this branch version as a three-way diff (base vs DEFAULT vs version) for attributes and geometry. Pick a per-feature resolution — take the version edit, take the DEFAULT edit, or revert to the common-ancestor base — then submit. Post to DEFAULT stays disabled until the server lists no conflicts.</p>
         <p class="console-muted">Service <code>@ServiceId</code> · version <code>@VersionGuid</code></p>
     </div>
 
     <div class="console-action-row">
         <a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/versions")">Back to versions</a>
-        <button class="console-button console-button-secondary" type="button" @onclick="LoadAsync" disabled="@(_loading || _busy)">
+        <button class="console-button console-button-secondary" type="button" @onclick="LoadAsync" disabled="@(_loading || _busy)" data-refresh-conflicts>
             @(_loading ? "Loading…" : "Refresh conflicts")
         </button>
     </div>
 
     }
 
-    @if (_loading)
+    @if (_resolveResult is { } resolve)
+    {
+        <div class="console-state @(resolve.Operation.Succeeded ? "console-state-success" : "console-state-danger")"
+             role="status" data-resolve-result>
+            <p class="console-kicker">@resolve.Operation.State</p>
+            <p>@resolve.Operation.Detail</p>
+        </div>
+    }
+
+    @if (_postResult is { } post)
+    {
+        <div class="console-state @(post.Succeeded ? "console-state-success" : "console-state-danger")"
+             role="status" data-post-result>
+            <p class="console-kicker">@post.State</p>
+            <p>@post.Detail</p>
+        </div>
+    }
+
+    @if (_failedReread is { } failure)
+    {
+        <div class="console-state console-state-warning" role="status" data-conflicts-reread-failed>
+            <p>The conflicts could not be read again. This list is from the last read that worked.</p>
+            <p>@failure</p>
+        </div>
+    }
+
+    @if (_loading && _conflicts is null)
     {
         <ConsoleStateView HeadingLevel="2" Kind="loading"
                           Kicker="Conflict resolution"
@@ -50,7 +76,7 @@
     {
         <ConsoleStateView HeadingLevel="2" Kind="missing"
                           Kicker="@(unbound.State ?? "Missing binding")"
-                          Title="Conflict resolution is not bound"
+                          Title="@(unbound.State is null or "Missing binding" ? "Conflict resolution is not bound" : "The conflicts could not be read")"
                           Message="@DescribeBinding(unbound.Detail)" />
     }
     else if (_conflicts is { } conflicts)
@@ -87,29 +113,11 @@
     private RenderFragment ConflictWorkflow => @<div>
         @if (_conflicts is { } conflicts)
         {
-        @if (_resolveResult is { } resolve)
-        {
-            <div class="@(V4Enabled ? "console-state" : "console-panel") @(resolve.Operation.Succeeded ? "console-state-success" : "console-state-danger")"
-                     role="status" data-resolve-result>
-                <p class="console-kicker">@resolve.Operation.State</p>
-                <p>@resolve.Operation.Detail</p>
-            </div>
-        }
-
-        @if (_postResult is { } post)
-        {
-            <div class="@(V4Enabled ? "console-state" : "console-panel") @(post.Succeeded ? "console-state-success" : "console-state-danger")"
-                     role="status" data-post-result>
-                <p class="console-kicker">@post.State</p>
-                <p>@post.Detail</p>
-            </div>
-        }
-
         @if (!conflicts.HasConflicts)
         {
-            <div class="@(V4Enabled ? "console-state" : "console-panel") console-state-success" role="status" data-no-conflicts>
-                <p class="console-kicker">Clean</p>
-                <p>No conflicts remain for this version. It can be posted to DEFAULT.</p>
+            <div class="@(V4Enabled ? "console-state" : "console-panel") console-state-neutral" role="status" data-no-conflicts>
+                <p class="console-kicker">No pending conflicts</p>
+                <p>The server lists no pending conflicts for this version.</p>
             </div>
         }
         else
@@ -117,7 +125,7 @@
             <section class="console-section" aria-label="Pending conflicts">
                 @foreach (var conflict in conflicts.Conflicts)
                 {
-                    <VersionConflictDiff Conflict="conflict"
+                    <VersionConflictDiff @key="conflict.Key" Conflict="conflict"
                                          Choice="@GetChoice(conflict.Key)"
                                          ChoiceChanged="OnChoiceChanged"
                                          Panel="@(!V4Enabled)" />
@@ -127,7 +135,7 @@
             <section class="console-section" aria-label="Submit resolutions">
                 <div class="console-action-row">
                     <button class="console-button" type="button" @onclick="ResolveAsync"
-                            disabled="@(_busy || _choices.Count == 0)" data-submit-resolutions>
+                            disabled="@(_busy || _loading || _choices.Count == 0)" data-submit-resolutions>
                         @(_busy ? "Submitting…" : $"Resolve selected ({_choices.Count})")
                     </button>
                     <span class="console-muted">@_choices.Count of @conflicts.Conflicts.Count conflict(s) chosen.</span>
@@ -139,19 +147,19 @@
             @if (V4Enabled)
             {
                 <h3>Post to DEFAULT</h3>
-                <p>Replays this version's net changes onto DEFAULT. Disabled while conflicts remain.</p>
+                <p>Posts this version to DEFAULT. Disabled while the server lists conflicts.</p>
             }
             else
             {
                 <div class="console-page-heading">
                     <p class="console-kicker">Publish</p>
                     <h2>Post to DEFAULT</h2>
-                    <p>Replays this version's net changes onto DEFAULT. Disabled while conflicts remain.</p>
+                    <p>Posts this version to DEFAULT. Disabled while the server lists conflicts.</p>
                 </div>
             }
             <div class="console-action-row">
                 <button class="console-button" type="button" @onclick="ConfirmPost"
-                        disabled="@(_busy || conflicts.HasConflicts)" data-post>
+                        disabled="@(_busy || _loading || conflicts.HasConflicts)" data-post>
                     @(_busy ? "Posting…" : "Post to DEFAULT")
                 </button>
                 @if (conflicts.HasConflicts)
@@ -170,6 +178,7 @@
     public string VersionGuid { get; set; } = string.Empty;
 
     private VersionConflictsView? _conflicts;
+    private string? _failedReread;
     private bool _loading;
     private bool _busy;
 
@@ -192,6 +201,7 @@
         _generation++;
         _choices.Clear();
         _conflicts = null;
+        _failedReread = null;
         _resolveResult = null;
         _postResult = null;
         _busy = false;
@@ -209,6 +219,13 @@
         {
             var conflicts = await VersionOps.InspectConflictsAsync(serviceId, versionGuid);
             if (generation != _generation || readGeneration != _readGeneration) return;
+            if (!conflicts.Bound && _conflicts is { Bound: true })
+            {
+                _failedReread = DescribeBinding(conflicts.Detail);
+                return;
+            }
+
+            _failedReread = null;
             _conflicts = conflicts;
             // Drop any stale choices for conflicts that are no longer present.
             if (_conflicts is { Bound: true })
@@ -263,10 +280,7 @@
                 var result = await VersionOps.ResolveConflictsAsync(serviceId, versionGuid, resolutions);
                 if (generation != _generation) return;
                 _resolveResult = result;
-                if (_resolveResult.Operation.Succeeded)
-                {
-                    await LoadAsync();
-                }
+                await LoadAsync();
             },
             setBusy: busy => { if (generation == _generation) { _busy = busy; StateHasChanged(); } },
             failureMessage: "Couldn't submit conflict resolutions");
@@ -279,7 +293,7 @@
         _confirm.Open(
             title: "Post version to DEFAULT?",
             onConfirm: () => generation == _generation ? PostAsync() : Task.CompletedTask,
-            body: "This posts all edits in this branch version to the DEFAULT version. This action is irreversible and affects all users reading from DEFAULT.",
+            body: "This posts this branch version to the DEFAULT version. The Console cannot undo a post.",
             confirmLabel: "Post to DEFAULT");
     }
 
@@ -293,7 +307,9 @@
             async () =>
             {
                 var result = await VersionOps.PostAsync(serviceId, versionGuid);
-                if (generation == _generation) _postResult = result;
+                if (generation != _generation) return;
+                _postResult = result;
+                if (!result.Succeeded) await LoadAsync();
             },
             setBusy: busy => { if (generation == _generation) { _busy = busy; StateHasChanged(); } },
             failureMessage: "Couldn't post the version to DEFAULT");
