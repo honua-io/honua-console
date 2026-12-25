@@ -270,6 +270,7 @@ public sealed partial class OperateServerUpgradeCardTests
         Assert.Equal(
             "Overall status critical healthy healthy There was a problem when the operation was opened, and none after it succeeded.",
             NormalizedText(card.Find("[data-verify-row='Overall status']")));
+        Assert.Contains("requests that the earlier version served", card.Find("[data-verify-period]").TextContent, StringComparison.Ordinal);
         Assert.Empty(card.FindAll("[data-upgrade-not-compared]"));
     }
 

@@ -143,6 +143,11 @@
     private bool _firstStateSeen;
     private bool _openedTooLate;
 
+    // OnParametersSet waits for the first reads of the server, and an operation has to be followed before that.
+    protected override void OnInitialized() => FollowOperation();
+
+    protected override void OnParametersSet() => FollowOperation();
+
     protected override async Task OnInitializedAsync()
     {
         _deployOperationsClient = ServiceProvider.GetService<IConsoleDeployOperationsClient>();
@@ -162,7 +167,7 @@
     }
 
     // An operation that has finished leaves the queues of the page. Its comparison stays until another operation is opened.
-    protected override void OnParametersSet()
+    private void FollowOperation()
     {
         if (string.IsNullOrEmpty(UpgradeOperationId) || string.Equals(_followedOperationId, UpgradeOperationId, StringComparison.Ordinal))
         {
