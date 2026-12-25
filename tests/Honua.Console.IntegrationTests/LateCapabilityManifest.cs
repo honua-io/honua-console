@@ -9,7 +9,9 @@ internal sealed class LateCapabilityManifest : IConsoleCapabilityManifest
 
     public event Action? Changed;
 
-    public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public TaskCompletionSource? FirstRefresh { get; init; }
+
+    public Task RefreshAsync(CancellationToken cancellationToken = default) => FirstRefresh?.Task ?? Task.CompletedTask;
 
     public bool IsAdvertised(string capabilityKey) => _isRead;
 

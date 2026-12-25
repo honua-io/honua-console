@@ -13,3 +13,9 @@ public sealed class DeployOperationReads
     public DeployOperationProposal Latest(DeployOperationProposal listed) =>
         _reads.TryGetValue(listed.OperationId, out var read) && read.UpdatedAt >= listed.UpdatedAt ? read : listed;
 }
+
+public static class DeployOperationOrder
+{
+    public static IEnumerable<DeployOperationProposal> InListOrder(this IEnumerable<DeployOperationProposal> operations) =>
+        operations.OrderByDescending(p => p.IsAwaitingApproval).ThenByDescending(p => p.UpdatedAt);
+}
