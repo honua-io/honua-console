@@ -215,6 +215,7 @@
     private string _modeValue = "MapLibre";
     private HonuaOgcStyleEncoding _mode = HonuaOgcStyleEncoding.MapLibre;
     private string _content = string.Empty;
+    private string _loadedContent = string.Empty;
     private HonuaSharedStyleImpact? _impact;
     private bool CanEditShared => _fresh && !_writeAcceptedAwaitingReadback && !_unknownWriteOutcome && !string.IsNullOrWhiteSpace(_authorityBinding) && _impact is { CanEdit: true, ImpactComplete: true };
     private string? _impactIssue;
@@ -347,6 +348,7 @@
                 return false;
             }
             _content = sheet.Content;
+            _loadedContent = sheet.Content;
             _entityTag = sheet.EntityTag;
             _loadedStyleId = styleId;
             _loadedMode = mode;
@@ -390,7 +392,7 @@
         _saveBlock = null;
         try
         {
-            var block = await FindSaveBlockAsync(review, content, associations);
+            var check = await CheckSaveAsync(review, content, associations);
             if (!IsCurrent()) return;
             var authorityCurrent = await StyleData.IsAuthorityCurrentAsync(review.Authority);
             if (!IsCurrent()) return;
@@ -400,15 +402,15 @@
                 _saveResult = HonuaOgcStyleSaveResult.Fail("Connection changed", "Your edits are retained. Restore the original operator connection before reviewing this style.");
                 return;
             }
-            if (block is not null)
+            if (check.Block is { } block)
             {
                 _saveBlock = block;
                 return;
             }
             // Body and target are immutable from the click, even if a later input event arrives.
-            var result = await StyleData.SaveStylesheetBoundAsync(review.StyleId, review.Mode, content, strict, review.EntityTag, review.ImpactHash, review.Authority);
+            var result = await StyleData.SaveStylesheetBoundAsync(review.StyleId, review.Mode, check.Document, strict, review.EntityTag, review.ImpactHash, review.Authority);
             if (!IsCurrent()) return;
-            _fresh = false;
+            _fresh = IsRefusedAsWritten(result);
             _saveResult = result;
             if (result.Succeeded)
             {
@@ -439,6 +441,9 @@
             if (!_disposed) _saving = false;
         }
     }
+
+    // The server stored nothing and the reviewed style is still current, so the candidate can be corrected and sent again.
+    private static bool IsRefusedAsWritten(HonuaOgcStyleSaveResult result) => result.State == "Rejected";
 
     public void Dispose()
     {

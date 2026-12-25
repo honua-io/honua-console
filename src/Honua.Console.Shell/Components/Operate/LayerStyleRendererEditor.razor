@@ -1,3 +1,4 @@
+@using System.Text.Json.Nodes
 @using static Honua.Console.Shell.Components.Operate.LayerStyleBuilderHelpers
 
 <section class="layer-style-card" aria-label="Visual renderer builder" data-style-renderer-builder>
@@ -33,17 +34,45 @@
         </label>
     </div>
 
-    @if (Draft.Drawing.RendererType == LayerRendererType.Simple)
+    @if (Draft.DrawingMemory.ReplacedRenderer is { } replaced)
+    {
+        <div class="console-state console-state-warning layer-style-kept" role="status" data-style-new-renderer>
+            <p>@(KeepsOtherValues(replaced) ? "This renderer is new. Apart from the symbol for other values, it has none of the settings of the renderer it replaces." : "This renderer is new. It has none of the settings of the renderer it replaces.")</p>
+            @if (Draft.DrawingMemory.ReplacedRendererHasControls)
+            {
+                <p>To bring that renderer back, choose its type again.</p>
+            }
+            else
+            {
+                <button type="button" class="console-button console-button-secondary console-button-small" data-style-restore-renderer
+                        @onclick="RestoreReplacedAsync">
+                    Bring back the previous renderer
+                </button>
+            }
+        </div>
+    }
+
+    @if (Draft.Drawing.UnmodeledRendererType is { } storedType)
+    {
+        <div class="console-state console-state-warning layer-style-kept" role="status" data-style-kept-renderer>
+            <p>This layer is drawn with a "@storedType" renderer, which the builder has no controls for. It is kept as it is; edit it in Advanced JSON.</p>
+            <button type="button" class="console-button console-button-secondary console-button-small" data-style-replace-renderer
+                    @onclick="OnRendererReplaced">
+                Replace with a single symbol
+            </button>
+        </div>
+    }
+    else if (Draft.Drawing.RendererType == LayerRendererType.Simple)
     {
         <LayerStyleSimpleSymbolEditor Draft="Draft" OnDrawingChanged="OnDrawingChanged" />
     }
     else if (Draft.Drawing.RendererType == LayerRendererType.UniqueValue)
     {
-        <LayerStyleUniqueValuesEditor Draft="Draft" AttributeFields="AttributeFields" OnDrawingChanged="OnDrawingChanged" />
+        <LayerStyleUniqueValuesEditor Draft="Draft" AttributeFields="AttributeFields" OnDrawingChanged="OnDrawingChanged" OnDrawingRestored="OnDrawingRestored" />
     }
     else
     {
-        <LayerStyleClassBreaksEditor Draft="Draft" NumericFields="NumericFields" OnDrawingChanged="OnDrawingChanged" />
+        <LayerStyleClassBreaksEditor Draft="Draft" NumericFields="NumericFields" OnDrawingChanged="OnDrawingChanged" OnDrawingRestored="OnDrawingRestored" />
     }
 </section>
 
@@ -63,7 +92,23 @@
 
     [Parameter] public EventCallback OnDrawingChanged { get; set; }
 
+    [Parameter] public EventCallback<string> OnDrawingRestored { get; set; }
+
     [Parameter] public EventCallback<LayerRendererType> OnRendererTypeSelected { get; set; }
+
+    [Parameter] public EventCallback OnRendererReplaced { get; set; }
+
+    private bool KeepsOtherValues(JsonObject replaced) =>
+        Draft.Drawing is { RendererType: not LayerRendererType.Simple, DefaultSymbol: not null } && LayerStyleDrawingCodec.DrawsOtherValues(replaced);
+
+    private Task RestoreReplacedAsync()
+    {
+        var source = Draft.Drawing.SourceJson;
+        Draft.DrawingMemory.Remember(source);
+        var restored = Draft.DrawingMemory.RestoreReplaced(source);
+        Draft.DrawingMemory.ForgetReplaced();
+        return OnDrawingRestored.InvokeAsync(restored);
+    }
 
     private Task Update(Action<LayerDrawingStyleModel> mutate)
     {

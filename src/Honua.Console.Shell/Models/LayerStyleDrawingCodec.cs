@@ -11,6 +11,8 @@ internal static class LayerStyleDrawingCodec
         WriteIndented = true
     };
 
+    internal static readonly string[] DefaultSymbolMembers = ["defaultSymbol", "defaultLabel"];
+
     public static string RendererTypeName(LayerRendererType type) => type switch
     {
         LayerRendererType.UniqueValue => "uniqueValue",
@@ -25,8 +27,8 @@ internal static class LayerStyleDrawingCodec
         var model = new LayerDrawingStyleModel
         {
             GeometryKind = geometryKind,
-            SimpleSymbol = LayerStyleSymbolCodec.CreateDefaultSymbol(geometryKind, LayerStyleColorHelper.PaletteColor(0)),
-            DefaultSymbol = LayerStyleSymbolCodec.CreateDefaultSymbol(geometryKind, "#94a3b8")
+            SimpleSymbol = LayerStyleSymbolCodec.CreateSymbolForMissing(geometryKind),
+            DefaultSymbol = CreateSymbolForOtherValues(geometryKind)
         };
 
         var attributeFields = (fields ?? []).Where(LayerStyleColorHelper.IsAttributeField).ToArray();
@@ -40,6 +42,9 @@ internal static class LayerStyleDrawingCodec
         model.ClassBreaksField = (attributeFields.FirstOrDefault(LayerStyleColorHelper.IsNumericField) ?? attributeFields[0]).Name;
         return model;
     }
+
+    public static LayerSymbolStyleModel CreateSymbolForOtherValues(LayerGeometryKind geometryKind) =>
+        LayerStyleSymbolCodec.CreateDefaultSymbol(geometryKind, "#94a3b8");
 
     public static DrawingInfoParseResult ParseDrawingInfo(
         string? json,
@@ -75,19 +80,32 @@ internal static class LayerStyleDrawingCodec
         ArgumentNullException.ThrowIfNull(model);
 
         var root = LayerStyleColorHelper.ParseBaseObject(model.SourceJson);
-        root["renderer"] = MergeRendererNode(root["renderer"] as JsonObject, model);
-        root["transparency"] = Math.Clamp(model.TransparencyPercent, 0, 100);
+        if (root["renderer"] is JsonObject || root.Count == 0 || !ShowsDefaultRenderer(model))
+        {
+            root["renderer"] = MergeRendererNode(root["renderer"] as JsonObject, model);
+        }
+
+        if (model.TransparencyPercent != Read(root, ReadTransparencyPercent) || model.SourceJson is null)
+        {
+            root["transparency"] = Math.Clamp(model.TransparencyPercent, 0, 100);
+        }
+
         LayerStyleLabelCodec.MergeLabelsNode(root, model);
         return root.ToJsonString(WriteOptions);
     }
 
+    private static bool ShowsDefaultRenderer(LayerDrawingStyleModel model) =>
+        model.RendererType == LayerRendererType.Simple
+        && model.SimpleSymbol == LayerStyleSymbolCodec.CreateSymbolForMissing(model.GeometryKind);
+
+    private static int ReadTransparencyPercent(JsonElement root) =>
+        LayerStyleColorHelper.GetDoubleOrNull(root, "transparency") is { } transparency
+            ? Math.Clamp((int)Math.Round(transparency), 0, 100)
+            : 0;
+
     private static void ApplyDrawingRoot(JsonElement root, string? geometryType, LayerDrawingStyleModel model)
     {
-        if (LayerStyleColorHelper.GetDoubleOrNull(root, "transparency") is { } transparency)
-        {
-            model.TransparencyPercent = Math.Clamp((int)Math.Round(transparency), 0, 100);
-        }
-
+        model.TransparencyPercent = ReadTransparencyPercent(root);
         if (root.TryGetProperty("renderer", out var renderer) && renderer.ValueKind == JsonValueKind.Object)
         {
             ApplyRenderer(renderer, geometryType, model);
@@ -138,9 +156,7 @@ internal static class LayerStyleDrawingCodec
     private static void ParseUniqueValueRenderer(JsonElement renderer, LayerDrawingStyleModel model)
     {
         model.RendererType = LayerRendererType.UniqueValue;
-        model.UniqueValueField = LayerStyleColorHelper.GetStringOrNull(renderer, "field1")
-            ?? LayerStyleColorHelper.GetStringOrNull(renderer, "field")
-            ?? model.UniqueValueField;
+        model.UniqueValueField = ReadUniqueValueField(renderer);
         ApplyDefaultSymbol(renderer, model);
 
         if (!renderer.TryGetProperty("uniqueValueInfos", out var infos) || infos.ValueKind != JsonValueKind.Array)
@@ -151,31 +167,33 @@ internal static class LayerStyleDrawingCodec
         foreach (var item in infos.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Object) continue;
-            model.UniqueValues.Add(ParseUniqueValueRow(item, model.GeometryKind, model.UniqueValues.Count));
+            model.UniqueValues.Add(ParseUniqueValueRow(item, model.GeometryKind));
         }
     }
 
-    private static LayerUniqueValueRow ParseUniqueValueRow(JsonElement item, LayerGeometryKind kind, int idx)
-    {
-        var value = LayerStyleColorHelper.ReadScalarAsString(item, "value");
-        var label = LayerStyleColorHelper.GetStringOrNull(item, "label") ?? value;
-        var symbol = item.TryGetProperty("symbol", out var sym) && sym.ValueKind == JsonValueKind.Object
-            ? LayerStyleSymbolCodec.ParseSymbol(sym, kind)
-            : LayerStyleSymbolCodec.CreateDefaultSymbol(kind, LayerStyleColorHelper.PaletteColor(idx));
+    private static string ReadUniqueValueField(JsonElement renderer) =>
+        LayerStyleColorHelper.GetStringOrNull(renderer, "field1")
+        ?? LayerStyleColorHelper.GetStringOrNull(renderer, "field")
+        ?? string.Empty;
 
-        return new LayerUniqueValueRow
-        {
-            Value = value,
-            Label = label,
-            Symbol = symbol,
-            SourceJson = item.GetRawText()
-        };
-    }
+    private static LayerUniqueValueRow ParseUniqueValueRow(JsonElement item, LayerGeometryKind kind) => new()
+    {
+        Value = LayerStyleColorHelper.ReadScalarAsString(item, "value"),
+        Label = LayerStyleColorHelper.GetStringOrNull(item, "label") ?? string.Empty,
+        Symbol = ParseRowSymbol(item, kind),
+        SourceJson = item.GetRawText()
+    };
+
+    private static LayerSymbolStyleModel ParseRowSymbol(JsonElement row, LayerGeometryKind kind) =>
+        row.TryGetProperty("symbol", out var symbol) && symbol.ValueKind == JsonValueKind.Object
+            ? LayerStyleSymbolCodec.ParseSymbol(symbol, kind)
+            : LayerStyleSymbolCodec.CreateSymbolForMissing(kind);
 
     private static void ParseClassBreaksRenderer(JsonElement renderer, LayerDrawingStyleModel model)
     {
         model.RendererType = LayerRendererType.ClassBreaks;
-        model.ClassBreaksField = LayerStyleColorHelper.GetStringOrNull(renderer, "field") ?? model.ClassBreaksField;
+        model.ClassBreaksField = LayerStyleColorHelper.GetStringOrNull(renderer, "field") ?? string.Empty;
+        model.ClassBreaksMinValue = LayerStyleColorHelper.GetDoubleOrNull(renderer, "minValue");
         ApplyDefaultSymbol(renderer, model);
 
         if (!renderer.TryGetProperty("classBreakInfos", out var breaks) || breaks.ValueKind != JsonValueKind.Array)
@@ -183,47 +201,36 @@ internal static class LayerStyleDrawingCodec
             return;
         }
 
-        var runningMin = LayerStyleColorHelper.GetDoubleOrNull(renderer, "minValue") ?? 0d;
-        foreach (var item in breaks.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object) continue;
-            var row = ParseClassBreakRow(item, model, runningMin);
-            model.ClassBreaks.Add(row);
-            runningMin = row.MaxValue;
-        }
+        model.ClassBreaks.AddRange(breaks.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.Object)
+            .Select(item => ParseClassBreakRow(item, model.GeometryKind)));
     }
 
-    private static LayerClassBreakRow ParseClassBreakRow(
-        JsonElement item,
-        LayerDrawingStyleModel model,
-        double runningMin)
+    private static LayerClassBreakRow ParseClassBreakRow(JsonElement item, LayerGeometryKind kind)
     {
-        var min = LayerStyleColorHelper.GetDoubleOrNull(item, "classMinValue") ?? runningMin;
-        var max = LayerStyleColorHelper.GetDoubleOrNull(item, "classMaxValue") ?? min;
-        var label = LayerStyleColorHelper.GetStringOrNull(item, "label")
-            ?? string.Create(CultureInfo.InvariantCulture, $"{min} – {max}");
-        var fallbackColor = LayerStyleColorHelper.PaletteColor(model.ClassBreaks.Count);
-        var symbol = item.TryGetProperty("symbol", out var sym) && sym.ValueKind == JsonValueKind.Object
-            ? LayerStyleSymbolCodec.ParseSymbol(sym, model.GeometryKind)
-            : LayerStyleSymbolCodec.CreateDefaultSymbol(model.GeometryKind, fallbackColor);
-
+        var min = LayerStyleColorHelper.GetDoubleOrNull(item, "classMinValue");
         return new LayerClassBreakRow
         {
             MinValue = min,
-            MaxValue = max,
-            Label = label,
-            Symbol = symbol,
+            MaxValue = LayerStyleColorHelper.GetDoubleOrNull(item, "classMaxValue") ?? min ?? 0,
+            Label = LayerStyleColorHelper.GetStringOrNull(item, "label") ?? string.Empty,
+            Symbol = ParseRowSymbol(item, kind),
             SourceJson = item.GetRawText()
         };
     }
 
     private static void ApplyDefaultSymbol(JsonElement renderer, LayerDrawingStyleModel model)
     {
-        model.DefaultLabel = LayerStyleColorHelper.GetStringOrNull(renderer, "defaultLabel") ?? model.DefaultLabel;
-        if (renderer.TryGetProperty("defaultSymbol", out var defaultSym) && defaultSym.ValueKind == JsonValueKind.Object)
-        {
-            model.DefaultSymbol = LayerStyleSymbolCodec.ParseSymbol(defaultSym, model.GeometryKind);
-        }
+        model.DefaultLabel = LayerStyleColorHelper.GetStringOrNull(renderer, "defaultLabel") ?? string.Empty;
+        model.DefaultSymbol = renderer.TryGetProperty("defaultSymbol", out var symbol) && symbol.ValueKind == JsonValueKind.Object
+            ? LayerStyleSymbolCodec.ParseSymbol(symbol, model.GeometryKind)
+            : null;
+    }
+
+    private static T Read<T>(JsonObject node, Func<JsonElement, T> read)
+    {
+        using var document = JsonDocument.Parse(node.ToJsonString());
+        return read(document.RootElement);
     }
 
     private static JsonObject MergeRendererNode(JsonObject? existing, LayerDrawingStyleModel model)
@@ -245,84 +252,168 @@ internal static class LayerStyleDrawingCodec
 
     private static JsonObject MergeSimpleNode(JsonObject? existing, LayerDrawingStyleModel model)
     {
-        var node = ReuseRendererIfTypeMatches(existing, "simple");
-        node["type"] = "simple";
-        node["symbol"] = LayerStyleSymbolCodec.MergeSymbolNode(
-            node["symbol"] as JsonObject,
-            model.SimpleSymbol,
-            model.GeometryKind);
-        return node;
+        if (existing is not null && (!existing.ContainsKey("type") || MatchesType(existing, "simple")))
+        {
+            LayerStyleSymbolCodec.MergeStoredSymbol(existing, model.SimpleSymbol, model.GeometryKind);
+            return existing;
+        }
+
+        return new JsonObject
+        {
+            ["type"] = "simple",
+            ["symbol"] = LayerStyleSymbolCodec.MergeSymbolNode(null, model.SimpleSymbol, model.GeometryKind)
+        };
     }
 
     private static JsonObject MergeUniqueValueNode(JsonObject? existing, LayerDrawingStyleModel model)
     {
-        var node = ReuseRendererIfTypeMatches(existing, "uniqueValue");
-        node["type"] = "uniqueValue";
-        node["field1"] = model.UniqueValueField ?? string.Empty;
-        node["defaultSymbol"] = LayerStyleSymbolCodec.MergeSymbolNode(
-            node["defaultSymbol"] as JsonObject,
-            model.DefaultSymbol,
-            model.GeometryKind);
-        node["defaultLabel"] = string.IsNullOrWhiteSpace(model.DefaultLabel) ? "Other" : model.DefaultLabel;
-        node["uniqueValueInfos"] = BuildUniqueValueArray(model);
+        var stored = OfType(existing, "uniqueValue");
+        var node = stored ?? StartClassRenderer(existing, "uniqueValue");
+        if (stored is null || Read(stored, ReadUniqueValueField) != model.UniqueValueField)
+        {
+            node["field1"] = model.UniqueValueField;
+        }
+
+        MergeDefaultSymbol(node, model);
+        MergeRows(node, "uniqueValueInfos", model.UniqueValues.Select(row => MergeUniqueValueRow(row, model.GeometryKind)));
         return node;
     }
 
-    private static JsonArray BuildUniqueValueArray(LayerDrawingStyleModel model)
+    // Both class renderers draw other values in the same way, so a new one takes that symbol over exactly as it is stored.
+    private static JsonObject StartClassRenderer(JsonObject? replaced, string type)
     {
-        var array = new JsonArray();
-        foreach (var row in model.UniqueValues)
+        var node = replaced is not null && DrawsOtherValues(replaced) ? CopyMembers(replaced, DefaultSymbolMembers) : [];
+        node["type"] = type;
+        return node;
+    }
+
+    internal static bool DrawsOtherValues(JsonObject renderer) =>
+        (MatchesType(renderer, "uniqueValue") || MatchesType(renderer, "classBreaks")) && renderer["defaultSymbol"] is JsonObject;
+
+    internal static JsonObject CopyMembers(JsonObject owner, IEnumerable<string> members) =>
+        new(members.Where(owner.ContainsKey).Select(member => KeyValuePair.Create(member, owner[member]?.DeepClone())));
+
+    private static JsonObject MergeUniqueValueRow(LayerUniqueValueRow row, LayerGeometryKind kind)
+    {
+        var entry = StartRow(row.SourceJson, row.Symbol, kind);
+        var shown = row.SourceJson is null ? null : Read(entry, item => ParseUniqueValueRow(item, kind));
+        if (shown?.Value != row.Value)
         {
-            var entry = LayerStyleColorHelper.ParseBaseObject(row.SourceJson);
             entry["value"] = row.Value ?? string.Empty;
-            entry["label"] = string.IsNullOrWhiteSpace(row.Label) ? (row.Value ?? string.Empty) : row.Label;
-            entry["symbol"] = LayerStyleSymbolCodec.MergeSymbolNode(
-                entry["symbol"] as JsonObject,
-                row.Symbol,
-                model.GeometryKind);
-            array.Add(entry);
         }
 
-        return array;
+        if (shown?.Label != row.Label)
+        {
+            entry["label"] = string.IsNullOrWhiteSpace(row.Label) ? (row.Value ?? string.Empty) : row.Label;
+        }
+
+        return entry;
     }
 
     private static JsonObject MergeClassBreaksNode(JsonObject? existing, LayerDrawingStyleModel model)
     {
-        var node = ReuseRendererIfTypeMatches(existing, "classBreaks");
-        node["type"] = "classBreaks";
-        node["field"] = model.ClassBreaksField ?? string.Empty;
-        node["minValue"] = model.ClassBreaks.Count > 0 ? model.ClassBreaks[0].MinValue : 0d;
+        var stored = OfType(existing, "classBreaks");
+        var node = stored ?? StartClassRenderer(existing, "classBreaks");
+        if (stored is null || ReadText(stored, "field") != model.ClassBreaksField)
+        {
+            node["field"] = model.ClassBreaksField;
+        }
+
+        MergeNumber(node, "minValue", model.ClassBreaksMinValue);
+        MergeDefaultSymbol(node, model);
+        MergeRows(node, "classBreakInfos", model.ClassBreaks.Select((_, index) => MergeClassBreakRow(model, index)));
+        return node;
+    }
+
+    private static JsonObject MergeClassBreakRow(LayerDrawingStyleModel model, int index)
+    {
+        var row = model.ClassBreaks[index];
+        var kind = model.GeometryKind;
+        var entry = StartRow(row.SourceJson, row.Symbol, kind);
+        var shown = row.SourceJson is null ? null : Read(entry, item => ParseClassBreakRow(item, kind));
+        MergeNumber(entry, "classMinValue", row.MinValue);
+        if (shown?.MaxValue != row.MaxValue)
+        {
+            entry["classMaxValue"] = row.MaxValue;
+        }
+
+        if (shown?.Label != row.Label)
+        {
+            entry["label"] = string.IsNullOrWhiteSpace(row.Label) ? RangeLabel(model.ClassBreakStart(index), row.MaxValue) : row.Label;
+        }
+
+        return entry;
+    }
+
+    public static string RangeLabel(double? min, double max) => min is { } start
+        ? string.Create(CultureInfo.InvariantCulture, $"{start} – {max}")
+        : string.Create(CultureInfo.InvariantCulture, $"≤ {max}");
+
+    private static JsonObject StartRow(string? sourceJson, LayerSymbolStyleModel symbol, LayerGeometryKind kind)
+    {
+        if (sourceJson is null)
+        {
+            return new JsonObject { ["symbol"] = LayerStyleSymbolCodec.MergeSymbolNode(null, symbol, kind) };
+        }
+
+        var row = LayerStyleColorHelper.ParseBaseObject(sourceJson);
+        LayerStyleSymbolCodec.MergeStoredSymbol(row, symbol, kind);
+        return row;
+    }
+
+    private static void MergeRows(JsonObject renderer, string member, IEnumerable<JsonObject> rows)
+    {
+        var merged = new JsonArray([.. rows]);
+        if (merged.Count > 0 || renderer[member] is JsonArray)
+        {
+            renderer[member] = merged;
+        }
+    }
+
+    private static void MergeNumber(JsonObject node, string member, double? value)
+    {
+        if (value == Read(node, element => LayerStyleColorHelper.GetDoubleOrNull(element, member)))
+        {
+            return;
+        }
+
+        if (value is { } number)
+        {
+            node[member] = number;
+            return;
+        }
+
+        node.Remove(member);
+    }
+
+    private static void MergeDefaultSymbol(JsonObject node, LayerDrawingStyleModel model)
+    {
+        if (model.DefaultSymbol is null)
+        {
+            if (node["defaultSymbol"] is JsonObject)
+            {
+                node.Remove("defaultSymbol");
+                node.Remove("defaultLabel");
+            }
+
+            return;
+        }
+
         node["defaultSymbol"] = LayerStyleSymbolCodec.MergeSymbolNode(
             node["defaultSymbol"] as JsonObject,
             model.DefaultSymbol,
             model.GeometryKind);
-        node["defaultLabel"] = string.IsNullOrWhiteSpace(model.DefaultLabel) ? "Other" : model.DefaultLabel;
-        node["classBreakInfos"] = BuildClassBreaksArray(model);
-        return node;
-    }
-
-    private static JsonArray BuildClassBreaksArray(LayerDrawingStyleModel model)
-    {
-        var array = new JsonArray();
-        foreach (var row in model.ClassBreaks)
+        if (ReadText(node, "defaultLabel") != model.DefaultLabel)
         {
-            var defaultLabel = string.Create(CultureInfo.InvariantCulture, $"{row.MinValue} – {row.MaxValue}");
-            var entry = LayerStyleColorHelper.ParseBaseObject(row.SourceJson);
-            entry["classMinValue"] = row.MinValue;
-            entry["classMaxValue"] = row.MaxValue;
-            entry["label"] = string.IsNullOrWhiteSpace(row.Label) ? defaultLabel : row.Label;
-            entry["symbol"] = LayerStyleSymbolCodec.MergeSymbolNode(
-                entry["symbol"] as JsonObject,
-                row.Symbol,
-                model.GeometryKind);
-            array.Add(entry);
+            node["defaultLabel"] = string.IsNullOrWhiteSpace(model.DefaultLabel) ? "Other" : model.DefaultLabel;
         }
-
-        return array;
     }
 
-    private static JsonObject ReuseRendererIfTypeMatches(JsonObject? existing, string expectedType) =>
-        existing is not null && MatchesType(existing, expectedType) ? existing : new JsonObject();
+    internal static string ReadText(JsonObject node, string member) =>
+        Read(node, element => LayerStyleColorHelper.GetStringOrNull(element, member)) ?? string.Empty;
+
+    private static JsonObject? OfType(JsonObject? node, string type) =>
+        node is not null && MatchesType(node, type) ? node : null;
 
     internal static bool MatchesType(JsonObject node, string expectedType) =>
         node["type"] is JsonValue type

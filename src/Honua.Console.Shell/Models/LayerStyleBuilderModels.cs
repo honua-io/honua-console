@@ -42,7 +42,7 @@ public sealed class LayerUniqueValueRow
 
 public sealed class LayerClassBreakRow
 {
-    public double MinValue { get; set; }
+    public double? MinValue { get; set; }
 
     public double MaxValue { get; set; } = 100;
 
@@ -82,14 +82,8 @@ public sealed class LayerDrawingStyleModel
 
     public string UniqueValueField { get; set; } = string.Empty;
 
-    public LayerSymbolStyleModel DefaultSymbol { get; set; } = new()
-    {
-        FillColor = "#94a3b8",
-        OutlineColor = "#475569",
-        OpacityPercent = 65,
-        Size = 8,
-        OutlineWidth = 1
-    };
+    // Null when the renderer draws nothing for the values it does not list.
+    public LayerSymbolStyleModel? DefaultSymbol { get; set; }
 
     public string DefaultLabel { get; set; } = "Other";
 
@@ -97,7 +91,17 @@ public sealed class LayerDrawingStyleModel
 
     public string ClassBreaksField { get; set; } = string.Empty;
 
+    // The minimum of the renderer, which the server uses before the one of the first class.
+    public double? ClassBreaksMinValue { get; set; }
+
     public List<LayerClassBreakRow> ClassBreaks { get; set; } = [];
+
+    public bool OffersClassBreaks => RendererType == LayerRendererType.ClassBreaks && UnmodeledRendererType is null;
+
+    // A class without a minimum of its own starts where the class before it ends.
+    public double? ClassBreakStart(int index) => index == 0
+        ? ClassBreaksMinValue ?? ClassBreaks[0].MinValue
+        : ClassBreaks[index].MinValue ?? ClassBreaks[index - 1].MaxValue;
 
     public LayerLabelStyleModel Labels { get; set; } = new();
 

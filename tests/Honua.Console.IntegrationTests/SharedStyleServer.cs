@@ -25,6 +25,12 @@ internal sealed class SharedStyleServer : HttpMessageHandler
     private const string LayerSettingsPath = "/api/v1/admin/metadata/layers/3/";
 
     public required JsonObject Stored { get; set; }
+
+    // The style as the server holds it, when that differs from the one it sends to a map.
+    public JsonObject? StoredAsWritten { get; init; }
+    public int LayerStyleVersion { get; init; } = 7;
+    public bool StoredAsWrittenReadable { get; set; } = true;
+    public string? RefusalDetail { get; set; }
     public string Renderer { get; set; } = SimpleRenderer("esriSFS");
     public string EntityTag { get; set; } = "\"style-v7\"";
     public bool MapLibreReadable { get; set; } = true;
@@ -42,6 +48,11 @@ internal sealed class SharedStyleServer : HttpMessageHandler
         if (request.Method == HttpMethod.Put)
         {
             Writes.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            if (RefusalDetail is { } detail)
+            {
+                return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent($$"""{"detail":"{{detail}}"}""", Encoding.UTF8, "application/problem+json") };
+            }
+
             if (StoresRenderers) Store(JsonNode.Parse(Writes[^1])!.AsObject());
             return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
@@ -121,6 +132,13 @@ internal sealed class SharedStyleServer : HttpMessageHandler
     private async Task<HttpResponseMessage> RespondToAdminAsync(HttpRequestMessage request, string path)
     {
         if (path == LayerSettingsPath + "popup-info") return Json(LayerSetting(null));
+        if (path == LayerSettingsPath + "style")
+        {
+            return StoredAsWrittenReadable
+                ? Json(new JsonObject { ["success"] = true, ["data"] = new JsonObject { ["styleVersion"] = LayerStyleVersion, ["mapLibreStyle"] = (StoredAsWritten ?? Stored).DeepClone() } }.ToJsonString())
+                : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        }
+
         if (path != LayerSettingsPath + "drawing-info") return new HttpResponseMessage(HttpStatusCode.NotFound);
         if (!LayerDrawingReadable) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         if (request.Method == HttpMethod.Put)

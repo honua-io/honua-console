@@ -10,7 +10,7 @@
                                    OnChange="value => Update(d => d.ClassBreaksField = value)" />
         </label>
         <LayerStyleDefaultSymbolField Draft="Draft" ColorAriaLabel="Default break color" LabelAriaLabel="Default break label"
-                                      OnDrawingChanged="OnDrawingChanged" />
+                                      OnDrawingChanged="OnDrawingChanged" OnDrawingRestored="OnDrawingRestored" />
     </div>
 
     <div class="layer-style-value-table" data-style-break-rows>
@@ -35,27 +35,21 @@
                     {
                         var index = i;
                         var row = Rows[index];
-                        <tr data-style-break-row="@index">
+                        <tr @key="row" data-style-break-row="@index">
                             <td>
-                                <span class="layer-style-swatch-cell">
-                                    @RenderSymbolPreviewSvg(Draft.Drawing, row.Symbol, 28)
-                                    <input type="color" value="@row.Symbol.FillColor"
-                                           aria-label="@($"Color for class break {index + 1}")"
-                                           @onchange="e => UpdateRow(index, r => r.Symbol.FillColor = NormalizeHex(e.Value?.ToString(), r.Symbol.FillColor))" />
-                                </span>
+                                <LayerStyleSymbolSwatch Drawing="Draft.Drawing" Symbol="row.Symbol" AriaLabel="@($"Color for class break {index + 1}")"
+                                                        ColorChanged="color => UpdateRow(index, r => r.Symbol.FillColor = color)" />
                             </td>
                             <td>
-                                <input class="console-input" type="number" step="any" value="@FormatNum(row.MinValue)"
-                                       aria-label="@($"Minimum value for class break {index + 1}")"
-                                       @onchange="e => UpdateRow(index, r => r.MinValue = ParseDouble(e.Value?.ToString(), r.MinValue))" />
+                                <ClearableNumberInput Name="@($"break-min-{index}")" Value="ShownMinimum(index)" Placeholder="@MinimumPlaceholder(index)" AriaLabel="@($"Minimum value for class break {index + 1}")"
+                                                      ValueChanged="minimum => SetMinimum(index, minimum)" data-style-break-min="@index" />
                             </td>
                             <td>
-                                <input class="console-input" type="number" step="any" value="@FormatNum(row.MaxValue)"
-                                       aria-label="@($"Maximum value for class break {index + 1}")"
-                                       @onchange="e => UpdateRow(index, r => r.MaxValue = ParseDouble(e.Value?.ToString(), r.MaxValue))" />
+                                <ClearableNumberInput Name="@($"break-max-{index}")" Value="row.MaxValue" Required AriaLabel="@($"Maximum value for class break {index + 1}")"
+                                                      ValueChanged="maximum => UpdateRow(index, r => r.MaxValue = maximum ?? r.MaxValue)" data-style-break-max="@index" />
                             </td>
                             <td>
-                                <input class="console-input" type="text" value="@row.Label" placeholder="Range label"
+                                <input class="console-input" type="text" value="@row.Label" placeholder="@LayerStyleJsonCodec.RangeLabel(Draft.Drawing.ClassBreakStart(index), row.MaxValue)"
                                        aria-label="@($"Label for class break {index + 1}")"
                                        @onchange="e => UpdateRow(index, r => r.Label = e.Value?.ToString() ?? string.Empty)" />
                             </td>
@@ -90,6 +84,8 @@
 
     [Parameter] public EventCallback OnDrawingChanged { get; set; }
 
+    [Parameter] public EventCallback<string> OnDrawingRestored { get; set; }
+
     private List<LayerClassBreakRow> Rows => Draft.Drawing.ClassBreaks;
 
     private Task Update(Action<LayerDrawingStyleModel> mutate)
@@ -107,13 +103,13 @@
     private Task AddRow()
     {
         var index = Rows.Count;
-        var nextMin = index > 0 ? Rows[index - 1].MaxValue : 0;
+        var nextMin = index > 0 ? Rows[index - 1].MaxValue : Draft.Drawing.ClassBreaksMinValue ?? 0;
         var nextMax = nextMin + 100;
         Rows.Add(new LayerClassBreakRow
         {
             MinValue = nextMin,
             MaxValue = nextMax,
-            Label = string.Create(CultureInfo.InvariantCulture, $"{nextMin} – {nextMax}"),
+            Label = LayerStyleJsonCodec.RangeLabel(nextMin, nextMax),
             Symbol = LayerStyleJsonCodec.CreateDefaultSymbol(Draft.Drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(index))
         });
         return OnDrawingChanged.InvokeAsync();
@@ -121,7 +117,47 @@
 
     private Task RemoveRow(int index)
     {
-        if (index >= 0 && index < Rows.Count) Rows.RemoveAt(index);
+        if (index >= 0 && index < Rows.Count)
+        {
+            KeepNextRowRange(index);
+            Rows.RemoveAt(index);
+        }
+
         return OnDrawingChanged.InvokeAsync();
     }
+
+    // The next class keeps its own range instead of taking over the one that is removed.
+    private void KeepNextRowRange(int removedIndex)
+    {
+        if (removedIndex + 1 >= Rows.Count)
+        {
+            return;
+        }
+
+        var next = Rows[removedIndex + 1];
+        next.MinValue ??= Rows[removedIndex].MaxValue;
+        if (removedIndex == 0 && Draft.Drawing.ClassBreaksMinValue is not null)
+        {
+            Draft.Drawing.ClassBreaksMinValue = next.MinValue;
+        }
+    }
+
+    private double? ShownMinimum(int index) =>
+        index == 0 ? Draft.Drawing.ClassBreaksMinValue ?? Rows[0].MinValue : Rows[index].MinValue;
+
+    private string MinimumPlaceholder(int index) => index == 0 ? "No minimum" : Rows[index - 1].MaxValue.ToString(CultureInfo.InvariantCulture);
+
+    private Task SetMinimum(int index, double? minimum) => UpdateRow(index, row =>
+    {
+        var storedOnRow = index > 0 || row.MinValue is not null;
+        if (index == 0 && (Draft.Drawing.ClassBreaksMinValue is not null || !storedOnRow))
+        {
+            Draft.Drawing.ClassBreaksMinValue = minimum;
+        }
+
+        if (storedOnRow)
+        {
+            row.MinValue = minimum;
+        }
+    });
 }

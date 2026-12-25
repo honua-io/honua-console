@@ -1,3 +1,4 @@
+using Honua.Console.Shell.Interop;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
@@ -5,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Components.Operate;
 
-public partial class LayerStyleBuilderPanel : IDisposable
+public partial class LayerStyleBuilderPanel : IAsyncDisposable
 {
     [CascadingParameter] public ConsolePublicationLayerContext? PublicationContext { get; set; }
 
@@ -30,7 +31,6 @@ public partial class LayerStyleBuilderPanel : IDisposable
     private long _loadGeneration;
     private StudioMapStyleCatalog _catalog = StudioMapStyleCatalog.Empty;
     private OperateLayerStyleOverrideView _overrides = new(string.Empty, []);
-    private OperateLayerStyleOverrideSaveResult? _saveResult;
     private IReadOnlyList<ConsoleLayerField> _fetchedFields = [];
     private int _lastReportedUnsaved = -1;
     private int _lastReportedPending = -1;
@@ -78,10 +78,11 @@ public partial class LayerStyleBuilderPanel : IDisposable
         SyncExternalMetadataIntoDrafts();
     }
 
-    public void Dispose()
+    public ValueTask DisposeAsync()
     {
         _resourceGeneration++;
         _loadGeneration++;
+        return _numberFields?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
 
     private void ResetResourceState()
@@ -93,7 +94,11 @@ public partial class LayerStyleBuilderPanel : IDisposable
         _drafts.Clear();
         _fetchedFields = [];
         _saving = false;
+        _checkingNumbers = false;
+        _readingDrawing = false;
         _saveResult = null;
+        _nothingToSave = false;
+        DismissNumberErrors();
     }
 
     private async Task LoadAsync()
@@ -176,20 +181,9 @@ public partial class LayerStyleBuilderPanel : IDisposable
 
             if (!string.IsNullOrWhiteSpace(effectiveGeometry))
             {
-                var classified = LayerStyleJsonCodec.ClassifyGeometry(effectiveGeometry);
-                if (draft.Drawing.GeometryKind != classified)
+                if (draft.Drawing.GeometryKind != LayerStyleJsonCodec.ClassifyGeometry(effectiveGeometry))
                 {
-                    var isDirty = draft.RawDrawingJson != layer.DrawingBaselineJson;
-                    if (!isDirty)
-                    {
-                        var reparsed = LayerStyleJsonCodec.ParseDrawingInfo(layer.DrawingBaselineJson, effectiveGeometry, EffectiveFields);
-                        draft.Drawing = reparsed.Model;
-                        draft.DrawingJsonError = reparsed.IsValidJson ? null : reparsed.ErrorMessage;
-                    }
-                    else
-                    {
-                        draft.Drawing.GeometryKind = classified;
-                    }
+                    ReplaceDrawing(draft, LayerStyleJsonCodec.ParseDrawingInfo(draft.Drawing.SourceJson, effectiveGeometry, EffectiveFields).Model);
                 }
             }
 
@@ -202,17 +196,17 @@ public partial class LayerStyleBuilderPanel : IDisposable
 
     private static void SyncDraftFields(LayerStyleDraft draft, IReadOnlyList<ConsoleLayerField> attrFields)
     {
-        if (string.IsNullOrWhiteSpace(draft.Drawing.UniqueValueField))
+        if (draft.Drawing.RendererType != LayerRendererType.UniqueValue && string.IsNullOrWhiteSpace(draft.Drawing.UniqueValueField))
         {
             draft.Drawing.UniqueValueField = attrFields[0].Name;
         }
 
-        if (!draft.Drawing.Labels.HasCustomExpression && string.IsNullOrWhiteSpace(draft.Drawing.Labels.FieldName))
+        if (!draft.Drawing.Labels.Enabled && string.IsNullOrWhiteSpace(draft.Drawing.Labels.FieldName))
         {
             draft.Drawing.Labels.FieldName = attrFields[0].Name;
         }
 
-        if (string.IsNullOrWhiteSpace(draft.Drawing.ClassBreaksField))
+        if (draft.Drawing.RendererType != LayerRendererType.ClassBreaks && string.IsNullOrWhiteSpace(draft.Drawing.ClassBreaksField))
         {
             var num = attrFields.FirstOrDefault(LayerStyleJsonCodec.IsNumericField);
             draft.Drawing.ClassBreaksField = (num ?? attrFields[0]).Name;
@@ -273,18 +267,12 @@ public partial class LayerStyleBuilderPanel : IDisposable
     private string DrawingValue(string layerId) =>
         _drafts.TryGetValue(layerId, out var draft) ? draft.RawDrawingJson : string.Empty;
 
-    // An untouched served drawing stays served: saving it would pin today's server default as an override.
-    private string DrawingToSave(OperateLayerStyleOverride layer)
-    {
-        var drawing = DrawingValue(layer.LayerId);
-        return string.IsNullOrWhiteSpace(layer.DrawingInfoJson) && drawing == layer.DrawingBaselineJson ? string.Empty : drawing;
-    }
-
     private Task CommitDrawingVisualEditAsync(LayerStyleDraft draft)
     {
         var serialized = LayerStyleJsonCodec.SerializeDrawingInfo(draft.Drawing);
         draft.RawDrawingJson = serialized;
         draft.Drawing.SourceJson = serialized;
+        DismissNumberErrors();
         draft.DrawingJsonError = null;
         return NotifyCountsAsync();
     }
@@ -293,18 +281,29 @@ public partial class LayerStyleBuilderPanel : IDisposable
     {
         var source = draft.Drawing.SourceJson;
         draft.DrawingMemory.Remember(source);
-        if (draft.DrawingMemory.RestoreRenderer(source, type) is { } restored)
+        if (draft.DrawingMemory.RestoreRenderer(source, type) is not { } restored)
         {
-            return RestoreDrawingAsync(draft, restored);
+            return RestoreDrawingAsync(draft, StartRenderer(draft, type));
         }
 
-        StartRenderer(draft.Drawing, type);
-        return CommitDrawingVisualEditAsync(draft);
+        if (draft.Drawing.RendererType == type) return Task.CompletedTask;
+        draft.DrawingMemory.ForgetReplaced();
+        return RestoreDrawingAsync(draft, restored);
     }
 
-    private static void StartRenderer(LayerDrawingStyleModel drawing, LayerRendererType type)
+    private Task ReplaceRendererAsync(LayerStyleDraft draft)
     {
+        draft.DrawingMemory.Remember(draft.Drawing.SourceJson);
+        return RestoreDrawingAsync(draft, StartRenderer(draft, LayerRendererType.Simple));
+    }
+
+    private static string StartRenderer(LayerStyleDraft draft, LayerRendererType type)
+    {
+        var drawing = draft.Drawing;
+        draft.DrawingMemory.MarkReplaced(drawing.SourceJson);
         drawing.RendererType = type;
+        drawing.UnmodeledRendererType = null;
+        drawing.SimpleSymbol = LayerStyleJsonCodec.CreateSymbolForMissing(drawing.GeometryKind);
         var seed = LayerStyleJsonCodec.CreateDefaultSymbol(drawing.GeometryKind, LayerStyleJsonCodec.PaletteColor(0));
         if (type == LayerRendererType.UniqueValue && drawing.UniqueValues.Count == 0)
         {
@@ -312,8 +311,11 @@ public partial class LayerStyleBuilderPanel : IDisposable
         }
         else if (type == LayerRendererType.ClassBreaks && drawing.ClassBreaks.Count == 0)
         {
-            drawing.ClassBreaks.Add(new LayerClassBreakRow { MinValue = 0, MaxValue = 100, Label = "0 – 100", Symbol = seed });
+            drawing.ClassBreaksMinValue = 0;
+            drawing.ClassBreaks.Add(new LayerClassBreakRow { MinValue = 0, MaxValue = 100, Label = LayerStyleJsonCodec.RangeLabel(0, 100), Symbol = seed });
         }
+
+        return LayerStyleJsonCodec.SerializeDrawingInfo(drawing);
     }
 
     private Task EnableLabelsAsync(LayerStyleDraft draft)
@@ -337,9 +339,15 @@ public partial class LayerStyleBuilderPanel : IDisposable
     private Task RestoreDrawingAsync(LayerStyleDraft draft, string drawingInfoJson)
     {
         draft.RawDrawingJson = drawingInfoJson;
-        draft.Drawing = LayerStyleJsonCodec.ParseDrawingInfo(drawingInfoJson, EffectiveGeometryType, EffectiveFields).Model;
+        ReplaceDrawing(draft, LayerStyleJsonCodec.ParseDrawingInfo(drawingInfoJson, EffectiveGeometryType, EffectiveFields).Model);
         draft.DrawingJsonError = null;
         return NotifyCountsAsync();
+    }
+
+    private void ReplaceDrawing(LayerStyleDraft draft, LayerDrawingStyleModel drawing)
+    {
+        DismissNumberErrors();
+        draft.Drawing = drawing;
     }
 
     private Task CommitPopupVisualEditAsync(LayerStyleDraft draft)
@@ -379,8 +387,9 @@ public partial class LayerStyleBuilderPanel : IDisposable
         if (parsed.IsValidJson)
         {
             draft.DrawingMemory.Remember(draft.Drawing.SourceJson);
+            draft.DrawingMemory.ForgetReplaced();
             if (string.IsNullOrWhiteSpace(raw)) draft.DrawingMemory = new();
-            draft.Drawing = parsed.Model;
+            ReplaceDrawing(draft, parsed.Model);
             draft.DrawingJsonError = null;
         }
         else
@@ -390,68 +399,6 @@ public partial class LayerStyleBuilderPanel : IDisposable
 
         return NotifyCountsAsync();
     }
-
-    private async Task SaveLayerAsync(OperateLayerStyleOverride layer)
-    {
-        var generation = _resourceGeneration;
-        var edit = new OperateLayerStyleOverrideEdit(
-            ResourceId,
-            layer.LayerId,
-            PopupInfoJson: PopupValue(layer.LayerId),
-            DrawingInfoJson: DrawingToSave(layer));
-        _saveResult = null;
-
-        await Notifications.RunGuardedAsync(
-            () => ExecuteSaveAsync(edit, generation),
-            setBusy: SavingBusySetter(generation),
-            failureMessage: "Couldn't save style override");
-
-        if (generation == _resourceGeneration)
-        {
-            await NotifyCountsAsync();
-        }
-    }
-
-    private async Task ExecuteSaveAsync(OperateLayerStyleOverrideEdit edit, long generation)
-    {
-        var result = await OverrideData.SaveOverrideAsync(edit);
-        if (generation != _resourceGeneration) return;
-        _saveResult = result;
-        if (!result.Succeeded) return;
-
-        _overrides = _overrides with
-        {
-            Layers = _overrides.Layers.Select(current => current.LayerId == edit.LayerId
-                ? current with { PopupInfoJson = edit.PopupInfoJson, DrawingInfoJson = edit.DrawingInfoJson }
-                : current).ToArray()
-        };
-        ReseedClearedDrawing(edit.LayerId);
-    }
-
-    // Clearing a drawing that was never stored leaves the layer on its served drawing, so a still-cleared draft shows it again.
-    private void ReseedClearedDrawing(string layerId)
-    {
-        if (_overrides.Layers.FirstOrDefault(layer => layer.LayerId == layerId) is not { } layer
-            || !string.IsNullOrWhiteSpace(layer.DrawingInfoJson)
-            || !_drafts.TryGetValue(layerId, out var draft)
-            || !string.IsNullOrWhiteSpace(draft.RawDrawingJson))
-        {
-            return;
-        }
-
-        var reseeded = CreateDraft(layer);
-        draft.RawDrawingJson = reseeded.RawDrawingJson;
-        draft.Drawing = reseeded.Drawing;
-        draft.DrawingJsonError = reseeded.DrawingJsonError;
-    }
-
-    private Action<bool> SavingBusySetter(long generation) => busy =>
-    {
-        if (generation != _resourceGeneration) return;
-        _saving = busy;
-        EmitCountsSynchronously();
-        StateHasChanged();
-    };
 
     private void EmitCountsSynchronously()
     {

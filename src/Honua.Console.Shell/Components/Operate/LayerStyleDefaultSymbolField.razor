@@ -2,16 +2,38 @@
 
 <div class="layer-style-color-field">
     <span>Default ("Other") symbol</span>
-    <span class="layer-style-color-inputs">
-        <input type="color" value="@Draft.Drawing.DefaultSymbol.FillColor"
-               aria-label="@ColorAriaLabel"
-               data-style-default-color
-               @onchange="e => Update(d => d.DefaultSymbol.FillColor = NormalizeHex(e.Value?.ToString(), d.DefaultSymbol.FillColor))" />
-        <input class="console-input" type="text" value="@Draft.Drawing.DefaultLabel"
-               aria-label="@LabelAriaLabel"
-               placeholder="Other"
-               @onchange="e => Update(d => d.DefaultLabel = e.Value?.ToString() ?? string.Empty)" />
-    </span>
+    @if (Draft.Drawing.DefaultSymbol is { } symbol)
+    {
+        <span class="layer-style-color-inputs">
+            @if (symbol.UnmodeledSymbolType is { } storedType)
+            {
+                <span class="console-muted layer-style-kept" data-style-kept-symbol>@storedType, edit in Advanced JSON</span>
+            }
+            else
+            {
+                <input type="color" value="@symbol.FillColor"
+                       aria-label="@ColorAriaLabel"
+                       data-style-default-color
+                       @onchange="e => Update(_ => symbol.FillColor = NormalizeHex(e.Value?.ToString(), symbol.FillColor))" />
+            }
+            <input class="console-input" type="text" value="@Draft.Drawing.DefaultLabel"
+                   aria-label="@LabelAriaLabel"
+                   placeholder="Other"
+                   @onchange="e => Update(d => d.DefaultLabel = e.Value?.ToString() ?? string.Empty)" />
+        </span>
+        <button type="button" class="console-button console-button-secondary console-button-small" data-style-remove-default-symbol
+                @onclick="StopDrawingOtherValues">
+            Do not draw other values
+        </button>
+    }
+    else
+    {
+        <span class="console-muted" data-style-no-default-symbol>Other values are not drawn.</span>
+        <button type="button" class="console-button console-button-secondary console-button-small" data-style-add-default-symbol
+                @onclick="DrawOtherValues">
+            Draw other values
+        </button>
+    }
 </div>
 
 @code {
@@ -22,6 +44,22 @@
     [Parameter, EditorRequired] public string LabelAriaLabel { get; set; } = string.Empty;
 
     [Parameter] public EventCallback OnDrawingChanged { get; set; }
+
+    [Parameter] public EventCallback<string> OnDrawingRestored { get; set; }
+
+    private Task DrawOtherValues() => Draft.DrawingMemory.RestoreDefaultSymbol(Draft.Drawing.SourceJson) is { } restored
+        ? OnDrawingRestored.InvokeAsync(restored)
+        : Update(drawing =>
+        {
+            drawing.DefaultSymbol = LayerStyleJsonCodec.CreateSymbolForOtherValues(drawing.GeometryKind);
+            if (string.IsNullOrWhiteSpace(drawing.DefaultLabel)) drawing.DefaultLabel = "Other";
+        });
+
+    private Task StopDrawingOtherValues()
+    {
+        Draft.DrawingMemory.Remember(Draft.Drawing.SourceJson);
+        return Update(drawing => drawing.DefaultSymbol = null);
+    }
 
     private Task Update(Action<LayerDrawingStyleModel> mutate)
     {

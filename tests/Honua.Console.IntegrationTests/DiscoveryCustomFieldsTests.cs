@@ -11,7 +11,7 @@ namespace Honua.Console.IntegrationTests;
 
 public sealed class DiscoveryCustomFieldsTests
 {
-    private const string InvalidTextModule = "./_content/Honua.Console.Shell/discovery-custom-fields.js";
+    private const string InvalidTextModule = "./_content/Honua.Console.Shell/input-validity.js";
 
     private const string Metadata = """
         {"success":true,"data":{"etag":"revision-1","entityId":"roads","title":"Roads","keywords":[],
@@ -98,7 +98,7 @@ public sealed class DiscoveryCustomFieldsTests
         var server = new MetadataServer(Metadata.Replace("\"customFields\":{", "\"customFields\":{\"department\":\"Planning\",", StringComparison.Ordinal));
         using var context = Context(server);
         context.JSInterop.SetupModule(InvalidTextModule)
-            .Setup<string[]>("fieldsWithInvalidText", _ => true).SetException(new JSException("The module failed."));
+            .Setup<string[]>("fieldsToCorrect", _ => true).SetException(new JSException("The module failed."));
         var editor = context.Render<DiscoveryMetadataEditor>(p => p.Add(c => c.Address, DiscoveryMetadataAddress.ForLayer(7)));
         editor.WaitForAssertion(() => Assert.NotEmpty(editor.FindAll("[data-discovery-title]")));
 
@@ -113,7 +113,7 @@ public sealed class DiscoveryCustomFieldsTests
     {
         var context = new BunitContext();
         context.JSInterop.SetupModule(InvalidTextModule)
-            .Setup<string[]>("fieldsWithInvalidText", _ => true).SetResult(fieldsWithInvalidText);
+            .Setup<string[]>("fieldsToCorrect", _ => true).SetResult(fieldsWithInvalidText);
         context.Services.AddSingleton<IHonuaDiscoveryMetadataClient>(
             new HonuaAdminOperateHttpClient(new HttpClient(server), new HonuaAdminOperateClientOptions(new Uri("https://server.example/"))));
         return context;

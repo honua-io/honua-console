@@ -52,6 +52,11 @@ jobs:
             exit 1
           fi
 
+      - name: Refuse a workflow pipe that hides a failed command
+        run: |
+          python3 scripts/check-workflow-pipes.py
+          python3 scripts/check-workflow-pipes.test.py
+
       - name: Enforce public-content boundary
         run: npm run lint:public-content
 

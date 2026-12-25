@@ -27,6 +27,7 @@ public sealed class AdminLayerRouteContractTests
         { "PUT /api/v1/admin/metadata/layers/{storageLayerId}/popup-info", "popup-info-update" },
         { "GET /api/v1/admin/metadata/layers/{storageLayerId}/drawing-info", "drawing-info" },
         { "PUT /api/v1/admin/metadata/layers/{storageLayerId}/drawing-info", "drawing-info-update" },
+        { "GET /api/v1/admin/metadata/layers/{storageLayerId}/style", "style" },
         { "GET /api/v1/admin/metadata/layers/{storageLayerId}/discovery", "discovery" },
     };
 
@@ -58,6 +59,7 @@ public sealed class AdminLayerRouteContractTests
         "popup-info-update" => client.UpdateLayerPopupInfoAsync(StorageLayerId, null),
         "drawing-info" => client.GetLayerDrawingInfoAsync(StorageLayerId),
         "drawing-info-update" => client.UpdateLayerDrawingInfoAsync(StorageLayerId, null),
+        "style" => client.GetLayerStyleAsync(StorageLayerId),
         "discovery" => client.ReadDiscoveryAsync(DiscoveryMetadataAddress.ForLayer(StorageLayerId)),
         _ => throw new ArgumentOutOfRangeException(nameof(call), call, null)
     };

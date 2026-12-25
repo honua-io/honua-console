@@ -5,6 +5,8 @@ namespace Honua.Console.Shell.Services;
 
 public interface IStudioMapStyleCatalogDataSource
 {
+    Uri? ServerBaseUri => null;
+
     Task<StudioMapStyleCatalog> GetStyleCatalogAsync(CancellationToken cancellationToken = default);
 
     Task<HonuaAdminEndpointResult<HonuaOgcStylesheet>> GetLayerStylesheetAsync(
