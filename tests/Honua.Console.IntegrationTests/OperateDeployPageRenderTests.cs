@@ -343,10 +343,10 @@ public sealed partial class OperateDeployPageRenderTests
         page.WaitForAssertion(() =>
         {
             Assert.Contains(
-                "Only the operations of the releases and the ones opened by link or ID are looked up. None of them is open.",
+                "Only the operations of the releases and the ones opened on this page are looked up. None of them is open.",
                 page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
             Assert.Contains(
-                "None of the operations of the releases, or opened by link or ID, is an open promotion.",
+                "None of the operations of the releases, or opened on this page, is an open promotion.",
                 page.Find("#cross-env-promote").TextContent, StringComparison.Ordinal);
         }, TimeSpan.FromSeconds(5));
     }
