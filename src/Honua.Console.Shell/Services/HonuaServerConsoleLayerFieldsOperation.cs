@@ -102,7 +102,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
         if (codedValues.Any(cv => !CanParseCode(cv.Code, current.Type)))
         {
-            return Failure("Invalid", $"Every code for numeric field '{fieldName}' must be a JSON number.");
+            return Failure("Invalid", InvalidCodeDetail(current));
         }
 
         // An empty coded-value list clears the domain (Domain = null); otherwise set a codedValue domain.
@@ -131,7 +131,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             };
         }
 
-        var issue = result.Issue;
+        var issue = result.Issue?.AsWriteOutcome();
         return new ConsoleSetDomainResult
         {
             Succeeded = false,
@@ -167,7 +167,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         if (authoring.Kind == ConsoleDomainKind.CodedValue &&
             authoring.CodedValues.Any(cv => !CanParseCode(cv.Code, current.Type)))
         {
-            return Failure("Invalid", $"Every code for numeric field '{fieldName}' must be a JSON number.");
+            return Failure("Invalid", InvalidCodeDetail(current));
         }
 
         var (range, rangeFailure) = ParseRange(authoring);
@@ -211,7 +211,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             };
         }
 
-        var issue = result.Issue;
+        var issue = result.Issue?.AsWriteOutcome();
         return new ConsoleSetDomainResult
         {
             Succeeded = false,
@@ -226,7 +226,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(change);
-        var (fieldName, alias, hidden) = (change.FieldName, change.Alias, change.Hidden);
+        var fieldName = change.FieldName;
         ArgumentException.ThrowIfNullOrWhiteSpace(fieldName);
 
         var currentResult = await GetCurrentFieldAsync(layerId, fieldName, cancellationToken).ConfigureAwait(false);
@@ -235,22 +235,7 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             return currentResult.Failure!;
         }
 
-        // The endpoint replaces alias and domain together, so carry the domain read above while changing the
-        // alias/visibility. An empty alias is normalized to null to explicitly clear the prior override.
-        var normalizedAlias = string.IsNullOrWhiteSpace(alias) ? null : alias.Trim();
-        var request = new HonuaAdminLayerFieldsUpdate
-        {
-            Fields =
-            [
-                new HonuaAdminLayerFieldUpdate
-                {
-                    Name = fieldName,
-                    Alias = normalizedAlias,
-                    Domain = current.Domain,
-                    Hidden = hidden,
-                }
-            ],
-        };
+        var request = new HonuaAdminLayerFieldsUpdate { Fields = [BuildConfigurationUpdate(current, change)] };
 
         var result = await _client.UpdateLayerFieldsAsync(layerId, request, cancellationToken).ConfigureAwait(false);
         if (result.Data is not null)
@@ -259,11 +244,11 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             {
                 Succeeded = true,
                 State = "Updated",
-                Detail = $"Set alias '{normalizedAlias ?? "(none)"}' and {(hidden ? "hidden" : "visible")} on '{fieldName}'.",
+                Detail = DescribeConfiguration(change),
             };
         }
 
-        var issue = result.Issue;
+        var issue = result.Issue?.AsWriteOutcome();
         return new ConsoleSetDomainResult
         {
             Succeeded = false,
@@ -305,9 +290,10 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
         var result = await _client.UpdateLayerFieldsAsync(layerId, new HonuaAdminLayerFieldsUpdate { Fields = updates! }, cancellationToken)
             .ConfigureAwait(false);
+        var issue = result.Issue?.AsWriteOutcome();
         return result.Data is not null
             ? new() { Succeeded = true, State = "Updated", Detail = $"Saved configuration changes for {updates!.Count} field(s)." }
-            : Failure(result.Issue?.State ?? "Unavailable", result.Issue?.Detail ?? "The Honua server did not accept the field configuration update.");
+            : Failure(issue?.State ?? "Unavailable", issue?.Detail ?? "The Honua server did not accept the field configuration update.");
     }
 
     private static (List<HonuaAdminLayerFieldUpdate>? Updates, ConsoleSetDomainResult? Failure) BuildBatchFieldUpdates(
@@ -331,16 +317,29 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
                 return (null, Failure("Missing", $"Field '{change.FieldName}' was not returned by the field metadata endpoint."));
             }
 
-            updates.Add(new HonuaAdminLayerFieldUpdate
-            {
-                Name = change.FieldName,
-                Alias = string.IsNullOrWhiteSpace(change.Alias) ? null : change.Alias.Trim(),
-                Domain = current.Domain,
-                Hidden = change.Hidden,
-            });
+            updates.Add(BuildConfigurationUpdate(current, change));
         }
 
         return (updates, null);
+    }
+
+    // The endpoint replaces alias and domain together, so both are sent as they were read unless they changed.
+    private static HonuaAdminLayerFieldUpdate BuildConfigurationUpdate(HonuaAdminLayerField current, ConsoleFieldConfigurationChange change) => new()
+    {
+        Name = change.FieldName,
+        Alias = change.AliasChanged ? NormalizeAlias(change.Alias) : current.Alias,
+        Domain = current.Domain,
+        Hidden = change.Hidden,
+    };
+
+    private static string? NormalizeAlias(string? alias) => string.IsNullOrWhiteSpace(alias) ? null : alias.Trim();
+
+    private static string DescribeConfiguration(ConsoleFieldConfigurationChange change)
+    {
+        var parts = new List<string>();
+        if (change.AliasChanged) parts.Add($"alias '{NormalizeAlias(change.Alias) ?? "(none)"}'");
+        if (change.Hidden is { } hidden) parts.Add(hidden ? "hidden" : "visible");
+        return $"Set {string.Join(" and ", parts)} on '{change.FieldName}'.";
     }
 
     public async Task<ConsoleSyncSchemaResult> SyncSchemaAsync(
@@ -366,11 +365,11 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
         {
-            return SyncFailure("Unavailable", "The Honua server could not be reached to sync the table schema. Check that the server is running and try again.");
+            return UnverifiedSync();
         }
         catch (JsonException)
         {
-            return SyncFailure("Unavailable", "The Honua server returned an unexpected response while syncing the table schema.");
+            return UnverifiedSync();
         }
     }
 
@@ -391,6 +390,9 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
     private static ConsoleSyncSchemaResult InterpretSyncSchemaResponse(HttpStatusCode statusCode, string body)
     {
+        var message = ExtractErrorDetail(body);
+        if (statusCode == HttpStatusCode.NotFound && message is not (null or "Not Found")) return SyncFailure("Missing", message);
+
         if (statusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
         {
             return ConsoleSyncSchemaResult.NotSupported(
@@ -404,6 +406,8 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
                 "You do not have permission to sync this layer's table schema.");
         }
 
+        if (statusCode is HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout && message is null) return UnverifiedSync();
+
         if ((int)statusCode is < 200 or >= 300)
         {
             var state = statusCode switch
@@ -412,11 +416,14 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
                 HttpStatusCode.Conflict => "Conflict",
                 _ => "Unavailable",
             };
-            return SyncFailure(state, ExtractErrorDetail(body) ?? $"The Honua server could not sync this layer's schema (HTTP {(int)statusCode}).");
+            return SyncFailure(state, message ?? $"The Honua server could not sync this layer's schema (HTTP {(int)statusCode}).");
         }
 
         return ParseSyncSchemaSuccess(body);
     }
+
+    private static ConsoleSyncSchemaResult UnverifiedSync() =>
+        SyncFailure(ConsoleWriteOutcome.UnverifiedState, "The server did not say what the sync changed.");
 
     private static ConsoleSyncSchemaResult SyncFailure(string state, string detail) =>
         new() { Succeeded = false, State = state, Detail = detail };
@@ -446,14 +453,14 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
     {
         if (string.IsNullOrWhiteSpace(body))
         {
-            return new() { Succeeded = true, State = "Synced", Detail = "Table schema synced." };
+            return UnverifiedSync();
         }
 
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
         {
-            return new() { Succeeded = true, State = "Synced", Detail = "Table schema synced." };
+            return UnverifiedSync();
         }
 
         if (root.TryGetProperty("success", out var successProp) && successProp.ValueKind == JsonValueKind.False)
@@ -464,9 +471,15 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         var payload = root.TryGetProperty("data", out var dataProp) && dataProp.ValueKind == JsonValueKind.Object
             ? dataProp
             : root;
-        var added = ReadStringArray(payload, "addedFields");
-        var removed = ReadStringArray(payload, "removedFields");
-        var updated = ReadStringArray(payload, "updatedFields");
+        return DescribesSync(payload) ? ReadSyncResult(payload) : UnverifiedSync();
+    }
+
+    private static bool DescribesSync(JsonElement payload) =>
+        payload.TryGetProperty("addedFields", out _) || payload.TryGetProperty("removedFields", out _)
+        || payload.TryGetProperty("updatedFields", out _) || payload.TryGetProperty("fields", out _);
+
+    private static ConsoleSyncSchemaResult ReadSyncResult(JsonElement payload)
+    {
         var total = payload.TryGetProperty("fields", out var fieldsProp) && fieldsProp.ValueKind == JsonValueKind.Array
             ? fieldsProp.GetArrayLength()
             : 0;
@@ -475,28 +488,32 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
         {
             Succeeded = true,
             State = "Synced",
-            AddedFields = added,
-            RemovedFields = removed,
-            UpdatedFields = updated,
+            AddedFields = ReadStringArray(payload, "addedFields"),
+            RemovedFields = ReadStringArray(payload, "removedFields"),
+            UpdatedFields = ReadStringArray(payload, "updatedFields"),
+            UnpublishedSourceColumns = ReadStringArray(payload, "unpublishedSourceColumns"),
             TotalFieldCount = total,
         };
-        return result with { Detail = FormatSyncSchemaSummary(result) };
+        return result with { Detail = FormatSyncSchemaSummary(result, payload) };
     }
 
-    private static string FormatSyncSchemaSummary(ConsoleSyncSchemaResult sync)
+    private static string FormatSyncSchemaSummary(ConsoleSyncSchemaResult sync, JsonElement payload)
     {
-        if (sync.AddedFields.Count == 0 && sync.RemovedFields.Count == 0 && sync.UpdatedFields.Count == 0)
-        {
-            return sync.TotalFieldCount > 0
-                ? $"Schema is already up to date ({sync.TotalFieldCount} field(s))."
-                : "Schema is already up to date.";
-        }
+        var changes = new List<string>();
+        if (sync.AddedFields.Count > 0) changes.Add($"{sync.AddedFields.Count} added ({FormatFieldPreview(sync.AddedFields)})");
+        if (sync.RemovedFields.Count > 0) changes.Add($"{sync.RemovedFields.Count} removed ({FormatFieldPreview(sync.RemovedFields)})");
+        if (sync.UpdatedFields.Count > 0) changes.Add($"{sync.UpdatedFields.Count} updated ({FormatFieldPreview(sync.UpdatedFields)})");
 
-        var summaryParts = new List<string>();
-        if (sync.AddedFields.Count > 0) summaryParts.Add($"{sync.AddedFields.Count} added ({FormatFieldPreview(sync.AddedFields)})");
-        if (sync.RemovedFields.Count > 0) summaryParts.Add($"{sync.RemovedFields.Count} removed ({FormatFieldPreview(sync.RemovedFields)})");
-        if (sync.UpdatedFields.Count > 0) summaryParts.Add($"{sync.UpdatedFields.Count} updated ({FormatFieldPreview(sync.UpdatedFields)})");
-        return $"Table schema synced: {string.Join(", ", summaryParts)}.";
+        var fieldCount = sync.TotalFieldCount > 0 ? $" ({sync.TotalFieldCount} field(s))" : string.Empty;
+        var summary = (changes.Count, sync.UnpublishedSourceColumns.Count) switch
+        {
+            (not 0, _) => $"Table schema synced: {string.Join(", ", changes)}.",
+            (_, 0) when payload.TryGetProperty("unpublishedSourceColumns", out _) => $"Schema is already up to date{fieldCount}.",
+            _ => $"The sync changed no published field{fieldCount}.",
+        };
+        return sync.UnpublishedSourceColumns.Count == 0
+            ? summary
+            : $"{summary} The source table also has {sync.UnpublishedSourceColumns.Count} column(s) that this layer does not publish: {string.Join(", ", sync.UnpublishedSourceColumns)}.";
     }
 
     private static IReadOnlyList<string> ReadStringArray(JsonElement obj, string propertyName)
@@ -621,11 +638,9 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
             Type = "codedValue",
             Range = null,
             CodedValues = codedValues
-                .Select(value => (stored.GetValueOrDefault(CodeKey(value.Code, current.Type)) ?? new()) with
-                {
-                    Code = ParseCode(value.Code, current.Type),
-                    Name = value.Label
-                })
+                .Select(value => stored.GetValueOrDefault(CodeKey(value.Code, current.Type)) is { } kept
+                    ? kept with { Code = KeepCode(kept.Code, value.Code, current.Type), Name = value.Label }
+                    : new() { Code = ParseCode(value.Code, current.Type), Name = value.Label })
                 .ToArray(),
         };
     }
@@ -633,8 +648,11 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
     private static HonuaAdminFieldDomain? SameKindDomain(HonuaAdminFieldDomain? current, ConsoleDomainKind kind) =>
         MapDomainKind(current) == kind ? current : null;
 
-    private static string CodeKey(string code, string? fieldType) =>
-        IsNumericField(fieldType) && JsonNumberText.Parse(code) is { } number ? JsonNumberText.KeyOf(number) : code;
+    private static string CodeKey(string code, string? fieldType)
+    {
+        if (IsNumericField(fieldType) && JsonNumberText.Parse(code) is { } number) return JsonNumberText.KeyOf(number);
+        return IsBooleanField(fieldType) && bool.TryParse(code, out var flag) ? flag.ToString() : code;
+    }
 
     private static string FormatCode(JsonElement code) => code.ValueKind switch
     {
@@ -644,12 +662,23 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
     };
 
     private static bool CanParseCode(string code, string? fieldType) =>
-        !IsNumericField(fieldType) || JsonNumberText.Parse(code) is not null;
+        IsBooleanField(fieldType) ? bool.TryParse(code, out _) : !IsNumericField(fieldType) || JsonNumberText.Parse(code) is not null;
 
-    private static JsonElement ParseCode(string code, string? fieldType) =>
-        IsNumericField(fieldType) && JsonNumberText.Parse(code) is { } number
-            ? number
+    // A stored code can be a number on a field that is not numeric, such as a date.
+    private static JsonElement KeepCode(JsonElement stored, string code, string? fieldType) =>
+        IsNumericField(fieldType) || IsBooleanField(fieldType) ? ParseCode(code, fieldType) : stored;
+
+    private static JsonElement ParseCode(string code, string? fieldType)
+    {
+        if (IsNumericField(fieldType) && JsonNumberText.Parse(code) is { } number) return number;
+        return IsBooleanField(fieldType) && bool.TryParse(code, out var flag)
+            ? JsonSerializer.SerializeToElement(flag)
             : JsonSerializer.SerializeToElement(code);
+    }
+
+    private static string InvalidCodeDetail(HonuaAdminLayerField field) => IsBooleanField(field.Type)
+        ? $"Every code for true/false field '{field.Name}' must be true or false."
+        : $"Every code for numeric field '{field.Name}' must be a JSON number.";
 
     // The admin fields endpoint reports honua-server's own type names; GeoServices names come from imported metadata.
     private static readonly string[] NumericFieldTypes =
@@ -661,6 +690,8 @@ public sealed class HonuaServerConsoleLayerFieldsOperation : IConsoleLayerFields
 
     internal static bool IsNumericField(string? fieldType) =>
         NumericFieldTypes.Contains(fieldType, StringComparer.OrdinalIgnoreCase);
+
+    internal static bool IsBooleanField(string? fieldType) => string.Equals(fieldType, "Boolean", StringComparison.OrdinalIgnoreCase);
 
     // Until honua-server accepts range domains on this endpoint it refuses them with this text.
     private const string RangeRefusalText = "must use type 'codedValue'";
