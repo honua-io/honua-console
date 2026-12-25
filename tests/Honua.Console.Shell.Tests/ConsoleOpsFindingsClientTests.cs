@@ -65,6 +65,21 @@ public sealed partial class ConsoleOpsFindingsClientTests
             (result.Status, result.Message));
     }
 
+    [Fact]
+    public async Task AnswerToAProposalThatBreaksOff_LeavesOpenWhetherItWasCreated()
+    {
+        var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new BrokenStream()),
+        }));
+
+        var result = await client.ProposeAsync("finding-1");
+
+        Assert.Equal(
+            (OperateSectionStatus.Unavailable, "The server gave no usable answer, so it is not known whether the request was carried out."),
+            (result.Status, result.Message));
+    }
+
     private sealed class BrokenStream : MemoryStream
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
