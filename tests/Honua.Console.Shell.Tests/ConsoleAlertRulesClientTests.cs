@@ -155,6 +155,21 @@ public sealed class ConsoleAlertRulesClientTests
         Assert.DoesNotContain(handler.Requests, r => r.Method == HttpMethod.Post && !IsRulesTest(r));
     }
 
+    [Theory]
+    [InlineData(2, 90)]
+    [InlineData(3, 180)]
+    public void SavingADwellRule_ChangesOnlyTheEditedCondition(int dwellMinutes, int expectedSeconds)
+    {
+        var stored = BuildDwellRule() with { ConditionsJson = """{"dwellSeconds":90,"note":"kept"}""" };
+        var edit = new OperateAlertRuleEdit(
+            RuleId.ToString(), stored.RuleName, Enabled: true,
+            OperateAlertRuleMapper.MapCondition(stored) with { DwellMinutes = dwellMinutes }, stored.Channels!);
+
+        Assert.True(OperateAlertRuleMapper.TryBuildRequest(edit, stored, out var request, out var error), error);
+
+        Assert.Equal($$"""{"dwellSeconds":{{expectedSeconds}},"note":"kept"}""", request.ConditionsJson);
+    }
+
     [Fact]
     public void ComparisonOperator_StaysAThresholdRuleWhenDwellMinutesAreLeftOver()
     {
