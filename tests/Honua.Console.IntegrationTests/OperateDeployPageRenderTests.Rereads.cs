@@ -61,7 +61,6 @@ public sealed partial class OperateDeployPageRenderTests
 
         await page.InvokeAsync(capabilities.Complete);
 
-
         Assert.DoesNotContain("None of them is open.", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
         Assert.Contains(GitOpsReleasePresentation.OperationsMayBeMissing, page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
     }
