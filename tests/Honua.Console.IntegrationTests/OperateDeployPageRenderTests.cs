@@ -232,7 +232,7 @@ public sealed partial class OperateDeployPageRenderTests
             () => Assert.Equal("opened-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim()),
             TimeSpan.FromSeconds(5));
 
-        page.Find("[data-upgrade-outcome] button.operate-deploy-rollback-button").Click();
+        await page.Find("[data-upgrade-outcome] button.operate-deploy-rollback-button").ClickAsync(new());
         await page.Find("[data-upgrade-outcome] button.console-button-danger").ClickAsync(new());
 
         Assert.Equal("opened-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim());
@@ -254,7 +254,7 @@ public sealed partial class OperateDeployPageRenderTests
         page.WaitForAssertion(() => Assert.NotNull(page.Find($"{upgrade} button.operate-deploy-rollback-button")), TimeSpan.FromSeconds(5));
         page.Find(reason).Change("typed for the promotion");
 
-        page.Find($"{upgrade} button.operate-deploy-rollback-button").Click();
+        await page.Find($"{upgrade} button.operate-deploy-rollback-button").ClickAsync(new());
         await page.Find($"{upgrade} button.console-button-danger").ClickAsync(new());
 
         Assert.Equal("Rollback requested.", page.Find($"{upgrade} .operate-deploy-action-message").TextContent.Trim());
@@ -493,6 +493,8 @@ public sealed partial class OperateDeployPageRenderTests
 
         public string? Failure { get; set; }
 
+        public Exception? DetailFailure { get; init; }
+
         public Task<OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>> GetReleaseProposalsAsync(
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Failure is null
@@ -509,9 +511,10 @@ public sealed partial class OperateDeployPageRenderTests
         public Task<OperateSectionResult<GitOpsReleaseDetail>> GetReleaseDetailAsync(
             string releasePackageId,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Detail is null
-                ? OperateSectionResult<GitOpsReleaseDetail>.Denied(OperateSectionStatus.Missing, "Release not found.")
-                : OperateSectionResult<GitOpsReleaseDetail>.Allowed(Detail));
+            DetailFailure is not null ? Task.FromException<OperateSectionResult<GitOpsReleaseDetail>>(DetailFailure)
+                : Task.FromResult(Detail is null
+                    ? OperateSectionResult<GitOpsReleaseDetail>.Denied(OperateSectionStatus.Missing, "Release not found.")
+                    : OperateSectionResult<GitOpsReleaseDetail>.Allowed(Detail));
 
         public Task<OperateSectionResult<GitOpsCoordinatedRelease>> GetCoordinatedReleaseAsync(
             string releasePackageId,
