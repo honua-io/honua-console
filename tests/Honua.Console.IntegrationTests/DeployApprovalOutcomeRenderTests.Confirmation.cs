@@ -16,37 +16,37 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         var panel = Render(ctx, new ScriptedApprovalClient(Operation()) { Rollback = () => Denied(Unanswered) });
         await ConfirmRollbackAsync(panel);
 
-        await panel.Find(RollbackButton).ClickAsync(new());
-        await panel.Find(".operate-deploy-confirm .console-button-secondary").ClickAsync(new());
+        panel.Find(RollbackButton).Click();
+        panel.Find(".operate-deploy-confirm .console-button-secondary").Click();
 
         Assert.Equal($"{Unanswered} The last state that was read is: succeeded.", ActionMessage(panel));
     }
 
     [Fact]
-    public async Task ReasonCannotBeTypedWhileTheConfirmationShowsTheOneThatIsSent()
+    public void ReasonCannotBeTypedWhileTheConfirmationShowsTheOneThatIsSent()
     {
         using var ctx = new BunitContext();
         var panel = Render(ctx, new ScriptedApprovalClient(Operation()));
 
-        await panel.Find(RollbackButton).ClickAsync(new());
+        panel.Find(RollbackButton).Click();
         Assert.True(panel.Find("textarea").HasAttribute("disabled"));
 
-        await panel.Find(".operate-deploy-confirm .console-button-secondary").ClickAsync(new());
+        panel.Find(".operate-deploy-confirm .console-button-secondary").Click();
         Assert.False(panel.Find("textarea").HasAttribute("disabled"));
     }
 
     [Fact]
-    public async Task RollbackConfirmationWithoutAPlan_SaysThatTheEffectOnDataIsNotKnown()
+    public void RollbackConfirmationWithoutAPlan_SaysThatTheEffectOnDataIsNotKnown()
     {
         using var ctx = new BunitContext();
         var plan = new DeployOperationRollbackSummary(GitOpsRollbackClassification.MetadataOnly, false, false, [], [], null);
         var withPlan = Render(ctx, new ScriptedApprovalClient(Operation() with { RollbackPlan = plan }));
-        await withPlan.Find(RollbackButton).ClickAsync(new());
+        withPlan.Find(RollbackButton).Click();
         Assert.Empty(withPlan.FindAll("[data-rollback-effect-unknown]"));
         using var other = new BunitContext();
         var withoutPlan = Render(other, new ScriptedApprovalClient(Operation()));
 
-        await withoutPlan.Find(RollbackButton).ClickAsync(new());
+        withoutPlan.Find(RollbackButton).Click();
 
         Assert.Equal(
             "The server reported no rollback plan, so the effect on data is not known.",
@@ -77,12 +77,12 @@ public sealed partial class DeployApprovalOutcomeRenderTests
     }
 
     [Fact]
-    public async Task RollbackConfirmationClosedByARead_SaysWhy()
+    public void RollbackConfirmationClosedByARead_SaysWhy()
     {
         using var ctx = new BunitContext();
         var client = new ScriptedApprovalClient(Operation());
         var panel = Render(ctx, client, TimeSpan.FromMilliseconds(20));
-        await panel.Find(RollbackButton).ClickAsync(new());
+        panel.Find(RollbackButton).Click();
 
         client.Current = Allowed(In(DeployOperationLifecycle.RolledBack));
 
