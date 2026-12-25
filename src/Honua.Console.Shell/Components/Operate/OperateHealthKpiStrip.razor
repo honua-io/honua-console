@@ -26,7 +26,7 @@
         }
         else if (View.BreachCount == 0)
         {
-            <p class="console-muted">All monitored signals within target.</p>
+            <p class="console-muted">@(View.HasUnmeasuredErrorRate ? "Not every error rate was measured." : "All monitored signals within target.")</p>
         }
         @if (SetupTasks is > 0 and var setupTasks)
         {
@@ -67,7 +67,7 @@
             <rect x="0" y="11" width="120" height="7" rx="3" fill="var(--c-surface-2, #eef2f0)" />
             <rect x="0" y="11" width="@ScaleBar(View.Database.CacheHitRatio.ClampedWidth)" height="7" rx="3" fill="var(--viz-1, #0d9488)" />
         </svg>
-        <p class="console-muted">@View.Database.ActiveConnections active connections · @View.Database.ErrorRate.DisplayValue errors</p>
+        <p class="console-muted">@View.Database.ActiveConnections active connections · @ErrorRateText</p>
     </article>
 
     <article class="console-panel operate-kpi-card" data-kpi="queues">
@@ -95,6 +95,10 @@
 
     [Parameter]
     public int? SetupTasks { get; set; }
+
+    private string ErrorRateText => View.Database.ErrorRate is { HasData: true } errorRate
+        ? $"{errorRate.DisplayValue} errors"
+        : $"Error rate: {View.Database.ErrorRate.DisplayValue}";
 
     private OperateStatus Overall => OpsFindingsMapper.WithOpenFindings(View.Overall, OpenFindings);
 

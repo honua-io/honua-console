@@ -133,14 +133,14 @@ public sealed partial class OperateReleasesPageRenderTests
         page.WaitForAssertion(
             () =>
             {
-                // Header title row with the design's status badge (preflight, not applied/blocked).
+                // Header title row with the state of the release operation.
                 Assert.Contains("Promote parcels", page.Markup, StringComparison.Ordinal);
                 var badge = page.Find(".operate-release-title-row .console-status");
-                Assert.Equal("preflight", badge.TextContent.Trim());
+                Assert.Equal("reconciling", badge.TextContent.Trim());
                 // Design section tab strip is present for the major views, including the
                 // dedicated Data scripts and Git PR preview tabs (design fidelity).
                 var tabs = page.FindAll(".operate-release-tabs a");
-                Assert.Equal(8, tabs.Count);
+                Assert.Equal(9, tabs.Count);
                 Assert.Contains(tabs, t => t.TextContent.Contains("Semantic diff", StringComparison.Ordinal));
                 Assert.Contains(tabs, t => t.TextContent.Contains("Environment matrix", StringComparison.Ordinal));
                 Assert.Contains(tabs, t => t.TextContent.Contains("Data scripts", StringComparison.Ordinal));
@@ -189,8 +189,9 @@ public sealed partial class OperateReleasesPageRenderTests
                 Assert.Contains("https://git.example/pr/9", page.Markup, StringComparison.Ordinal);
                 // Compatibility preflight summary region (design view).
                 Assert.NotNull(page.Find("#preflight"));
-                // "What proceed does" governed-step explainer (shown for a non-applied release).
-                Assert.Contains("What proceed does", page.Markup, StringComparison.Ordinal);
+                // Console cannot open the pull request, so it offers no button and explains no such step.
+                Assert.DoesNotContain("Open PR", page.Markup, StringComparison.Ordinal);
+                Assert.DoesNotContain("What proceed does", page.Markup, StringComparison.Ordinal);
                 // Rollback readiness + window before apply.
                 Assert.NotNull(page.Find("#rollback"));
                 Assert.Contains("Rollback readiness", page.Markup, StringComparison.Ordinal);
@@ -220,7 +221,7 @@ public sealed partial class OperateReleasesPageRenderTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ReleaseDetail_WhenOperationHasBlockers_DisablesPullRequestActionWithReason(bool enabled)
+    public void ReleaseDetail_WhenOperationHasBlockers_IsBlockedWithTheReason(bool enabled)
     {
         var stub = new StubReleaseClient
         {
@@ -245,12 +246,7 @@ public sealed partial class OperateReleasesPageRenderTests
                 Assert.Equal("blocked", badge.TextContent.Trim());
                 // The breaking-change callout makes the blocker impossible to miss.
                 Assert.Contains("Blocking findings", page.Markup, StringComparison.Ordinal);
-                // Blockers prevent the PR/deploy action (acceptance criterion).
-                Assert.Contains("Resolve blocking findings before creating a Git PR.", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("smoke SLO burn exceeded budget", page.Markup, StringComparison.Ordinal);
-                // The disabled proceed action button is rendered.
-                var button = page.Find("button.console-button");
-                Assert.True(button.HasAttribute("disabled"));
             },
             TimeSpan.FromSeconds(5));
         if (enabled) CatalogAdminPreview.Capture("releases-blocked", page.Markup);
@@ -425,7 +421,86 @@ public sealed partial class OperateReleasesPageRenderTests
             Warnings: [],
             ErrorMessage: null);
 
-    private static GitOpsReleaseDetail BuildDetail(bool blocked)
+    [Fact]
+    public void ReleaseList_ShowsAnUncheckedReleaseAsUnchecked_AndAnUnreadOneAsMissing()
+    {
+        var listed = BuildDetail(blocked: false).Proposal with
+        {
+            ChangedResources = [],
+            HasBlockingFindings = null,
+            EntryCount = 3,
+            PackageStatus = "ready",
+        };
+        using var ctx = new BunitContext();
+        ConfigurePresentation(ctx, enabled: false);
+        ctx.Services.AddSingleton<IConsoleGitOpsReleaseClient>(new StubReleaseClient
+        {
+            Proposals = OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed([listed]),
+            Detail = _ => OperateSectionResult<GitOpsReleaseDetail>.Denied(OperateSectionStatus.Unavailable, "not reachable"),
+        });
+        ctx.Services.AddSingleton<IConsoleDeployApprovalClient>(new InMemoryConsoleDeployApprovalClient());
+        ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
+
+        var page = ctx.Render<OperateReleasesPage>();
+
+        page.WaitForAssertion(
+            () => Assert.Contains("Not every release and its operation could be read, so operations may be missing here.", page.Markup, StringComparison.Ordinal),
+            TimeSpan.FromSeconds(5));
+        var card = page.Find(".operate-release-card");
+        Assert.Equal("ready, findings not checked", card.QuerySelector(".console-status")!.TextContent.Trim());
+        Assert.Contains("3 semantic changes", card.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReleaseDetail_ShowsThatItWasAppliedOrWhyItFailed()
+    {
+        var detail = BuildDetail(blocked: false);
+        var failed = detail.Operation! with { Status = "Failed", ErrorMessage = "The smoke check failed.", DeployOperationId = "deploy-9" };
+
+        using var applied = RenderDetail(detail with { Operation = detail.Operation! with { Status = "Succeeded" } });
+        using var stopped = RenderDetail(detail with { Operation = failed });
+
+        Assert.Equal("applied", applied.Page.Find(".operate-release-title-row .console-status").TextContent.Trim());
+        Assert.Equal("failed", stopped.Page.Find(".operate-release-title-row .console-status").TextContent.Trim());
+        Assert.Equal("The smoke check failed.", stopped.Page.Find("[data-release-error]").TextContent.Trim());
+        Assert.Contains(
+            "The operation of this release and the actions that Console offers for it.",
+            stopped.Page.Find("#deploy-approval").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReleaseDetail_ShowsWhereACoordinatedReleaseStopped()
+    {
+        using var stopped = RenderDetail(
+            BuildDetail(blocked: false), BuildCoordinated() with { ErrorMessage = "The schema step stopped." });
+
+        Assert.Equal(
+            "Awaiting explicit approval to apply the DB schema change.",
+            stopped.Page.Find("[data-coordinated-phase]").TextContent.Trim());
+        Assert.Equal("The schema step stopped.", stopped.Page.Find("[data-coordinated-error]").TextContent.Trim());
+        Assert.Contains(
+            "Console has no control to approve this gate.",
+            stopped.Page.Find("#coordinated").TextContent, StringComparison.Ordinal);
+    }
+
+    private static RenderedRelease RenderDetail(GitOpsReleaseDetail detail, GitOpsCoordinatedRelease? coordinated = null)
+    {
+        var releases = new StubReleaseClient
+        {
+            Detail = _ => OperateSectionResult<GitOpsReleaseDetail>.Allowed(detail),
+            Coordinated = _ => coordinated is null
+                ? OperateSectionResult<GitOpsCoordinatedRelease>.Denied(OperateSectionStatus.Missing, "No coordinated release.")
+                : OperateSectionResult<GitOpsCoordinatedRelease>.Allowed(coordinated),
+        };
+        return RenderDetail(releases, new UnsupportedConsoleDeployApprovalClient());
+    }
+
+    private sealed record RenderedRelease(BunitContext Context, IRenderedComponent<OperateReleasesPage> Page) : IDisposable
+    {
+        public void Dispose() => Context.Dispose();
+    }
+
+    internal static GitOpsReleaseDetail BuildDetail(bool blocked)
     {
         var rollback = new GitOpsRollbackPlan(
             GitOpsRollbackClassification.SnapshotRequired,
@@ -437,7 +512,7 @@ public sealed partial class OperateReleasesPageRenderTests
 
         var operation = new GitOpsReleaseOperation(
             OperationId: "op-9",
-            Status: blocked ? "failed" : "running",
+            Status: blocked ? "AwaitingApproval" : "Reconciling",
             CurrentStage: blocked ? "ci-failed" : "ci",
             PrUrl: "https://git.example/pr/9",
             CommitSha: "abc123def456",

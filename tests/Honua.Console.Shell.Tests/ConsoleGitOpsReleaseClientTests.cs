@@ -9,6 +9,7 @@ namespace Honua.Console.Shell.Tests;
 
 public sealed class ConsoleGitOpsReleaseClientTests
 {
+    private const string UnreadableAnswer = "The honua-server admin API is unreachable or returned an unreadable response.";
     private static readonly Guid PackageId = Guid.Parse("11111111-2222-3333-4444-555555555555");
 
     [Fact]
@@ -33,11 +34,65 @@ public sealed class ConsoleGitOpsReleaseClientTests
         Assert.Contains("prod", ready.TargetEnvironmentIds);
         Assert.Equal("rev-77", ready.DesiredRevision);
         Assert.Empty(ready.ChangedResources);
+        Assert.Null(ready.HasBlockingFindings);
 
         // The list call carries admin auth and hits the collection route (not by-id).
         var listRequest = Assert.Single(handler.Requests);
         Assert.EndsWith("/release-packages", listRequest.RequestUri!.AbsolutePath, StringComparison.Ordinal);
         Assert.True(listRequest.Headers.TryGetValues("X-API-Key", out var keys) && keys.Single() == "admin-key");
+    }
+
+    [Fact]
+    public async Task PackageWhoseAnswerBreaksOff_IsNotReadable()
+    {
+        var client = CreateClient(new RecordingHandler(_ => BrokenAnswer()));
+
+        var result = await client.GetReleaseDetailAsync(PackageId.ToString("D"));
+
+        Assert.Equal((OperateSectionStatus.Unavailable, UnreadableAnswer), (result.Status, result.Message));
+    }
+
+    [Fact]
+    public async Task OperationWhoseAnswerBreaksOff_IsNotReadable()
+    {
+        var client = CreateClient(new RecordingHandler(request =>
+            request.RequestUri!.AbsolutePath.EndsWith($"/release-packages/{PackageId}", StringComparison.Ordinal)
+                ? new(HttpStatusCode.OK) { Content = new StringContent(ServerPackageJson, Encoding.UTF8, "application/json") }
+                : request.RequestUri.AbsolutePath.EndsWith("/operation", StringComparison.Ordinal)
+                    ? BrokenAnswer()
+                    : new(HttpStatusCode.NotFound)));
+
+        var detail = (await client.GetReleaseDetailAsync(PackageId.ToString("D"))).Value!;
+
+        Assert.Null(detail.Operation);
+        Assert.Equal((OperateSectionStatus.Unavailable, UnreadableAnswer), (detail.OperationStatus, detail.OperationMessage));
+    }
+
+    private static HttpResponseMessage BrokenAnswer() => new(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) };
+
+    // The server writes these enums as text, so the JSON is written out here and not made with the Console's own contract.
+    [Fact]
+    public async Task ReleaseIsReadFromTheTextTheServerWrites()
+    {
+        var client = CreateClient(new RecordingHandler(request => new HttpResponseMessage(
+            request.RequestUri!.AbsolutePath.EndsWith("/release-packages", StringComparison.Ordinal)
+                || request.RequestUri.AbsolutePath.EndsWith($"/release-packages/{PackageId}", StringComparison.Ordinal)
+                    ? HttpStatusCode.OK
+                    : HttpStatusCode.NotFound)
+        {
+            Content = new StringContent(
+                request.RequestUri.AbsolutePath.EndsWith("/release-packages", StringComparison.Ordinal) ? ServerListJson : ServerPackageJson,
+                Encoding.UTF8,
+                "application/json"),
+        }));
+
+        var listed = Assert.Single((await client.GetReleaseProposalsAsync()).Value!);
+        var detail = (await client.GetReleaseDetailAsync(PackageId.ToString("D"))).Value!;
+
+        Assert.Equal(("staged", 1), (listed.PackageStatus, listed.EntryCount));
+        Assert.Equal("1 semantic change", GitOpsReleasePresentation.ChangeCount(listed));
+        Assert.Equal("workflow", Assert.Single(detail.Proposal.ChangedResources).ResourceType);
+        Assert.Equal(GitOpsTargetBindingState.EnvironmentUnavailable, Assert.Single(detail.EnvironmentMatrix).BindingState);
     }
 
     [Fact]
@@ -417,6 +472,17 @@ public sealed class ConsoleGitOpsReleaseClientTests
             Targets = [new GitOpsMetadataReleaseTargetResponse { Environment = "prod" }]
         }
     };
+
+    private const string ServerListJson = """
+        {"items":[{"packageId":"11111111-2222-3333-4444-555555555555","title":"Promote parcels","sourceEnvironment":"staging",
+         "sourceRevision":77,"targetEnvironments":["prod"],"entryCount":1,"status":"staged"}],"count":1,"limit":50,"offset":0}
+        """;
+
+    private const string ServerPackageJson = """
+        {"packageId":"11111111-2222-3333-4444-555555555555","sourceEnvironment":"staging","sourceRevision":77,
+         "targetEnvironments":["prod"],"status":"staged","entries":[{"semanticId":"workflow:nightly","artifactKind":"workflow",
+         "desiredMetadataRevision":77,"changeClass":"policy","targetStates":[{"environment":"prod","bindingState":"environment-unavailable"}]}]}
+        """;
 
     private static DeployOperationResponse BuildOperation(bool blocked) => new()
     {

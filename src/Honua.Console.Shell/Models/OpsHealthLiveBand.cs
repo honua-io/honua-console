@@ -78,7 +78,7 @@ public static class OpsHealthLiveBand
                 s.Database?.HasConnectionPoolData == true ? s.Database.ConnectionPoolUtilization : null,
                 s.Database?.ActiveConnections ?? 0,
                 s.Database?.CacheHitRatio ?? 0,
-                s.Database?.ErrorRate ?? 0))
+                s.Database?.ErrorRate))
             .ToArray();
     }
 

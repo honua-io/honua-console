@@ -2,7 +2,7 @@
 @using Honua.Console.Shell.Models
 @implements IDisposable
 
-<input @key="_inputVersion" @ref="_input" @attributes="Attributes" class="console-input" type="number" step="@(WholeNumber ? "1" : "any")" required="@Required" aria-label="@AriaLabel" placeholder="@Placeholder"
+<input @key="_inputVersion" @ref="_input" @attributes="Attributes" class="@(Class is null ? "console-input" : $"console-input {Class}")" type="number" step="@(WholeNumber ? "1" : "any")" required="@Required" aria-label="@AriaLabel" placeholder="@Placeholder"
        value="@_initialValue" aria-invalid="@(HasError ? "true" : null)" aria-describedby="@(HasError ? _errorId : null)"
        @oninput="Track" @onchange="ChangeAsync" @onblur="CommitAsync" data-number-input="@Name" />
 @if (HasError)
@@ -31,6 +31,8 @@
     [Parameter] public double? Value { get; set; }
 
     [Parameter] public string? Placeholder { get; set; }
+
+    [Parameter] public string? Class { get; set; }
 
     // Emptying a required input is an error and does not change the value.
     [Parameter] public bool Required { get; set; }

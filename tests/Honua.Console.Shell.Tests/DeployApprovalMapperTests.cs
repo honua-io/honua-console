@@ -228,6 +228,25 @@ public sealed class DeployApprovalMapperTests
     public void Rollback_IsNotOfferedWhereTheServerStartsNone(string kind, DeployOperationLifecycle lifecycle) =>
         Assert.False((SampleWith(lifecycle) with { Kind = kind }).IsRollbackEligible);
 
+    [Fact]
+    public void PhaseAndError_AreMappedForBothViewsOfAnOperation()
+    {
+        var response = new DeployOperationResponse
+        {
+            OperationId = "op-failed",
+            Kind = "Deploy",
+            Status = "Failed",
+            CurrentPhase = "admission-refused",
+            ErrorMessage = "No deploy backend is registered.",
+        };
+
+        var approval = DeployApprovalMapper.MapProposal(response);
+        var release = GitOpsReleaseMapper.MapOperation(response);
+
+        Assert.Equal(("admission-refused", "No deploy backend is registered."), (approval.CurrentPhase, approval.ErrorMessage));
+        Assert.Equal(("admission-refused", "No deploy backend is registered."), (release.CurrentPhase, release.ErrorMessage));
+    }
+
     private static DeployOperationProposal SampleWith(DeployOperationLifecycle lifecycle) => new(
         OperationId: "op",
         Lifecycle: lifecycle,

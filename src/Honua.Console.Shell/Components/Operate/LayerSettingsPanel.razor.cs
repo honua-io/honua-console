@@ -356,19 +356,20 @@ public sealed partial class LayerSettingsPanel : IAsyncDisposable
         }
 
         if (generation != _generation) return;
-        if (ChangedFields == 0)
+        var change = BuildChange();
+        if (change.ChangedSettingCount == 0)
         {
-            _refusal = new(SaveRefusal.NoChanges, () => ChangedFields == 0);
+            _refusal = new(SaveRefusal.NoChanges, () => BuildChange().ChangedSettingCount == 0);
             return;
         }
 
         if (submission.IsEdited)
         {
-            _refusal = SaveRefusal.EditedMeanwhile;
+            _refusal = SaveRefusal.EditedMeanwhile(() => ChangedFields);
             return;
         }
 
-        await PersistSettingsAsync(new(BuildChange(), _form.Clone()), generation);
+        await PersistSettingsAsync(new(change, _form.Clone()), generation);
     }
 
     private ConsoleLayerEditingChange BuildChange() => _form.BuildChange(new()

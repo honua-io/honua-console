@@ -3,6 +3,7 @@ using Honua.Console.Shell.Components;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests;
@@ -70,6 +71,7 @@ public sealed class LayerRelationshipsAndTimeInfoRenderTests
     public void Relationships_MergedBuildPage_RendersMissingBindingThroughRealDi()
     {
         using var ctx = new Bunit.BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.AddConsoleNotifications();
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(LayerData());
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation, UnsupportedConsoleLayerRelationshipsOperation>();
@@ -86,6 +88,7 @@ public sealed class LayerRelationshipsAndTimeInfoRenderTests
     public void TimeInfo_Unsupported_HasNoWriteControls()
     {
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         var component = ctx.Render<ServiceTimeInfoSetter>();
         Assert.Contains("Unsupported", component.Markup, StringComparison.Ordinal);
         Assert.Contains("Dataset time-field", component.Markup, StringComparison.Ordinal);
@@ -96,6 +99,7 @@ public sealed class LayerRelationshipsAndTimeInfoRenderTests
     public void Relationships_ContextCountsDraftAndPreservesItOnRerender()
     {
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.AddConsoleNotifications();
         var registry = new ConsoleAgentContextRegistry();
         ctx.Services.AddSingleton(registry);
@@ -192,6 +196,7 @@ public sealed class LayerRelationshipsAndTimeInfoRenderTests
             },
         };
         using var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.AddConsoleNotifications();
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new FixedServicesDataSource(service));
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(relationships);
@@ -206,6 +211,7 @@ public sealed class LayerRelationshipsAndTimeInfoRenderTests
     private static (BunitContext Context, ConsoleAgentContextRegistry Registry) DraftContext(bool enabled, FakeRelationships relationships)
     {
         var ctx = new BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.AddConsoleNotifications();
         var registry = new ConsoleAgentContextRegistry();
         ctx.Services.AddSingleton(registry);
@@ -219,6 +225,7 @@ public sealed class LayerRelationshipsAndTimeInfoRenderTests
     private static IRenderedComponent<OperateLayerRelationshipsPage> RenderRelationships(FakeRelationships relationships)
     {
         var ctx = new Bunit.BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.AddConsoleNotifications();
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(LayerData());
         ctx.Services.AddSingleton<IConsoleLayerRelationshipsOperation>(relationships);
@@ -243,6 +250,7 @@ public sealed class LayerRelationshipsAndTimeInfoRenderTests
             int layerId, IReadOnlyList<ConsoleLayerRelationship> relationships, CancellationToken cancellationToken = default)
         {
             LastSaved = relationships;
+            if (SaveResult is null or { Succeeded: true }) Read = Read with { Relationships = relationships };
             return PendingSave?.Task ?? Task.FromResult(SaveResult ?? new ConsoleSetRelationshipsResult { Succeeded = true, State = "Updated" });
         }
     }

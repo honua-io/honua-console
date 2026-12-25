@@ -18,7 +18,9 @@ public sealed class OperateDeploymentApprovalTests
             "Deploy approvals are not configured for this Console build.");
 
         using var ctx = new BunitContext();
-        var list = ctx.Render<OperateDeploymentProposalList>(p => p.Add(x => x.Result, result));
+        var list = ctx.Render<OperateDeploymentProposalList>(p => p
+            .Add(x => x.Result, result)
+            .Add(x => x.Empty, DeployListEmptyText.NoReleaseOperation));
 
         Assert.Contains("not configured", list.Markup, StringComparison.OrdinalIgnoreCase);
     }
@@ -33,6 +35,7 @@ public sealed class OperateDeploymentApprovalTests
         using var ctx = new BunitContext();
         var list = ctx.Render<OperateDeploymentProposalList>(p => p
             .Add(x => x.Result, result)
+            .Add(x => x.Empty, DeployListEmptyText.NoReleaseOperation)
             .Add(x => x.OnSelect, EventCallback.Factory.Create<DeployOperationProposal>(this, p2 => selected = p2)));
 
         Assert.Equal(2, list.FindAll(".operate-deploy-proposal-row").Count);

@@ -89,4 +89,8 @@ public sealed record ConsoleLayerForeignKeySuggestion
     public int? EffectiveRelatedLayerId => RelatedStorageLayerId ?? RelatedLayerId;
 }
 
-public sealed record ConsoleSetRelationshipsResult : ConsoleOperationResult<ConsoleSetRelationshipsResult>;
+public sealed record ConsoleSetRelationshipsResult : ConsoleOperationResult<ConsoleSetRelationshipsResult>
+{
+    // The saved list as the server answered it. It can differ from the sent one, for example in the id of a related layer.
+    public IReadOnlyList<ConsoleLayerRelationship>? Stored { get; init; }
+}

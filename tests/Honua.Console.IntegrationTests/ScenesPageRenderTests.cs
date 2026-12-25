@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests;
@@ -17,6 +18,7 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
@@ -41,6 +43,7 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
@@ -63,6 +66,7 @@ public sealed class ScenesPageRenderTests
     public void Scenes_WhenBound_RendersDiscoveryAndIngestForm(bool enabled)
     {
         using var ctx = new Bunit.BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());
@@ -88,10 +92,8 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new Bunit.BunitContext();
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
-        // The viewer attempts a JS module import for the live Cesium runtime; in the
-        // render harness there is none, so loose mode lets the import no-op and the
-        // component keeps its schematic placeholder (the no-mock contract).
         ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());
 
@@ -112,6 +114,7 @@ public sealed class ScenesPageRenderTests
     public void Scenes_MergedBuild_RendersMissingBindingThroughRealDi(bool enabled)
     {
         using var ctx = new Bunit.BunitContext();
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
         ctx.Services.AddSingleton<IConsoleSceneClient, UnsupportedConsoleSceneClient>();
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());
@@ -131,6 +134,7 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
@@ -158,6 +162,7 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         var client = new DelayedSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());
@@ -187,6 +192,7 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         var client = new DelayedSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());
@@ -208,6 +214,7 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         var client = new DelayedSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest());
@@ -225,6 +232,7 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         var client = new DelayedSceneClient();
         var capabilities = new LateCapabilityManifest();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
@@ -246,13 +254,14 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleSceneClient>(new EmptySceneClient());
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest([ConsoleCapabilityKeys.SceneCatalog]));
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
 
         var page = ctx.Render<OperateScenesPage>();
 
-        page.WaitForAssertion(() => Assert.Contains("No scenes published", page.Markup, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Contains("No scenes listed", page.Markup, StringComparison.Ordinal));
         Assert.DoesNotContain("Ingest a LAS point cloud above", page.Markup, StringComparison.Ordinal);
     }
 
@@ -261,6 +270,7 @@ public sealed class ScenesPageRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
         ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest([ConsoleCapabilityKeys.SceneCatalog]));
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
