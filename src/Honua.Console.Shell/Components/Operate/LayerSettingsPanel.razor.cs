@@ -196,7 +196,7 @@ public sealed partial class LayerSettingsPanel : IAsyncDisposable
     private async Task OnServiceChangedAsync(ChangeEventArgs e)
     {
         var nextService = e.Value?.ToString() ?? string.Empty;
-        if (string.Equals(_form.ServiceName, nextService, StringComparison.Ordinal)) return;
+        if (_saving || string.Equals(_form.ServiceName, nextService, StringComparison.Ordinal)) return;
 
         var generation = ++_generation;
         _unconfirmed = null;
@@ -298,6 +298,7 @@ public sealed partial class LayerSettingsPanel : IAsyncDisposable
 
     private Task ResetAsync()
     {
+        if (_saving) return Task.CompletedTask;
         _form = _baseline.Clone();
         _globalIdCustomMode = false;
         SyncGlobalIdCustomMode();
@@ -361,6 +362,7 @@ public sealed partial class LayerSettingsPanel : IAsyncDisposable
     {
         Address = AddressFor(_form.ServiceName),
         Baseline = _baseline,
+        Read = _snapshot,
         HasFeatureServer = _editableExposures.Count > 0,
     });
 

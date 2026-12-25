@@ -23,7 +23,9 @@ public sealed class LayerSettingsSaveTests
 
     private const string Confirmed = """{ "success": true, "data": { "display": {} } }""";
 
-    private const string OnlyDisplayRoute = """{ "success": true, "data": { "minScale": 5, "timeInfo": { "startTimeField": "started" } } }""";
+    private const string OnlyTimeInfo = """{ "success": true, "data": { "timeInfo": { "endTimeField": "ended", "trackIdField": "vehicle" } } }""";
+
+    private const string DisplayWithoutTimeFields = """{ "success": true, "data": { "minScale": 5, "timeInfo": {} } }""";
 
     [Theory]
     [InlineData("[data-settings-min-scale]", "75000", """{"display":{"minScale":75000}}""")]
@@ -117,13 +119,13 @@ public sealed class LayerSettingsSaveTests
     }
 
     [Fact]
-    public async Task TheTimeFieldsAreReadFromTheDisplayRoute()
+    public async Task TheDisplayRouteDoesNotReplaceTheTimeFieldsOfTheService()
     {
-        var server = new SettingsServer(OnlyDisplayRoute) { MetadataStatus = HttpStatusCode.NotFound };
+        var server = new SettingsServer(OnlyTimeInfo) { StoredDisplay = DisplayWithoutTimeFields };
 
         var read = await Operation(server).GetSettingsAsync(new(41, "maui", new ServiceLayerIndex(5)));
 
-        Assert.Equal("started", read.TimeField);
+        Assert.Equal((5d, "ended", "vehicle"), (read.MinScale!.Value, read.EndTimeField, read.TrackIdField));
     }
 
     [Theory]
@@ -224,19 +226,25 @@ public sealed class LayerSettingsSaveTests
         Assert.Contains(ConsoleWriteOutcome.UnverifiedState, settings.Result, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ASettingThatWasNotReadAndIsSetBackCountsAsNoChange()
+    [Theory]
+    [InlineData("[data-editing-update]", "true")]
+    [InlineData("[data-editing-globalid-select]", "globalid")]
+    [InlineData("[data-settings-display-field]", "name")]
+    [InlineData("[data-settings-min-scale]", "75000")]
+    [InlineData("[data-settings-max-scale]", "500")]
+    public void ASettingThatWasNotReadAndIsSetBackCountsAsNoChange(string control, string value)
     {
         using var settings = new SettingsPage("{}", HttpStatusCode.NotFound);
         settings.Server.SaveAnswer = Confirmed;
-        settings.Panel.Find("[data-editing-update]").Change("true");
+        settings.Panel.Find(control).Change(value);
         settings.Save();
 
-        settings.Panel.Find("[data-editing-update]").Change("");
+        settings.Panel.Find(control).Change("");
 
         Assert.Equal(0, settings.UnsavedCount);
         settings.Save();
         Assert.Equal("There are no changes to save.", settings.NotSaved);
+        Assert.Single(settings.Server.SentBodies);
     }
 
     [Fact]
@@ -341,6 +349,9 @@ public sealed class LayerSettingsSaveTests
 
         public string Stored { get; set; } = stored;
 
+        // Null answers the display route like the service route.
+        public string? StoredDisplay { get; init; }
+
         // Null loses the answer.
         public string? SaveAnswer { get; set; } = Confirmed;
 
@@ -353,7 +364,7 @@ public sealed class LayerSettingsSaveTests
             if (request.Method == HttpMethod.Get)
             {
                 var isDisplay = request.RequestUri!.AbsolutePath.EndsWith("/display", StringComparison.Ordinal);
-                return Json(isDisplay ? DisplayStatus : MetadataStatus, Stored);
+                return isDisplay ? Json(DisplayStatus, StoredDisplay ?? Stored) : Json(MetadataStatus, Stored);
             }
 
             SentBodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));

@@ -66,11 +66,12 @@ internal sealed class LayerSettingsFormState
 
     public ConsoleLayerEditingChange BuildChange(LayerSettingsChangeContext context)
     {
-        var (minScale, clearMinScale) = DiffScale(MinScale, context.Baseline.MinScale);
-        var (maxScale, clearMaxScale) = DiffScale(MaxScale, context.Baseline.MaxScale);
-        var (displayField, clearDisplay) = DiffOptionalString(DisplayField, context.Baseline.DisplayField);
+        var form = LeaveUnreadValues(context);
+        var (minScale, clearMinScale) = DiffScale(form.MinScale, context.Baseline.MinScale);
+        var (maxScale, clearMaxScale) = DiffScale(form.MaxScale, context.Baseline.MaxScale);
+        var (displayField, clearDisplay) = DiffOptionalString(form.DisplayField, context.Baseline.DisplayField);
         var (timeField, clearTime) = DiffOptionalString(
-            TimeAware ? TimeField : null,
+            form.TimeAware ? form.TimeField : null,
             context.Baseline.TimeAware ? context.Baseline.TimeField : null);
 
         var change = new ConsoleLayerEditingChange
@@ -84,21 +85,34 @@ internal sealed class LayerSettingsFormState
             ClearDisplayField = clearDisplay,
             TimeField = timeField,
             ClearTimeField = clearTime,
-            EndTimeField = DiffClearable(EndTimeField, context.Baseline.EndTimeField),
-            TrackIdField = DiffClearable(TrackIdField, context.Baseline.TrackIdField),
+            EndTimeField = DiffClearable(form.EndTimeField, context.Baseline.EndTimeField),
+            TrackIdField = DiffClearable(form.TrackIdField, context.Baseline.TrackIdField),
         };
         return context.HasFeatureServer
             ? change with
             {
-                ServiceName = ServiceName,
+                ServiceName = form.ServiceName,
                 ServiceLayerIndex = context.Address.ServiceLayerIndex,
-                GlobalIdField = DiffClearable(GlobalIdField, context.Baseline.GlobalIdField),
-                SupportsAttachments = DiffValue(SupportsAttachments, context.Baseline.SupportsAttachments),
-                AllowCreate = DiffValue(AllowCreate, context.Baseline.AllowCreate),
-                AllowUpdate = DiffValue(AllowUpdate, context.Baseline.AllowUpdate),
-                AllowDelete = DiffValue(AllowDelete, context.Baseline.AllowDelete),
+                GlobalIdField = DiffClearable(form.GlobalIdField, context.Baseline.GlobalIdField),
+                SupportsAttachments = DiffValue(form.SupportsAttachments, context.Baseline.SupportsAttachments),
+                AllowCreate = DiffValue(form.AllowCreate, context.Baseline.AllowCreate),
+                AllowUpdate = DiffValue(form.AllowUpdate, context.Baseline.AllowUpdate),
+                AllowDelete = DiffValue(form.AllowDelete, context.Baseline.AllowDelete),
             }
             : change with { StorageLayerId = context.Address.StorageLayerId };
+    }
+
+    // An empty entry for a value that was not read is shown as "(unchanged)", so it is no request to clear it.
+    private LayerSettingsFormState LeaveUnreadValues(LayerSettingsChangeContext context)
+    {
+        var form = Clone();
+        if (!context.Read.EditingHydrated) form.GlobalIdField = Normalize(GlobalIdField) ?? context.Baseline.GlobalIdField;
+        if (context.Read.DisplayHydrated) return form;
+
+        form.DisplayField = Normalize(DisplayField) ?? context.Baseline.DisplayField;
+        form.MinScale = MinScale ?? context.Baseline.MinScale;
+        form.MaxScale = MaxScale ?? context.Baseline.MaxScale;
+        return form;
     }
 
     private static T? DiffValue<T>(T? current, T? baseline)
@@ -138,5 +152,6 @@ internal sealed record LayerSettingsChangeContext
 {
     public required ConsoleLayerSettingsAddress Address { get; init; }
     public required LayerSettingsFormState Baseline { get; init; }
+    public required ConsoleLayerSettingsSnapshot Read { get; init; }
     public required bool HasFeatureServer { get; init; }
 }
