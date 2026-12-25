@@ -30,8 +30,8 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
     // Serving-latency SLO thresholds used to flag a protocol row. Display-only heuristics
     // (the server does not label rows); kept conservative to surface genuine breaches.
     private const double P95BreachMs = 1000.0;
-    private const double ErrorRateWarn = 0.01;
-    private const double ErrorRateCritical = 0.05;
+    internal const double ErrorRateWarn = 0.01;
+    internal const double ErrorRateCritical = 0.05;
 
     private readonly IConsoleOpsHealthClient _client;
 

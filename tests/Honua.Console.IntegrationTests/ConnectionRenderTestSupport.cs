@@ -20,6 +20,8 @@ internal static class ConnectionRenderTestSupport
         public List<string> TestedConnections { get; } = [];
         public TaskCompletionSource<ConsoleConnectionCreateResult> Create { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<ConsoleConnectionProviderAvailability> GetProviderAvailabilityAsync(CancellationToken cancellationToken = default) => Providers?.Task ?? Task.FromResult(new ConsoleConnectionProviderAvailability());
+        public ConsoleConnectionDetail? Detail { get; init; }
+        public Task<ConsoleConnectionDetail?> GetDetailAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult(Detail);
         public int TestCalls { get; private set; }
         public Task<ConsoleConnectionTestOutcome> TestAsync(ConsoleConnectionCreateCommand command, CancellationToken cancellationToken = default)
         {

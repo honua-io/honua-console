@@ -113,6 +113,7 @@ public sealed class OperateSyncPageRenderTests
     [InlineData("cadastre/0", "1")]
     [InlineData("cadastre/1", "2")]
     [InlineData("CADASTRE/0", null)]
+    [InlineData("survey/4", null)]
     public async Task Sync_DeepLinkLoadsReplicaAndPublishesSelectionAndUnsavedSummary(string sourceId, string? expectedLayerId)
     {
         using var ctx = new BunitContext();
@@ -131,7 +132,7 @@ public sealed class OperateSyncPageRenderTests
         Assert.Equal("/operate/sync", registry.Current.Route);
         Assert.Equal(sourceId, registry.Current.Filters["sourceId"]);
         Assert.Equal("replica-1", registry.Current.Filters["replicaId"]);
-        // Source ids match the server exactly, so another casing never borrows the cadastre layer identity.
+        // Source ids match the server exactly, so another casing or a storage number never borrows a layer identity.
         page.WaitForAssertion(() => Assert.Equal(expectedLayerId is null ? 0 : 1, registry.Current.Selection.Count));
         foreach (var selected in registry.Current.Selection)
         {
@@ -323,7 +324,9 @@ public sealed class OperateSyncPageRenderTests
                         new(2, "Boundaries", "LineString", "conn-a-layer-2", "boundaries") { ServiceLayerIndex = new(1) }
                     ], [], []),
                 new("transport", "Transport", "FeatureServer", "Running", "honua-server",
-                    [new(3, "Roads", "LineString", "conn-b-layer-3", "roads") { ServiceLayerIndex = new(0) }], [], [])
+                    [new(3, "Roads", "LineString", "conn-b-layer-3", "roads") { ServiceLayerIndex = new(0) }], [], []),
+                new("survey", "Survey", "FeatureServer", "Running", "honua-server",
+                    [new(4, "Marks", "Point", "conn-c-layer-4", "marks")], [], [])
             ], [], []));
         public Task<OperateConnectionSummary?> FindConnectionAsync(string id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<OperateResourceEditPreview?> FindResourceEditAsync(string id, CancellationToken cancellationToken = default) => throw new NotSupportedException();

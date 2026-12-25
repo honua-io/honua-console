@@ -173,12 +173,12 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     [InlineData(true)]
     public async Task QuickPublish_DelayedTablesCannotReplaceTheCurrentConnectionsTables(bool enabled)
     {
-        var first = new TaskCompletionSource<IReadOnlyList<ServiceLayerPublishTable>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new TaskCompletionSource<ServiceLayerTableList>(TaskCreationOptions.RunContinuationsAsynchronously);
         var publish = new RecordingPublishOperation
         {
-            OnListTables = connection => connection == "conn-a" ? first.Task : Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>([
+            OnListTables = connection => connection == "conn-a" ? first.Task : Task.FromResult(new ServiceLayerTableList([
                 new() { Schema = "warehouse", Table = "current", Columns = ["id"] }
-            ])
+            ]))
         };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
@@ -187,7 +187,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         cut.WaitForAssertion(() => Assert.Equal("conn-a", publish.LastListedConnectionId));
         await cut.Find("[data-workspace-field='connectionId']").ChangeAsync(new ChangeEventArgs { Value = "conn-b" });
         cut.Find("[data-workspace-field='table']").Change("warehouse.current");
-        first.SetResult([new() { Schema = "hydro", Table = "obsolete", Columns = ["old"] }]);
+        first.SetResult(new([new() { Schema = "hydro", Table = "obsolete", Columns = ["old"] }]));
         await oldChange;
         Assert.Contains("warehouse.current", cut.Find("[data-workspace-field='table']").TextContent);
         Assert.DoesNotContain("hydro.obsolete", cut.Markup, StringComparison.Ordinal);
@@ -208,8 +208,8 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     [InlineData(true)]
     public async Task QuickPublish_ObsoleteTableCompletionCannotClearCurrentLoadingOrRestoreClearedSelection(bool enabled)
     {
-        var first = new TaskCompletionSource<IReadOnlyList<ServiceLayerPublishTable>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var second = new TaskCompletionSource<IReadOnlyList<ServiceLayerPublishTable>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new TaskCompletionSource<ServiceLayerTableList>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource<ServiceLayerTableList>(TaskCreationOptions.RunContinuationsAsynchronously);
         var publish = new RecordingPublishOperation { OnListTables = connection => connection == "conn-a" ? first.Task : second.Task };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
@@ -218,12 +218,12 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         cut.WaitForAssertion(() => Assert.Equal("conn-a", publish.LastListedConnectionId));
         var currentChange = cut.InvokeAsync(() => cut.Find("[data-workspace-field='connectionId']").ChangeAsync(new ChangeEventArgs { Value = "conn-b" }));
         cut.WaitForAssertion(() => Assert.Equal("conn-b", publish.LastListedConnectionId));
-        first.SetResult([]);
+        first.SetResult(new([]));
         await oldChange;
         Assert.Contains("Loading tables", cut.Find("[data-workspace-field='table']").TextContent);
         await cut.Find("[data-workspace-field='connectionId']").ChangeAsync(new ChangeEventArgs { Value = "" });
         Assert.DoesNotContain("Loading tables", cut.Find("[data-workspace-field='table']").TextContent);
-        second.SetResult([new() { Schema = "warehouse", Table = "obsolete", Columns = ["id"] }]);
+        second.SetResult(new([new() { Schema = "warehouse", Table = "obsolete", Columns = ["id"] }]));
         await currentChange;
         Assert.Single(cut.FindAll("[data-workspace-field='table'] option"));
         Assert.True(cut.Find("[data-workspace-field='table']").HasAttribute("disabled"));
@@ -280,9 +280,9 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     {
         var publish = new RecordingPublishOperation
         {
-            OnListTables = _ => Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>([
+            OnListTables = _ => Task.FromResult(new ServiceLayerTableList([
                 new() { Schema = "imports", Table = "requests", Columns = ["id", "name", "rank", "properties", "created_at", "geom"] }
-            ])
+            ]))
         };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
@@ -604,7 +604,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
             });
     }
 
-    private static async Task SelectServiceAndAdvanceAsync(IRenderedComponent<PublishWizardWorkspace> cut)
+    internal static async Task SelectServiceAndAdvanceAsync(IRenderedComponent<PublishWizardWorkspace> cut)
     {
         cut.FindAll("[data-publish-tree-row]")[0].Click();
         await ContinueAsync(cut);
@@ -700,7 +700,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     {
         public List<ServiceLayerPublishCommand> Commands { get; } = [];
         public Action? OnPublish { get; set; }
-        public Func<string, Task<IReadOnlyList<ServiceLayerPublishTable>>>? OnListTables { get; set; }
+        public Func<string, Task<ServiceLayerTableList>>? OnListTables { get; set; }
 
         public string? LastListedConnectionId { get; private set; }
 
@@ -721,7 +721,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
             });
         }
 
-        public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(
+        public Task<ServiceLayerTableList> ListTablesAsync(
             string connectionId,
             CancellationToken cancellationToken = default)
         {
@@ -753,7 +753,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
                 ]
                 : [];
 
-            return Task.FromResult(tables);
+            return Task.FromResult(new ServiceLayerTableList(tables));
         }
     }
 }

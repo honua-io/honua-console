@@ -164,37 +164,37 @@ public sealed class UnmeasuredErrorRateTests
     }
 
     [Theory]
-    [InlineData(ErrorRateAnswers.Null, ErrorRateAnswers.Zero)]
-    [InlineData(ErrorRateAnswers.Zero, ErrorRateAnswers.Null)]
-    [InlineData("\"errorRate\": 0.5,", ErrorRateAnswers.Null)]
-    [InlineData(ErrorRateAnswers.Missing, ErrorRateAnswers.Missing)]
-    public async Task TheUpgradeCheckDoesNotJudgeAnUnknownRate(string before, string after)
-    {
-        var rows = await CompareAsync(before, after);
-
-        Assert.Equal(["unknown", "unknown"], rows.Where(row => row.Label is "Database" or "SLO breaches").Select(row => row.Verdict.Label));
-    }
+    [InlineData(NotMeasured, NoErrors)]
+    [InlineData(NoErrors, NotMeasured)]
+    [InlineData(HalfFailed, NotMeasured)]
+    [InlineData(NotMeasured, NotMeasured)]
+    public async Task TheUpgradeCheckDoesNotJudgeAnUnknownRate(string before, string after) =>
+        Assert.Equal(["unknown", "unknown"], await VerdictsAsync(before, after));
 
     [Fact]
-    public async Task TheUpgradeCheckReportsANewBreachAfterAnUnknownRate()
-    {
-        var rows = await CompareAsync(ErrorRateAnswers.Null, "\"errorRate\": 0.5,");
-
-        Assert.Equal(["unknown", "warning"], rows.Where(row => row.Label is "Database" or "SLO breaches").Select(row => row.Verdict.Label));
-    }
+    public async Task TheUpgradeCheckReportsANewBreachAfterAnUnknownRate() =>
+        Assert.Equal(["critical", "warning"], await VerdictsAsync(NotMeasured, HalfFailed));
 
     [Fact]
-    public async Task TheUpgradeCheckComparesMeasuredRates()
+    public async Task TheUpgradeCheckComparesMeasuredRates() =>
+        Assert.Equal(["critical", "warning"], await VerdictsAsync(NoErrors, HalfFailed));
+
+    private const string NotMeasured = "3 requests, no rate";
+    private const string NoErrors = "40 requests, no errors";
+    private const string HalfFailed = "40 requests, 20 errors";
+
+    private static ErrorRateAnswers Counted(string traffic) => traffic switch
     {
-        var rows = await CompareAsync(ErrorRateAnswers.Zero, "\"errorRate\": 0.5,");
+        NoErrors => new(ErrorRateAnswers.Zero) { Requests = 40 },
+        HalfFailed => new("\"errorRate\": 0.5,") { Requests = 40, Errors = 20 },
+        _ => new(ErrorRateAnswers.Null),
+    };
 
-        Assert.Equal(["critical", "warning"], rows.Where(row => row.Label is "Database" or "SLO breaches").Select(row => row.Verdict.Label));
-    }
-
-    private static async Task<IReadOnlyList<OperateUpgradeVerifyRow>> CompareAsync(string before, string after) =>
+    private static async Task<IEnumerable<string>> VerdictsAsync(string before, string after) =>
         OperateUpgradeVerifySummaryData.Build(
-            OperateSectionResult<OpsHealthView>.Allowed(await ReadViewAsync(new ErrorRateAnswers(before))),
-            OperateSectionResult<OpsHealthView>.Allowed(await ReadViewAsync(new ErrorRateAnswers(after)))).Rows;
+                OperateSectionResult<OpsHealthView>.Allowed(await ReadViewAsync(Counted(before))),
+                OperateSectionResult<OpsHealthView>.Allowed(await ReadViewAsync(Counted(after))))
+            .Rows.Where(row => row.Label is "Server error rate" or "SLO breaches").Select(row => row.Verdict.Label);
 
     private static async Task<OpsHealthView> ReadViewAsync(ErrorRateAnswers server) =>
         (await new OpsHealthDataSource(server.HealthClient()).GetSnapshotAsync()).Value!;

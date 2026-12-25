@@ -1,0 +1,33 @@
+{
+  "name": "Building report",
+  "description": "Writes the buildings to a file",
+  "namespace": "city",
+  "metadata": { "owner": "city" },
+  "graph": {
+    "schemaVersion": "workflow-package.v1",
+    "workerProfile": "geoprocessing",
+    "schedule": { "cronExpression": "0 6 * * 1", "timeZone": "Pacific/Honolulu", "enabled": false },
+    "nodes": [
+      {
+        "nodeId": "buildings", "nodeTypeId": "process:source.geojson", "parameters": { "inline": "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[1,2]},\"properties\":{\"name\":\"Alpha\"}}]}" },
+        "workerProfile": "geoprocessing", "metadata": { "console.label": "Buildings", "console.column": "0", "console.row": "0", "note": "kept" },
+        "retryPolicy": { "maxAttempts": 3, "initialDelaySeconds": 2, "backoffMultiplier": 2.5, "maxDelaySeconds": 30 }, "timeoutSeconds": 120
+      },
+      {
+        "nodeId": "titles", "nodeTypeId": "process:transform.attribute-rename", "parameters": { "from": "name", "to": "title" },
+        "metadata": { "console.label": "Titles", "console.column": "1", "console.row": "0" }, "failurePolicy": "Skip",
+        "condition": { "sourceStepId": "buildings", "kind": "UpstreamSucceeded", "threshold": 0, "negate": false }
+      },
+      {
+        "nodeId": "file", "nodeTypeId": "process:sink.geojson-file", "parameters": { "path": "buildings.geojson" },
+        "metadata": { "console.label": "File", "console.column": "2", "console.row": "0" },
+        "retryPolicy": { "maxAttempts": 5, "initialDelaySeconds": 4, "backoffMultiplier": 1.5, "maxDelaySeconds": 60 }
+      }
+    ],
+    "edges": [
+      { "sourceNodeId": "buildings", "targetNodeId": "titles", "kind": "Data", "sourcePort": "0", "targetPort": "input" },
+      { "sourceNodeId": "titles", "targetNodeId": "file", "kind": "Data", "sourcePort": "0", "targetPort": "input" }
+    ],
+    "editorMetadata": { "zoom": "1.5", "console.authoringState": "{\"failureMode\":\"route-failure-edges\",\"publicationIntent\":{\"mode\":\"batch-workflow\",\"routeSlug\":\"building-report\",\"exposeInvocationEndpoint\":false},\"outputSchemas\":[{\"name\":\"buildings\",\"sinkNodeId\":\"file\",\"fields\":[{\"name\":\"title\",\"type\":\"string\",\"nullable\":true}]}],\"scheduleMode\":\"cron\",\"replacedWires\":[],\"parameters\":[{\"name\":\"county\",\"type\":\"string\"}]}" }
+  }
+}

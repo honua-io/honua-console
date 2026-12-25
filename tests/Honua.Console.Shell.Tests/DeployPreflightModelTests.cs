@@ -27,8 +27,21 @@ public sealed class DeployPreflightModelTests
         Assert.Equal("unavailable", view.Serving[1].ObservationStatus);
     }
 
+    [Theory]
+    [InlineData("""{"migration":{}}""", "not known")]
+    [InlineData("""{"migration":{},"databaseCompatibility":{}}""", "not known")]
+    [InlineData("""{"migration":{},"databaseCompatibility":{"isCompatible":false}}""", "blocks")]
+    [InlineData("""{"migration":{},"databaseCompatibility":{"isCompatible":true}}""", "compatible")]
+    public void DatabaseCompatibility_IsKnownOnlyWhenTheServerReportsIt(string json, string expected)
+    {
+        var view = DeployPreflightMapper.Map(System.Text.Json.JsonSerializer.Deserialize<DeployPreflightResponse>(json)!);
+
+        var isBlocking = view.BlockingReasons.Any(reason => reason.Contains("database", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(expected, isBlocking ? "blocks" : view.DatabaseCompatible == true ? "compatible" : "not known");
+    }
+
     [Fact]
-    public void Map_ReadyWithNoDiagnostics_BlocksSubmitIsFalseAndDiagnosticsNotIncluded()
+    public void Map_ReadyWithNoDiagnostics_IsReadyAndDiagnosticsNotIncluded()
     {
         var response = new DeployPreflightResponse
         {
@@ -39,7 +52,7 @@ public sealed class DeployPreflightModelTests
 
         var view = DeployPreflightMapper.Map(response);
 
-        Assert.False(view.BlocksSubmit);
+        Assert.True(view.ReadyForCoordinatedDeploy);
         Assert.False(view.DiagnosticsIncluded);
         Assert.Empty(view.BlockingReasons);
     }
@@ -63,7 +76,7 @@ public sealed class DeployPreflightModelTests
 
         var view = DeployPreflightMapper.Map(response);
 
-        Assert.True(view.BlocksSubmit);
+        Assert.False(view.ReadyForCoordinatedDeploy);
         Assert.True(view.DiagnosticsIncluded);
         Assert.Equal(2, view.PendingScripts.Count);
         Assert.Contains(view.BlockingReasons, r => r.Contains("2 pending contract migration script"));
@@ -87,26 +100,9 @@ public sealed class DeployPreflightModelTests
 
         var view = DeployPreflightMapper.Map(response);
 
-        Assert.True(view.BlocksSubmit);
+        Assert.False(view.ReadyForCoordinatedDeploy);
         Assert.True(view.PlatformReleaseDeclared);
         Assert.False(view.PlatformReleaseCoVersioned);
         Assert.Contains(view.BlockingReasons, r => r.Contains("worker-2"));
-    }
-
-    [Fact]
-    public void Map_AbsentDatabaseCompatibility_DefaultsToCompatibleRatherThanBlocking()
-    {
-        // Null-omission: an absent databaseCompatibility block must not be misread as
-        // "incompatible" — the server only sends the block when includeDiagnostics=true.
-        var response = new DeployPreflightResponse
-        {
-            Status = "ready",
-            ReadyForCoordinatedDeploy = true,
-            Message = "ready",
-        };
-
-        var view = DeployPreflightMapper.Map(response);
-
-        Assert.True(view.DatabaseCompatible);
     }
 }

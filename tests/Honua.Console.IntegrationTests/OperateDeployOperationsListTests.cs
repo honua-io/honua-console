@@ -103,6 +103,25 @@ public sealed class OperateDeployOperationsListTests
     }
 
     [Theory]
+    [InlineData("", 0, "No deploy operation: The server returned no deploy operation.")]
+    [InlineData("Failed", 0, "No matching operation: The server returned no operation for the selected status and kind.")]
+    [InlineData("", 1, "No operation on this page: The server returned no operation for this page of the list.")]
+    public void EmptyList_SaysWhatWasRead(string status, int total, string expected)
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IConsoleDeployOperationsClient>(new ResetListClient
+        {
+            Pending = Task.FromResult(OperateSectionResult<DeployOperationListView>.Allowed(new([], 1, 25, total, false))),
+        });
+        var list = ctx.Render<OperateDeployOperationsList>();
+
+        list.Find("[data-filter-status]").Change(status);
+
+        var panel = list.FindComponent<OperateSectionStatusPanel>().Instance;
+        Assert.Equal(expected, $"{panel.EmptyTitle}: {panel.EmptyMessage}");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ReplayReset_AwaitsListReconciliation_AndRejectsUnavailableRead(bool unavailable)
@@ -131,6 +150,26 @@ public sealed class OperateDeployOperationsListTests
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
         await realtime.ResetAsync();
         Assert.Equal(2, client.Reads);
+    }
+
+    [Fact]
+    public async Task ListThatCannotBeReadAgain_KeepsItsRows_ButAnotherListDoesNot()
+    {
+        using var ctx = new BunitContext();
+        var client = new ResetListClient { Operations = new([Awaiting("op-1")]) };
+        ctx.Services.AddSingleton<IConsoleDeployOperationsClient>(client);
+        var list = ctx.Render<OperateDeployOperationsList>();
+        client.Pending = Task.FromResult(OperateSectionResult<DeployOperationListView>.Denied(OperateSectionStatus.Unavailable, "not reachable"));
+
+        await list.Find("[data-refresh-operations]").ClickAsync(new());
+
+        Assert.Equal("op-1", list.Find(".operate-deploy-proposal-id").TextContent.Trim());
+        Assert.Equal(LastReadNotice.Text, list.Find("[data-not-read-again]").TextContent.Trim());
+
+        list.Find("[data-filter-status]").Change("Failed");
+
+        Assert.Contains("not reachable", list.Markup, StringComparison.Ordinal);
+        Assert.Empty(list.FindAll(".operate-deploy-proposal-id"));
     }
 
     private sealed class ResetListClient : IConsoleDeployOperationsClient

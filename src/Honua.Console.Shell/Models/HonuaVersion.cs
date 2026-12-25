@@ -14,8 +14,8 @@ public static class HonuaVersion
 {
     private const int CoreLength = 3;
 
-    // The release tooling of honua-server gives an order only to releases and to "-rc.<number>" (container-version.py,
-    // rc-channel-tag.yml). Nightly, dev and trunk builds carry a commit id, and "-aot" names an image variant.
+    // Only releases and "-rc.<number>" have a known order. Nightly, dev and trunk builds carry a commit id, and "-aot"
+    // names an image variant.
     public static VersionOrder Compare(string? version, string? other)
     {
         var left = Parse(version);

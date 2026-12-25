@@ -29,7 +29,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     [Fact]
     public async Task LayerStep_TablesReadAfterTheConnectionWasClearedAreDiscarded()
     {
-        var pending = new TaskCompletionSource<IReadOnlyList<ServiceLayerPublishTable>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new TaskCompletionSource<ServiceLayerTableList>(TaskCreationOptions.RunContinuationsAsynchronously);
         var publish = new RecordingPublishOperation { OnListTables = _ => pending.Task };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         var cut = ctx.Render<PublishWizardWorkspace>();
@@ -40,7 +40,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         await cut.Find("[data-connection-picker]").ChangeAsync(new ChangeEventArgs { Value = "" });
         Assert.DoesNotContain("Loading tables", cut.Find("[data-table-picker]").TextContent, StringComparison.Ordinal);
 
-        pending.SetResult([new() { Schema = "hydro", Table = "obsolete", Columns = ["id"] }]);
+        pending.SetResult(new([new() { Schema = "hydro", Table = "obsolete", Columns = ["id"] }]));
         await read;
 
         Assert.True(cut.Find("[data-table-picker]").HasAttribute("disabled"));
@@ -51,12 +51,12 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     [Fact]
     public async Task LayerStep_EarlierConnectionsLateTablesCannotReplaceTheCurrentOnes()
     {
-        var first = new TaskCompletionSource<IReadOnlyList<ServiceLayerPublishTable>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new TaskCompletionSource<ServiceLayerTableList>(TaskCreationOptions.RunContinuationsAsynchronously);
         var publish = new RecordingPublishOperation
         {
-            OnListTables = connection => connection == "conn-a" ? first.Task : Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>([
+            OnListTables = connection => connection == "conn-a" ? first.Task : Task.FromResult(new ServiceLayerTableList([
                 new() { Schema = "warehouse", Table = "current", Columns = ["id"] }
-            ])
+            ]))
         };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         var cut = ctx.Render<PublishWizardWorkspace>();
@@ -67,7 +67,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         await cut.Find("[data-connection-picker]").ChangeAsync(new ChangeEventArgs { Value = "conn-b" });
         cut.Find("[data-table-picker]").Change("warehouse.current");
 
-        first.SetResult([new() { Schema = "hydro", Table = "obsolete", Columns = ["old"] }]);
+        first.SetResult(new([new() { Schema = "hydro", Table = "obsolete", Columns = ["old"] }]));
         await oldRead;
 
         Assert.Contains("warehouse.current", cut.Find("[data-table-picker]").TextContent, StringComparison.Ordinal);
@@ -82,9 +82,9 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         var publish = new RecordingPublishOperation
         {
             OnListTables = _ => fail
-                ? Task.FromException<IReadOnlyList<ServiceLayerPublishTable>>(new ServiceLayerTableReadException(
+                ? Task.FromException<ServiceLayerTableList>(new ServiceLayerTableReadException(
                     new OperateCapabilityState("Connections", "Unavailable", "GET /api/v1/admin/connections/{id}/tables", "The Honua server could not be reached.")))
-                : Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>([new() { Schema = "hydro", Table = "streams", Columns = ["id"] }])
+                : Task.FromResult(new ServiceLayerTableList([new() { Schema = "hydro", Table = "streams", Columns = ["id"] }]))
         };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         var cut = ctx.Render<PublishWizardWorkspace>();
@@ -100,14 +100,14 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         Assert.Contains("Tables could not be read", cut.Find("[data-table-picker]").TextContent, StringComparison.Ordinal);
 
         // The retry keeps the notice and its Try again button in place, enabled, so focus stays on it.
-        var retry = new TaskCompletionSource<IReadOnlyList<ServiceLayerPublishTable>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var retry = new TaskCompletionSource<ServiceLayerTableList>(TaskCreationOptions.RunContinuationsAsynchronously);
         fail = false;
         publish.OnListTables = _ => retry.Task;
         var click = cut.InvokeAsync(() => cut.Find("[data-table-load-failure] button").ClickAsync(new MouseEventArgs()));
         cut.WaitForAssertion(() => Assert.Contains("Loading tables", cut.Find("[data-table-picker]").TextContent, StringComparison.Ordinal));
         Assert.False(cut.Find("[data-table-load-failure] button").HasAttribute("disabled"));
 
-        retry.SetResult([new() { Schema = "hydro", Table = "streams", Columns = ["id"] }]);
+        retry.SetResult(new([new() { Schema = "hydro", Table = "streams", Columns = ["id"] }]));
         await click;
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-table-load-failure]")));
@@ -118,12 +118,12 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     [Fact]
     public async Task LayerStep_EarlierConnectionsLateFailureCannotReplaceTheCurrentTables()
     {
-        var first = new TaskCompletionSource<IReadOnlyList<ServiceLayerPublishTable>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new TaskCompletionSource<ServiceLayerTableList>(TaskCreationOptions.RunContinuationsAsynchronously);
         var publish = new RecordingPublishOperation
         {
-            OnListTables = connection => connection == "conn-a" ? first.Task : Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>([
+            OnListTables = connection => connection == "conn-a" ? first.Task : Task.FromResult(new ServiceLayerTableList([
                 new() { Schema = "warehouse", Table = "current", Columns = ["id"] }
-            ])
+            ]))
         };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         var cut = ctx.Render<PublishWizardWorkspace>();
@@ -145,7 +145,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     [Fact]
     public async Task LayerStep_SuccessfulEmptyReadSaysNoPublishableTables()
     {
-        var publish = new RecordingPublishOperation { OnListTables = _ => Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>([]) };
+        var publish = new RecordingPublishOperation { OnListTables = _ => Task.FromResult(new ServiceLayerTableList([])) };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         var cut = ctx.Render<PublishWizardWorkspace>();
         await SelectServiceAndAdvanceAsync(cut);
@@ -162,7 +162,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     {
         var publish = new RecordingPublishOperation
         {
-            OnListTables = _ => Task.FromException<IReadOnlyList<ServiceLayerPublishTable>>(new HttpRequestException("Connection refused"))
+            OnListTables = _ => Task.FromException<ServiceLayerTableList>(new HttpRequestException("Connection refused"))
         };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         var cut = ctx.Render<PublishWizardWorkspace>();
@@ -180,7 +180,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     [InlineData(true)]
     public async Task QuickPublish_LateFailureAfterClearingTheConnectionShowsNothing(bool enabled)
     {
-        var pending = new TaskCompletionSource<IReadOnlyList<ServiceLayerPublishTable>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new TaskCompletionSource<ServiceLayerTableList>(TaskCreationOptions.RunContinuationsAsynchronously);
         var publish = new RecordingPublishOperation { OnListTables = _ => pending.Task };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });
@@ -204,7 +204,7 @@ public sealed partial class PublishWizardWorkspaceRenderTests
     {
         var publish = new RecordingPublishOperation
         {
-            OnListTables = _ => Task.FromException<IReadOnlyList<ServiceLayerPublishTable>>(new ServiceLayerTableReadException(
+            OnListTables = _ => Task.FromException<ServiceLayerTableList>(new ServiceLayerTableReadException(
                 new OperateCapabilityState("Connections", "Unauthorized", "GET /api/v1/admin/connections/{id}/tables", "Sign-in expired.") { StatusCode = 401 }))
         };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
@@ -227,9 +227,9 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         var publish = new RecordingPublishOperation
         {
             OnListTables = _ => fail
-                ? Task.FromException<IReadOnlyList<ServiceLayerPublishTable>>(new ServiceLayerTableReadException(
+                ? Task.FromException<ServiceLayerTableList>(new ServiceLayerTableReadException(
                     new OperateCapabilityState("Connections", "Forbidden", "GET /api/v1/admin/connections/{id}/tables", "Access denied.") { StatusCode = 403 }))
-                : Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>([new() { Schema = "warehouse", Table = "current", Columns = ["id"] }])
+                : Task.FromResult(new ServiceLayerTableList([new() { Schema = "warehouse", Table = "current", Columns = ["id"] }]))
         };
         using var ctx = NewContext(StubOperateData.WithFixtures(), publish);
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = enabled });

@@ -119,8 +119,8 @@ internal sealed class OverhaulPublishOperation : IServiceLayerPublishOperation
     public Task<ServiceLayerPublishResult> PublishAsync(ServiceLayerPublishCommand command, CancellationToken cancellationToken = default) =>
         Task.FromResult(new ServiceLayerPublishResult { Succeeded = true, State = "Published", ServiceName = command.ServiceName, LayerName = command.LayerName, LayerId = 1 });
 
-    public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Tables);
+    public Task<ServiceLayerTableList> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ServiceLayerTableList(Tables));
 
     public static OverhaulPublishOperation WithTable(string table, string geometryType) => new()
     {
