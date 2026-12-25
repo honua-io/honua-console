@@ -1,0 +1,19 @@
+@if (Tables.UnlistedSchemas.Count > 0)
+{
+    <div class="console-muted" role="note" data-unlisted-schemas>
+        <p><strong>Schemas not listed@(ConnectionName is null ? string.Empty : $" for {ConnectionName}"):</strong></p>
+        <ul>
+            @foreach (var schema in Tables.UnlistedSchemas)
+            {
+                <li><code>@schema</code></li>
+            }
+        </ul>
+        <p>@Tables.UnlistedSchemasReason</p>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ServiceLayerTableList Tables { get; set; } = ServiceLayerTableList.Empty;
+
+    [Parameter] public string? ConnectionName { get; set; }
+}

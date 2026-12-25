@@ -300,7 +300,7 @@ public sealed class HonuaAdminOperateHttpClientPipelineTests
         var outcome = await SendAsync(GetTableDiscovery, ScriptedHttpHandler.Returning(HttpStatusCode.OK, "null"));
 
         Assert.Null(outcome.Issue);
-        Assert.Empty(Assert.IsType<HonuaAdminTableInfo[]>(outcome.Data));
+        Assert.Null(Assert.IsType<HonuaAdminTableDiscovery>(outcome.Data).Tables);
     }
 
     [Theory]
@@ -354,7 +354,7 @@ public sealed class HonuaAdminOperateHttpClientPipelineTests
         var tables = await SendAsync(GetTableDiscovery, ScriptedHttpHandler.Returning(HttpStatusCode.OK, """{"tables":[{"schema":"public","table":"roads"}]}"""));
         var job = await SendAsync(PostGeoservicesImport, ScriptedHttpHandler.Returning(HttpStatusCode.Accepted, """{"jobId":"job-9"}"""));
 
-        Assert.Equal("roads", Assert.Single(Assert.IsType<HonuaAdminTableInfo[]>(tables.Data)).Table);
+        Assert.Equal("roads", Assert.Single(Assert.IsType<HonuaAdminTableDiscovery>(tables.Data).Tables!).Table);
         Assert.Equal("job-9", Assert.IsType<HonuaAdminGeoservicesImportJob>(job.Data).JobId);
     }
 

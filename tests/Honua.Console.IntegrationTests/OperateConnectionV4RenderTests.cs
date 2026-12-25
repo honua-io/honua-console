@@ -103,12 +103,30 @@ public sealed class OperateConnectionV4RenderTests
         {
             Connections = [Connection with { Status = status }]
         });
+        context.Services.AddSingleton<IConsoleConnectionCreateOperation>(new Operations
+        {
+            Detail = new() { ConnectionId = Connection.Id, Name = Connection.Name, SavedAfterLastTest = false }
+        });
         var page = context.Render<OperateConnectionDetailPage>(parameters => parameters.Add(p => p.ConnectionId, Connection.Id));
 
         const string success = "The latest connection test passed without an operator action.";
         const string unavailable = "No connection test result is available. Test the connection to check its health.";
         Assert.Contains(passed ? success : unavailable, page.Markup);
         Assert.DoesNotContain(passed ? unavailable : success, page.Markup);
+    }
+
+    [Fact]
+    public void ABucketWithoutConnectionSettingsShowsItsPassedTestAsCurrent()
+    {
+        using var context = Context(true);
+        context.Services.AddSingleton<IOperateTransitionDataSource>(new Source
+        {
+            Connections = [Connection with { Status = "Passed", Provider = "aws-s3" }]
+        });
+
+        var page = context.Render<OperateConnectionDetailPage>(parameters => parameters.Add(p => p.ConnectionId, Connection.Id));
+
+        Assert.Contains("The latest connection test passed without an operator action.", page.Markup, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -159,7 +159,9 @@ public sealed class HonuaServerConsoleConnectionCreateOperation : IConsoleConnec
             SslMode = string.IsNullOrWhiteSpace(detail.SslMode) ? "Prefer" : detail.SslMode,
             StorageType = detail.StorageType,
             CredentialReference = detail.CredentialReference,
-            IsActive = detail.IsActive ?? true
+            IsActive = detail.IsActive ?? true,
+            SavedAfterLastTest = detail.UpdatedAt > detail.LastHealthCheck ? true
+                : detail.UpdatedAt <= detail.LastHealthCheck ? false : null
         };
     }
 

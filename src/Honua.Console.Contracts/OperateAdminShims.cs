@@ -111,20 +111,20 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
             cancellationToken);
     }
 
-    public async Task<HonuaAdminEndpointResult<HonuaAdminTableInfo[]>> ListConnectionTablesAsync(
+    public async Task<HonuaAdminEndpointResult<HonuaAdminTableDiscovery>> ListConnectionTablesAsync(
         string connectionId,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
 
-        var call = new AdminEndpointCall<HonuaAdminTableInfo[]>(
+        var call = new AdminEndpointCall<HonuaAdminTableDiscovery>(
             () => Request(HttpMethod.Get, $"/api/v1/admin/connections/{Uri.EscapeDataString(connectionId)}/tables"),
             "GET /api/v1/admin/connections/{id}/tables",
             new(
                 AdminFailureMappings.StatusDetail,
-                AdminResponseBodies.Optional<HonuaAdminTableDiscoveryBody, HonuaAdminTableInfo[]>(
+                AdminResponseBodies.Optional<HonuaAdminTableDiscovery, HonuaAdminTableDiscovery>(
                 BareBody(AdminBodyRead.Streamed, "table-discovery"),
-                body => body?.Tables ?? [])))
+                body => body ?? new HonuaAdminTableDiscovery())))
         {
             Completion = HttpCompletionOption.ResponseHeadersRead
         };
@@ -593,11 +593,6 @@ public sealed record HonuaAdminConnectionTestResult
     public DateTimeOffset? TestedAt { get; init; }
 
     public string? Message { get; init; }
-}
-
-internal sealed record HonuaAdminTableDiscoveryBody
-{
-    public HonuaAdminTableInfo[]? Tables { get; init; }
 }
 
 public sealed record HonuaAdminTableInfo

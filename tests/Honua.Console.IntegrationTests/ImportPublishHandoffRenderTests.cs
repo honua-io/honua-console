@@ -74,7 +74,7 @@ public sealed class ImportPublishHandoffRenderTests
         page.Find("[aria-label='Connection']").Change("conn-b");
         page.Find("[aria-label='Connection']").Change("conn-a");
         var renderCount = page.RenderCount;
-        operation.Discovery.SetResult([new() { Schema = "imports", Table = "physical_demo", GeometryType = "POINT" }]);
+        operation.Discovery.SetResult(new([new() { Schema = "imports", Table = "physical_demo", GeometryType = "POINT" }]));
         page.WaitForState(() => page.RenderCount > renderCount);
 
         page.WaitForAssertion(() => Assert.Equal("conn-a", page.Find("[aria-label='Connection']").GetAttribute("value")));
@@ -115,7 +115,7 @@ public sealed class ImportPublishHandoffRenderTests
         page.Find("[aria-label='Connection']").Change("conn-a");
         page.Find("[aria-label='Table']").Change("imports.manual_choice");
         var renderCount = page.RenderCount;
-        operation.Discovery.SetResult([new() { Schema = "imports", Table = "next_import", GeometryType = "POINT" }]);
+        operation.Discovery.SetResult(new([new() { Schema = "imports", Table = "next_import", GeometryType = "POINT" }]));
         page.WaitForState(() => page.RenderCount > renderCount);
 
         Assert.Equal("conn-a", page.Find("[aria-label='Connection']").GetAttribute("value"));
@@ -162,16 +162,16 @@ public sealed class ImportPublishHandoffRenderTests
     {
         public bool DelayDiscovery { get; set; }
         public List<ServiceLayerPublishCommand> Commands { get; } = [];
-        public TaskCompletionSource<IReadOnlyList<ServiceLayerPublishTable>> Discovery { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<ServiceLayerTableList> Discovery { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default)
+        public Task<ServiceLayerTableList> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default)
         {
             if ((scenario == "delayed" || DelayDiscovery) && connectionId == "conn-b") return Discovery.Task;
             if (scenario == "unavailable" && connectionId == "conn-a") throw new HttpRequestException("Unavailable");
             IReadOnlyList<ServiceLayerPublishTable> tables = scenario == "missing" || connectionId == "conn-a" && scenario != "ambiguous"
                 ? [] : [new() { Schema = "imports", Table = "physical_demo", GeometryType = "POINT" },
                     new() { Schema = "imports", Table = "manual_choice", GeometryType = "POINT" }];
-            return Task.FromResult(tables);
+            return Task.FromResult(new ServiceLayerTableList(tables));
         }
 
         public Task<ServiceLayerPublishResult> PublishAsync(ServiceLayerPublishCommand command, CancellationToken cancellationToken = default)

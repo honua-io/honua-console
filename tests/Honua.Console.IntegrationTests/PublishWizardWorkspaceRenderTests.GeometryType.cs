@@ -68,10 +68,10 @@ public sealed partial class PublishWizardWorkspaceRenderTests
 
     private static RecordingPublishOperation TableWithGeometry(string? geometryType) => new()
     {
-        OnListTables = _ => Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>(
+        OnListTables = _ => Task.FromResult(new ServiceLayerTableList(
         [
             new() { Schema = "gis", Table = "parcels", GeometryColumn = "geom", GeometryType = geometryType, Srid = 4326 },
             new() { Schema = "gis", Table = "wells", GeometryColumn = "geom", GeometryType = geometryType, Srid = 4326 }
-        ])
+        ]))
     };
 }
