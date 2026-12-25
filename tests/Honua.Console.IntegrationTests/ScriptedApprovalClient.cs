@@ -15,6 +15,9 @@ internal sealed class ScriptedApprovalClient(DeployOperationProposal operation) 
     public Func<OperateSectionResult<DeployOperationProposal>>? Submit { get; init; }
     public int Reads { get; private set; }
     public int Rollbacks { get; private set; }
+    public int Submits { get; private set; }
+    public int Reviews { get; private set; }
+    public Task Answering { get; init; } = Task.CompletedTask;
     public (string, string?) Sent { get; private set; }
 
     public Task<OperateSectionResult<DeployOperationProposal>> GetOperationAsync(string operationId, CancellationToken cancellationToken = default)
@@ -33,18 +36,26 @@ internal sealed class ScriptedApprovalClient(DeployOperationProposal operation) 
         return held;
     }
 
-    public Task<OperateSectionResult<DeployOperationProposal>> RollbackAsync(string operationId, string? reason, CancellationToken cancellationToken = default)
+    public async Task<OperateSectionResult<DeployOperationProposal>> RollbackAsync(string operationId, string? reason, CancellationToken cancellationToken = default)
     {
         Rollbacks++;
         Sent = (operationId, reason);
-        return Task.FromResult(Rollback!());
+        await Answering;
+        return Rollback!();
     }
 
-    public Task<OperateSectionResult<ConsoleDeployApprovalReview>> OpenSubmitReviewAsync(string operationId, CancellationToken cancellationToken = default) =>
-        new InMemoryConsoleDeployApprovalClient([Current.Value!]).OpenSubmitReviewAsync(operationId, cancellationToken);
+    public Task<OperateSectionResult<ConsoleDeployApprovalReview>> OpenSubmitReviewAsync(string operationId, CancellationToken cancellationToken = default)
+    {
+        Reviews++;
+        return new InMemoryConsoleDeployApprovalClient([Current.Value!]).OpenSubmitReviewAsync(operationId, cancellationToken);
+    }
 
-    public Task<OperateSectionResult<DeployOperationProposal>> SubmitAsync(ConsoleDeployApprovalReview review, string? reason, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Submit!());
+    public async Task<OperateSectionResult<DeployOperationProposal>> SubmitAsync(ConsoleDeployApprovalReview review, string? reason, CancellationToken cancellationToken = default)
+    {
+        Submits++;
+        await Answering;
+        return Submit!();
+    }
 
     public Task<OperateSectionResult<IReadOnlyList<DeployOperationProposal>>> ListPendingAsync(IReadOnlyList<string> operationIds, CancellationToken cancellationToken = default) =>
         throw new InvalidOperationException("No list was requested by this scenario.");
