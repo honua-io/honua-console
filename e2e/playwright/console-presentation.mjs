@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { startPresentationFixtureServer } from "./presentation-fixture-server.mjs";
+import { openStyledPage } from "./styled-page.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
 export const catalogKeyboardTargets = {
@@ -229,9 +230,7 @@ export async function runV4PagePresentation({ previews, pageNames, title, styles
 async function inspectV4Presentation(page, { previews, name, width, theme, themeSuffix, origin, stylesheet, heading, scope, controls, inspect }) {
   await page.setViewportSize({ width, height: 844 });
   await page.emulateMedia({ colorScheme: theme });
-  const response = page.waitForResponse(response => response.url().endsWith(`/${stylesheet}`));
-  await page.goto(`${origin}/${name}`);
-  assert.equal((await response).status(), 200);
+  await openStyledPage(page, `${origin}/${name}`, stylesheet);
   await page.evaluate(theme => {
     document.documentElement.dataset.consoleThemeEnabled = "true";
     document.documentElement.dataset.theme = theme;
