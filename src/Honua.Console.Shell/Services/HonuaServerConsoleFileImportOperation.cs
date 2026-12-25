@@ -118,7 +118,10 @@ public sealed class HonuaServerConsoleFileImportOperation(
             { LoadMode = command.LoadMode },
                 command.AuthorityBinding, cancellationToken),
             () => bindingValidator.IsCurrentAsync(command.AuthorityBinding, CancellationToken.None)).ConfigureAwait(false);
-        if (LeavesImportOpen(result.Issue))
+        if (result.Issue is { } failed
+            && new ConsoleFileImportFailure(failed.Receipt?.Code, failed.Detail).DescribeFor(command.TableName, command.LoadMode) is { } described)
+            return described;
+        if (result.Issue is { State: ConsoleWriteOutcome.UnverifiedState } or { StatusCode: 408 or 500 or 502 or 504 })
             return ConsoleFileImportResult.Unverified(command.TableName, command.LoadMode);
         if (result.Data is { JobId.Length: > 0 } queued)
             return ConsoleFileImportResult.Queued(command.TableName, queued.JobId) with { AuthorityBinding = command.AuthorityBinding, ExpectedCoordinates = expected, LoadMode = command.LoadMode };
@@ -148,17 +151,8 @@ public sealed class HonuaServerConsoleFileImportOperation(
                 ReportId = ConsoleFileImportResult.ReportIdFrom(data.ReportUrl)
             };
         }
-        return result.Issue?.Receipt?.Code == HonuaAdminImportProblemCodes.TargetExists
-            ? ConsoleFileImportResult.TargetExists(command.TableName)
-            : Refused(result.Issue);
+        return Refused(result.Issue);
     }
-
-    private static bool LeavesImportOpen(HonuaAdminEndpointIssue? issue) => issue switch
-    {
-        { State: ConsoleWriteOutcome.UnverifiedState } or { StatusCode: 408 or 502 or 504 } => true,
-        { StatusCode: 500 } => issue.Receipt?.Code.StartsWith(HonuaAdminImportProblemCodes.OutcomePrefix, StringComparison.Ordinal) != true,
-        _ => false
-    };
 
     // The job is read only under the user and environment that queued it; after a switch the table is checked instead.
     public async Task<ConsoleFileImportResult> ReadImportJobAsync(ConsoleFileImportResult pending, CancellationToken cancellationToken = default)

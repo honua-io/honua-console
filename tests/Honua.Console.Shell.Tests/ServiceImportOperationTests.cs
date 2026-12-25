@@ -189,6 +189,25 @@ public sealed class ServiceImportOperationTests
         Assert.DoesNotContain("could not be reached", result.Detail, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.RequestTimeout, true)]
+    [InlineData(HttpStatusCode.InternalServerError, true)]
+    [InlineData(HttpStatusCode.BadGateway, true)]
+    [InlineData(HttpStatusCode.GatewayTimeout, true)]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    [InlineData(HttpStatusCode.Conflict, false)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task StartLayerImport_TellsAnOpenAnswerFromARefusal(HttpStatusCode status, bool unconfirmed)
+    {
+        var operation = CreateOperation(_ => new HttpResponseMessage(status) { Content = JsonContent.Create(new { }) });
+
+        var run = await operation.StartLayerImportAsync(new() { ServiceUrl = "https://source.example/FeatureServer", LayerId = 7, TableName = "roads_7" });
+
+        Assert.False(run.Succeeded);
+        Assert.Equal(unconfirmed, run.Unconfirmed);
+    }
+
     [Fact]
     public async Task GetImportJob_TransientServerError_IsNotTerminal_AndFlagsTransient()
     {

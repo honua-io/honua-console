@@ -18,7 +18,7 @@ public sealed class ServiceImportNames
     {
         ArgumentNullException.ThrowIfNull(services);
         _sharing = services
-            .Where(service => service.IsArcGis)
+            .Where(service => service.IsGeoServices)
             .SelectMany(service => PlainNames(service).Select(name => (Name: name, Address: Address(service))))
             .GroupBy(use => use.Name, use => use.Address, StringComparer.Ordinal)
             .Select(uses => uses.Distinct(StringComparer.Ordinal).ToArray())

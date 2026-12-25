@@ -32,8 +32,9 @@ public sealed record ConsoleFileImportResult : ConsoleOperationResult<ConsoleFil
     public const string CoordinateSystemMismatchState = "Imported with a different coordinate system";
     public const string QueuedState = "Importing in the background";
     public const string TargetExistsState = "Table already exists";
+    public const string LayerNotRefreshedState = "Layer not refreshed";
 
-    public bool RequiresReconciliation => State is ConsoleWriteOutcome.UnverifiedState or CoordinateSystemMismatchState or QueuedState;
+    public bool RequiresReconciliation => State is ConsoleWriteOutcome.UnverifiedState or CoordinateSystemMismatchState or QueuedState or LayerNotRefreshedState;
 
     // Lists every table on the connection, published or not, so an unconfirmed import can be checked there.
     public const string TableCheckRoute = "/operate/publishing/quick";
@@ -75,6 +76,15 @@ public sealed record ConsoleFileImportResult : ConsoleOperationResult<ConsoleFil
         State = TargetExistsState,
         TableName = tableName,
         Detail = $"A table named '{tableName}' already exists, and nothing was changed. Replace its rows with this file, add this file's rows to it, or enter another table name."
+    };
+
+    public static ConsoleFileImportResult LayerNotRefreshed(string tableName, string? reason) => new()
+    {
+        State = LayerNotRefreshedState,
+        TableName = tableName,
+        Detail = string.IsNullOrWhiteSpace(reason)
+            ? $"The rows were imported into table '{tableName}', but a layer published from it could not be refreshed and still serves the earlier data."
+            : reason
     };
 
     // Set while honua-server is still running the import as a background job.

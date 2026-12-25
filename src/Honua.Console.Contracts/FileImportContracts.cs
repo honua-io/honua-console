@@ -57,6 +57,9 @@ public static class HonuaAdminImportProblemCodes
 {
     public const string TargetExists = "import.target_exists";
 
-    // Codes with this prefix report how an import ended; an error without one can hide an import that ran.
-    public const string OutcomePrefix = "import.";
+    // The rows are stored; a layer published from the table still serves the earlier ones.
+    public const string PublishedLayerNotRefreshed = "import.published_layer_not_refreshed";
+
+    // The server also uses this for a failure after the rows were stored.
+    public const string ServerFault = "import.server_fault";
 }

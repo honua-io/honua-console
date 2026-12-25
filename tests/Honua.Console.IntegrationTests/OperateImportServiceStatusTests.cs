@@ -42,24 +42,25 @@ public sealed class OperateImportServiceStatusTests
 
         Import(page);
 
-        var suffix = page.FindAll("[data-service-name-suffix]")[0].GetAttribute("data-service-name-suffix");
-        Assert.Equal(2, page.FindAll("[data-service-name-suffix]").Count);
+        var shown = page.FindAll("[data-target-service]").Select(name => name.TextContent).ToArray();
+        Assert.Equal(2, shown.Distinct().Count());
+        Assert.Single(page.FindAll("[data-shared-names]"));
         var request = Assert.Single(source.Requests);
-        Assert.Equal($"imp_roads_{suffix}", request.ServiceName);
-        Assert.Equal($"imp_roads_lines_{suffix}_1", request.TableName);
+        Assert.Equal(shown[0], request.ServiceName);
+        Assert.Equal($"imp_roads_lines_{shown[0]["imp_roads_".Length..]}_1", request.TableName);
     }
 
     [Fact]
     public void CheckAgainReadsTheStatusOfTheSameJobs()
     {
         using var ctx = new BunitContext().AddConsoleNotifications();
-        var source = new ScriptedSource { StatusFails = true };
+        var source = new ScriptedSource { FailingJobs = ["job-1"] };
         var page = Discover(ctx, source);
         Import(page);
         WaitFor(page, () => Assert.Contains("could not be read several times", page.Find(Stopped).TextContent, StringComparison.Ordinal));
         Assert.DoesNotContain("retrying", page.Find("[data-import-job]").TextContent, StringComparison.Ordinal);
 
-        source.StatusFails = false;
+        source.FailingJobs = [];
         page.Find(CheckAgain).Click();
 
         WaitFor(page, () => Assert.Contains("Completed", page.Find("[data-import-job]").TextContent, StringComparison.Ordinal));
@@ -68,10 +69,55 @@ public sealed class OperateImportServiceStatusTests
     }
 
     [Fact]
+    public void OnlyTheJobWhoseStatusWasNotReadIsMarked()
+    {
+        using var ctx = new BunitContext().AddConsoleNotifications();
+        var source = new ScriptedSource { FailingJobs = ["job-2"] };
+        var page = Discover(ctx, source);
+        page.FindAll("[data-layer-checkbox]")[1].Change(true);
+
+        Import(page);
+
+        WaitFor(page, () => Assert.Single(page.FindAll(Stopped)));
+        var rows = page.FindAll("[data-import-job]");
+        Assert.DoesNotContain("Status not read", rows[0].TextContent, StringComparison.Ordinal);
+        Assert.Contains("Status not read", rows[1].TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARefusedImportAfterTheChecksStoppedRemovesTheirNotice()
+    {
+        using var ctx = new BunitContext().AddConsoleNotifications();
+        var source = new ScriptedSource { FailingJobs = ["job-1"] };
+        var page = Discover(ctx, source);
+        Import(page);
+        WaitFor(page, () => Assert.Single(page.FindAll(Stopped)));
+
+        source.Start = new() { State = "Conflict", Detail = "The table exists." };
+        page.Find("[data-import-selected]").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Failed to queue", page.Find("[data-import-job]").TextContent, StringComparison.Ordinal));
+        Assert.Empty(page.FindAll(Stopped));
+    }
+
+    [Fact]
+    public void AnOpenAnswerToTheStartIsNotCalledAFailure()
+    {
+        using var ctx = new BunitContext().AddConsoleNotifications();
+        var page = Discover(ctx, new ScriptedSource { Start = new() { State = "Unavailable", Unconfirmed = true } });
+
+        Import(page);
+
+        var row = page.Find("[data-import-job]");
+        Assert.Contains("Not confirmed", row.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Failed", row.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CheckAgainReadsOneStatusAtATime()
     {
         using var ctx = new BunitContext().AddConsoleNotifications();
-        var source = new ScriptedSource { StatusFails = true };
+        var source = new ScriptedSource { FailingJobs = ["job-1"] };
         var page = Discover(ctx, source);
         Import(page);
         WaitFor(page, () => Assert.Single(page.FindAll(CheckAgain)));
@@ -103,7 +149,7 @@ public sealed class OperateImportServiceStatusTests
     {
         page.FindAll("[data-layer-checkbox]")[0].Change(true);
         page.Find("[data-import-selected]").Click();
-        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-import-job]")));
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-import-job]")));
     }
 
     private static void WaitFor(IRenderedComponent<OperateImportServicePage> page, Action assertion) =>
@@ -114,7 +160,8 @@ public sealed class OperateImportServiceStatusTests
         private int _statusReads;
 
         public IReadOnlyList<string> Warnings { get; init; } = [];
-        public bool StatusFails { get; set; }
+        public string[] FailingJobs { get; set; } = [];
+        public ConsoleServiceImportRun? Start { get; set; }
         public Task StatusMayAnswer { get; set; } = Task.CompletedTask;
         public int StatusReads => Volatile.Read(ref _statusReads);
         public List<ConsoleServiceImportRunRequest> Requests { get; } = [];
@@ -133,16 +180,18 @@ public sealed class OperateImportServiceStatusTests
             ConsoleServiceImportRunRequest request, CancellationToken cancellationToken = default)
         {
             Requests.Add(request);
-            return Task.FromResult(new ConsoleServiceImportRun { Succeeded = true, State = "Queued", JobId = "job-1" });
+            return Task.FromResult(Start ?? new() { Succeeded = true, State = "Queued", JobId = $"job-{Requests.Count}" });
         }
 
         public async Task<ConsoleServiceImportJob> GetImportJobAsync(string jobId, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _statusReads);
             await StatusMayAnswer;
-            return StatusFails
+            return FailingJobs.Contains(jobId)
                 ? new() { JobId = jobId, Status = "Unavailable", TransientFailure = true }
-                : new() { JobId = jobId, Status = "Completed", Terminal = true, Succeeded = true };
+                : FailingJobs.Length > 0
+                    ? new() { JobId = jobId, Status = "Running" }
+                    : new() { JobId = jobId, Status = "Completed", Terminal = true, Succeeded = true };
         }
 
         private static ConsoleServiceImportService Roads(string type) => new()

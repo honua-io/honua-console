@@ -24,14 +24,13 @@ public static class ConsoleFileImportJobProgress
     private static ConsoleFileImportResult FromStatus(ConsoleFileImportResult pending, HonuaAdminImportJob job) => job.StatusName switch
     {
         HonuaAdminImportJob.Completed => Verified(Completed(job, pending.TableName) with { LoadMode = pending.LoadMode }, pending.ExpectedCoordinates),
-        HonuaAdminImportJob.Failed when job.ErrorCode == HonuaAdminImportProblemCodes.TargetExists =>
-            ConsoleFileImportResult.TargetExists(pending.TableName ?? string.Empty),
-        HonuaAdminImportJob.Failed => new()
-        {
-            State = "Rejected",
-            TableName = pending.TableName,
-            Detail = job.ErrorMessage is { Length: > 0 } reason ? reason : "The background import failed and honua-server gave no reason."
-        },
+        HonuaAdminImportJob.Failed => new ConsoleFileImportFailure(job.ErrorCode, job.ErrorMessage)
+            .DescribeFor(pending.TableName ?? string.Empty, pending.LoadMode) ?? new()
+            {
+                State = "Rejected",
+                TableName = pending.TableName,
+                Detail = job.ErrorMessage is { Length: > 0 } reason ? reason : "The background import failed and honua-server gave no reason."
+            },
         HonuaAdminImportJob.Cancelled => new()
         {
             State = CancelledState,

@@ -42,12 +42,13 @@
         result.State is ConsoleWriteOutcome.UnverifiedState or ConsoleFileImportResult.QueuedState;
 
     private static string ResultClass(ConsoleFileImportResult result) =>
-        result.Succeeded ? "console-state-success" : IsPendingOutcome(result) ? "console-state-warning" : "console-state-danger";
+        result.Succeeded ? "console-state-success" : IsPendingOutcome(result) || result.State == ConsoleFileImportResult.LayerNotRefreshedState ? "console-state-warning" : "console-state-danger";
 
     private static string ResultHeading(ConsoleFileImportResult result) => result switch
     {
         { Succeeded: true } => "File imported",
         { State: ConsoleFileImportResult.CoordinateSystemMismatchState } => "Check the imported coordinate system",
+        { State: ConsoleFileImportResult.LayerNotRefreshedState } => "Rows imported, layer not refreshed",
         { State: ConsoleWriteOutcome.UnverifiedState } => "Import outcome unverified",
         { State: ConsoleFileImportResult.QueuedState } => "Importing in the background",
         _ => "Import failed"

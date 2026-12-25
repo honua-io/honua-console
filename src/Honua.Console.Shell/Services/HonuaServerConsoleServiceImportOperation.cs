@@ -96,6 +96,7 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
             Succeeded = false,
             State = issue?.State ?? "Unavailable",
             Detail = issue?.Detail ?? "The Honua server could not queue the import.",
+            Unconfirmed = issue is null or { StatusCode: null or >= 200 and < 300 or 408 or 500 or 502 or 504 },
         };
     }
 

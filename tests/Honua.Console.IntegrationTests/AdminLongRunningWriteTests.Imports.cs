@@ -85,6 +85,19 @@ public sealed partial class AdminLongRunningWriteTests
     }
 
     [Theory]
+    [InlineData("import.published_layer_not_refreshed", ConsoleFileImportResult.LayerNotRefreshedState)]
+    [InlineData("import.server_fault", ConsoleWriteOutcome.UnverifiedState)]
+    public async Task ImportJobThatFailedAfterItsRowsWereStored_IsNotOfferedAgain(string code, string state)
+    {
+        var result = await ReadJobAsync(_ => Json(HttpStatusCode.OK,
+            $$"""{"jobId":"import-9","status":"Failed","tableName":"parcels","errorCode":"{{code}}","errorMessage":"The rows were imported."}"""));
+
+        Assert.Equal(state, result.State);
+        Assert.Contains("The rows were imported.", result.Detail, StringComparison.Ordinal);
+        Assert.True(result.RequiresReconciliation);
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.NotFound, "{}")]
     [InlineData(HttpStatusCode.OK, """{"jobId":"import-9","status":2,"tableName":"parcels"}""")]
     public async Task QueuedAppendThatEndsUnconfirmed_PointsAtTheRecordedImports(HttpStatusCode status, string body)

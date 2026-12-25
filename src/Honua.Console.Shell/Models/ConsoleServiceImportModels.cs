@@ -31,7 +31,7 @@ public sealed record ConsoleServiceImportService
 
     public IReadOnlyList<ConsoleServiceImportLayer> Layers { get; init; } = [];
 
-    public bool IsArcGis =>
+    public bool IsGeoServices =>
         "FeatureServer".Equals(ServiceType, StringComparison.OrdinalIgnoreCase) ||
         "MapServer".Equals(ServiceType, StringComparison.OrdinalIgnoreCase);
 }
@@ -77,6 +77,9 @@ public sealed record ConsoleServiceImportRun
     public required string State { get; init; }
 
     public string? Detail { get; init; }
+
+    // The answer does not tell whether the server queued the import.
+    public bool Unconfirmed { get; init; }
 }
 
 public sealed record ConsoleServiceImportJob

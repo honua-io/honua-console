@@ -58,6 +58,22 @@ public sealed partial class ImportCoordinateSystemRenderTests
     }
 
     [Fact]
+    public void StoredRowsWithoutALayerRefreshAreShownAsImported()
+    {
+        using var context = new BunitContext();
+        Register(context).Outcome = ConsoleFileImportResult.LayerNotRefreshed("parks", "The rows were imported, but a layer could not be refreshed.");
+        var page = context.Render<OperateImportFilePage>();
+        page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("parks", "parks.gpkg"));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-import-coordinate-system]")));
+
+        page.Find("button.console-button").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Rows imported, layer not refreshed", page.Find("[data-import-result-state]").TextContent, StringComparison.Ordinal));
+        Assert.Contains("console-state-warning", page.Find("[data-import-result-state]").ClassList);
+        Assert.True(page.FindAll("button.console-button").Single(button => button.TextContent.Contains("Import file", StringComparison.Ordinal)).HasAttribute("disabled"));
+    }
+
+    [Fact]
     public void ExistingTableAsksToReplaceOrAppendAndSendsTheChoice()
     {
         using var context = new BunitContext();
