@@ -438,7 +438,8 @@ public sealed partial class OperateDeployPageRenderTests
 
     private sealed class RecoveringApprovalClient(params DeployOperationProposal[] operations) : IConsoleDeployApprovalClient
     {
-        private readonly InMemoryConsoleDeployApprovalClient _reachable = new(operations);
+        private DeployOperationProposal[] _operations = operations;
+        private InMemoryConsoleDeployApprovalClient _reachable = new(operations);
         private readonly InMemoryConsoleDeployApprovalClient _unreachable = new();
 
         public int Reads { get; private set; }
@@ -452,6 +453,14 @@ public sealed partial class OperateDeployPageRenderTests
         public string? UnreadId { get; set; }
 
         public TaskCompletionSource? Held { get; set; }
+
+        public DeployOperationProposal? SubmitAnswer { get; init; }
+
+        public void Change(DeployOperationProposal operation)
+        {
+            _operations = [.. _operations.Where(other => other.OperationId != operation.OperationId), operation];
+            _reachable = new(_operations);
+        }
 
         private InMemoryConsoleDeployApprovalClient Current => IsReachable ? _reachable : _unreachable;
 
@@ -476,8 +485,12 @@ public sealed partial class OperateDeployPageRenderTests
             Current.OpenSubmitReviewAsync(operationId, cancellationToken);
 
         public Task<OperateSectionResult<DeployOperationProposal>> SubmitAsync(
-            ConsoleDeployApprovalReview review, string? reason, CancellationToken cancellationToken = default) =>
-            Current.SubmitAsync(review, reason, cancellationToken);
+            ConsoleDeployApprovalReview review, string? reason, CancellationToken cancellationToken = default)
+        {
+            if (SubmitAnswer is not { } answer) return Current.SubmitAsync(review, reason, cancellationToken);
+            Change(answer);
+            return Task.FromResult(OperateSectionResult<DeployOperationProposal>.Allowed(answer));
+        }
 
         public Task<OperateSectionResult<DeployOperationProposal>> RollbackAsync(
             string operationId, string? reason, CancellationToken cancellationToken = default) =>

@@ -59,7 +59,7 @@
         </div>
 
         <OperateServerUpgradeCard UpgradeOperationId="@_upgradeOperationId"
-            OnUpgradeActioned="RefreshQueuesAsync" OnUpgradeRead="OnPanelRead" />
+            OnUpgradeActioned="OnUpgradeActionedAsync" OnUpgradeRead="OnPanelRead" />
     </section>
 
     @* ── CROSS-ENVIRONMENT METADATA PROMOTION ───────────────────────────────── *@
@@ -236,6 +236,7 @@
     private int _openGeneration;
     // Stays shown when it finishes, so that what was typed and compared for it is kept until a newer upgrade is found.
     private DeployOperationProposal? _shownUpgrade;
+    private string? _actedUpgradeId;
     private DeployOperationProposal? _shownPromotion;
     private readonly HashSet<string> _refreshedFor = new(StringComparer.Ordinal);
     private bool _isRefreshing;
@@ -392,6 +393,7 @@
         if (operation.IsServerUpgrade)
         {
             _shownUpgrade = operation;
+            _actedUpgradeId = null;
         }
         else if (operation.IsMetadataPromotion)
         {
@@ -409,6 +411,13 @@
         {
             ConsoleNavigation.NavigateTo(ConsoleNavigation.GetUriWithQueryParameter("operationId", id), replace: true);
         }
+    }
+
+    // The answer to the action is on the card, so the card keeps that upgrade until another one is opened.
+    private Task OnUpgradeActionedAsync(DeployOperationProposal operation)
+    {
+        _actedUpgradeId = operation.OperationId;
+        return RefreshQueuesAsync();
     }
 
     private async Task RefreshQueuesAsync()
@@ -430,6 +439,7 @@
             _lookup = lookup;
             _open = open;
             isRead = true;
+            _refreshedFor.ExceptWith((open.Value ?? []).Select(p => p.OperationId));
             _shownUpgrade = UpgradeToShow();
         }
         finally
@@ -449,6 +459,8 @@
         var open = _open.Value ?? [];
         if (_shownUpgrade is { } shown)
         {
+            if (shown.OperationId == _actedUpgradeId) return shown;
+
             var isMissing = open.All(p => p.OperationId != shown.OperationId);
             var isFinished = isMissing && (_open is { IsAllowed: true, PartialResult: false } || _operationReads.Latest(shown).IsTerminal);
             if (!isFinished) return shown;

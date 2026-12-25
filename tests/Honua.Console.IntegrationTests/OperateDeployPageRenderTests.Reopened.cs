@@ -89,7 +89,7 @@ public sealed partial class OperateDeployPageRenderTests
     [Fact]
     public async Task UnfinishedUpgrade_IsNotReplacedByANewerOne()
     {
-        var awaiting = SubmittedUpgrade("upgrade-op") with { Lifecycle = DeployOperationLifecycle.AwaitingApproval, RawStatus = "AwaitingApproval" };
+        var awaiting = AwaitingUpgrade("upgrade-op");
         var newer = SubmittedUpgrade("newer-op") with { CreatedAt = DateTimeOffset.UtcNow.AddHours(1) };
         var release = OperateReleasesPageRenderTests.BuildDetail(blocked: false);
         using var ctx = NewContext(
@@ -105,6 +105,70 @@ public sealed partial class OperateDeployPageRenderTests
 
         Assert.Contains("newer-op", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
         Assert.Equal("upgrade-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task AnswerThatEndsAnUpgrade_StaysOnTheCard()
+    {
+        var awaiting = AwaitingUpgrade("upgrade-op");
+        var release = OperateReleasesPageRenderTests.BuildDetail(blocked: false);
+        var approvals = new RecoveringApprovalClient(awaiting, SubmittedUpgrade("newer-op") with { CreatedAt = DateTimeOffset.UtcNow.AddHours(1) }, AwaitingPromotion("promo-op"))
+        {
+            IsReachable = true,
+            SubmitAnswer = awaiting with { Lifecycle = DeployOperationLifecycle.Failed, RawStatus = "Failed" },
+        };
+        using var ctx = NewContext(approvals, releaseClient: new StubReleaseClient([release.Proposal])
+        {
+            Detail = release with { Operation = release.Operation! with { DeployOperationId = "newer-op" } },
+        });
+        var page = RenderLinked(ctx, "upgrade-op");
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-upgrade-outcome] textarea")), TimeSpan.FromSeconds(5));
+        await TrackAsync(page, "promo-op");
+
+        await page.Find("[data-upgrade-outcome] .operate-deploy-action-row button").ClickAsync(new());
+        await page.Find("[data-upgrade-outcome] .operate-deploy-action-row button").ClickAsync(new());
+
+        Assert.Equal("upgrade-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim());
+        Assert.NotEmpty(page.Find("[data-upgrade-outcome] .operate-deploy-action-message").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task OperationThatIsOpenAgainAfterItWasListed_IsListedAgain()
+    {
+        var approvals = new RecoveringApprovalClient(OperationOfRelease("Submitted"), AwaitingPromotion("promo-op")) { IsReachable = true };
+        using var ctx = NewContext(approvals);
+        var page = RenderLinked(ctx, "promo-op");
+        page.WaitForAssertion(() => Assert.Equal(["promo-op"], ListedIds(page)), TimeSpan.FromSeconds(5));
+        Open(ctx, "op-9");
+        page.WaitForAssertion(() => Assert.Contains("op-9", ListedIds(page)), TimeSpan.FromSeconds(5));
+        Open(ctx, "promo-op");
+        approvals.Change(OperationOfRelease("Succeeded"));
+        await TrackAsync(page, "promo-op");
+        Assert.Equal(["promo-op"], ListedIds(page));
+
+        approvals.Change(OperationOfRelease("RollbackRequested"));
+        Open(ctx, "op-9");
+
+        page.WaitForAssertion(() => Assert.Contains("op-9", ListedIds(page)), TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task EveryOpenPanel_HasItsOwnReasonFieldAndHeading()
+    {
+        using var ctx = NewContext(new InMemoryConsoleDeployApprovalClient([SubmittedUpgrade("upgrade-op"), AwaitingPromotion("promo-op")]));
+        var page = RenderLinked(ctx, "upgrade-op");
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-upgrade-outcome] textarea")), TimeSpan.FromSeconds(5));
+        await TrackAsync(page, "promo-op");
+
+        foreach (var panel in new[] { "[data-upgrade-outcome]", "[data-promotion-outcome]" })
+        {
+            var field = page.Find($"{panel} textarea").Id;
+            Assert.Equal(field, page.Find($"{panel} .operate-deploy-reason-label").GetAttribute("for"));
+            Assert.Single(page.FindAll($"[id='{field}']"));
+            var heading = page.Find($"{panel} .operate-deploy-approval-panel h3").Id;
+            Assert.Equal(heading, page.Find($"{panel} .operate-deploy-approval-panel").GetAttribute("aria-labelledby"));
+            Assert.Single(page.FindAll($"[id='{heading}']"));
+        }
     }
 
     [Fact]
@@ -138,6 +202,15 @@ public sealed partial class OperateDeployPageRenderTests
 
         Assert.Equal("typed next", page.Find("[data-track-operation-id]").GetAttribute("value"));
     }
+
+    private static DeployOperationProposal AwaitingUpgrade(string operationId) =>
+        SubmittedUpgrade(operationId) with { Lifecycle = DeployOperationLifecycle.AwaitingApproval, RawStatus = "AwaitingApproval" };
+
+    private static IEnumerable<string> ListedIds(IRenderedComponent<OperateDeployPage> page) =>
+        page.FindAll("#deploy-approvals .operate-deploy-proposal-id").Select(id => id.TextContent.Trim());
+
+    private static void Open(BunitContext ctx, string operationId) =>
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/operate/deploy?operationId={operationId}");
 
     private static DeployOperationProposal Finished(DeployOperationProposal operation) =>
         operation with { Lifecycle = DeployOperationLifecycle.Succeeded, RawStatus = "Succeeded" };
