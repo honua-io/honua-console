@@ -205,7 +205,7 @@ public sealed partial class HonuaContentPublicationHttpClient : IHonuaContentPub
                 createRequest,
                 contract,
                 new(
-                    AdminFailureMappings.StatusDetail,
+                    AdminFailureMappings.StatusDetailWithRefusalReason,
                     AdminResponseBodies.Required<T>(BodyFormat, "The Honua server content publication response body was empty.")))
             {
                 Completion = HttpCompletionOption.ResponseHeadersRead
