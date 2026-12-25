@@ -86,6 +86,31 @@ public sealed class LayerRelationshipsServerAnswerTests
     }
 
     [Fact]
+    public void AnAnsweredListOfAnotherLengthIsShownAsAChange()
+    {
+        using var page = new RelationshipsPage();
+        page.Server.AnsweredList = saved => page.Server.Stored = [.. saved, StoredRelationships.Permits];
+        page.Rename("renamed");
+
+        page.Save();
+
+        AssertShowsAddedPermits(page);
+    }
+
+    [Fact]
+    public void AnAnsweredListOfAnotherLengthIsShownWhenItCannotBeReadAgain()
+    {
+        using var page = new RelationshipsPage();
+        page.Server.AnsweredList = saved => [.. saved, StoredRelationships.Permits];
+        page.Server.LosesReadsAfterSave = true;
+        page.Rename("renamed");
+
+        page.Save();
+
+        AssertShowsAddedPermits(page);
+    }
+
+    [Fact]
     public void EditsDuringTheSendStayUnsavedWhenTheAnsweredListIsTakenOver()
     {
         using var page = new RelationshipsPage();
@@ -200,6 +225,14 @@ public sealed class LayerRelationshipsServerAnswerTests
         var result = await operation.SetRelationshipsAsync(5, [Owners]);
 
         Assert.Equal(9, Assert.Single(result.Stored!).RelatedLayerId);
+    }
+
+    private static void AssertShowsAddedPermits(RelationshipsPage page)
+    {
+        Assert.NotEmpty(page.ListChange);
+        Assert.Equal("New in the stored list.", page.RowChange);
+        Assert.Equal(["renamed", "permits"], page.Names);
+        Assert.Equal(0, page.UnsavedCount);
     }
 
     private static HonuaServerConsoleLayerRelationshipsOperation Operation(

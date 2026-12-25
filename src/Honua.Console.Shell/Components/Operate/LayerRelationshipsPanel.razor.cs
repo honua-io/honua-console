@@ -395,7 +395,9 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
         _result = result;
         if (result.Succeeded) TakeOverSavedList(submitted, result.Stored);
         await ReadStoredListAsync(layerId, generation);
-        if (generation == _generation && _isStoredListUnreadable) _result = result with { Detail = $"{result.Detail} The stored list could not be read again." };
+        if (generation != _generation || !_isStoredListUnreadable) return;
+        _result = result with { Detail = $"{result.Detail} The stored list could not be read again." };
+        if (result.Stored is { Count: > 0 } answered && answered.Count != submitted.Length) await FollowStoredListAsync(answered, generation);
     }
 
     private void TakeOverSavedList(ConsoleLayerRelationship[] submitted, IReadOnlyList<ConsoleLayerRelationship>? answered)
@@ -429,7 +431,12 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
         if (_isStoredListUnreadable) return;
 
         _relationships = relationships;
-        var stored = Normalize(relationships.Relationships);
+        await FollowStoredListAsync(relationships.Relationships, generation);
+    }
+
+    private async Task FollowStoredListAsync(IReadOnlyList<ConsoleLayerRelationship> relationships, long generation)
+    {
+        var stored = Normalize(relationships);
         _listChange = RelationshipListMerge.TakeOver(_rows, _knownLists, stored);
         _knownLists = [stored];
         _isSentListUnread = false;
