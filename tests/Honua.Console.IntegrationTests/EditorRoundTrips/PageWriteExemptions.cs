@@ -58,6 +58,7 @@ internal static class PageWriteExemptions
         ["Asks for an action, or sets what one control shows. The page sends no copy of a document."] =
         [
             "ConsoleHomeImportAttention -> IHonuaImportReportClient.AcknowledgeAsync",
+            "DeployRecoveryPanel -> IConsoleOpsFindingsClient.ProposeAsync",
             "LayerFieldsAndFilterPanel -> IConsoleLayerFilterOperation.ClearFilterAsync",
             "FolderManagement -> IConsoleFolderClient.MoveAsync",
             "LayerFieldsAndFilterPanel -> IConsoleLayerFieldsOperation.SyncSchemaAsync",
@@ -68,7 +69,6 @@ internal static class PageWriteExemptions
             "OperateCopilotPage -> IConsoleOpsFindingsClient.ProposeAsync",
             "OperateCopilotPage -> IConsoleOpsAutonomyClient.SetKillSwitchAsync",
             "OperateCopilotPage -> IConsoleOpsAutonomyClient.SetPolicyModeAsync",
-            "OperateDeploymentApprovalPanel -> IConsoleOpsFindingsClient.ProposeAsync",
             "OperateDeploymentApprovalPanel -> IConsoleDeployApprovalClient.RollbackAsync",
             "OperateDeploymentApprovalPanel -> IConsoleDeployApprovalClient.SubmitAsync",
             "OperateExportDetailPage -> IConsoleExportsClient.UnpublishAsync",
