@@ -2,6 +2,7 @@ using System.Net;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestFixtures;
 
 namespace Honua.Console.Shell.Tests;
 
@@ -94,11 +95,44 @@ public sealed class ReleaseAnswerTests
         Assert.Equal(expected, GitOpsReleasePresentation.StateClass(release));
     }
 
-    private static HttpConsoleGitOpsReleaseClient Client(ScriptedHttpHandler handler, TimeSpan? limit = null)
+    [Fact]
+    public async Task ServerVersionWhoseAnswerBreaksOff_IsAFailedRead()
     {
-        var profile = new ConsoleEnvironmentProfile { Id = "live", DisplayName = "Live", ServerBaseUri = new Uri("https://server.example"), UpdatedAt = DateTimeOffset.UnixEpoch };
-        var http = new HttpClient(handler) { Timeout = limit ?? Wait };
-        return new(http, new InMemoryConsoleEnvironmentProfileStore([profile], activeProfileId: profile.Id));
+        var result = await new HttpConsoleServerVersionClient(new HttpClient(BreakingOff()), Profiles()).GetServerVersionAsync();
+
+        Assert.Equal(
+            (OperateSectionStatus.Unavailable, "The connected server's capability manifest is unreachable or returned an unreadable response."),
+            (result.Status, result.Message));
+    }
+
+    [Fact]
+    public async Task ProposalWhoseAnswerBreaksOff_IsAFailedRead()
+    {
+        var proposals = new HttpConsoleProposalsClient(new HttpClient(BreakingOff()), Profiles(), new InMemoryConsoleAccountSessionStore());
+
+        var result = await proposals.GetAsync("proposal-1");
+
+        Assert.Equal(
+            (OperateSectionStatus.Unavailable, "The honua-server proposals API is unreachable or returned an unreadable response."),
+            (result.Status, result.Message));
+    }
+
+    private static ScriptedHttpHandler BreakingOff() => new(_ => Task.FromResult(
+        new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) }));
+
+    private static HttpConsoleGitOpsReleaseClient Client(ScriptedHttpHandler handler, TimeSpan? limit = null) =>
+        new(new HttpClient(handler) { Timeout = limit ?? Wait }, Profiles());
+
+    private static InMemoryConsoleEnvironmentProfileStore Profiles()
+    {
+        var profile = new ConsoleEnvironmentProfile
+        {
+            Id = "live",
+            DisplayName = "Live",
+            ServerBaseUri = new Uri("https://server.example"),
+            UpdatedAt = DateTimeOffset.UnixEpoch,
+        };
+        return new([profile], activeProfileId: profile.Id);
     }
 
     private sealed class StalledStream : MemoryStream
