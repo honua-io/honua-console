@@ -22,7 +22,7 @@
         <p><strong>@finding.RecommendedAction!.Summary</strong></p>
         @if (Request is null or { IsWaiting: true } || CanRequestAgain)
         {
-            <button type="button" class="console-button" disabled="@(_busy || Request is { IsWaiting: true })" data-propose-recovery @onclick="ProposeAsync">
+            <button type="button" class="console-button" disabled="@ProposeOff" data-propose-recovery @onclick="ProposeAsync">
                 Propose recovery
             </button>
         }
@@ -95,6 +95,11 @@
     [Parameter]
     public EventCallback<DeployRecoveryRequest> RequestChanged { get; set; }
 
+    [Parameter]
+    public bool ActionsOff { get; set; }
+
+    private bool ProposeOff => _busy || ActionsOff || Request is { IsWaiting: true };
+
     private bool NeedsIntervention => Operation.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired;
 
     private LastRead<OpsFindingsListResponse>? _findings;
@@ -123,7 +128,7 @@
         _lookedAfter = _findings.IsStale ? null : request;
     });
 
-    private Task ProposeAsync() => Finding?.Id is { Length: > 0 } findingId
+    private Task ProposeAsync() => !ProposeOff && Finding?.Id is { Length: > 0 } findingId
         ? RunAsync(async () =>
         {
             var request = new DeployRecoveryRequest(Operation.OperationId);
