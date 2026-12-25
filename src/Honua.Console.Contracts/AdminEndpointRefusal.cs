@@ -18,7 +18,7 @@ public sealed partial record HonuaAdminEndpointIssue
     public bool LeavesChangeOpen => !IsRefusal && !NotSent;
 
     // For a write: without an answer of the server it is not known whether the change was stored.
-    public HonuaAdminEndpointIssue AsWriteOutcome() => HasNoAnswer || HasUnreadableAnswer
+    public HonuaAdminEndpointIssue AsWriteOutcome() => !NotSent && (HasNoAnswer || HasUnreadableAnswer)
         ? this with { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail }
         : this;
 
