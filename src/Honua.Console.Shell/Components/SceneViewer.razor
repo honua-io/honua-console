@@ -5,7 +5,7 @@
 
 <figure class="scene-viewer" style="@HeightStyle"
         data-scene-viewer
-        data-scene-bound="@(_state == ViewerState.Shown ? "true" : "false")"
+        data-scene-bound="@(CurrentState == ViewerState.Shown ? "true" : "false")"
         aria-label="@AriaLabel">
     <div class="scene-viewer-stage">
         <div class="scene-viewer-canvas" @ref="_canvas" data-scene-viewer-canvas></div>
@@ -39,6 +39,9 @@
     private ViewerState _state;
     private (string? TilesetUrl, string? EnvironmentId) _requested;
 
+    // Tells a load from an earlier one of the same scene.
+    private int _load;
+
     [Parameter]
     public string? TilesetUrl { get; set; }
 
@@ -60,7 +63,9 @@
 
     private string HeightStyle => $"--scene-viewer-height:{Height}px;";
 
-    private string? Message => (string.IsNullOrWhiteSpace(TilesetUrl), _state) switch
+    private ViewerState CurrentState => _requested == (TilesetUrl, EnvironmentId) ? _state : ViewerState.Loading;
+
+    private string? Message => (string.IsNullOrWhiteSpace(TilesetUrl), CurrentState) switch
     {
         (true, _) => "No scene is loaded.",
         (_, ViewerState.Loading) => "Loading the scene…",
@@ -69,32 +74,30 @@
         _ => null
     };
 
-    protected override void OnParametersSet()
-    {
-        if (_requested != (TilesetUrl, EnvironmentId)) _state = ViewerState.Loading;
-    }
-
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var request = (TilesetUrl, EnvironmentId);
-        if (_requested == request) return;
+        var scene = (TilesetUrl, EnvironmentId);
+        if (_requested == scene) return;
 
-        _requested = request;
+        _requested = scene;
+        _state = ViewerState.Loading;
+        var load = ++_load;
         await RemoveSceneAsync();
-        if (_requested != request || string.IsNullOrWhiteSpace(TilesetUrl)) return;
-        var state = await ShowSceneAsync(TilesetUrl, EnvironmentId);
-        if (_requested != request) return;
+        if (load != _load || string.IsNullOrWhiteSpace(scene.TilesetUrl)) return;
+        var state = await ShowSceneAsync(scene, load);
+        if (load != _load) return;
         _state = state;
         StateHasChanged();
     }
 
-    private async Task<ViewerState> ShowSceneAsync(string tilesetUrl, string? environmentId)
+    private async Task<ViewerState> ShowSceneAsync((string? TilesetUrl, string? EnvironmentId) scene, int load)
     {
         try
         {
             _module ??= await JS.InvokeAsync<IJSObjectReference>(
                 "import", "./_content/Honua.Console.Shell/scene-viewer.js");
-            if (await _module.InvokeAsync<bool>("init", _canvas, tilesetUrl, environmentId)) return ViewerState.Shown;
+            if (load != _load) return ViewerState.Loading;
+            if (await _module.InvokeAsync<bool>("init", _canvas, scene.TilesetUrl, scene.EnvironmentId)) return ViewerState.Shown;
             return await _module.InvokeAsync<bool>("hasViewerLibrary") ? ViewerState.Failed : ViewerState.LibraryMissing;
         }
         catch (Exception ex) when (ConsoleJsInterop.IsBenignFailure(ex))
@@ -120,7 +123,7 @@
 
     public async ValueTask DisposeAsync()
     {
-        _requested = default;
+        _load++;
         await RemoveSceneAsync();
         await TearDownAsync(module => module.DisposeAsync());
     }

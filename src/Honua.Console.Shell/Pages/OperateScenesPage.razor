@@ -384,7 +384,14 @@
         _ingesting = true;
         try
         {
-            var content = await ReadFileAsync(selectedFile).ConfigureAwait(false);
+            if (await ReadFileAsync(selectedFile).ConfigureAwait(false) is not { } content)
+            {
+                _ingestResult = SceneReadResult<PointCloudIngestResult>.Denied(
+                    SceneReadStatus.InvalidInput,
+                    "The selected file could not be read for upload.");
+                return;
+            }
+
             if (_disposed) return;
 
             _ingestResult = await Scenes.IngestPointCloudAsync(request with { Content = content }).ConfigureAwait(false);
@@ -399,24 +406,26 @@
                 await ReadScenesAsync().ConfigureAwait(false);
             }
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException)
-        {
-            _ingestResult = SceneReadResult<PointCloudIngestResult>.Denied(
-                SceneReadStatus.InvalidInput,
-                "The selected file could not be read for upload.");
-        }
         finally
         {
             _ingesting = false;
         }
     }
 
-    private static async Task<byte[]> ReadFileAsync(IBrowserFile file)
+    // Null when the browser cannot read the file, for example because it was changed or deleted after it was chosen.
+    private static async Task<byte[]?> ReadFileAsync(IBrowserFile file)
     {
-        await using var stream = file.OpenReadStream(MaxFileBytes);
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer).ConfigureAwait(false);
-        return buffer.ToArray();
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxFileBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer).ConfigureAwait(false);
+            return buffer.ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JSException)
+        {
+            return null;
+        }
     }
 
     private void ClearIngestForm()

@@ -1,3 +1,4 @@
+using System.IO.Pipelines;
 using System.Net;
 using Bunit;
 using Honua.Console.Contracts;
@@ -8,6 +9,7 @@ using Honua.Console.Shell.Services;
 using Honua.Console.TestSupport;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Honua.Console.Shell.Tests;
 
@@ -107,6 +109,69 @@ public sealed class SceneUploadAndViewerTests
     }
 
     [Fact]
+    public void AnUploadThatWasNotSentIsNotCalledUnconfirmed()
+    {
+        using var context = Context(request =>
+        {
+            if (request.Method == HttpMethod.Get) return Task.FromResult(Json(OneScene));
+            request.Options.Set(ConsoleWriteOutcome.NotSent, true);
+            throw new HttpRequestException("Sign in again.");
+        });
+        var page = RenderWithFile(context);
+
+        page.Find("[data-pointcloud-ingest-button]").Click();
+
+        var error = page.WaitForElement("[data-pointcloud-ingest-error]").TextContent;
+        Assert.Contains("The request was not sent. Sign in again.", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(ConsoleWriteOutcome.UnverifiedState, error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AFileTheBrowserCannotReadIsNotSent()
+    {
+        var uploads = 0;
+        using var context = Context(request =>
+        {
+            if (request.Method == HttpMethod.Post) uploads++;
+            return Task.FromResult(Json(request.Method == HttpMethod.Get ? OneScene : Created));
+        });
+        var page = RenderWithFile(context);
+        await page.InvokeAsync(() => page.FindComponent<InputFile>().Instance.OnChange.InvokeAsync(new([new UnreadableFile()])));
+
+        page.Find("[data-pointcloud-ingest-button]").Click();
+
+        Assert.Contains("The selected file could not be read for upload.", page.WaitForElement("[data-pointcloud-ingest-error]").TextContent, StringComparison.Ordinal);
+        Assert.Equal(0, uploads);
+    }
+
+    [Fact]
+    public void AnUploadAnswerThatBreaksOffIsNotConfirmed()
+    {
+        using var context = Context(request => Task.FromResult(request.Method == HttpMethod.Get ? Json(OneScene) : BrokenAnswer()));
+        var page = RenderWithFile(context);
+
+        page.Find("[data-pointcloud-ingest-button]").Click();
+
+        Assert.Contains(ConsoleWriteOutcome.UnverifiedState, page.WaitForElement("[data-pointcloud-ingest-error]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AListThatBreaksOffAfterAnUploadKeepsTheSuccessAndTheEarlierList()
+    {
+        var reads = 0;
+        using var context = Context(request => Task.FromResult(request.Method == HttpMethod.Post
+            ? Json(Created)
+            : reads++ == 0 ? Json(OneScene) : BrokenAnswer()));
+        var page = RenderWithFile(context);
+
+        page.Find("[data-pointcloud-ingest-button]").Click();
+
+        Assert.NotNull(page.WaitForElement("[data-scenes-reread-failed]"));
+        Assert.NotNull(page.Find("[data-scene-id=harbour]"));
+        Assert.NotNull(page.Find("[data-pointcloud-ingest-success]"));
+    }
+
+    [Fact]
     public void AnAnswerWithoutScenesIsNotShownAsEmpty()
     {
         using var context = Context(_ => Task.FromResult(Json("{}")));
@@ -172,6 +237,84 @@ public sealed class SceneUploadAndViewerTests
         Assert.Empty(viewer.FindAll("[data-scene-viewer-message]"));
         module.VerifyInvoke("init", 2);
     }
+
+    [Fact]
+    public async Task AnEarlierLoadOfTheSameSceneDoesNotReplaceTheLaterOne()
+    {
+        using var context = new BunitContext();
+        var module = context.JSInterop.SetupModule("./_content/Honua.Console.Shell/scene-viewer.js");
+        var earlier = module.Setup<bool>("init", _ => true);
+        module.Setup<bool>("hasViewerLibrary").SetResult(true);
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
+        var viewer = context.Render<SceneViewer>(parameters => parameters.Add(v => v.TilesetUrl, "first"));
+        module.Setup<bool>("init", _ => true).SetResult(true);
+        viewer.Render(parameters => parameters.Add(v => v.TilesetUrl, "second"));
+        viewer.Render(parameters => parameters.Add(v => v.TilesetUrl, "first"));
+
+        await viewer.InvokeAsync(() => earlier.SetResult(false));
+
+        Assert.Empty(viewer.FindAll("[data-scene-viewer-message]"));
+        Assert.Equal("true", viewer.Find("[data-scene-viewer]").GetAttribute("data-scene-bound"));
+    }
+
+    [Fact]
+    public async Task ASceneThatIsNoLongerSelectedWhenTheViewerArrivesIsNotLoaded()
+    {
+        using var context = new BunitContext();
+        var module = new LateViewerModule();
+        context.Services.AddSingleton<IJSRuntime>(module);
+        var viewer = context.Render<SceneViewer>(parameters => parameters.Add(v => v.TilesetUrl, "first"));
+        viewer.Render(parameters => parameters.Add(v => v.TilesetUrl, null));
+
+        await viewer.InvokeAsync(module.Arrival.SetResult);
+
+        Assert.Equal(["import"], module.Calls);
+        Assert.Equal("No scene is loaded.", viewer.Find("[data-scene-viewer-message]").TextContent);
+    }
+
+    private sealed class LateViewerModule : IJSRuntime, IJSObjectReference
+    {
+        public TaskCompletionSource Arrival { get; } = new();
+
+        public List<string> Calls { get; } = [];
+
+        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            Calls.Add(identifier);
+            if (identifier != "import") return default!;
+            await Arrival.Task;
+            return (TValue)(object)this;
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            throw new NotSupportedException();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class UnreadableFile : IBrowserFile
+    {
+        public string Name => "survey.las";
+
+        public DateTimeOffset LastModified => default;
+
+        public long Size => 10;
+
+        public string ContentType => string.Empty;
+
+        public Stream OpenReadStream(long maxAllowedSize, CancellationToken cancellationToken) =>
+            StreamThatFailsWith(new JSException("The file could not be read."));
+    }
+
+    private static Stream StreamThatFailsWith(Exception failure)
+    {
+        var pipe = new Pipe();
+        pipe.Writer.Complete(failure);
+        return pipe.Reader.AsStream();
+    }
+
+    private static HttpResponseMessage BrokenAnswer() =>
+        new(HttpStatusCode.OK) { Content = new StreamContent(StreamThatFailsWith(new IOException("The connection was closed."))) };
 
     private static string FormValue(string body, string name)
     {
