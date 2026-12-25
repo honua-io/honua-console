@@ -86,7 +86,7 @@ public sealed class HonuaServerConsoleLayerRelationshipsOperation : IConsoleLaye
             };
         }
 
-        var issue = result.Issue;
+        var issue = result.Issue?.AsWriteOutcome();
         return new ConsoleSetRelationshipsResult
         {
             Succeeded = false,

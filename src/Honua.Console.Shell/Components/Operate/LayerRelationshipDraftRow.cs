@@ -6,7 +6,16 @@ internal sealed record CatalogLayerChoice(int LayerId, string Name);
 
 internal sealed class LayerRelationshipDraftRow
 {
+    // Tells the controls of one row from those of the others; a stored id can be blank or repeated.
+    public string Key { get; } = Guid.NewGuid().ToString("N");
     public string? Id { get; init; }
+
+    // Finds this row in a stored list.
+    public required string StoredKey { get; init; }
+
+    // Set when the last read list differs from what this page knew of the row.
+    public string? ChangedElsewhere { get; set; }
+
     public string? Name { get; set; }
     public int? RelatedLayerId { get; set; }
     public string Role { get; set; } = "origin";
@@ -14,15 +23,19 @@ internal sealed class LayerRelationshipDraftRow
     public string? OriginField { get; set; }
     public string? DestinationField { get; set; }
     public int? EsriRelationshipId { get; set; }
-    public string? Description { get; init; }
-    public bool? Composite { get; init; }
+    public string? Description { get; set; }
+    public bool? Composite { get; set; }
 
     public bool CustomRelatedLayerMode { get; set; }
     public bool CustomOriginFieldMode { get; set; }
     public bool CustomDestinationFieldMode { get; set; }
 
-    public static LayerRelationshipDraftRow From(ConsoleLayerRelationship rel) => new()
+    public static IEnumerable<LayerRelationshipDraftRow> FromList(IEnumerable<ConsoleLayerRelationship> relationships) =>
+        RelationshipListMerge.ByKey(relationships).Select(entry => From(entry.Key, entry.Value));
+
+    public static LayerRelationshipDraftRow From(string storedKey, ConsoleLayerRelationship rel) => new()
     {
+        StoredKey = storedKey,
         Id = rel.Id,
         Name = rel.Name,
         RelatedLayerId = rel.RelatedLayerId,
@@ -35,23 +48,23 @@ internal sealed class LayerRelationshipDraftRow
         Composite = rel.Composite,
     };
 
-    public static LayerRelationshipDraftRow CreateNew(int? esriRelationshipId) => new()
+    public static LayerRelationshipDraftRow CreateNew(int? esriRelationshipId)
     {
-        Id = NewRelationshipId(),
-        EsriRelationshipId = esriRelationshipId,
-    };
+        var id = NewRelationshipId();
+        return new() { Id = id, StoredKey = RelationshipListMerge.KeyOf(id, 0), EsriRelationshipId = esriRelationshipId };
+    }
 
-    public static LayerRelationshipDraftRow FromForeignKey(ConsoleLayerForeignKeySuggestion fk, int? esriRelationshipId) => new()
+    public static LayerRelationshipDraftRow FromForeignKey(ConsoleLayerForeignKeySuggestion fk, int? esriRelationshipId)
     {
-        Id = NewRelationshipId(),
-        Name = !string.IsNullOrWhiteSpace(fk.SuggestedName) ? fk.SuggestedName : BuildDefaultName(fk),
-        RelatedLayerId = fk.EffectiveRelatedLayerId,
-        Role = NormalizeRole(fk.SuggestedRole),
-        Cardinality = NormalizeCardinality(fk.SuggestedCardinality),
-        OriginField = fk.OriginField,
-        DestinationField = fk.DestinationField,
-        EsriRelationshipId = esriRelationshipId,
-    };
+        var row = CreateNew(esriRelationshipId);
+        row.Name = !string.IsNullOrWhiteSpace(fk.SuggestedName) ? fk.SuggestedName : BuildDefaultName(fk);
+        row.RelatedLayerId = fk.EffectiveRelatedLayerId;
+        row.Role = NormalizeRole(fk.SuggestedRole);
+        row.Cardinality = NormalizeCardinality(fk.SuggestedCardinality);
+        row.OriginField = fk.OriginField;
+        row.DestinationField = fk.DestinationField;
+        return row;
+    }
 
     public ConsoleLayerRelationship ToModel() => new()
     {
@@ -67,16 +80,28 @@ internal sealed class LayerRelationshipDraftRow
         Composite = Composite,
     };
 
-    public static int CountChanges(IReadOnlyList<LayerRelationshipDraftRow> rows, ConsoleLayerRelationship[] baseline)
+    // Keeps a value that differs from what this page read or sent before, and otherwise follows the stored one.
+    public void TakeOver(ConsoleLayerRelationship stored, IReadOnlyList<ConsoleLayerRelationship> known)
     {
-        var current = rows.Select(row => row.ToModel()).ToArray();
-        var changed = Math.Abs(current.Length - baseline.Length);
-        for (var i = 0; i < Math.Min(current.Length, baseline.Length); i++)
-        {
-            changed += CountRowDifferences(current[i], baseline[i]);
-        }
+        var own = ToModel();
+        Name = Keep(row => row.Name);
+        RelatedLayerId = Keep(row => row.RelatedLayerId);
+        Role = NormalizeRole(Keep(row => row.Role));
+        Cardinality = NormalizeCardinality(Keep(row => row.Cardinality));
+        OriginField = Keep(row => row.OriginField);
+        DestinationField = Keep(row => row.DestinationField);
+        EsriRelationshipId = Keep(row => row.EsriRelationshipId);
+        Description = Keep(row => row.Description);
+        Composite = Keep(row => row.Composite);
 
-        return changed;
+        T Keep<T>(Func<ConsoleLayerRelationship, T> member) =>
+            known.All(version => Equals(member(version), member(own))) ? member(stored) : member(own);
+    }
+
+    public static int CountChanges(IReadOnlyList<LayerRelationshipDraftRow> rows, IEnumerable<ConsoleLayerRelationship> baseline)
+    {
+        var stored = RelationshipListMerge.ByKey(baseline);
+        return rows.Sum(row => stored.Remove(row.StoredKey, out var original) ? CountRowDifferences(row.ToModel(), original) : 1) + stored.Count;
     }
 
     public static int NextFreeEsriId(IReadOnlyList<LayerRelationshipDraftRow> rows, IEnumerable<int> otherServiceIds)
