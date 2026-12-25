@@ -33,7 +33,7 @@ public sealed class DeployApprovalMapperTests
         var response = new DeployOperationResponse
         {
             OperationId = "op-78",
-            Kind = "gitops-deploy",
+            Kind = "Deploy",
             Status = "AwaitingApproval",
             MetadataRelease = new MetadataReleaseContextResponse { PackageId = "pkg-2", PrUrl = prUrl },
         };
@@ -70,7 +70,7 @@ public sealed class DeployApprovalMapperTests
         var response = new DeployOperationResponse
         {
             OperationId = "op-77",
-            Kind = "gitops-deploy",
+            Kind = "Deploy",
             Status = "AwaitingApproval",
             Priority = "high",
             RequestedBy = "honua-devops",
@@ -126,7 +126,7 @@ public sealed class DeployApprovalMapperTests
         var response = new DeployOperationResponse
         {
             OperationId = "op-bare",
-            Kind = "gitops-deploy",
+            Kind = "Deploy",
             Status = "Planned",
         };
 
@@ -142,8 +142,7 @@ public sealed class DeployApprovalMapperTests
     [Fact]
     public void MapProposal_WhenTargetPresentButNoMetadataRelease_UsesTargetForEnvironmentAndRevision()
     {
-        // A server-upgrade (Deploy-kind) operation carries Target, not MetadataRelease. Before
-        // console#290 this always degraded to "unknown" — a real gap this ticket fixes.
+        // A server-upgrade (Deploy-kind) operation carries Target, not MetadataRelease.
         var response = new DeployOperationResponse
         {
             OperationId = "op-upgrade-1",
@@ -174,8 +173,7 @@ public sealed class DeployApprovalMapperTests
     [Fact]
     public void MapProposal_WhenBothTargetAndMetadataReleaseAbsent_DesiredRevisionIsUnknownNotEmpty()
     {
-        // Guards the console#290 addendum item 3 nullability concern: an absent revision must
-        // never be read as a real empty-string revision.
+        // An absent revision must never be read as a real empty-string revision.
         var response = new DeployOperationResponse
         {
             OperationId = "op-degenerate",
@@ -200,11 +198,26 @@ public sealed class DeployApprovalMapperTests
         Assert.False(SampleWith(DeployOperationLifecycle.Reconciling).IsTerminal);
     }
 
+    [Theory]
+    [InlineData("Deploy", DeployOperationLifecycle.Succeeded)]
+    [InlineData("MetadataRelease", DeployOperationLifecycle.Failed)]
+    [InlineData("MetadataRelease", DeployOperationLifecycle.ManualInterventionRequired)]
+    public void Rollback_IsOfferedWhereTheServerStartsOne(string kind, DeployOperationLifecycle lifecycle) =>
+        Assert.True((SampleWith(lifecycle) with { Kind = kind }).IsRollbackEligible);
+
+    [Theory]
+    [InlineData("Deploy", DeployOperationLifecycle.Failed)]
+    [InlineData("Deploy", DeployOperationLifecycle.ManualInterventionRequired)]
+    [InlineData("Migration", DeployOperationLifecycle.Succeeded)]
+    [InlineData("CoordinatedRelease", DeployOperationLifecycle.Submitted)]
+    public void Rollback_IsNotOfferedWhereTheServerStartsNone(string kind, DeployOperationLifecycle lifecycle) =>
+        Assert.False((SampleWith(lifecycle) with { Kind = kind }).IsRollbackEligible);
+
     private static DeployOperationProposal SampleWith(DeployOperationLifecycle lifecycle) => new(
         OperationId: "op",
         Lifecycle: lifecycle,
         RawStatus: lifecycle.ToString(),
-        Kind: "gitops-deploy",
+        Kind: "Deploy",
         Priority: "normal",
         Service: "svc",
         Environment: "prod",

@@ -52,20 +52,24 @@ public sealed record DeployOperationProposal(
 
     public bool IsAwaitingApproval => Lifecycle == DeployOperationLifecycle.AwaitingApproval;
 
-    public bool IsRollbackEligible => Lifecycle is
+    // The server rolls back a finished-with-an-error operation only when it is a metadata release, and answers the
+    // same request for a deploy with the unchanged operation. It refuses every other kind.
+    public bool IsRollbackEligible => Lifecycle switch
+    {
         DeployOperationLifecycle.Submitted
-        or DeployOperationLifecycle.Reconciling
-        or DeployOperationLifecycle.Succeeded
-        or DeployOperationLifecycle.Failed
-        or DeployOperationLifecycle.ManualInterventionRequired;
+            or DeployOperationLifecycle.Reconciling
+            or DeployOperationLifecycle.Succeeded => IsDeploy || IsMetadataPromotion,
+        DeployOperationLifecycle.Failed
+            or DeployOperationLifecycle.ManualInterventionRequired => IsMetadataPromotion,
+        _ => false,
+    };
 
-    public bool IsTerminal => Lifecycle is
-        DeployOperationLifecycle.Succeeded
-        or DeployOperationLifecycle.Failed
-        or DeployOperationLifecycle.RolledBack;
+    public bool IsTerminal => DeployOperationPresentation.IsTerminal(Lifecycle);
+
+    public bool IsDeploy => string.Equals(Kind, "Deploy", StringComparison.OrdinalIgnoreCase);
 
     public bool IsServerUpgrade =>
-        string.Equals(Kind, "Deploy", StringComparison.OrdinalIgnoreCase)
+        IsDeploy
         || string.Equals(Kind, "Rollback", StringComparison.OrdinalIgnoreCase);
 
     public bool IsMetadataPromotion =>
@@ -91,6 +95,11 @@ public sealed record DeployOperationRollbackSummary(
 
 public static class DeployOperationPresentation
 {
+    public static bool IsTerminal(DeployOperationLifecycle lifecycle) => lifecycle is
+        DeployOperationLifecycle.Succeeded
+        or DeployOperationLifecycle.Failed
+        or DeployOperationLifecycle.RolledBack;
+
     public static string Label(DeployOperationLifecycle lifecycle) => lifecycle switch
     {
         DeployOperationLifecycle.Planned => "planned",

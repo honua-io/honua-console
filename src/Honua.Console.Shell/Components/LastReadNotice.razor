@@ -1,0 +1,12 @@
+@* Shown beside content that stays after a later read of it failed. *@
+@if (IsStale)
+{
+    <p class="console-state-warning" role="status" data-not-read-again>@Text</p>
+}
+
+@code {
+    public const string Text = "This could not be read again. What is shown is from the last successful read.";
+
+    [Parameter, EditorRequired]
+    public bool IsStale { get; set; }
+}
