@@ -22,7 +22,9 @@ public sealed partial class OperateServerUpgradeCardTests
         Assert.Empty(card.FindAll("[data-upgrade-verify-summary]"));
         await card.InvokeAsync(() => health.Readings[0].SetResult(WithOverall("critical")));
 
-        Assert.Contains("critical healthy healthy", NormalizedText(card.Find("[data-verify-row='Overall status']")), StringComparison.Ordinal);
+        card.WaitForAssertion(
+            () => Assert.Contains("critical healthy healthy", NormalizedText(card.Find("[data-verify-row='Overall status']")), StringComparison.Ordinal),
+            TimeSpan.FromSeconds(5));
     }
 
     [Fact]
