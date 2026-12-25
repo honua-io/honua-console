@@ -673,6 +673,8 @@
 
 .sfb-palette-empty p {
     margin: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 /* Layer Fields Tab */

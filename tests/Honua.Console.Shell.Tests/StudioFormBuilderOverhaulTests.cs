@@ -1,3 +1,4 @@
+using System.Net;
 using System.Reflection;
 using AngleSharp.Dom;
 using Bunit;
@@ -168,6 +169,9 @@ internal static class FormBuilderTestHarness
         if (layerFields is not null)
         {
             ctx.Services.AddSingleton(StubLayerFieldsProxy.Create(layerFields));
+            ctx.Services.AddSingleton<IConsolePublicationNavigationSource>(new TargetLayerNavigation(editor));
+            ctx.Services.AddSingleton<IHonuaConsoleContentClient>(new HonuaConsoleContentHttpClient(
+                new HttpClient(new NoContentItems()), new HonuaConsoleContentClientOptions(new Uri("https://server.test"))));
         }
 
         return ctx;
@@ -250,6 +254,32 @@ internal static class FormBuilderTestHarness
 
         public Task<StudioFormOfflinePolicyView> GetOfflinePolicyAsync(string formId, CancellationToken cancellationToken = default) =>
             Task.FromResult(new StudioFormOfflinePolicyView(true, ["feature-server-replica"]));
+    }
+
+    private sealed class NoContentItems : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    private sealed class TargetLayerNavigation(StudioFormEditorState editor) : IConsolePublicationNavigationSource
+    {
+        public Task<OperateSectionResult<HonuaAdminServicePage>> ReadServicesAsync(HonuaAdminCatalogQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(OperateSectionResult<HonuaAdminServicePage>.Allowed(new HonuaAdminServicePage
+            {
+                Items = [new Honua.Sdk.Admin.Models.ServiceSummary { ServiceName = editor.ServiceId }],
+                Page = query.Page,
+                PageSize = query.PageSize,
+                Total = 1
+            }));
+
+        public Task<OperateSectionResult<IReadOnlyList<string>>> ReadConnectionsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(OperateSectionResult<IReadOnlyList<string>>.Allowed(["connection"]));
+
+        public Task<OperateSectionResult<IReadOnlyList<ConsolePublicationLayer>>> ReadLayersAsync(
+            string serviceName, IReadOnlyList<string> connectionKeys, CancellationToken cancellationToken) =>
+            Task.FromResult(OperateSectionResult<IReadOnlyList<ConsolePublicationLayer>>.Allowed(
+                [new("connection-layer-52", "Hydrants", "Point") { StorageLayerId = 52, ServiceLayerIndex = new(editor.LayerId) }]));
     }
 
     internal class StubLayerFieldsProxy : DispatchProxy

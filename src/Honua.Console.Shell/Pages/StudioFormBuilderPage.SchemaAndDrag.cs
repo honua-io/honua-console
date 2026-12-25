@@ -93,44 +93,6 @@ public partial class StudioFormBuilderPage
         }
     }
 
-    private async Task LoadLayerFieldsForVisitAsync(long visit)
-    {
-        if (LayerFieldsOp is not { } op || _editor is null || string.IsNullOrWhiteSpace(_editor.ServiceId))
-        {
-            return;
-        }
-
-        _layerFieldsLoading = true;
-        try
-        {
-            var result = await op.GetFieldsAsync(_editor.LayerId);
-            if (visit != _viewGeneration)
-            {
-                return;
-            }
-
-            _layerFields = result.Bound ? result.Fields : [];
-            _layerFieldsDetail = result.Bound
-                ? (result.Fields.Count == 0 ? "Target layer reported no editable columns." : null)
-                : result.Detail;
-        }
-        catch
-        {
-            if (visit == _viewGeneration)
-            {
-                _layerFields = [];
-                _layerFieldsDetail = "Could not load layer schema columns from honua-server.";
-            }
-        }
-        finally
-        {
-            if (visit == _viewGeneration)
-            {
-                _layerFieldsLoading = false;
-            }
-        }
-    }
-
     private async Task LoadAvailableServicesForVisitAsync(long visit)
     {
         if (PublicationNav is not { } nav || _availableServices.Count > 0)
@@ -155,14 +117,6 @@ public partial class StudioFormBuilderPage
         {
             // Optional discovery enhancement; manual ServiceId input remains available.
         }
-    }
-
-    private Task RefreshLayerSchemaAsync() => LoadLayerFieldsForVisitAsync(_viewGeneration);
-
-    private Task OnTargetChangedAsync()
-    {
-        OnEdit();
-        return LoadLayerFieldsForVisitAsync(_viewGeneration);
     }
 
     private void StartDragPreset(FormBuilderFieldPreset preset)
