@@ -82,6 +82,8 @@ public partial class LayerFieldsAndFilterPanel
     private sealed record FilterWriteSnapshot(long Generation, string Expression, string Language)
     {
         public required FilterWriteOperation Operation { get; init; }
+
+        public bool IsStored { get; init; }
     }
 
     private Task WriteFilterAsync(FilterWriteOperation operation)
@@ -99,8 +101,8 @@ public partial class LayerFieldsAndFilterPanel
                     : await filterOp.SaveFilterAsync(layerId, new ConsoleLayerFilterDraft(snapshot.Expression, snapshot.Language));
                 if (snapshot.Generation != _generation) return;
                 _filterResult = result;
-                _filterUnconfirmed = !result.Succeeded;
-                await ReadFilterAgainAsync(filterOp, snapshot);
+                _filterUnconfirmed = !result.Succeeded && (_filterUnconfirmed || result.IsOutcomeOpen);
+                await ReadFilterAgainAsync(filterOp, snapshot with { IsStored = result.Succeeded });
             },
             BusySetter(snapshot.Generation, busy => _savingFilter = busy),
             failureMessage);
@@ -112,14 +114,14 @@ public partial class LayerFieldsAndFilterPanel
         if (snapshot.Generation != _generation) return;
         if (!refreshed.Bound)
         {
-            if (_filterUnconfirmed) return;
+            if (!snapshot.IsStored) return;
             var expression = snapshot.Operation == FilterWriteOperation.Clear ? string.Empty : snapshot.Expression;
             refreshed = _filter with { HasFilter = !string.IsNullOrWhiteSpace(expression), Expression = expression, Language = snapshot.Language };
         }
 
         _filter = refreshed;
-        if (!_filterUnconfirmed && _editFilterExpression == snapshot.Expression) _editFilterExpression = refreshed.Expression;
-        if (!_filterUnconfirmed && _editFilterLanguage == snapshot.Language) _editFilterLanguage = refreshed.Language;
+        if (snapshot.IsStored && _editFilterExpression == snapshot.Expression) _editFilterExpression = refreshed.Expression;
+        if (snapshot.IsStored && _editFilterLanguage == snapshot.Language) _editFilterLanguage = refreshed.Language;
         _filterUnconfirmed = false;
         _baselineFilterExpression = refreshed.Expression;
         _baselineFilterLanguage = refreshed.Language;

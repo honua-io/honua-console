@@ -117,7 +117,7 @@ internal sealed class FakeFilterOperation : IConsoleLayerFilterOperation
         SavedLanguage = draft.Language;
         LastSave = (SavedExpression, draft.Language);
         return Task.FromResult(LosesAnswers
-            ? new ConsoleSetLayerFilterResult { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail }
+            ? new ConsoleSetLayerFilterResult { IsOutcomeOpen = true, State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail }
             : new ConsoleSetLayerFilterResult { Succeeded = true, State = "Saved", Detail = "Filter saved." });
     }
 

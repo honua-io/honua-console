@@ -272,6 +272,7 @@ public sealed class LayerFieldsTruthTests
         Assert.Equal("status = 1", panel.Find("[data-filter-expression]").GetAttribute("value"));
         Assert.Equal("Not confirmed", panel.Find("[data-filter-current]").TextContent.Trim());
 
+        Assert.False(panel.Find("[data-filter-clear]").HasAttribute("disabled"));
         panel.Find("[data-filter-clear]").Click();
         panel.Find("[data-console-confirm-accept]").Click();
 
