@@ -20,7 +20,7 @@
         <div class="console-page-heading">
             <p class="console-kicker">Operator workflow</p>
             <h1>Branch versions</h1>
-            <p>Manage branch versions for a service, reconcile a version against DEFAULT with an auto-resolution policy, and open the conflict-resolution view to merge edits before posting. Branch versioning is server-owned (PostGIS feature provider, Enterprise-gated); an unbound or unsupported server shows a capability explanation rather than an empty list.</p>
+            <p>Manage branch versions for a service, reconcile a version against DEFAULT with an auto-resolution policy, and open the conflict-resolution view to merge edits before posting. The server needs a PostGIS feature provider and a license that includes branch versioning.</p>
         </div>
     }
 
@@ -52,10 +52,13 @@
         Filters = _serviceId is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["serviceId"] = _serviceId },
         Unsaved = new()
         {
-            ChangedFieldCount = (_formName == _originalName ? 0 : 1) + (_formOwner == _originalOwner ? 0 : 1) + (_formAccess == _originalAccess ? 0 : 1) + (_formDescription == _originalDescription ? 0 : 1),
+            ChangedFieldCount = ChangedFieldCount,
             PendingOperationCount = _loading || _busy ? 1 : 0
         }
     };
+
+    private int ChangedFieldCount =>
+        (_formName == _originalName ? 0 : 1) + (_formAccess == _originalAccess ? 0 : 1) + (_formDescription == _originalDescription ? 0 : 1);
 
     private IReadOnlyList<ConsoleAgentEntity> ServiceSelection => string.IsNullOrWhiteSpace(_serviceId)
         ? []
@@ -78,50 +81,62 @@
     </div>;
 
     private RenderFragment VersionWorkflow => @<div>
+    @if (_lastResult is { } result)
+    {
+        <div class="console-panel @(result.Succeeded ? "console-state-success" : "console-state-danger")"
+                 role="status" data-version-result>
+            <p class="console-kicker">@result.State</p>
+            <p>@result.Detail</p>
+        </div>
+    }
+
+    @if (_lastReconcile is { } reconcile)
+    {
+        <div class="console-panel @(reconcile.CanPost ? "console-state-success" : reconcile.AutoResolvedCount is null ? "console-state-danger" : "console-state-warning")"
+                 role="status" data-reconcile-result>
+            <p class="console-kicker">Reconcile outcome</p>
+            <p>@reconcile.Operation.Detail</p>
+            @if (reconcile.AutoResolvedCount is not null)
+            {
+                <dl class="console-definition-list">
+                    <dt>Auto-resolved</dt>
+                    <dd data-auto-resolved>@reconcile.AutoResolvedCount</dd>
+                    <dt>Remaining conflicts</dt>
+                    <dd data-remaining-conflicts>@reconcile.RemainingConflictCount</dd>
+                    <dt>Can post</dt>
+                    <dd>@(reconcile.CanPost ? "Yes" : "No")</dd>
+                </dl>
+            }
+            @if (reconcile.HasConflicts && _reconciledVersionGuid is { } guid)
+            {
+                <a class="console-button-link" href="@ConflictsHref(guid)" data-open-conflicts>
+                    Open conflict resolution
+                </a>
+            }
+        </div>
+    }
+
+    @if (_failedReread is { } failure)
+    {
+        <div class="console-state console-state-warning" role="status" data-versions-reread-failed>
+            <p>The versions could not be read again. This list is from the last read that worked.</p>
+            <p>@failure</p>
+        </div>
+    }
+
     @if (_versions is { } versions)
     {
         @if (!versions.Bound)
         {
             <ConsoleStateView HeadingLevel="2" Kind="missing"
                               Kicker="@(versions.State ?? "Missing binding")"
-                              Title="Branch versions are not bound"
+                              Title="@(versions.State is null or "Missing binding" ? "Branch versions are not bound" : "The branch versions could not be read")"
                               Message="@DescribeBinding(versions.Detail)" />
         }
         else
         {
-            @if (_lastResult is { } result)
-            {
-                <div class="console-panel @(result.Succeeded ? "console-state-success" : "console-state-danger")"
-                         role="status" data-version-result>
-                    <p class="console-kicker">@result.State</p>
-                    <p>@result.Detail</p>
-                </div>
-            }
-
-            @if (_lastReconcile is { } reconcile)
-            {
-                <div class="console-panel @(reconcile.CanPost ? "console-state-success" : "console-state-warning")"
-                         role="status" data-reconcile-result>
-                    <p class="console-kicker">Reconcile outcome</p>
-                    <p>@reconcile.Operation.Detail</p>
-                    <dl class="console-definition-list">
-                        <dt>Auto-resolved</dt>
-                        <dd data-auto-resolved>@reconcile.AutoResolvedCount</dd>
-                        <dt>Remaining conflicts</dt>
-                        <dd data-remaining-conflicts>@reconcile.RemainingConflictCount</dd>
-                        <dt>Can post</dt>
-                        <dd>@(reconcile.CanPost ? "Yes" : "No")</dd>
-                    </dl>
-                    @if (reconcile.HasConflicts && _reconciledVersionGuid is { } guid)
-                    {
-                        <a class="console-button-link" href="@ConflictsHref(guid)" data-open-conflicts>
-                            Open conflict resolution
-                        </a>
-                    }
-                </div>
-            }
-
             <section class="console-section" aria-label="Versions">
+                <p class="console-muted">Service <code data-loaded-service>@_serviceId</code></p>
                 @if (versions.Versions.Count == 0)
                 {
                     <EmptyState Area="operate" Subject="branch versions" />
@@ -210,10 +225,13 @@
                         <span class="console-field-label">Version name</span>
                         <input class="console-input" type="text" @bind="_formName" @bind:event="oninput" @bind:after="OnFormEdit" data-version-name />
                     </label>
-                    <label class="console-field">
-                        <span class="console-field-label">Owner</span>
-                        <input class="console-input" type="text" @bind="_formOwner" @bind:event="oninput" @bind:after="OnFormEdit" data-version-owner />
-                    </label>
+                    @if (_alterGuid is not null)
+                    {
+                        <div class="console-field">
+                            <span class="console-field-label">Owner</span>
+                            <span data-version-owner>@_alterOwner</span>
+                        </div>
+                    }
                     <label class="console-field">
                         <span class="console-field-label">Access</span>
                         <select class="console-input" @bind="_formAccess" @bind:after="OnFormEdit" data-version-access>
@@ -229,7 +247,7 @@
                 </div>
                 <div class="console-action-row">
                     <button class="console-button" type="button" @onclick="SubmitFormAsync"
-                            disabled="@(_busy || string.IsNullOrWhiteSpace(_formName))" data-submit-version>
+                            disabled="@(_busy || string.IsNullOrWhiteSpace(_formName) || (_alterGuid is not null && ChangedFieldCount == 0))" data-submit-version>
                         @(_alterGuid is null ? "Create version" : "Save changes")
                     </button>
                     @if (_alterGuid is not null)
@@ -247,6 +265,7 @@
     private string _serviceIdInput = string.Empty;
     private string? _serviceId;
     private OperateVersionListView? _versions;
+    private string? _failedReread;
     private bool _loading;
     private int _serviceGeneration;
     private bool _busy;
@@ -267,13 +286,12 @@
 
     private string? _alterGuid;
     private string? _alterName;
+    private string? _alterOwner;
     private string _originalName = string.Empty;
-    private string _originalOwner = string.Empty;
     private string _originalAccess = "private";
     private string _originalDescription = string.Empty;
 
     private string _formName = string.Empty;
-    private string _formOwner = string.Empty;
     private string _formAccess = "private";
     private string _formDescription = string.Empty;
 
@@ -285,17 +303,21 @@
         }
 
         var serviceId = _serviceIdInput.Trim();
-        if (_serviceId != serviceId) CancelAlter();
+        if (_serviceId != serviceId)
+        {
+            CancelAlter();
+            _versions = null;
+            _failedReread = null;
+        }
+
         _serviceGeneration++;
-        _versions = null;
         _loading = true;
         _lastResult = null;
         _lastReconcile = null;
         try
         {
             _serviceId = serviceId;
-            var versions = await VersionOps.ListVersionsAsync(_serviceId);
-            if (!_disposed) _versions = versions;
+            await ReadVersionsAsync(serviceId);
         }
         finally
         {
@@ -303,10 +325,20 @@
         }
     }
 
+    private async Task ReadVersionsAsync(string serviceId)
+    {
+        var read = await VersionOps.ListVersionsAsync(serviceId);
+        if (_disposed) return;
+        var keepsLastRead = !read.Bound && _versions is { Bound: true };
+        _failedReread = keepsLastRead ? DescribeBinding(read.Detail) : null;
+        if (!keepsLastRead) _versions = read;
+    }
+
     private Task ReconcileAsync(OperateVersionView version)
     {
         if (_disposed || _serviceId is null || _loading || _busy) return Task.CompletedTask;
         _lastResult = null;
+        _lastReconcile = null;
         _reconciledVersionGuid = version.VersionGuid;
         return Notifications.RunGuardedAsync(
             async () =>
@@ -344,7 +376,7 @@
                 _lastResult = await VersionOps.DeleteVersionAsync(_serviceId, version.VersionGuid);
                 if (!_disposed && _lastResult.Succeeded)
                 {
-                    _versions = await VersionOps.ListVersionsAsync(_serviceId);
+                    await ReadVersionsAsync(_serviceId);
                 }
             },
             setBusy: SetBusy,
@@ -358,7 +390,7 @@
         _alterGuid = version.VersionGuid;
         _alterName = version.VersionName;
         _formName = version.VersionName;
-        _formOwner = version.Owner;
+        _alterOwner = version.Owner;
         _formAccess = string.IsNullOrWhiteSpace(version.Access) ? "private" : version.Access.ToLowerInvariant();
         _formDescription = version.Description ?? string.Empty;
         CaptureFormBaseline();
@@ -369,7 +401,6 @@
     private void CaptureFormBaseline()
     {
         _originalName = _formName;
-        _originalOwner = _formOwner;
         _originalAccess = _formAccess;
         _originalDescription = _formDescription;
     }
@@ -381,7 +412,6 @@
         _alterGuid = null;
         _alterName = null;
         _formName = string.Empty;
-        _formOwner = string.Empty;
         _formAccess = "private";
         _formDescription = string.Empty;
         CaptureFormBaseline();
@@ -396,7 +426,7 @@
 
         var revision = _formRevision;
         var session = _formSession;
-        var submitted = (_formName, _formOwner, _formAccess, _formDescription);
+        var submitted = (_formName, _formAccess, _formDescription);
         var altering = _alterGuid is not null;
         _lastReconcile = null;
         return Notifications.RunGuardedAsync(
@@ -408,9 +438,9 @@
                     {
                         ServiceId = _serviceId,
                         VersionGuid = guid,
-                        VersionName = _formName.Trim(),
-                        Access = _formAccess,
-                        Description = _formDescription
+                        VersionName = _formName == _originalName ? null : _formName.Trim(),
+                        Access = _formAccess == _originalAccess ? null : _formAccess,
+                        Description = _formDescription == _originalDescription ? null : _formDescription
                     });
                 }
                 else
@@ -419,7 +449,6 @@
                     {
                         ServiceId = _serviceId,
                         VersionName = _formName.Trim(),
-                        Owner = string.IsNullOrWhiteSpace(_formOwner) ? null : _formOwner.Trim(),
                         Access = _formAccess,
                         Description = string.IsNullOrWhiteSpace(_formDescription) ? null : _formDescription.Trim()
                     });
@@ -434,9 +463,9 @@
                     else if (altering && session == _formSession)
                     {
                         // The submitted values are saved; newer input remains a draft against them.
-                        (_originalName, _originalOwner, _originalAccess, _originalDescription) = submitted;
+                        (_originalName, _originalAccess, _originalDescription) = submitted;
                     }
-                    _versions = await VersionOps.ListVersionsAsync(_serviceId);
+                    await ReadVersionsAsync(_serviceId);
                 }
             },
             setBusy: SetBusy,

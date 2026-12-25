@@ -44,14 +44,23 @@
                 </tr>
             </thead>
             <tbody>
+                @if (Conflict.SidesWithRecord != ConflictSides.All)
+                {
+                    <tr class="version-conflict-changed" data-record-presence>
+                        <td><strong>Record</strong></td>
+                        <td>@(HasRecord(ConflictSides.Base) ? "Present" : "Not in base")</td>
+                        <td>@(HasRecord(ConflictSides.Default) ? "Present" : "Deleted")</td>
+                        <td>@(HasRecord(ConflictSides.Version) ? "Present" : "Deleted")</td>
+                    </tr>
+                }
                 @foreach (var field in Conflict.FieldDiffs)
                 {
                     <tr class="@(field.Changed ? "version-conflict-changed" : string.Empty)"
                         data-field="@field.Name" data-changed="@field.Changed.ToString().ToLowerInvariant()">
                         <td><strong>@field.Name</strong></td>
-                        <td><code>@Display(field.Base)</code></td>
-                        <td class="@(CellClass(field.Base, field.Default))"><code>@Display(field.Default)</code></td>
-                        <td class="@(CellClass(field.Base, field.Version))"><code>@Display(field.Version)</code></td>
+                        <td><code>@SideValue(ConflictSides.Base, field.Base)</code></td>
+                        <td class="@(CellClass(field.Base, field.Default))"><code>@SideValue(ConflictSides.Default, field.Default)</code></td>
+                        <td class="@(CellClass(field.Base, field.Version))"><code>@SideValue(ConflictSides.Version, field.Version)</code></td>
                     </tr>
                 }
                 @if (HasGeometry)
@@ -59,12 +68,12 @@
                     <tr class="@(Conflict.GeometryChanged ? "version-conflict-changed" : string.Empty)"
                         data-field="geometry" data-changed="@Conflict.GeometryChanged.ToString().ToLowerInvariant()">
                         <td><strong>geometry (WKT)</strong></td>
-                        <td><code class="version-conflict-wkt">@Display(Conflict.BaseGeometry)</code></td>
+                        <td><code class="version-conflict-wkt">@SideValue(ConflictSides.Base, Conflict.BaseGeometry)</code></td>
                         <td class="@(CellClass(Conflict.BaseGeometry, Conflict.DefaultGeometry))">
-                            <code class="version-conflict-wkt">@Display(Conflict.DefaultGeometry)</code>
+                            <code class="version-conflict-wkt">@SideValue(ConflictSides.Default, Conflict.DefaultGeometry)</code>
                         </td>
                         <td class="@(CellClass(Conflict.BaseGeometry, Conflict.VersionGeometry))">
-                            <code class="version-conflict-wkt">@Display(Conflict.VersionGeometry)</code>
+                            <code class="version-conflict-wkt">@SideValue(ConflictSides.Version, Conflict.VersionGeometry)</code>
                         </td>
                     </tr>
                 }
@@ -73,7 +82,11 @@
     </ConsoleTableRegion>
     @if (HasGeometry)
     {
-        <p class="console-muted">Geometry is shown as WKT text. A full map-overlay diff is a planned follow-up.</p>
+        <p class="console-muted">Geometry is shown as WKT text.</p>
+    }
+    else if (Conflict.FieldDiffs.Count == 0)
+    {
+        <p class="console-muted" data-conflict-without-values>The server sent no differing attribute and no geometry for this record.</p>
     }
 </article>
 
@@ -107,7 +120,15 @@
         }
     }
 
-    private static string Display(string? value) => string.IsNullOrEmpty(value) ? "∅" : value;
+    private bool HasRecord(ConflictSides side) => Conflict.SidesWithRecord.HasFlag(side);
+
+    private string SideValue(ConflictSides side, string? value) => (HasRecord(side), value) switch
+    {
+        (false, _) => "—",
+        (_, null) => "∅",
+        (_, "") => "(empty text)",
+        _ => value
+    };
 
     // Highlight a DEFAULT/version cell only when it diverges from base, so the operator's eye lands on the
     // side(s) that actually changed.
