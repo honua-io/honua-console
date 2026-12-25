@@ -187,6 +187,7 @@ public sealed class StudioReportNavigationTests
         public ReportView()
         {
             _context.JSInterop.Mode = JSRuntimeMode.Loose;
+            _context.AddConsoleNotifications();
             _context.Services.AddSingleton<IStudioReportPublicationDataSource>(Data);
             NavigateCore("a", null);
             Page = _context.Render<StudioReportBuilderPage>();
@@ -256,6 +257,9 @@ public sealed class StudioReportNavigationTests
             Task.FromResult(ReportEditorLoads.WithoutPanels(Publication(publicationId)));
 
         public Task<StudioReportCommandResult> PublishAsync(StudioReportEditorState state, CancellationToken cancellationToken = default) => Command.Task;
+
+        public Task<PublishedReportSearch> FindPublishedAsync(ReportAddress address, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PublishedReportSearch(null));
 
         public Task<StudioReportCommandResult> RollbackAsync(string publicationId, string targetVersionId, string expectedEtag, CancellationToken cancellationToken = default) => Command.Task;
 

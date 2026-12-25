@@ -17,7 +17,7 @@ public sealed class StudioReportBuilderRenderTests
             Load = new StudioReportPublicationLoad(null, [MissingBinding])
         };
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
+        ctx.AddConsoleNotifications().Services.AddSingleton<IStudioReportPublicationDataSource>(data);
         NavigateWithPublicationId(ctx, "pub-1");
 
         var page = ctx.Render<StudioReportBuilderPage>();
@@ -60,7 +60,7 @@ public sealed class StudioReportBuilderRenderTests
                 [])
         };
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
+        ctx.AddConsoleNotifications().Services.AddSingleton<IStudioReportPublicationDataSource>(data);
         NavigateWithPublicationId(ctx, "pub-report-1");
 
         var page = ctx.Render<StudioReportBuilderPage>();
@@ -80,7 +80,7 @@ public sealed class StudioReportBuilderRenderTests
     {
         var data = new FakeReportDataSource();
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
+        ctx.AddConsoleNotifications().Services.AddSingleton<IStudioReportPublicationDataSource>(data);
 
         var page = ctx.Render<StudioReportBuilderPage>();
 
@@ -128,7 +128,7 @@ public sealed class StudioReportBuilderRenderTests
         var registry = new ConsoleAgentContextRegistry();
         ctx.Services.AddSingleton(registry);
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
-        ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
+        ctx.AddConsoleNotifications().Services.AddSingleton<IStudioReportPublicationDataSource>(data);
 
         var page = ctx.Render<StudioReportBuilderPage>();
         page.Find("button.console-button").Click();
@@ -185,7 +185,7 @@ public sealed class StudioReportBuilderRenderTests
                 [])
         };
         using var ctx = new Bunit.BunitContext();
-        ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
+        ctx.AddConsoleNotifications().Services.AddSingleton<IStudioReportPublicationDataSource>(data);
         NavigateWithPublicationId(ctx, "pub-report-1");
 
         var page = ctx.Render<StudioReportBuilderPage>();
@@ -247,7 +247,7 @@ public sealed class StudioReportBuilderRenderTests
         BunitContext ctx, FakeReportDataSource data)
     {
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(data);
+        ctx.AddConsoleNotifications().Services.AddSingleton<IStudioReportPublicationDataSource>(data);
         NavigateWithPublicationId(ctx, data.Load.Publication!.PublicationId);
         var page = ctx.Render<StudioReportBuilderPage>();
         page.FindAll("button").Single(button => button.TextContent == "Edit / republish").Click();
@@ -296,6 +296,9 @@ public sealed class StudioReportBuilderRenderTests
 
         public Task<StudioReportCommandResult> PublishAsync(StudioReportEditorState state, CancellationToken cancellationToken = default) =>
             PendingCommand ?? Task.FromResult(Command);
+
+        public Task<PublishedReportSearch> FindPublishedAsync(ReportAddress address, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PublishedReportSearch(null));
 
         public Task<StudioReportCommandResult> RollbackAsync(string publicationId, string targetVersionId, string expectedEtag, CancellationToken cancellationToken = default) =>
             PendingCommand ?? Task.FromResult(Command);

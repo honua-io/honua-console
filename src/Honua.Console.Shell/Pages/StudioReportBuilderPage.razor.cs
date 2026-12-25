@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.Shell.Pages;
 
-public partial class StudioReportBuilderPage
+public partial class StudioReportBuilderPage : IDisposable
 {
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
@@ -33,6 +33,9 @@ public partial class StudioReportBuilderPage
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
+
+    [Inject]
+    private IConsoleNotificationService Notifications { get; set; } = default!;
 
     [SupplyParameterFromQuery(Name = "publicationId")]
     public string? PublicationId { get; set; }
@@ -113,6 +116,7 @@ public partial class StudioReportBuilderPage
         _attempted = false;
         _publication = null;
         _unconfirmed = null;
+        _unconfirmedPublish = null;
         _bindingState = null;
         _states = [];
         CloseEditor();
@@ -209,9 +213,6 @@ public partial class StudioReportBuilderPage
 
     private static string PanelLabel(StudioReportPanelEditor panel) =>
         string.IsNullOrWhiteSpace(panel.Title) ? $"Untitled {panel.Kind}" : panel.Title;
-
-    private Task PublishAsync() =>
-        RunCommandAsync(() => ReportData.PublishAsync(_editor!), ReportCommand.SaveContent);
 
     private Task UpdatePolicyAsync() => RunCommandAsync(
         () => ReportData.UpdatePolicyAsync(_editor!.PublicationId!, _editor.Visibility, _editor.Embeddable, _editor.ETag),

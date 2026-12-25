@@ -16,6 +16,10 @@ public interface IStudioReportPublicationDataSource
         StudioReportEditorState state,
         CancellationToken cancellationToken = default);
 
+    Task<PublishedReportSearch> FindPublishedAsync(
+        ReportAddress address,
+        CancellationToken cancellationToken = default);
+
     // Rollback moves the active pointer to an existing non-active version and does not create a version.
     Task<StudioReportCommandResult> RollbackAsync(
         string publicationId,

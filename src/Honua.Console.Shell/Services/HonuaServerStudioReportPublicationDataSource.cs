@@ -129,11 +129,16 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
                     cancellationToken)
                 .ConfigureAwait(false);
 
-            return ToCommandResult(PublishContract, publishResult, "Published report");
+            return publishResult.FindIssue(PublishContract) is { LeavesChangeOpen: true } open
+                ? Unconfirmed(open)
+                : ToCommandResult(PublishContract, publishResult, "Published report");
         }
 
         return await RepublishAsync(state, payload, cancellationToken).ConfigureAwait(false);
     }
+
+    public Task<PublishedReportSearch> FindPublishedAsync(ReportAddress address, CancellationToken cancellationToken = default) =>
+        PublishedReportList.FindAsync(_client, address, cancellationToken);
 
     private async Task<StudioReportCommandResult> RepublishAsync(
         StudioReportEditorState state, string payload, CancellationToken cancellationToken)
@@ -189,6 +194,11 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             return await RefusedAsync(conflict, issue, cancellationToken).ConfigureAwait(false);
         }
 
+        return Unconfirmed(issue);
+    }
+
+    private static StudioReportCommandResult Unconfirmed(HonuaAdminEndpointIssue issue)
+    {
         var reason = UnconfirmedPublicationChange.ReasonFrom(issue);
         return new(false, reason) { UnconfirmedReason = reason };
     }
