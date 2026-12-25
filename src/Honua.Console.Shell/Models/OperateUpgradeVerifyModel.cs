@@ -56,12 +56,12 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
 
         return IsKnown(before)
             ? new OperateStatus("healthy", before!.IsBreach ? "There was a problem when the operation was opened, and none after it succeeded." : "No problem reported when the operation was opened or after it succeeded.")
-            : new OperateStatus(NotReported, "No problem reported after it succeeded. There is no earlier reading to compare with.");
+            : new OperateStatus(NotReported, "No problem reported after it succeeded. It was not known when the operation was opened.");
     }
 
     private static string DescribeProblem(OperateStatus? before) => IsKnown(before)
         ? before!.IsBreach ? "There was a problem when the operation was opened, and also after it succeeded." : "There was no problem when the operation was opened, but there was one after it succeeded."
-        : "There was a problem after it succeeded. There is no earlier reading to compare with.";
+        : "There was a problem after it succeeded. It was not known when the operation was opened.";
 
     // The rate that the server reports covers one of its instances only, and the counts of the protocols cover all of them.
     private static OperateStatus? ErrorRate(OpsHealthView? view)

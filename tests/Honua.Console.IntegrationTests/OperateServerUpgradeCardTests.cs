@@ -279,7 +279,7 @@ public sealed partial class OperateServerUpgradeCardTests
     [InlineData("healthy", "critical", "There was no problem when the operation was opened, but there was one after it succeeded.")]
     [InlineData("critical", "healthy", "There was a problem when the operation was opened, and none after it succeeded.")]
     [InlineData("healthy", "unknown", "Not known after the upgrade.")]
-    [InlineData("unknown", "critical", "There was a problem after it succeeded. There is no earlier reading to compare with.")]
+    [InlineData("unknown", "critical", "There was a problem after it succeeded. It was not known when the operation was opened.")]
     public void VerifyVerdict_IsAboutTheStateAfterTheUpgrade(string before, string after, string description)
     {
         var summary = OperateUpgradeVerifySummaryData.Build(WithOverall(before), WithOverall(after));
@@ -300,7 +300,7 @@ public sealed partial class OperateServerUpgradeCardTests
 
         var row = Assert.Single(summary.Rows, row => row.Label == label);
         Assert.Equal(
-            ("unknown", "No problem reported after it succeeded. There is no earlier reading to compare with."),
+            ("unknown", "No problem reported after it succeeded. It was not known when the operation was opened."),
             (row.Verdict.Label, row.Verdict.Description));
     }
 
