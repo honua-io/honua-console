@@ -33,18 +33,8 @@ internal sealed class BrowserApiHandler(
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var current = session.CaptureAuthority(origins.Api);
-        var pinned = request.Options.TryGetValue(ConsoleAuthorityRequestOptions.Expected, out var expected);
-        var capture = request.Options.TryGetValue(ConsoleAuthorityRequestOptions.Capture, out var requested) && requested;
-        if ((pinned && (current is null || !string.Equals(expected, current, StringComparison.Ordinal)))
-            || (capture && current is null))
-            throw new HttpRequestException("The Console session changed. Refresh before making another request.");
-
-        var binding = pinned || capture ? current : null;
+        var binding = PrepareOrMarkNotSent(request);
         var sessionRevision = session.Revision;
-        PrepareRequest(request);
-        if (request.Headers.Accept.Any(value => value.MediaType == "text/event-stream"))
-            request.SetBrowserResponseStreamingEnabled(true);
         var response = await base.SendAsync(request, cancellationToken);
         if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized
             && UsesServingSession() && session.Revision == sessionRevision)
@@ -61,6 +51,35 @@ internal sealed class BrowserApiHandler(
         if (binding is not null) request.Options.Set(ConsoleAuthorityRequestOptions.Resolved, binding);
         if (response.IsSuccessStatusCode && IsWrite(request.Method)) session.SettleWork();
         return response;
+    }
+
+    private string? PrepareOrMarkNotSent(HttpRequestMessage request)
+    {
+        try
+        {
+            var binding = ResolveBinding(request);
+            PrepareRequest(request);
+            if (request.Headers.Accept.Any(value => value.MediaType == "text/event-stream"))
+                request.SetBrowserResponseStreamingEnabled(true);
+            return binding;
+        }
+        catch (HttpRequestException)
+        {
+            request.Options.Set(ConsoleWriteOutcome.NotSent, true);
+            throw;
+        }
+    }
+
+    private string? ResolveBinding(HttpRequestMessage request)
+    {
+        var current = session.CaptureAuthority(origins.Api);
+        var pinned = request.Options.TryGetValue(ConsoleAuthorityRequestOptions.Expected, out var expected);
+        var capture = request.Options.TryGetValue(ConsoleAuthorityRequestOptions.Capture, out var requested) && requested;
+        if ((pinned && (current is null || !string.Equals(expected, current, StringComparison.Ordinal)))
+            || (capture && current is null))
+            throw new HttpRequestException("The Console session changed. Refresh before making another request.");
+
+        return pinned || capture ? current : null;
     }
 
     private static bool IsWrite(HttpMethod method) =>

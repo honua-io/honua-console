@@ -5,6 +5,10 @@ namespace Honua.Console.Shell.Services;
 // Test-only. This is not the DI default. A data-affecting rollback requires the caller to confirm first; this simulator does not enforce that confirmation.
 public sealed class InMemoryConsoleDeployApprovalClient : IConsoleDeployApprovalClient
 {
+    private static readonly OperateSectionResult<DeployOperationProposal> ReviewAgain =
+        OperateSectionResult<DeployOperationProposal>.Denied(
+            OperateSectionStatus.Unavailable, "The deployment changed or the review expired. Review it again.");
+
     private readonly Dictionary<string, DeployOperationProposal> _operations;
 
     public InMemoryConsoleDeployApprovalClient(IEnumerable<DeployOperationProposal>? seed = null)
@@ -57,25 +61,26 @@ public sealed class InMemoryConsoleDeployApprovalClient : IConsoleDeployApproval
         CancellationToken cancellationToken = default)
     {
         var operationId = review.Operation.OperationId;
-        if (!review.TryConsume() || review.ExpiresAt <= DateTimeOffset.UtcNow || !_operations.TryGetValue(operationId, out var current)
-            || current != review.Operation)
+        if (!review.TryConsume() || review.ExpiresAt <= DateTimeOffset.UtcNow || !_operations.TryGetValue(operationId, out var op))
         {
-            return Task.FromResult(OperateSectionResult<DeployOperationProposal>.Denied(
-                OperateSectionStatus.Unavailable, "The deployment changed or the review expired. Review it again."));
+            return Task.FromResult(ReviewAgain);
         }
 
-        if (!_operations.TryGetValue(operationId.Trim(), out var op))
+        if (!op.IsDeploy)
         {
             return Task.FromResult(OperateSectionResult<DeployOperationProposal>.Denied(
-                OperateSectionStatus.Missing,
-                $"No deploy-control operation '{operationId}' is known to this in-memory client."));
+                OperateSectionStatus.Unavailable, "Only deploy workflow operations can be submitted."));
         }
 
-        if (op.Lifecycle != DeployOperationLifecycle.AwaitingApproval)
+        // The server returns an operation that is past its approval before it looks at the approval that was sent.
+        if (op.Lifecycle is not (DeployOperationLifecycle.Planned or DeployOperationLifecycle.AwaitingApproval))
         {
-            return Task.FromResult(OperateSectionResult<DeployOperationProposal>.Denied(
-                OperateSectionStatus.Unavailable,
-                $"Operation '{operationId}' is '{op.RawStatus}', not AwaitingApproval; it cannot be submitted."));
+            return Task.FromResult(OperateSectionResult<DeployOperationProposal>.Allowed(op));
+        }
+
+        if (op != review.Operation)
+        {
+            return Task.FromResult(ReviewAgain);
         }
 
         var submitted = op with

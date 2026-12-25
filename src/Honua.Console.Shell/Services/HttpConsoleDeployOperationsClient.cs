@@ -90,11 +90,20 @@ public sealed class HttpConsoleDeployOperationsClient : IConsoleDeployOperations
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
 
+            if (ConsoleWriteOutcome.IsUnverified(request))
+            {
+                return UnansweredRequest.Describe<PlatformReleaseConvergeView>(request);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                return OperateSectionResult<PlatformReleaseConvergeView>.Denied(
-                    MapStatus(response.StatusCode),
-                    MapErrorMessage(response.StatusCode, "The honua-server platform-release converge API"));
+                var problem = await ConsoleServerHttp.ReadProblemAsync(
+                    response,
+                    MapErrorMessage(response.StatusCode, "The honua-server platform-release converge API"),
+                    cancellationToken).ConfigureAwait(false);
+                return UnansweredRequest.Describe<PlatformReleaseConvergeView>(request, response.StatusCode, problem)
+                    ?? OperateSectionResult<PlatformReleaseConvergeView>.Denied(
+                        MapStatus(response.StatusCode), problem.Message, problem.Detail);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -104,22 +113,16 @@ public sealed class HttpConsoleDeployOperationsClient : IConsoleDeployOperations
                 cancellationToken).ConfigureAwait(false);
 
             return value is null
-                ? OperateSectionResult<PlatformReleaseConvergeView>.Denied(
-                    OperateSectionStatus.Unavailable,
-                    "The honua-server platform-release converge API returned an empty response.")
+                ? UnansweredRequest.Describe<PlatformReleaseConvergeView>(request)
                 : OperateSectionResult<PlatformReleaseConvergeView>.Allowed(PlatformReleaseConvergeMapper.Map(value));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
-            // A converge response shape mismatch (honua-server#2564 not yet reconciled) degrades
-            // to unavailable rather than crashing the cockpit — never fake a converge outcome.
-            return OperateSectionResult<PlatformReleaseConvergeView>.Denied(
-                OperateSectionStatus.Unavailable,
-                "The honua-server platform-release converge API is unreachable or returned an unreadable response.");
+            return UnansweredRequest.Describe<PlatformReleaseConvergeView>(request, ex);
         }
     }
 
@@ -144,7 +147,7 @@ public sealed class HttpConsoleDeployOperationsClient : IConsoleDeployOperations
             if (!response.IsSuccessStatusCode)
             {
                 // discloseStatus surfaces the human first line and relocates the raw transport code to the
-                // diagnostics disclosure (honua-console#311); other callers keep the legacy blended message.
+                // diagnostics disclosure; other callers keep the legacy blended message.
                 return discloseStatus
                     ? OperateSectionResult<TView>.Denied(
                         MapStatus(response.StatusCode),
@@ -164,7 +167,7 @@ public sealed class HttpConsoleDeployOperationsClient : IConsoleDeployOperations
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
             return OperateSectionResult<TView>.Denied(
                 OperateSectionStatus.Unavailable,
@@ -204,9 +207,8 @@ public sealed class HttpConsoleDeployOperationsClient : IConsoleDeployOperations
 
     // 404 maps to Unsupported (not Missing): every route this client calls is a collection-level
     // GET or a speculative POST, none keyed by an id — a 404 here can only mean "the connected
-    // server does not register this route", which is exactly the feature-detection signal
-    // console#290's acceptance criteria require (degrade to today's behavior against older
-    // servers, and render the converge card's capability-gated unavailable state).
+    // server does not register this route", so the converge card says that the
+    // server does not support it.
     private static OperateSectionStatus MapStatus(HttpStatusCode code) => code switch
     {
         HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => OperateSectionStatus.Forbidden,

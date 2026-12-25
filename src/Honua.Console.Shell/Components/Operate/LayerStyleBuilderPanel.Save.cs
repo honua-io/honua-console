@@ -50,7 +50,7 @@ public partial class LayerStyleBuilderPanel
             edit = edit with { DrawingInfoJson = null };
         }
 
-        if (edit.DrawingInfoJson is not null && _drafts.TryGetValue(edit.LayerId, out var draft)) draft.DrawingMemory.ForgetReplaced();
+        if (_drafts.TryGetValue(edit.LayerId, out var draft) && draft.RawDrawingJson == edit.DrawingInfoJson) draft.DrawingMemory.ForgetReplaced();
         _overrides = _overrides with
         {
             Layers = _overrides.Layers.Select(current => current.LayerId == edit.LayerId

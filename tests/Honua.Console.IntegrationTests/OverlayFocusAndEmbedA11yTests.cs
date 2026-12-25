@@ -102,7 +102,7 @@ public sealed class OverlayFocusAndEmbedA11yTests
         OperationId: operationId,
         Lifecycle: DeployOperationLifecycle.Submitted,
         RawStatus: "Submitted",
-        Kind: "gitops-deploy",
+        Kind: "Deploy",
         Priority: "normal",
         Service: "roads-api",
         Environment: "prod",

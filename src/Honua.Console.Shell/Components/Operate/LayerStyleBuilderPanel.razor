@@ -106,17 +106,15 @@ else
                     }
                     else
                     {
-                        <CascadingValue Value="NumberFields" IsFixed>
-                            <CascadingValue Value="_numberErrors">
-                                <LayerStyleRendererEditor Draft="draft"
-                                                          AttributeFields="attrFields"
-                                                          NumericFields="numFields"
-                                                          OnRendererTypeSelected="type => SelectRendererTypeAsync(draft, type)"
-                                                          OnRendererReplaced="() => ReplaceRendererAsync(draft)"
-                                                          OnDrawingRestored="drawing => RestoreDrawingAsync(draft, drawing)"
-                                                          OnDrawingChanged="() => CommitDrawingVisualEditAsync(draft)" />
-                            </CascadingValue>
-                        </CascadingValue>
+                        <NumberForm Check="NumberCheck">
+                            <LayerStyleRendererEditor Draft="draft"
+                                                      AttributeFields="attrFields"
+                                                      NumericFields="numFields"
+                                                      OnRendererTypeSelected="type => SelectRendererTypeAsync(draft, type)"
+                                                      OnRendererReplaced="() => ReplaceRendererAsync(draft)"
+                                                      OnDrawingRestored="drawing => RestoreDrawingAsync(draft, drawing)"
+                                                      OnDrawingChanged="() => CommitDrawingVisualEditAsync(draft)" />
+                        </NumberForm>
 
                         <LayerStyleLabelsEditor Draft="draft"
                                                 AttributeFields="attrFields"
@@ -135,7 +133,7 @@ else
                                                   OnRawDrawingChanged="e => SetRawDrawing(layer, e)" />
 
                     <div class="console-action-row layer-style-actions">
-                        <button class="console-button" type="button" disabled="@(_saving || _checkingNumbers)"
+                        <button class="console-button" type="button" disabled="@(_saving || NumberCheck.Running)"
                                 @onclick="() => SaveLayerAsync(layer)" data-layer-style-save>
                             @(_saving ? "Saving..." : "Save style & popups")
                         </button>
@@ -143,9 +141,9 @@ else
                 </article>
             }
 
-            @if (_numberCheckError is not null)
+            @if (NumberCheck.Message is { } numberMessage)
             {
-                <p class="console-state-danger" role="alert" data-layer-style-number-error>@_numberCheckError</p>
+                <p class="console-state-danger" role="alert" data-layer-style-number-error>@numberMessage</p>
             }
             @if (_nothingToSave && ChangedFieldCount == 0)
             {
