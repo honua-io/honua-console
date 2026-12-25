@@ -19,9 +19,7 @@ public sealed class StudioWorkflowPackageClientTests
         Assert.Contains(draft.Nodes, node => node.Category == StudioWorkflowContractValues.NodeCategorySink);
         Assert.Contains(draft.Edges, edge => edge.Kind == StudioWorkflowContractValues.EdgeKindFailure);
         Assert.Contains(draft.OutputSchemas, schema => schema.Fields.Any(field => field.Name == "geometry"));
-        Assert.NotEmpty(draft.Parameters);
         Assert.Equal("cron", draft.Schedule.Mode);
-        Assert.Equal("standard-geospatial", draft.WorkerProfile.ProfileId);
         Assert.Equal("route-failure-edges", draft.RetryPolicy.FailureMode);
     }
 
@@ -71,7 +69,6 @@ public sealed class StudioWorkflowPackageClientTests
 
         var save = await client.SaveVersionAsync(draft, "baseline save");
         draft.Summary = "Edited after the saved version.";
-        draft.Parameters[0].DefaultValue = "maui";
 
         var publish = await client.PublishAsync(draft);
         var publishEvidence = await client.GetJobEvidenceAsync(publish.JobId);
@@ -84,11 +81,11 @@ public sealed class StudioWorkflowPackageClientTests
         Assert.Equal(publish.VersionId, publishEvidence.VersionId);
         Assert.NotNull(stored);
         Assert.Equal(publish.VersionId, stored.CurrentVersionId);
-        Assert.Equal("maui", stored.Parameters[0].DefaultValue);
+        Assert.Equal("Edited after the saved version.", stored.Summary);
     }
 
     [Fact]
-    public async Task EligibleWorkflowPublishesInvocationEndpointWithParameterValidation()
+    public async Task EligibleWorkflowPublishesInvocationEndpoint()
     {
         var client = InMemoryStudioWorkflowPackageClient.CreateSeeded();
         var draft = await client.GetDraftAsync(InMemoryStudioWorkflowPackageClient.SeedDraftId);
@@ -102,29 +99,6 @@ public sealed class StudioWorkflowPackageClientTests
         Assert.Equal("queued", publish.Status);
         Assert.NotNull(publish.InvocationEndpoint);
         Assert.Contains("/invoke", publish.InvocationEndpoint, StringComparison.Ordinal);
-        Assert.NotEmpty(publish.ParameterValidation);
-        Assert.All(publish.ParameterValidation, validation => Assert.True(validation.Valid, validation.Message));
-    }
-
-    [Fact]
-    public async Task InvocationEndpointPublishBlocksInvalidParameterContract()
-    {
-        var client = InMemoryStudioWorkflowPackageClient.CreateSeeded();
-        var draft = await client.GetDraftAsync(InMemoryStudioWorkflowPackageClient.SeedDraftId);
-        Assert.NotNull(draft);
-        draft.PublicationIntent.Mode = StudioWorkflowContractValues.PublicationModeProcessEndpoint;
-        draft.PublicationIntent.ExposeInvocationEndpoint = true;
-        draft.Parameters[0].Name = string.Empty;
-
-        await client.SaveVersionAsync(draft, "invalid endpoint publication");
-        var publish = await client.PublishAsync(draft);
-
-        Assert.Equal("blocked", publish.Status);
-        Assert.Empty(publish.JobId);
-        Assert.Empty(publish.JobKind);
-        Assert.Null(publish.InvocationEndpoint);
-        Assert.Contains(publish.ValidationIssues, issue => issue.Scope == "parameters" && issue.Severity == "error");
-        Assert.Contains(publish.ParameterValidation, validation => !validation.Valid);
     }
 
     [Fact]

@@ -38,8 +38,9 @@ public sealed partial class StudioWorkflowEditorPageTests
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-workflow-publish-effect]")), TimeSpan.FromSeconds(5));
         Assert.Equal(["manual", "cron"], page.FindAll("#workflow-schedule label:first-child option").Select(option => option.GetAttribute("value")));
         var labels = page.FindAll("label > span").Select(label => label.TextContent).ToArray();
-        Assert.DoesNotContain("Require approval before publish", labels);
-        Assert.DoesNotContain("Visibility", labels);
+        Assert.Equal(
+            ["Title", "Summary", "Schedule mode", "Cron", "Time zone", "Attempts for every step", "Backoff seconds", "Failure mode", "Mode", "Route slug", "Expose invocation endpoint"],
+            labels);
     }
 
     [Fact]
@@ -55,14 +56,11 @@ public sealed partial class StudioWorkflowEditorPageTests
     }
 
     [Theory]
-    [InlineData("select[aria-label='Parameter type']", "number")]
-    [InlineData(".workflow-table-row input[type='checkbox']", true)]
     [InlineData("select:has(option[value='scheduled-job'])", "scheduled-job")]
     [InlineData(".workflow-form-grid-compact input[type='checkbox']", true)]
     public void EveryContractSettingMarksTheWorkflowUnsaved(string selector, object value)
     {
         var client = new RecordingWorkflowPackageClient();
-        client.Draft.Parameters.Add(new StudioWorkflowParameter { Name = "region", Type = "string" });
         using var ctx = new Bunit.BunitContext();
         var page = RenderEditor(ctx, client);
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(selector)), TimeSpan.FromSeconds(5));
@@ -139,7 +137,7 @@ public sealed partial class StudioWorkflowEditorPageTests
 
         Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Equal("#workflow-history",
-            page.Find("nav[aria-label='Workflow editor sections'] a:nth-child(4)").GetAttribute("href"));
+            page.Find("nav[aria-label='Workflow editor sections'] a:nth-child(3)").GetAttribute("href"));
         Assert.Equal("SECTION", page.Find(".workflow-main").TagName);
         Assert.Equal("Workflow editor", Assert.Single(page.FindAll("h1")).TextContent);
         CatalogAdminPreview.Capture("workflow-editor-seeded", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
@@ -152,7 +150,7 @@ public sealed partial class StudioWorkflowEditorPageTests
         FindButton(page, "Save draft").Click();
         page.WaitForAssertion(
             () => Assert.Contains(
-                "Save blocked: server validation requires attention",
+                "No version was saved",
                 page.Markup,
                 StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
@@ -167,7 +165,7 @@ public sealed partial class StudioWorkflowEditorPageTests
             TimeSpan.FromSeconds(5));
         Assert.Equal(0, client.PublishCalls);
         Assert.Contains(
-            "Save blocked: server validation requires attention",
+            "No version was saved",
             page.Markup,
             StringComparison.Ordinal);
         Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
@@ -238,11 +236,11 @@ public sealed partial class StudioWorkflowEditorPageTests
         Assert.Contains(header.QuerySelectorAll("button"), b => b.TextContent.Contains("Save draft", StringComparison.Ordinal));
         Assert.Contains(header.QuerySelectorAll("button"), b => b.TextContent.Contains("Publish", StringComparison.Ordinal));
 
-        // Section tabs mirror the mockup IA and anchor the canvas/schedule/secrets/history/raw regions.
+        // Section tabs mirror the mockup IA and anchor the canvas/schedule/history/raw regions.
         var tabRow = page.Find("nav.workflow-tab-row");
         var tabLabels = tabRow.QuerySelectorAll("a").Select(a => a.TextContent.Trim()).ToArray();
-        Assert.Equal(["Graph", "Schedule", "Secrets", "Run history", "Contract · raw"], tabLabels);
-        foreach (var anchor in new[] { "workflow-graph", "workflow-schedule", "workflow-secrets", "workflow-history", "workflow-package" })
+        Assert.Equal(["Graph", "Schedule", "Run history", "Contract · raw"], tabLabels);
+        foreach (var anchor in new[] { "workflow-graph", "workflow-schedule", "workflow-history", "workflow-package" })
         {
             Assert.NotEmpty(page.FindAll($"#{anchor}"));
         }
@@ -381,7 +379,6 @@ public sealed partial class StudioWorkflowEditorPageTests
             page.WaitForAssertion(() => Assert.Equal(1, client.SaveCalls));
             AssertWorkflowInputsDisabled(page);
             Assert.True(page.Find(".workflow-palette-item").HasAttribute("disabled"));
-            Assert.True(FindButton(page, "Add Parameter").HasAttribute("disabled"));
             save.SetResult(new() { ContentItemId = "current", VersionId = versionId });
             if (command != "Save draft")
             {
@@ -549,7 +546,7 @@ public sealed partial class StudioWorkflowEditorPageTests
             client.PublicationChanges));
     }
 
-    private static BunitContext EditorContext(RecordingWorkflowPackageClient client)
+    private static BunitContext EditorContext(IStudioWorkflowPackageClient client)
     {
         var ctx = new BunitContext();
         ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
@@ -593,6 +590,8 @@ public sealed partial class StudioWorkflowEditorPageTests
         public Func<StudioWorkflowPackageDraft, Task<StudioWorkflowSaveResult>>? SaveHandler { get; init; }
 
         public Func<string, Task<StudioWorkflowRunHistory>>? HistoryHandler { get; set; }
+
+        public StudioWorkflowBindingState? SaveIssue { get; set; }
 
         public int SaveCalls { get; private set; }
 
@@ -655,6 +654,7 @@ public sealed partial class StudioWorkflowEditorPageTests
             CancellationToken cancellationToken = default)
         {
             SaveCalls++;
+            if (SaveIssue is not null) return Task.FromResult(new StudioWorkflowSaveResult { BindingState = SaveIssue });
             if (SaveHandler is not null) return SaveHandler(draft);
             if (PendingSave is not null) return PendingSave;
             return Task.FromResult(new StudioWorkflowSaveResult
