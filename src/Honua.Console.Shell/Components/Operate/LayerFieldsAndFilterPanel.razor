@@ -17,7 +17,7 @@
                         }
                         else
                         {
-                            <span class="console-muted" data-filter-none>Unconstrained</span>
+                            <span class="console-muted" data-filter-none>No filter</span>
                         }
                     </div>
                 }
@@ -79,7 +79,7 @@
                                   placeholder="status = 'active'"
                                   @oninput="OnFilterExpressionChangedAsync"
                                   @onchange="OnFilterExpressionChangedAsync"></textarea>
-                        <p class="console-muted">Enforced server-side on every read of this layer (max 4096 characters). Click any field chip above to insert its name.</p>
+                        <p class="console-muted">At most 4096 characters.</p>
                     </div>
                 </div>
 
@@ -174,7 +174,7 @@
 
                 @if (_syncResult is { } syncResult)
                 {
-                    <div class="console-state @(syncResult.Succeeded ? "console-state-success" : syncResult.Unsupported ? "console-state-warning" : "console-state-danger")"
+                    <div class="console-state @SyncStateClass(syncResult)"
                          role="status"
                          data-fields-sync-result>
                         <p class="console-kicker">@syncResult.State</p>
@@ -188,6 +188,13 @@
                         <p class="console-kicker">@domainResult.State</p>
                         <p>@domainResult.Detail</p>
                     </div>
+                }
+
+                @if (_rereadFailed)
+                {
+                    <p class="console-state console-state-warning" role="status" data-fields-reread-failed>
+                        The fields could not be read again after the last change. This table shows what was last read, with the alias and visibility changes that were saved since.
+                    </p>
                 }
 
                 @if (_fields.Fields.Count == 0)

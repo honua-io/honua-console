@@ -28,6 +28,7 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
 
     private ConsoleLayerFields _fields = ConsoleLayerFields.Unbound("Loading…");
     private readonly Dictionary<string, FieldEdit> _fieldEdits = new(StringComparer.Ordinal);
+    private bool _rereadFailed;
     private bool _savingFields;
     private bool _syncingSchema;
     private ConsoleSetDomainResult? _fieldResult;
@@ -126,6 +127,7 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
         ResetFilterState();
         _fields = ConsoleLayerFields.Unbound("Loading…");
         _fieldEdits.Clear();
+        _rereadFailed = false;
         _savingFields = _syncingSchema = false;
         _fieldResult = null;
         _syncResult = null;
@@ -194,7 +196,13 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
             var edit = EditFor(layerField.Name);
             if (!IsFieldDirty(layerField, edit)) continue;
             submittedByName[layerField.Name] = new FieldEdit { Alias = edit.Alias, Hidden = edit.Hidden };
-            changes.Add(new ConsoleFieldConfigurationChange { FieldName = layerField.Name, Alias = edit.Alias, Hidden = edit.Hidden });
+            changes.Add(new ConsoleFieldConfigurationChange
+            {
+                FieldName = layerField.Name,
+                AliasChanged = NormalizeAlias(edit.Alias) != NormalizeAlias(layerField.Alias),
+                Alias = edit.Alias,
+                Hidden = edit.Hidden == layerField.Hidden ? null : edit.Hidden,
+            });
         }
 
         return (submittedByName, changes);
@@ -207,10 +215,20 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
         if (LayerFields is not { } fieldsOp) return;
         var refreshed = await fieldsOp.GetFieldsAsync(LayerId);
         if (generation != _generation) return;
-        ApplyLoadedFields(refreshed, submittedByName);
+        _rereadFailed = !refreshed.Bound;
+        ApplyLoadedFields(refreshed.Bound ? refreshed : WithSubmittedEdits(submittedByName), submittedByName);
         if (refreshed.Bound) await FieldsLoaded.InvokeAsync(refreshed.Fields);
         await EmitCountsAsync();
     }
+
+    private ConsoleLayerFields WithSubmittedEdits(IReadOnlyDictionary<string, FieldEdit>? submittedByName) => _fields with
+    {
+        Fields = _fields.Fields
+            .Select(field => submittedByName?.GetValueOrDefault(field.Name) is { } submitted
+                ? field with { Alias = submitted.Alias, Hidden = submitted.Hidden }
+                : field)
+            .ToArray(),
+    };
 
     private Task SyncSchemaAsync()
     {

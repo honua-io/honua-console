@@ -28,7 +28,7 @@ public sealed class OperateLayerFieldDraftTests
 
         harness.AssertDraft("Newer alias", FieldVisibility.Hidden);
         Assert.Equal(enabled ? 2 : 0, ChangedFields(context));
-        if (operation == SaveOperation.Field) Assert.Equal(("first_field", "Submitted alias", false), fields.Submitted);
+        if (operation == SaveOperation.Field) Assert.Equal(("first_field", "Submitted alias", (bool?)null), fields.Submitted);
     }
 
     [Theory]
@@ -152,7 +152,7 @@ public sealed class OperateLayerFieldDraftTests
         harness.AssertDraft("Original alias", FieldVisibility.Visible);
         Assert.Equal(enabled ? 1 : 0, ChangedFields(context));
         await harness.StartSave(SaveOperation.Field);
-        Assert.Equal(("first_field", "Original alias", false), fields.Submitted);
+        Assert.Equal(("first_field", "Original alias", (bool?)null), fields.Submitted);
         Assert.Equal(2, fields.Writes);
         Assert.Equal(0, ChangedFields(context));
     }
@@ -303,7 +303,7 @@ public sealed class OperateLayerFieldDraftTests
         public bool Canonicalize { get; init; }
         public int Writes { get; private set; }
         public int Reads { get; private set; }
-        public (string Name, string? Alias, bool Hidden)? Submitted { get; private set; }
+        public (string Name, string? Alias, bool? Hidden)? Submitted { get; private set; }
         public TaskCompletionSource<ConsoleSetDomainResult> WriteGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<ConsoleLayerFields> ReadGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ConsoleLayerFields Current { get; private set; } = new()
@@ -334,7 +334,7 @@ public sealed class OperateLayerFieldDraftTests
                 Current = Current with
                 {
                     Fields = Current.Fields.Select(field => field.Name == fieldName
-                        ? field with { Alias = Canonicalize ? "Canonical alias" : alias, Hidden = Canonicalize || hidden }
+                        ? field with { Alias = Canonicalize ? "Canonical alias" : change.AliasChanged ? alias : field.Alias, Hidden = Canonicalize || (hidden ?? field.Hidden) }
                         : field).ToArray()
                 };
             }

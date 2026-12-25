@@ -187,10 +187,13 @@ public partial class LayerDomainEditorModal
         return !currentCoded.SequenceEqual(_seededField!.CodedValues);
     }
 
-    private string NormalizeCode(string? raw) =>
-        HonuaServerConsoleLayerFieldsOperation.IsNumericField(_seededField?.Type ?? Field?.Type)
+    private string NormalizeCode(string? raw)
+    {
+        var fieldType = _seededField?.Type ?? Field?.Type;
+        return HonuaServerConsoleLayerFieldsOperation.IsNumericField(fieldType) || HonuaServerConsoleLayerFieldsOperation.IsBooleanField(fieldType)
             ? (raw ?? string.Empty).Trim()
             : raw ?? string.Empty;
+    }
 
     private bool IsBlankCodedRow(CodedValueRow row)
     {
