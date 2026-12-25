@@ -1,8 +1,7 @@
 @using Honua.Console.Shell.Models
 
-@* Renders the connected server's GET /api/v1/admin/deploy/preflight readiness so an upgrade card
-   can block submit with a clear explanation. Pending contract migrations are approved out of band with
-   the one-time code the preflight reports; the Console never applies that approval itself. *@
+@* Shows what the connected server reports about its readiness for a deploy. Pending contract migrations are
+   approved out of band with the one-time code the preflight reports; the Console never applies that approval itself. *@
 <div class="console-panel operate-preflight-panel" data-preflight-panel>
     @if (Result is null)
     {
@@ -23,7 +22,7 @@
             <OperateStatusPill Status="@preflight.Status" />
         </div>
 
-        @if (preflight.BlocksSubmit)
+        @if (!preflight.ReadyForCoordinatedDeploy)
         {
             <div class="console-usage-callout operate-preflight-gate" role="status" data-preflight-blocked>
                 <strong>This server reports that it is not ready for a deploy.</strong>
@@ -71,7 +70,7 @@
             @if (preflight.DiagnosticsIncluded)
             {
                 <dt>Database compatible</dt>
-                <dd>@(preflight.DatabaseCompatible ? "yes" : "no")</dd>
+                <dd>@(preflight.DatabaseCompatible switch { true => "yes", false => "no", _ => "not reported" })</dd>
                 <dt>Platform release declared</dt>
                 <dd>@(preflight.PlatformReleaseDeclared ? "yes" : "no")</dd>
                 @if (preflight.PlatformReleaseDeclared)

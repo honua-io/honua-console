@@ -25,7 +25,7 @@ public interface IHonuaAdminConnectionsClient
         CancellationToken cancellationToken = default);
 
     // The wire body is { "tables": [...] }, not the admin response envelope.
-    Task<HonuaAdminEndpointResult<HonuaAdminTableInfo[]>> ListConnectionTablesAsync(
+    Task<HonuaAdminEndpointResult<HonuaAdminTableDiscovery>> ListConnectionTablesAsync(
         string connectionId,
         CancellationToken cancellationToken = default);
 }

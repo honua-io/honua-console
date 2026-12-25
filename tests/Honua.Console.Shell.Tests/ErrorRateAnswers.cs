@@ -17,9 +17,13 @@ internal sealed class ErrorRateAnswers(string errorRate)
 
     public double P95Ms { get; init; } = 120;
 
+    public long Requests { get; init; } = 3;
+
+    public long Errors { get; init; }
+
     // On one line, as a live update carries it.
     public string Snapshot => $$"""
-        { "generatedAt": "2026-06-06T10:00:00Z", "overallStatus": "Healthy", "servingLatency": { "windowSeconds": 300, "protocols": [ { "protocol": "OGC", "requestCount": 3, {{errorRate}} "p95Ms": {{P95Ms}} } ] }, "database": { "activeConnections": 5, "cacheHitRatio": 0.91, {{errorRate}} "connectionAcquisitionTimeouts": 0 } }
+        { "generatedAt": "2026-06-06T10:00:00Z", "overallStatus": "Healthy", "servingLatency": { "windowSeconds": 300, "protocols": [ { "protocol": "OGC", "requestCount": {{Requests}}, "errorCount": {{Errors}}, {{errorRate}} "p95Ms": {{P95Ms}} } ] }, "database": { "activeConnections": 5, "cacheHitRatio": 0.91, {{errorRate}} "connectionAcquisitionTimeouts": 0 } }
         """;
 
     private string History => $$"""

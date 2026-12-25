@@ -13,7 +13,7 @@ public interface IServiceLayerPublishOperation
         CancellationToken cancellationToken = default) =>
         Task.FromResult(new ServiceLayerPublishResult { State = "Unavailable", Detail = "This Console cannot read publish jobs." });
 
-    Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(
+    Task<ServiceLayerTableList> ListTablesAsync(
         string connectionId,
         CancellationToken cancellationToken = default);
 }
