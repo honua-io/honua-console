@@ -14,7 +14,7 @@ public static class ConsoleFileImportJobProgress
         {
             { Data: { } job } => FromStatus(pending, job),
             { Issue.StatusCode: >= 400 and < 500 and not 408 and not 429 } =>
-                ConsoleFileImportResult.Unverified(pending.TableName ?? string.Empty),
+                ConsoleFileImportResult.Unverified(pending.TableName ?? string.Empty, pending.LoadMode),
             _ => pending with
             {
                 Detail = $"The import job {pending.PendingJobId} is still being followed, but its status could not be read: {read.Issue?.Detail ?? "no status returned"}. Checking again shortly. Do not import the file again."
@@ -23,15 +23,14 @@ public static class ConsoleFileImportJobProgress
 
     private static ConsoleFileImportResult FromStatus(ConsoleFileImportResult pending, HonuaAdminImportJob job) => job.StatusName switch
     {
-        HonuaAdminImportJob.Completed => Verified(Completed(job, pending.TableName), pending.ExpectedCoordinates),
-        HonuaAdminImportJob.Failed when job.ErrorCode == HonuaAdminImportProblemCodes.TargetExists =>
-            ConsoleFileImportResult.TargetExists(pending.TableName ?? string.Empty),
-        HonuaAdminImportJob.Failed => new()
-        {
-            State = "Rejected",
-            TableName = pending.TableName,
-            Detail = job.ErrorMessage is { Length: > 0 } reason ? reason : "The background import failed and honua-server gave no reason."
-        },
+        HonuaAdminImportJob.Completed => Verified(Completed(job, pending.TableName) with { LoadMode = pending.LoadMode }, pending.ExpectedCoordinates),
+        HonuaAdminImportJob.Failed => new ConsoleFileImportFailure(job.ErrorCode, job.ErrorMessage)
+            .DescribeFor(pending.TableName ?? string.Empty, pending.LoadMode) ?? new()
+            {
+                State = "Rejected",
+                TableName = pending.TableName,
+                Detail = job.ErrorMessage is { Length: > 0 } reason ? reason : "The background import failed and honua-server gave no reason."
+            },
         HonuaAdminImportJob.Cancelled => new()
         {
             State = CancelledState,
@@ -50,7 +49,7 @@ public static class ConsoleFileImportJobProgress
     {
         null => completed,
         _ when completed.SourceSrid is not > 0 || completed.StoredSrid is not > 0 || completed.Reprojected is null =>
-            ConsoleFileImportResult.Unverified(completed.TableName ?? string.Empty),
+            ConsoleFileImportResult.Unverified(completed.TableName ?? string.Empty, completed.LoadMode),
         _ when !expected.Matches(Reported(completed)) => completed with
         {
             Succeeded = false,

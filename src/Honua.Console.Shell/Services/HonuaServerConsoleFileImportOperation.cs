@@ -118,12 +118,15 @@ public sealed class HonuaServerConsoleFileImportOperation(
             { LoadMode = command.LoadMode },
                 command.AuthorityBinding, cancellationToken),
             () => bindingValidator.IsCurrentAsync(command.AuthorityBinding, CancellationToken.None)).ConfigureAwait(false);
-        if (result.Issue is { State: ConsoleWriteOutcome.UnverifiedState } or { StatusCode: 502 or 504 })
-            return ConsoleFileImportResult.Unverified(command.TableName);
+        if (result.Issue is { } failed
+            && new ConsoleFileImportFailure(failed.Receipt?.Code, failed.Detail).DescribeFor(command.TableName, command.LoadMode) is { } described)
+            return described;
+        if (result.Issue is { State: ConsoleWriteOutcome.UnverifiedState } or { StatusCode: 408 or 500 or 502 or 504 })
+            return ConsoleFileImportResult.Unverified(command.TableName, command.LoadMode);
         if (result.Data is { JobId.Length: > 0 } queued)
-            return ConsoleFileImportResult.Queued(command.TableName, queued.JobId) with { AuthorityBinding = command.AuthorityBinding, ExpectedCoordinates = expected };
+            return ConsoleFileImportResult.Queued(command.TableName, queued.JobId) with { AuthorityBinding = command.AuthorityBinding, ExpectedCoordinates = expected, LoadMode = command.LoadMode };
         if (reportsCoordinates && result.Data is { Success: true } imported && (imported.SourceSrid is not > 0 || imported.StoredSrid is not > 0 || imported.Reprojected is null))
-            return new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail };
+            return new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail, LoadMode = command.LoadMode };
         // A 200 answer may still report a failed import with success=false.
         if (result.Data is { } data)
         {
@@ -148,9 +151,7 @@ public sealed class HonuaServerConsoleFileImportOperation(
                 ReportId = ConsoleFileImportResult.ReportIdFrom(data.ReportUrl)
             };
         }
-        return result.Issue?.Receipt?.Code == HonuaAdminImportProblemCodes.TargetExists
-            ? ConsoleFileImportResult.TargetExists(command.TableName)
-            : Refused(result.Issue);
+        return Refused(result.Issue);
     }
 
     // The job is read only under the user and environment that queued it; after a switch the table is checked instead.
@@ -159,11 +160,11 @@ public sealed class HonuaServerConsoleFileImportOperation(
         ArgumentNullException.ThrowIfNull(pending);
         ArgumentException.ThrowIfNullOrWhiteSpace(pending.PendingJobId);
         if (pending.AuthorityBinding is not { } binding || authority is null || !await authority.IsCurrentAsync(binding, cancellationToken))
-            return ConsoleFileImportResult.Unverified(pending.TableName ?? string.Empty);
+            return ConsoleFileImportResult.Unverified(pending.TableName ?? string.Empty, pending.LoadMode);
         var read = await client.GetImportJobAsync(pending.PendingJobId, binding, cancellationToken).ConfigureAwait(false);
         return await authority.IsCurrentAsync(binding, cancellationToken)
             ? ConsoleFileImportJobProgress.From(pending, read)
-            : ConsoleFileImportResult.Unverified(pending.TableName ?? string.Empty);
+            : ConsoleFileImportResult.Unverified(pending.TableName ?? string.Empty, pending.LoadMode);
     }
 
     // A refused import is an RFC 7807 problem whose errors list holds the per-row issues and the import's warnings.

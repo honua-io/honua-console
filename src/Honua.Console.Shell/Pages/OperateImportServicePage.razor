@@ -1,6 +1,5 @@
 @inject NavigationManager ConsoleNavigation
 @page "/operate/import/service"
-@using System.Text
 @using System.Threading
 @using Honua.Console.Shell.Models
 @implements IDisposable
@@ -120,10 +119,20 @@
 
         @if (_result is { } r)
         {
-            <div class="console-panel @(r.Succeeded ? "console-state-success" : "console-state-danger")" role="@(r.Succeeded ? "status" : "alert")">
+            <div class="console-panel @DiscoveryClass(r)" role="@(r.Succeeded ? "status" : "alert")" data-discovery-result>
                 <p class="console-kicker">@r.State</p>
-                <OperateSectionHeading Text="@(r.Succeeded ? "Service discovered" : "Discovery failed")" />
+                <OperateSectionHeading Text="@DiscoveryHeading(r)" />
                 <p>@r.Detail</p>
+                @if (r.Warnings.Count > 0)
+                {
+                    <p>The server reported these problems with the source. What it left out is missing from the list below.</p>
+                    <ul data-discovery-warnings>
+                        @foreach (var warning in r.Warnings)
+                        {
+                            <li>@warning</li>
+                        }
+                    </ul>
+                }
                 @if (r.Succeeded)
                 {
                     <dl class="console-definition-list">
@@ -217,8 +226,19 @@
                             </tbody>
                         </table>
                     </ConsoleTableRegion>
+                    @if (_statusReadsStopped)
+                    {
+                        <div class="console-panel console-state-warning" role="alert" data-import-status-stopped>
+                            <p>The status of at least one import could not be read several times in a row, so the Console stopped checking all of them. The imports may still be running.</p>
+                            <button class="console-button console-button-secondary" type="button" @onclick="ResumePolling" data-import-status-resume>Check again</button>
+                        </div>
+                    }
                 }
 
+                @if (_tree.Any(folder => folder.Services.Any(service => service.HasOwnEnding)))
+                {
+                    <p data-shared-names>Some services in this list would get the same names in Honua, so their names end with a short code. If such a service was imported before without the code, this import asks for new tables next to the earlier ones and does not replace them. To import it again under the earlier names, discover it by its own address.</p>
+                }
                 <div class="console-tree" data-discovered-tree>
                     @foreach (var folder in _tree)
                     {
@@ -244,6 +264,10 @@
                                 <span class="console-tree-icon">◈</span>
                                 <span class="console-tree-name">@service.Name</span>
                                 <span class="console-muted">@service.Type · @service.Layers.Count layer(s)</span>
+                                @if (service.IsGeoServices)
+                                {
+                                    <span class="console-muted">Name in Honua: <span class="console-mono" data-target-service>@service.TargetName</span></span>
+                                }
                             </div>
 
                             @if (IsExpanded(service.Key))
@@ -262,8 +286,8 @@
                                             <label class="console-inline-check">
                                                 <input type="checkbox" checked="@_replaceTargets.Contains(layer.Key)"
                                                        @onchange="e => SetReplacement(layer.Key, (bool)e.Value!)"
-                                                       aria-label="@($"Authorize replacement of {ImportTargetSchema}.{TargetTable(service, layer)}")" data-replace-target />
-                                                <span>Replace <span class="console-mono">@ImportTargetSchema.@TargetTable(service, layer)</span></span>
+                                                       aria-label="@($"Authorize replacement of {ImportTargetSchema}.{layer.TargetTable}")" data-replace-target />
+                                                <span>Replace <span class="console-mono">@ImportTargetSchema.@layer.TargetTable</span></span>
                                             </label>
                                         }
                                     </div>
@@ -327,6 +351,9 @@
     private bool _polling;
     private int _pollFailureCount;
     private long _pollRevision;
+    private bool _statusReadsStopped;
+
+    [Parameter] public TimeSpan StatusReadInterval { get; set; } = TimeSpan.FromSeconds(2);
 
     // Stop the live poll after this many consecutive transient failures so a sustained server outage
     // doesn't spin a failing background timer forever (honua-console#212).
@@ -483,6 +510,7 @@
         _tree.Clear();
         _totalLayers = 0;
 
+        var names = new ServiceImportNames(result.Services);
         var hasNamedFolder = result.Services.Any(s => !string.IsNullOrWhiteSpace(s.FolderPath));
         var grouped = result.Services
             .GroupBy(s => string.IsNullOrWhiteSpace(s.FolderPath) ? string.Empty : s.FolderPath!)
@@ -505,6 +533,9 @@
                     Name = service.ServiceName,
                     Type = service.ServiceType ?? "service",
                     ServiceUrl = service.ServiceUrl,
+                    TargetName = names.Service(service),
+                    HasOwnEnding = names.Suffix(service) is not null,
+                    IsGeoServices = service.IsGeoServices,
                 };
 
                 foreach (var layer in service.Layers)
@@ -514,7 +545,7 @@
                     {
                         Key = layerKey,
                         Display = layer.LayerId is { } id ? $"{id} · {layer.Name}" : layer.Name,
-                        RawName = layer.Name,
+                        TargetTable = names.Table(service, layer),
                         LayerId = layer.LayerId,
                         GeometryType = layer.GeometryType,
                         FeatureCount = layer.FeatureCount,
@@ -654,7 +685,7 @@
         }
 
         var importable = selections
-            .Where(s => s.Service.IsArcGis && s.Layer.LayerId is not null && !string.IsNullOrWhiteSpace(s.Service.ServiceUrl))
+            .Where(s => s.Service.IsGeoServices && s.Layer.LayerId is not null && !string.IsNullOrWhiteSpace(s.Service.ServiceUrl))
             .ToList();
         var skipped = selections.Count - importable.Count;
 
@@ -679,14 +710,13 @@
             var queueFailures = 0;
             foreach (var (service, layer) in importable)
             {
-                var table = BuildTableName(service.Name, layer.LayerId!.Value, layer.RawName);
                 // A source edit or disposal clears the jobs table. Keep sending this submitted batch,
                 // and leave the replacement screen alone.
                 var current = revision == _sourceRevision;
                 ImportJobRow? row = null;
                 if (current)
                 {
-                    row = new ImportJobRow { LayerName = $"{service.Name} · {layer.Display}", TableName = table };
+                    row = new ImportJobRow { LayerName = $"{service.Name} · {layer.Display}", TableName = layer.TargetTable };
                     _jobs.Add(row);
                 }
 
@@ -699,11 +729,11 @@
                     {
                         ServiceUrl = service.ServiceUrl!,
                         LayerId = layer.LayerId!.Value,
-                        TableName = table,
+                        TableName = layer.TargetTable,
                         TargetSchema = ImportTargetSchema,
                         OverwriteExisting = authorizedReplacementTargets.Contains(layer.Key),
                         AutoPublish = autoPublish,
-                        ServiceName = autoPublish ? BuildServiceName(service.Name) : null,
+                        ServiceName = autoPublish ? service.TargetName : null,
                         Auth = auth,
                     });
 
@@ -721,7 +751,8 @@
                     {
                         row.Terminal = true;
                         row.Succeeded = false;
-                        row.Status = "Failed to queue";
+                        row.Unverified = run.Unconfirmed;
+                        row.Status = run.Unconfirmed ? "Not confirmed" : "Failed to queue";
                         row.Detail = run.Detail;
                         queueFailures++;
                     }
@@ -759,11 +790,11 @@
             }
             else if (queued == 0)
             {
-                Notifications.Error($"Couldn't queue any of the {importable.Count} selected layer(s). See each row for details.");
+                Notifications.Error($"None of the {importable.Count} selected layer(s) was confirmed as queued. See each row for details.");
             }
             else
             {
-                Notifications.Warning($"Queued {queued} of {importable.Count} layer(s); {queueFailures} failed to queue. See each row for details.");
+                Notifications.Warning($"Queued {queued} of {importable.Count} layer(s); {queueFailures} not queued or not confirmed. See each row for details.");
             }
 
             StartPolling();
@@ -806,10 +837,7 @@
         from service in _tree.SelectMany(static folder => folder.Services)
         from layer in service.Layers
         where _selected.Contains(layer.Key) && _replaceTargets.Contains(layer.Key) && layer.LayerId is not null
-        select BuildTableName(service.Name, layer.LayerId.GetValueOrDefault(), layer.RawName);
-
-    private static string TargetTable(ServiceNode service, LayerNode layer) =>
-        BuildTableName(service.Name, layer.LayerId!.Value, layer.RawName);
+        select layer.TargetTable;
 
     private void StartPolling()
     {
@@ -821,8 +849,24 @@
 
         _pollFailureCount = 0;
         _pollRevision = _sourceRevision;
-        _pollTimer = new Timer(_ => _ = PollAsync(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+        _pollTimer = new Timer(_ => _ = PollAsync(), null, StatusReadInterval / 2, StatusReadInterval);
     }
+
+    private void ResumePolling()
+    {
+        if (_statusReadsStopped) StartPolling();
+    }
+
+    private Task GiveUpPollingAsync() => SafeInvokeAsync(() =>
+    {
+        var unread = _jobs.Where(job => job.LastReadFailed).ToArray();
+        // The jobs that were being read may have made way for a new batch.
+        if (unread.Length == 0) return;
+        StopPolling();
+        foreach (var row in unread) row.Detail = "Status not read.";
+        _statusReadsStopped = true;
+        StateHasChanged();
+    });
 
     private async Task PollAsync()
     {
@@ -847,6 +891,7 @@
                 var anyTransientFailure = false;
                 foreach (var row in active)
                 {
+                    row.LastReadFailed = true;
                     var job = await ServiceImport.GetImportJobAsync(row.JobId!);
                     if (_sourceRevision != _pollRevision)
                     {
@@ -864,6 +909,7 @@
                         continue;
                     }
 
+                    row.LastReadFailed = false;
                     row.Status = job.Status;
                     row.Terminal = job.Terminal;
                     row.Succeeded = job.Succeeded;
@@ -879,9 +925,7 @@
                     _pollFailureCount++;
                     if (_pollFailureCount >= MaxConsecutivePollFailures)
                     {
-                        StopPolling();
-                        await SafeInvokeAsync(() =>
-                            Notifications.Warning("Stopped polling import status after repeated errors — reload to resume tracking."));
+                        await GiveUpPollingAsync();
                         return;
                     }
                 }
@@ -899,11 +943,7 @@
                 _pollFailureCount++;
                 if (_pollFailureCount >= MaxConsecutivePollFailures)
                 {
-                    StopPolling();
-                    // The live poll gave up after sustained failures — tell the operator the status table is
-                    // no longer updating (it previously stopped silently, looking like the jobs had stalled).
-                    await SafeInvokeAsync(() =>
-                        Notifications.Warning("Stopped polling import status after repeated errors — reload to resume tracking."));
+                    await GiveUpPollingAsync();
                 }
 
                 return;
@@ -940,6 +980,7 @@
     {
         _pollTimer?.Dispose();
         _pollTimer = null;
+        _statusReadsStopped = false;
     }
 
     public void Dispose()
@@ -949,70 +990,18 @@
         StopPolling();
     }
 
+    private static string DiscoveryClass(ConsoleServiceImportResult result) =>
+        !result.Succeeded ? "console-state-danger" : result.Warnings.Count > 0 ? "console-state-warning" : "console-state-success";
+
+    private static string DiscoveryHeading(ConsoleServiceImportResult result) =>
+        !result.Succeeded ? "Discovery failed" : result.Warnings.Count > 0 ? "Service discovered with warnings" : "Service discovered";
+
     private static string JobStatusClass(ImportJobRow job) => job switch
     {
         { Unverified: true } => "console-status console-status-warning",
         { Terminal: true, Succeeded: false } => "console-status console-status-danger",
         _ => "console-status",
     };
-
-    private static string BuildTableName(string serviceName, int layerId, string layerName)
-    {
-        var sb = new StringBuilder("imp_");
-        AppendSanitized(sb, serviceName);
-        sb.Append('_');
-        AppendSanitized(sb, layerName);
-        var s = sb.ToString();
-        while (s.Contains("__", StringComparison.Ordinal))
-        {
-            s = s.Replace("__", "_");
-        }
-
-        s = s.Trim('_');
-        if (s.Length == 0)
-        {
-            s = "imp";
-        }
-
-        if (s.Length > 48)
-        {
-            s = s[..48].Trim('_');
-        }
-
-        return $"{s}_{layerId}";
-    }
-
-    private static string BuildServiceName(string serviceName)
-    {
-        var sb = new StringBuilder("imp_");
-        AppendSanitized(sb, serviceName);
-        var s = sb.ToString().Trim('_');
-        if (s.Length == 0)
-        {
-            s = "imp";
-        }
-
-        return s.Length > 56 ? s[..56].Trim('_') : s;
-    }
-
-    private static void AppendSanitized(StringBuilder sb, string value)
-    {
-        foreach (var ch in value)
-        {
-            if (ch is >= 'a' and <= 'z' or >= '0' and <= '9')
-            {
-                sb.Append(ch);
-            }
-            else if (ch is >= 'A' and <= 'Z')
-            {
-                sb.Append((char)(ch + 32));
-            }
-            else
-            {
-                sb.Append('_');
-            }
-        }
-    }
 
     private static string? NullIfBlank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
@@ -1029,18 +1018,18 @@
         public required string Name { get; init; }
         public required string Type { get; init; }
         public string? ServiceUrl { get; init; }
+        public required string TargetName { get; init; }
+        public bool HasOwnEnding { get; init; }
         public List<LayerNode> Layers { get; } = new();
 
-        public bool IsArcGis =>
-            Type.Equals("FeatureServer", StringComparison.OrdinalIgnoreCase) ||
-            Type.Equals("MapServer", StringComparison.OrdinalIgnoreCase);
+        public bool IsGeoServices { get; init; }
     }
 
     private sealed class LayerNode
     {
         public required string Key { get; init; }
         public required string Display { get; init; }
-        public required string RawName { get; init; }
+        public required string TargetTable { get; init; }
         public int? LayerId { get; init; }
         public string? GeometryType { get; init; }
         public int? FeatureCount { get; init; }
@@ -1055,6 +1044,7 @@
         public bool Terminal { get; set; }
         public bool Succeeded { get; set; }
         public bool Unverified { get; set; }
+        public bool LastReadFailed { get; set; }
         public IReadOnlyList<string> Differences { get; set; } = [];
         public int Features { get; set; }
         public int? PublishedLayerId { get; set; }

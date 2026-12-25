@@ -133,7 +133,7 @@ public sealed class OperateImportReplacementHttpTests
         Assert.Collection(fixture.Requests,
             request => AssertTarget(request, 1, true),
             request => AssertTarget(request, 2, false));
-        Assert.All(fixture.Page.FindAll("[data-import-job]"), row => Assert.Contains("Failed to queue", row.TextContent));
+        Assert.All(fixture.Page.FindAll("[data-import-job]"), row => Assert.Contains(transportFailure ? "Not confirmed" : "Failed to queue", row.TextContent));
 
         fixture.Import();
         Assert.Equal(4, fixture.Requests.Count);

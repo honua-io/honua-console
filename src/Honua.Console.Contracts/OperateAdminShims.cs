@@ -163,7 +163,7 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
                 AdminResponseBodies.Optional<HonuaAdminExternalServiceDiscovery, HonuaAdminExternalServiceDiscovery>(
                 BareBody(AdminBodyRead.Buffered, "discovery"),
                 discovery => discovery ?? new HonuaAdminExternalServiceDiscovery())));
-        return await _transport.SendAsync(call, cancellationToken).ConfigureAwait(false);
+        return await _uploadTransport.SendAsync(call, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<HonuaAdminEndpointResult<HonuaAdminGeoservicesImportJob>> StartGeoservicesImportAsync(
@@ -652,7 +652,7 @@ public sealed record HonuaAdminExternalServiceCredentials
     public string? Referer { get; init; }
 }
 
-public sealed record HonuaAdminExternalServiceDiscovery
+public sealed partial record HonuaAdminExternalServiceDiscovery
 {
     public string? SourceUrl { get; init; }
 

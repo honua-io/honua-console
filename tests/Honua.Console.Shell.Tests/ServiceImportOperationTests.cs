@@ -164,6 +164,62 @@ public sealed class ServiceImportOperationTests
     }
 
     [Fact]
+    public async Task Discovery_KeepsTheWarningsOfTheServer()
+    {
+        var operation = CreateOperation(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { serviceType = "FeatureServer", serviceName = "Roads", warnings = new[] { "Folder 'Water' could not be read." } }),
+        });
+
+        var result = await operation.DiscoverAsync("https://source.example/rest/services");
+
+        Assert.True(result.Succeeded, result.Detail);
+        Assert.Equal(["Folder 'Water' could not be read."], result.Warnings);
+    }
+
+    [Fact]
+    public async Task Discovery_ThatTakesTooLongIsNotCalledUnreachable()
+    {
+        var operation = CreateOperation(_ => throw new TaskCanceledException("timed out", new TimeoutException()));
+
+        var result = await operation.DiscoverAsync("https://source.example/rest/services");
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("did not answer in time, so the Console stopped waiting", result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be reached", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    [InlineData(HttpStatusCode.OK)]
+    public async Task StartLayerImport_OpenAnswerIsUnconfirmed(HttpStatusCode status)
+    {
+        var operation = CreateOperation(_ => new HttpResponseMessage(status) { Content = JsonContent.Create(new { }) });
+
+        var run = await operation.StartLayerImportAsync(new() { ServiceUrl = "https://source.example/FeatureServer", LayerId = 7, TableName = "roads_7" });
+
+        Assert.False(run.Succeeded);
+        Assert.True(run.Unconfirmed);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task StartLayerImport_RefusalIsConfirmed(HttpStatusCode status)
+    {
+        var operation = CreateOperation(_ => new HttpResponseMessage(status) { Content = JsonContent.Create(new { }) });
+
+        var run = await operation.StartLayerImportAsync(new() { ServiceUrl = "https://source.example/FeatureServer", LayerId = 7, TableName = "roads_7" });
+
+        Assert.False(run.Succeeded);
+        Assert.False(run.Unconfirmed);
+    }
+
+    [Fact]
     public async Task GetImportJob_TransientServerError_IsNotTerminal_AndFlagsTransient()
     {
         var operation = CreateOperation(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
