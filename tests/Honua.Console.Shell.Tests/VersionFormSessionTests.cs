@@ -44,6 +44,32 @@ public sealed class VersionFormSessionTests
         Assert.Empty(page.FindAll("[data-version-not-sent]"));
     }
 
+    [Theory]
+    [InlineData("Half a na")]
+    [InlineData("")]
+    public void ANameTypedWhileTheVersionsAreReadIsNotSent(string typed)
+    {
+        var server = new VersionServer();
+        TaskCompletionSource<string>? read = null;
+        using var context = Context(path => read is null ? Task.FromResult(server.Answer(path)) : read.Task, server.Sent);
+        var page = LoadVersions(context);
+        page.Find("[data-alter]").Click();
+        server.Stored = Refusal;
+        SaveAccess(page, "public");
+        page.WaitForElement("[data-versions-reread-failed]");
+        read = new();
+        SaveAccess(page, "private");
+
+        page.Find("[data-version-name]").Input(typed);
+        read.SetResult(PublicVersion);
+
+        page.WaitForAssertion(() => Assert.Equal(
+            "Nothing was sent. The form changed while the versions were read. Save again.",
+            page.Find("[data-version-not-sent]").TextContent));
+        Assert.Single(server.Sent);
+        Assert.Equal(typed, page.Find("[data-version-name]").GetAttribute("value"));
+    }
+
     [Fact]
     public void AConflictKeepsItsOwnControlsWhenAnotherOneIsGone()
     {

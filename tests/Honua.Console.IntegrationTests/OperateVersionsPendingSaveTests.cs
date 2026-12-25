@@ -63,6 +63,8 @@ public sealed partial class OperateVersionsPageRenderTests
         pending.SetResult(VersionOperationResult.Success("Saved", "Saved."));
         await save;
         Assert.Equal("Next", page.Find("[data-version-name]").GetAttribute("value"));
+        var changedFields = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current.Unsaved.ChangedFieldCount;
+        Assert.Equal(enabled ? 1 : 0, changedFields);
         Assert.Empty(page.FindAll("[data-cancel-alter]"));
     }
 

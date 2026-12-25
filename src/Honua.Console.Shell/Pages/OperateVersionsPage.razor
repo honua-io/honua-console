@@ -493,7 +493,7 @@
 
     private async Task AlterAsync(string serviceId, string versionGuid)
     {
-        var session = _formSession;
+        var (revision, session) = (_formRevision, _formSession);
         if (_unconfirmedAlter is not null)
         {
             await ReadVersionsAsync(serviceId);
@@ -501,10 +501,10 @@
             _notSentReason = _unconfirmedAlter is not null
                 ? "Nothing was sent. The versions could not be read again. Try again."
                 : ChangedFieldCount == 0 ? "Nothing was sent. The stored version no longer differs from this form." : null;
+            if (_notSentReason is null && revision != _formRevision) _notSentReason = "Nothing was sent. The form changed while the versions were read. Save again.";
             if (_notSentReason is not null) return;
         }
 
-        var revision = _formRevision;
         var submitted = (_formName, _formAccess, _formDescription);
         var command = new AlterVersionCommand
         {
