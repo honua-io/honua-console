@@ -45,6 +45,7 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
                 IsCatalog = discovery.IsCatalog,
                 Services = services,
                 Layers = layers,
+                Warnings = discovery.Warnings ?? [],
             };
         }
 

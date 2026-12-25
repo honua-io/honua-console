@@ -56,4 +56,7 @@ public sealed record HonuaAdminImportTargetChange
 public static class HonuaAdminImportProblemCodes
 {
     public const string TargetExists = "import.target_exists";
+
+    // Codes with this prefix report how an import ended; an error without one can hide an import that ran.
+    public const string OutcomePrefix = "import.";
 }

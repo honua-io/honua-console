@@ -85,6 +85,21 @@ public sealed partial class AdminLongRunningWriteTests
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.NotFound, "{}")]
+    [InlineData(HttpStatusCode.OK, """{"jobId":"import-9","status":2,"tableName":"parcels"}""")]
+    public async Task QueuedAppendThatEndsUnconfirmed_PointsAtTheRecordedImports(HttpStatusCode status, string body)
+    {
+        var operation = new HonuaServerConsoleFileImportOperation(CreateClient(request =>
+            request.Method == HttpMethod.Get ? Json(status, body) : Json(HttpStatusCode.Accepted, """{"jobId":"import-9"}""")), new FixedAuthority());
+        var queued = await operation.ImportAsync(ImportParcels() with { LoadMode = HonuaAdminImportLoadMode.Append, SourceSrid = 2193 });
+
+        var result = await operation.ReadImportJobAsync(queued);
+
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
+        Assert.Contains("look under Imports for this file", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("1")]
     [InlineData("\"Processing\"")]
     public async Task ImportJobStillRunning_StaysPending(string status)

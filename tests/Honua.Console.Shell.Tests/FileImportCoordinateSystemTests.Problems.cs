@@ -54,6 +54,28 @@ public sealed partial class FileImportCoordinateSystemTests
         Assert.Empty(result.ValidationErrors);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    public async Task AnErrorThatCanFollowAStartedImportIsNotCalledAFailedImport(HttpStatusCode status)
+    {
+        var result = await ImportAnswering(status, $$"""{"title":"Error","status":{{(int)status}},"detail":"Import failed"}""");
+
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
+        Assert.True(result.RequiresReconciliation);
+    }
+
+    [Fact]
+    public async Task AnImportRefusedBeforeItStartedCanBeTriedAgain()
+    {
+        var result = await ImportAnswering(HttpStatusCode.ServiceUnavailable, """{"title":"Error","status":503,"detail":"Background import requires shared file storage."}""");
+
+        Assert.False(result.Succeeded);
+        Assert.False(result.RequiresReconciliation);
+    }
+
     private static async Task<ConsoleFileImportResult> ImportAnswering(HttpStatusCode status, string problem)
     {
         using var handler = new ImportHandler { Status = status, RawResponse = problem, MediaType = "application/problem+json" };

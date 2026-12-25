@@ -40,6 +40,23 @@ public sealed partial class ImportCoordinateSystemRenderTests
         Assert.EndsWith("/operate/data/imports/rpt-7", page.Find("[data-import-report-link]").GetAttribute("href"));
     }
 
+    [Theory]
+    [InlineData(HonuaAdminImportLoadMode.CreateOnly, "[data-import-check-tables]")]
+    [InlineData(HonuaAdminImportLoadMode.Append, "[data-import-check-datasets]")]
+    public void UnconfirmedImportLinksToWhereItCanBeChecked(HonuaAdminImportLoadMode loadMode, string link)
+    {
+        using var context = new BunitContext();
+        Register(context).Outcome = ConsoleFileImportResult.Unverified("parks", loadMode);
+        var page = context.Render<OperateImportFilePage>();
+        page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("parks", "parks.gpkg"));
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-import-coordinate-system]")));
+
+        page.Find("button.console-button").Click();
+
+        page.WaitForAssertion(() => Assert.Single(page.FindAll(link)));
+        Assert.Single(page.FindAll("[data-import-check-tables], [data-import-check-datasets]"));
+    }
+
     [Fact]
     public void ExistingTableAsksToReplaceOrAppendAndSendsTheChoice()
     {

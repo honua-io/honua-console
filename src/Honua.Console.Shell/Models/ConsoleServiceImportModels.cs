@@ -13,6 +13,8 @@ public sealed record ConsoleServiceImportResult : ConsoleOperationResult<Console
     public IReadOnlyList<ConsoleServiceImportLayer> Layers { get; init; } = [];
 
     public IReadOnlyList<ConsoleServiceImportService> Services { get; init; } = [];
+
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
 public sealed record ConsoleServiceImportService
@@ -28,6 +30,10 @@ public sealed record ConsoleServiceImportService
     public int? Srid { get; init; }
 
     public IReadOnlyList<ConsoleServiceImportLayer> Layers { get; init; } = [];
+
+    public bool IsArcGis =>
+        "FeatureServer".Equals(ServiceType, StringComparison.OrdinalIgnoreCase) ||
+        "MapServer".Equals(ServiceType, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record ConsoleServiceImportLayer

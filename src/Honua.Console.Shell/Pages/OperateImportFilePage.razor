@@ -172,7 +172,11 @@
                         <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => ImportWithLoadModeAsync(HonuaAdminImportLoadMode.Append)">Add rows to it</button>
                     </div>
                 }
-                @if (IsPendingOutcome(r))
+                @if (r is { State: ConsoleWriteOutcome.UnverifiedState, TargetExistedBefore: true })
+                {
+                    <a class="console-button" href="@Nav.ToConsoleHref(ConsoleFileImportResult.RecordedImportsRoute)" data-import-check-datasets>Open Datasets</a>
+                }
+                else if (IsPendingOutcome(r))
                 {
                     <a class="console-button" href="@Nav.ToConsoleHref(ConsoleFileImportResult.TableCheckRoute)" data-import-check-tables>Open Publish a layer</a>
                 }
