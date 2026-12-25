@@ -5,6 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { runV4PagePresentation } from "./console-presentation.mjs";
 import { startPresentationFixtureServer } from "./presentation-fixture-server.mjs";
+import { openStyledPage } from "./styled-page.mjs";
 
 const previews = path.resolve(process.env.HONUA_CATALOG_PREVIEW_DIR ?? "artifacts/catalog-preview");
 const markup = await fs.readFile(path.join(previews, "navigation-v4-true.html"), "utf8");
@@ -31,7 +32,7 @@ try {
   const configure = (target, name) => target.evaluate(name =>
     window.honuaConsoleTheme.enable(name === "anonymous" ? null : `honua-theme:${name}`), name);
   const navigate = async (target, name) => {
-    await target.goto(`${origin}/${name}`);
+    await openStyledPage(target, `${origin}/${name}`);
     await configure(target, name);
   };
   const theme = () => page.locator("html").getAttribute("data-theme");
@@ -39,8 +40,7 @@ try {
     await page.setViewportSize({ width, height: 844 });
     await navigate(page, "user-a");
     await page.evaluate(() => { localStorage.clear(); });
-    await page.reload();
-    await configure(page, "user-a");
+    await navigate(page, "user-a");
     assert.equal(await theme(), "light");
     for (const mode of ["light", "dark"]) {
       if (mode === "dark") {
@@ -57,8 +57,7 @@ try {
       assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);
       await page.screenshot({ path: path.join(previews, `theme-${mode}-${width}.png`), fullPage: true });
     }
-    await page.reload();
-    await configure(page, "user-a");
+    await navigate(page, "user-a");
     assert.equal(await theme(), "dark", "saved preference survives reload");
     assert.equal(await page.getByRole("button", { name: "Switch to light mode" }).count(), 1);
     await navigate(page, "user-b");
@@ -85,8 +84,7 @@ try {
     assert.equal(await theme(), "light", "anonymous preferences remain in memory");
     await navigate(page, "legacy");
     await page.evaluate(() => localStorage.setItem("honua-theme:legacy", "dark"));
-    await page.reload();
-    await configure(page, "legacy");
+    await navigate(page, "legacy");
     assert.equal(await theme(), "dark");
     assert.equal(await page.locator("[data-console-theme-toggle]").count(), 1);
     await page.getByRole("button", { name: "Switch to light mode" }).click();
@@ -95,8 +93,7 @@ try {
       await navigate(page, name);
       for (const mode of ["light", "dark"]) {
         await page.evaluate(({ name, mode }) => localStorage.setItem(`honua-theme:${name}`, mode), { name, mode });
-        await page.reload();
-        await configure(page, name);
+        await navigate(page, name);
         assert.equal(await theme(), mode);
         assert.equal(await page.locator("html").evaluate(element => getComputedStyle(element).colorScheme), mode);
         assert.equal(await page.getByRole("heading", { level: 1 }).isVisible(), true);

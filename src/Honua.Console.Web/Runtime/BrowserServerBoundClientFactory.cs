@@ -49,7 +49,7 @@ internal sealed class BrowserApiHandler(
             return new HttpResponseMessage(System.Net.HttpStatusCode.Conflict);
         }
         if (binding is not null) request.Options.Set(ConsoleAuthorityRequestOptions.Resolved, binding);
-        if (response.IsSuccessStatusCode && IsWrite(request.Method)) session.SettleWork();
+        if (response.IsSuccessStatusCode && IsWrite(request.Method) && !DraftKeepingRequests.Contains(request)) session.SettleWork();
         return response;
     }
 

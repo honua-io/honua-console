@@ -111,20 +111,20 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
             cancellationToken);
     }
 
-    public async Task<HonuaAdminEndpointResult<HonuaAdminTableInfo[]>> ListConnectionTablesAsync(
+    public async Task<HonuaAdminEndpointResult<HonuaAdminTableDiscovery>> ListConnectionTablesAsync(
         string connectionId,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
 
-        var call = new AdminEndpointCall<HonuaAdminTableInfo[]>(
+        var call = new AdminEndpointCall<HonuaAdminTableDiscovery>(
             () => Request(HttpMethod.Get, $"/api/v1/admin/connections/{Uri.EscapeDataString(connectionId)}/tables"),
             "GET /api/v1/admin/connections/{id}/tables",
             new(
                 AdminFailureMappings.StatusDetail,
-                AdminResponseBodies.Optional<HonuaAdminTableDiscoveryBody, HonuaAdminTableInfo[]>(
+                AdminResponseBodies.Optional<HonuaAdminTableDiscovery, HonuaAdminTableDiscovery>(
                 BareBody(AdminBodyRead.Streamed, "table-discovery"),
-                body => body?.Tables ?? [])))
+                body => body ?? new HonuaAdminTableDiscovery())))
         {
             Completion = HttpCompletionOption.ResponseHeadersRead
         };
@@ -163,7 +163,7 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
                 AdminResponseBodies.Optional<HonuaAdminExternalServiceDiscovery, HonuaAdminExternalServiceDiscovery>(
                 BareBody(AdminBodyRead.Buffered, "discovery"),
                 discovery => discovery ?? new HonuaAdminExternalServiceDiscovery())));
-        return await _transport.SendAsync(call, cancellationToken).ConfigureAwait(false);
+        return await _uploadTransport.SendAsync(call, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<HonuaAdminEndpointResult<HonuaAdminGeoservicesImportJob>> StartGeoservicesImportAsync(
@@ -595,11 +595,6 @@ public sealed record HonuaAdminConnectionTestResult
     public string? Message { get; init; }
 }
 
-internal sealed record HonuaAdminTableDiscoveryBody
-{
-    public HonuaAdminTableInfo[]? Tables { get; init; }
-}
-
 public sealed record HonuaAdminTableInfo
 {
     public string? Schema { get; init; }
@@ -657,7 +652,7 @@ public sealed record HonuaAdminExternalServiceCredentials
     public string? Referer { get; init; }
 }
 
-public sealed record HonuaAdminExternalServiceDiscovery
+public sealed partial record HonuaAdminExternalServiceDiscovery
 {
     public string? SourceUrl { get; init; }
 

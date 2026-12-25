@@ -44,7 +44,10 @@ internal sealed class AdminEndpointTransport(HttpClient httpClient, string? apiK
         }
         catch (Exception ex) when (transportFailure.Matches(ex, cancellationToken))
         {
-            return HonuaAdminEndpointResult<T>.FromIssue(transportFailure.CreateIssue(call.Contract));
+            var issue = transportFailure.CreateIssue(call.Contract, ex);
+            return HonuaAdminEndpointResult<T>.FromIssue(ConsoleWriteOutcome.IsNotSent(request)
+                ? issue with { NotSent = true, Detail = ConsoleWriteOutcome.NotSentDetail(ex) }
+                : issue);
         }
     }
 }
@@ -74,8 +77,11 @@ internal sealed class AdminTransportFailure
 
     // The client exception text (browser fetch errors, socket messages) is not operator guidance and can
     // leak client internals, so the detail stops at the operator sentence.
-    public HonuaAdminEndpointIssue CreateIssue(string contract) =>
-        new("Unavailable", contract, $"{_endpoint} could not be reached. {RetryGuidance}");
+    // An HttpClient reports its own timeout as a cancellation caused by a TimeoutException.
+    public HonuaAdminEndpointIssue CreateIssue(string contract, Exception exception) =>
+        new("Unavailable", contract, exception.InnerException is TimeoutException
+            ? $"{_endpoint} did not answer in time, so the Console stopped waiting. The server may still be working on the request."
+            : $"{_endpoint} could not be reached. {RetryGuidance}");
 
     private const string RetryGuidance = "Check that the server is running and try again.";
 }

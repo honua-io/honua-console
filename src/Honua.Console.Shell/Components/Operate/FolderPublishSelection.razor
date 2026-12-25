@@ -38,6 +38,10 @@
     [Parameter] public OptionalString Value { get; set; }
     [Parameter] public EventCallback<OptionalString> ValueChanged { get; set; }
     [Parameter] public EventCallback<string?> AuthorityBindingChanged { get; set; }
+    [Parameter] public EventCallback<string> LabelChanged { get; set; }
+
+    // The Folder of the link that opened this page. Following the link chose it, so the first catalog that lists it confirms it.
+    [Parameter] public string? LinkedFolderId { get; set; }
     private OperateSectionResult<ConsoleFolderCatalog>? _read;
     private bool _loading = true;
     private bool _interactive;
@@ -46,6 +50,7 @@
         !string.IsNullOrWhiteSpace(catalog.AuthorityBinding) &&
         Value.IsSpecified && (Value.Value is null || catalog.ActiveFolders.Any(folder => folder.Metadata.Id == Value.Value));
     protected override Task OnInitializedAsync() => ReadAsync();
+    protected override Task OnParametersSetAsync() => ConfirmLinkedFolderAsync();
     protected override void OnAfterRender(bool firstRender)
     {
         if (firstRender)
@@ -60,7 +65,11 @@
         var client = Services.GetService<IConsoleFolderClient>() ?? new UnsupportedConsoleFolderClient();
         _read = await ConsoleReadBudget.RunAsync(client.ReadAsync, ConsoleReadBudget.Default, "Folders could not be read. Refresh before choosing a Folder.");
         _loading = false;
+        await ConfirmLinkedFolderAsync();
     }
+    private Task ConfirmLinkedFolderAsync() => LinkedFolderId is not null && Value.IsSpecified && Value.Value == LinkedFolderId
+        ? ReviewSelectionAsync()
+        : Task.CompletedTask;
     private async Task ChangedAsync(ChangeEventArgs args)
     {
         if (_loading) return;
@@ -75,9 +84,14 @@
             { } folder when _read?.Value?.ActiveFolders.Any(item => "folder:" + item.Metadata.Id == folder) == true => new OptionalString(folder[7..]),
             _ => Value
         };
+        await LabelChanged.InvokeAsync(Label(value));
         await AuthorityBindingChanged.InvokeAsync(value.IsSpecified ? _read?.Value?.AuthorityBinding : null);
         await ValueChanged.InvokeAsync(value);
     }
+    private string Label(OptionalString folderId) =>
+        _read?.Value?.ActiveFolders.FirstOrDefault(folder => folder.Metadata.Id == folderId.Value) is { } folder
+            ? ConsoleFolderCatalog.Label(folder)
+            : ConsoleFolderCatalog.LocationLabel(null, null);
     private Task ReviewSelectionAsync() => CanReviewSelection
         ? ChangedAsync(new ChangeEventArgs { Value = Selection })
         : Task.CompletedTask;

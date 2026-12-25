@@ -11,6 +11,7 @@ internal static class ConsoleBoundWrite
         try
         {
             result = await send().ConfigureAwait(false);
+            if (result.Issue is { NotSent: true }) return result;
             if (confirmAuthority is not null && !await confirmAuthority().ConfigureAwait(false))
                 return Unverified<T>();
         }

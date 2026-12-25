@@ -40,7 +40,6 @@ public sealed partial class FileImportCoordinateSystemTests
     [Theory]
     [InlineData(HttpStatusCode.Conflict, "Conflict", "The target table is owned by another dataset.")]
     [InlineData(HttpStatusCode.RequestEntityTooLarge, "Rejected", "GeoJSON files are limited to 1,000 bytes.")]
-    [InlineData(HttpStatusCode.InternalServerError, "Unavailable", "The import failed on the server.")]
     public async Task ImportProblemIsADefiniteOutcomeWithTheServerReason(HttpStatusCode status, string state, string detail)
     {
         var problem = $$"""{"title":"Refused","status":{{(int)status}},"detail":"{{detail}}","code":"import.refused"}""";
@@ -52,6 +51,49 @@ public sealed partial class FileImportCoordinateSystemTests
         Assert.Equal(detail, result.Detail);
         Assert.NotEqual(ConsoleWriteOutcome.UnverifiedState, result.State);
         Assert.Empty(result.ValidationErrors);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    public async Task AnErrorThatCanFollowAStartedImportIsNotCalledAFailedImport(HttpStatusCode status)
+    {
+        var result = await ImportAnswering(status, $$"""{"title":"Error","status":{{(int)status}},"detail":"Import failed"}""");
+
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
+        Assert.True(result.RequiresReconciliation);
+    }
+
+    [Fact]
+    public async Task AServerFaultLeavesTheImportOpenAndKeepsTheReason()
+    {
+        var result = await ImportAnswering(HttpStatusCode.InternalServerError,
+            """{"title":"Error","status":500,"detail":"The database is out of space (53100).","code":"import.server_fault"}""");
+
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
+        Assert.Contains("The database is out of space (53100).", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StoredRowsWithoutALayerRefreshAreNotCalledAFailedImport()
+    {
+        var result = await ImportAnswering(HttpStatusCode.InternalServerError,
+            """{"title":"Error","status":500,"detail":"The rows were imported, but a layer could not be refreshed.","code":"import.published_layer_not_refreshed"}""");
+
+        Assert.Equal(ConsoleFileImportResult.LayerNotRefreshedState, result.State);
+        Assert.Equal("The rows were imported, but a layer could not be refreshed.", result.Detail);
+        Assert.True(result.RequiresReconciliation);
+    }
+
+    [Fact]
+    public async Task AnImportRefusedBeforeItStartedCanBeTriedAgain()
+    {
+        var result = await ImportAnswering(HttpStatusCode.ServiceUnavailable, """{"title":"Error","status":503,"detail":"Background import requires shared file storage."}""");
+
+        Assert.False(result.Succeeded);
+        Assert.False(result.RequiresReconciliation);
     }
 
     private static async Task<ConsoleFileImportResult> ImportAnswering(HttpStatusCode status, string problem)

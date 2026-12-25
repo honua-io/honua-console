@@ -71,6 +71,10 @@
             <p class="@(_statusFailed ? "console-warning" : "console-status")" role="status" aria-live="polite">@_status</p>
         }
 
+        <UnconfirmedPublicationNotice Change="@_unconfirmed" Disabled="@_busy" ReadAgain="ReadAgainAsync" />
+
+        <UnconfirmedReportPublishNotice Publish="@_unconfirmedPublish" Disabled="@_busy" LookAgain="LookAgainAsync" Open="OpenFoundAsync" />
+
         @if (_editor is { } editor)
         {
             var readiness = StudioReportPublishEvaluator.Evaluate(editor);
@@ -104,10 +108,28 @@
                     <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => ConfirmDiscardAsync(CloseEditor)">Close</button>
                     @if (editor.IsPublished)
                     {
-                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="UpdatePolicyAsync">Update policy</button>
+                        <button class="console-button console-button-secondary" type="button" disabled="@(ActionsOff || EditsAreBehind)" @onclick="UpdatePolicyAsync">Update policy</button>
                     }
-                    <button class="console-button" type="button" disabled="@(_busy || !readiness.CanPublish || _validation.HasBlockingClientErrors)" @onclick="PublishAsync">@(editor.IsPublished ? "Republish…" : "Publish…")</button>
+                    <button class="console-button" type="button" disabled="@PublishOff" @onclick="PublishAsync">@(editor.IsPublished ? "Republish…" : "Publish…")</button>
                 </div>
+
+                @if (EditsAreBehind)
+                {
+                    <p class="console-warning" role="status" data-report-edits-behind>
+                        This publication changed since you opened it for editing.
+                        @if (HasUnsavedChanges)
+                        {
+                            <text>
+                                Your edits are still here, but they cannot be saved over that change.
+                                Copy what you want to keep, then choose Edit / republish. That opens the live version and drops these edits.
+                            </text>
+                        }
+                        else
+                        {
+                            <text>Choose Edit / republish to open the live version.</text>
+                        }
+                    </p>
+                }
 
                 @if (!canEditContent)
                 {
@@ -115,7 +137,7 @@
                         <p class="console-kicker">Saved content</p>
                         <h3 id="report-content-issue-heading">Report content is not loaded</h3>
                         <p role="alert">@editor.ContentIssue</p>
-                        <p class="console-muted">Republishing is off so the live report keeps its content. You can still change who can see it.</p>
+                        <p class="console-muted">Republishing is off so the live report keeps its content. @(EditsAreBehind || MustReadFirst ? null : "You can still change who can see it.")</p>
                         <StudioReportAccessFields Editor="editor" Validation="_validation" Disabled="_busy" Changed="OnAccessEdit" />
                         <div class="console-action-row">
                             <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => EditPublishedAsync(editor.PublicationId!)">Try again</button>
@@ -419,7 +441,7 @@
                         <dd>@ConsoleTimestampFormatter.FormatDateTime(publication.UpdatedAt)</dd>
                     </dl>
                     <div class="console-action-row">
-                        <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => EditPublishedAsync(publication.PublicationId)">Edit / republish</button>
+                        <button class="console-button console-button-secondary" type="button" disabled="@ActionsOff" @onclick="() => EditPublishedAsync(publication.PublicationId)">Edit / republish</button>
                     </div>
                 </article>
 
@@ -464,7 +486,7 @@
                                             <td>
                                                 @if (!version.IsActive)
                                                 {
-                                                    <button class="console-button console-button-secondary" type="button" disabled="@_busy" @onclick="() => RollbackAsync(publication, version)">Roll back to r@(version.Revision)</button>
+                                                    <button class="console-button console-button-secondary" type="button" disabled="@ActionsOff" @onclick="() => RollbackAsync(publication, version)">Roll back to r@(version.Revision)</button>
                                                 }
                                                 else
                                                 {

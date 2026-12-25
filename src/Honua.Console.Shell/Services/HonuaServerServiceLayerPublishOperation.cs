@@ -6,6 +6,9 @@ namespace Honua.Console.Shell.Services;
 
 public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPublishOperation
 {
+    // The server refuses a large table with this code before it starts. Every other server error can follow the commit.
+    private const string NoJobRunner = "durable-runner-required";
+
     private readonly IHonuaAdminOperateClient _client;
     private readonly IConsoleAuthorityBindingValidator? _authority;
 
@@ -47,7 +50,9 @@ public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPubli
                 LayerName = command.LayerName
             };
         }
-        return Rejected(result.Issue);
+        return result.Issue is { LeavesChangeOpen: true } open && open.Receipt?.Code != NoJobRunner
+            ? new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = $"{ConsoleWriteOutcome.UnverifiedDetail} {open.Detail}" }
+            : Rejected(result.Issue);
     }
 
     private static PublishLayerRequest ToRequest(ServiceLayerPublishCommand command) => new()
@@ -101,14 +106,14 @@ public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPubli
         return ServiceLayerPublishProgress.From(job, result);
     }
 
-    public async Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(
+    public async Task<ServiceLayerTableList> ListTablesAsync(
         string connectionId,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionId);
 
         var result = await _client.ListConnectionTablesAsync(connectionId, cancellationToken).ConfigureAwait(false);
-        if (result.Data is not { } tables)
+        if (result.Data is not { } discovery)
         {
             // A failed read is not an empty connection: report it so the picker can offer a retry.
             if (result.Issue is { } issue)
@@ -116,10 +121,18 @@ public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPubli
                 throw new ServiceLayerTableReadException(OperateCapabilityState.FromIssue("Connections", issue));
             }
 
-            return [];
+            return ServiceLayerTableList.Empty;
         }
 
-        return tables
+        return new(MapTables(discovery.Tables ?? []))
+        {
+            UnlistedSchemas = discovery.HiddenSchemas ?? [],
+            UnlistedSchemasReason = discovery.HiddenSchemasReason
+        };
+    }
+
+    private static ServiceLayerPublishTable[] MapTables(IReadOnlyList<HonuaAdminTableInfo> tables) =>
+        tables
             .Where(table => !string.IsNullOrWhiteSpace(table.Table))
             .Select(table => new ServiceLayerPublishTable
             {
@@ -136,5 +149,4 @@ public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPubli
                     .ToArray()
             })
             .ToArray();
-    }
 }

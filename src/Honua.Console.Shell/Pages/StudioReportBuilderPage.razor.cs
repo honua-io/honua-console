@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.Shell.Pages;
 
-public partial class StudioReportBuilderPage
+public partial class StudioReportBuilderPage : IDisposable
 {
     private readonly ValidationState _validation = new();
     private readonly FormDirtyState _dirty = new();
@@ -33,6 +33,9 @@ public partial class StudioReportBuilderPage
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
+
+    [Inject]
+    private IConsoleNotificationService Notifications { get; set; } = default!;
 
     [SupplyParameterFromQuery(Name = "publicationId")]
     public string? PublicationId { get; set; }
@@ -112,6 +115,8 @@ public partial class StudioReportBuilderPage
         _loading = false;
         _attempted = false;
         _publication = null;
+        _unconfirmed = null;
+        _unconfirmedPublish = null;
         _bindingState = null;
         _states = [];
         CloseEditor();
@@ -154,7 +159,12 @@ public partial class StudioReportBuilderPage
 
     private void ShowEditor(StudioReportEditorLoad result)
     {
-        _publication = result.Publication ?? _publication;
+        if (result.Publication is { } publication)
+        {
+            _publication = publication;
+            _unconfirmed = null;
+        }
+
         _editor = result.Editor;
         ApplyStates(result.CapabilityStates);
         RecomputeClientErrors();
@@ -204,9 +214,6 @@ public partial class StudioReportBuilderPage
     private static string PanelLabel(StudioReportPanelEditor panel) =>
         string.IsNullOrWhiteSpace(panel.Title) ? $"Untitled {panel.Kind}" : panel.Title;
 
-    private Task PublishAsync() =>
-        RunCommandAsync(() => ReportData.PublishAsync(_editor!), ReportCommand.SaveContent);
-
     private Task UpdatePolicyAsync() => RunCommandAsync(
         () => ReportData.UpdatePolicyAsync(_editor!.PublicationId!, _editor.Visibility, _editor.Embeddable, _editor.ETag),
         ReportCommand.SaveAccess);
@@ -215,9 +222,6 @@ public partial class StudioReportBuilderPage
         ConfirmDiscardAsync(() => RunCommandAsync(
             () => ReportData.RollbackAsync(publication.PublicationId, version.VersionId, publication.Etag),
             ReportCommand.Rollback));
-
-    private Task RunCommandAsync(Func<Task<StudioReportCommandResult>> command, ReportCommand kind) =>
-        RunExclusiveAsync(command, result => ApplyCommandResult(result, kind));
 
     private async Task RunExclusiveAsync<T>(Func<Task<T>> read, Action<T> apply)
     {
@@ -261,6 +265,8 @@ public partial class StudioReportBuilderPage
         {
             ShowPublication(publication, command);
         }
+
+        _publication = result.Changed ?? _publication;
 
         ApplyStates(result.Issue is null ? [] : [result.Issue]);
     }

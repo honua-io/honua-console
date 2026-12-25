@@ -53,7 +53,28 @@ public sealed class ServiceLayerTableReadTests
         using (http)
         using (client)
         {
-            Assert.Empty(await operation.ListTablesAsync("conn"));
+            Assert.Empty((await operation.ListTablesAsync("conn")).Tables);
+        }
+    }
+
+    [Fact]
+    public async Task SchemasTheServerDidNotListAreReportedBesideTheTables()
+    {
+        using var handler = new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"tables":[{"schema":"public","table":"roads"}],"hiddenSchemas":["gis","water"],"hiddenSchemasReason":"Add a schema to the setting."}""",
+                Encoding.UTF8, "application/json")
+        });
+        var operation = NewOperation(handler, out var http, out var client);
+        using (http)
+        using (client)
+        {
+            var listing = await operation.ListTablesAsync("conn");
+
+            Assert.Equal("roads", Assert.Single(listing.Tables).Table);
+            Assert.Equal(["gis", "water"], listing.UnlistedSchemas);
+            Assert.Equal("Add a schema to the setting.", listing.UnlistedSchemasReason);
         }
     }
 

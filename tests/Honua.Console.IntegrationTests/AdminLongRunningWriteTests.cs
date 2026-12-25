@@ -97,7 +97,7 @@ public sealed partial class AdminLongRunningWriteTests
     }
 
     [Fact]
-    public async Task FileImport_UsesTheUploadTimeout()
+    public async Task FileImportAndDiscovery_UseTheUploadTimeout()
     {
         var factory = new TimeoutRecordingFactory();
         var services = new ServiceCollection();
@@ -108,8 +108,9 @@ public sealed partial class AdminLongRunningWriteTests
 
         await client.PreviewImportFileAsync([1, 2, 3], "parcels.geojson", "binding");
         await client.ImportFileBoundAsync(new([1, 2, 3], "parcels.geojson", "parcels", null, null, null), "binding");
+        await client.DiscoverExternalServiceAsync("https://source.example/rest/services");
 
-        Assert.Equal(["/api/v1/admin/import/preview", "/api/v1/admin/import/upload"], factory.Sent.Select(sent => sent.Path));
+        Assert.Equal(["/api/v1/admin/import/preview", "/api/v1/admin/import/upload", "/api/v1/admin/external-services/discover"], factory.Sent.Select(sent => sent.Path));
         Assert.All(factory.Sent, sent => Assert.True(sent.Timeout >= TimeSpan.FromMinutes(10), $"{sent.Path} timed out after {sent.Timeout}"));
     }
 
@@ -127,6 +128,22 @@ public sealed partial class AdminLongRunningWriteTests
         Assert.Contains("parcels", result.Detail, StringComparison.Ordinal);
         Assert.Contains("Publish a layer", result.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("import the file again.", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(HonuaAdminImportLoadMode.Append)]
+    [InlineData(HonuaAdminImportLoadMode.Replace)]
+    public async Task ImportIntoAnExistingTableWithoutAResponse_PointsAtItsRecordedImports(HonuaAdminImportLoadMode loadMode)
+    {
+        var operation = new HonuaServerConsoleFileImportOperation(
+            CreateClient(_ => throw new TaskCanceledException("timed out")), new FixedAuthority());
+
+        var result = await operation.ImportAsync(ImportParcels() with { LoadMode = loadMode });
+
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
+        Assert.True(result.TargetExistedBefore);
+        Assert.Contains("look under Imports for this file", result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("the import finished; publish it", result.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

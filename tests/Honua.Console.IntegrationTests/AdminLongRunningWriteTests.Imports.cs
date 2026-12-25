@@ -85,6 +85,34 @@ public sealed partial class AdminLongRunningWriteTests
     }
 
     [Theory]
+    [InlineData("import.published_layer_not_refreshed", ConsoleFileImportResult.LayerNotRefreshedState)]
+    [InlineData("import.server_fault", ConsoleWriteOutcome.UnverifiedState)]
+    public async Task ImportJobThatFailedAfterItsRowsWereStored_IsNotOfferedAgain(string code, string state)
+    {
+        var result = await ReadJobAsync(_ => Json(HttpStatusCode.OK,
+            $$"""{"jobId":"import-9","status":"Failed","tableName":"parcels","errorCode":"{{code}}","errorMessage":"The rows were imported."}"""));
+
+        Assert.Equal(state, result.State);
+        Assert.Contains("The rows were imported.", result.Detail, StringComparison.Ordinal);
+        Assert.True(result.RequiresReconciliation);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "{}")]
+    [InlineData(HttpStatusCode.OK, """{"jobId":"import-9","status":2,"tableName":"parcels"}""")]
+    public async Task QueuedAppendThatEndsUnconfirmed_PointsAtTheRecordedImports(HttpStatusCode status, string body)
+    {
+        var operation = new HonuaServerConsoleFileImportOperation(CreateClient(request =>
+            request.Method == HttpMethod.Get ? Json(status, body) : Json(HttpStatusCode.Accepted, """{"jobId":"import-9"}""")), new FixedAuthority());
+        var queued = await operation.ImportAsync(ImportParcels() with { LoadMode = HonuaAdminImportLoadMode.Append, SourceSrid = 2193 });
+
+        var result = await operation.ReadImportJobAsync(queued);
+
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
+        Assert.Contains("look under Imports for this file", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("1")]
     [InlineData("\"Processing\"")]
     public async Task ImportJobStillRunning_StaysPending(string status)

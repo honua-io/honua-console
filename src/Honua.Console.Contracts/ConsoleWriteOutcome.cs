@@ -10,4 +10,5 @@ public static class ConsoleWriteOutcome
     // Set by the transport on a request that it refused itself, so that no server received it.
     public static readonly HttpRequestOptionsKey<bool> NotSent = new("Honua.Console.Authority.NotSent");
     public static bool IsNotSent(HttpRequestMessage request) => request.Options.TryGetValue(NotSent, out var notSent) && notSent;
+    public static string NotSentDetail(Exception reason) => $"The request was not sent. {reason.Message}";
 }
