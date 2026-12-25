@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests;
 
-public sealed class OperateDeployPageRenderTests
+public sealed partial class OperateDeployPageRenderTests
 {
     private static BunitContext NewContext(
         IConsoleDeployApprovalClient approvalClient,

@@ -68,6 +68,13 @@ public sealed class DeployActionOutcomeTests
     [InlineData("The target is busy", "The target is busy.")]
     [InlineData("The target is busy. ", "The target is busy.")]
     [InlineData("Is the target busy?", "Is the target busy?")]
+    [InlineData("The target is busy…", "The target is busy…")]
+    [InlineData("対象は使用中です。", "対象は使用中です。")]
+    [InlineData("هل الهدف مشغول؟", "هل الهدف مشغول؟")]
+    [InlineData("लक्ष्य व्यस्त है।", "लक्ष्य व्यस्त है।")]
+    [InlineData("The target said \"busy.\"", "The target said \"busy.\"")]
+    [InlineData("It is busy (try later.)", "It is busy (try later.)")]
+    [InlineData("It is busy (deploy)", "It is busy (deploy).")]
     public void ReasonOfTheServer_DoesNotRunIntoTheNextSentence(string reason, string expected) =>
         AssertOutcome(
             ($"{expected} The last state that was read is: succeeded.", Danger),

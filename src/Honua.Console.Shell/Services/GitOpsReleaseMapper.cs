@@ -38,7 +38,7 @@ internal static class GitOpsReleaseMapper
             HasBlockingFindings: HasBlockingDrift(package));
     }
 
-    // A list summary has no entry graph, so the changed-resource set is empty, rollback is unknown, and blocking findings stay false until the by-id read.
+    // A list summary has no entries and no findings, so both stay unread until the by-id read.
     public static GitOpsReleaseProposal MapProposal(MetadataReleasePackageSummaryResponse summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
@@ -58,7 +58,11 @@ internal static class GitOpsReleaseMapper
             DesiredRevision: $"rev-{summary.SourceRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
             ChangedResources: [],
             RollbackClassification: GitOpsRollbackClassification.Unknown,
-            HasBlockingFindings: false);
+            HasBlockingFindings: null)
+        {
+            EntryCount = summary.EntryCount,
+            PackageStatus = summary.Status.ToString().ToLowerInvariant(),
+        };
     }
 
     public static IReadOnlyList<GitOpsEnvironmentMatrixCell> MapEnvironmentMatrix(
@@ -133,7 +137,11 @@ internal static class GitOpsReleaseMapper
             Timeline: BuildTimeline(operation, context),
             Blockers: blockers,
             Warnings: warnings,
-            RollbackPlan: MapRollbackPlan(context?.RollbackPlan));
+            RollbackPlan: MapRollbackPlan(context?.RollbackPlan))
+        {
+            CurrentPhase = NullIfBlank(operation.CurrentPhase),
+            ErrorMessage = NullIfBlank(operation.ErrorMessage),
+        };
     }
 
     public static GitOpsRollbackPlan? MapRollbackPlan(MetadataRollbackPlanResponse? plan)
@@ -232,11 +240,12 @@ internal static class GitOpsReleaseMapper
         (status ?? string.Empty).Trim().ToLowerInvariant() switch
         {
             "succeeded" or "completed" or "complete" or "applied" => GitOpsTimelineStatus.Succeeded,
-            "failed" or "faulted" or "error" => GitOpsTimelineStatus.Failed,
+            "failed" or "faulted" or "error" or "manualinterventionrequired" => GitOpsTimelineStatus.Failed,
             "rolledback" or "rolled-back" or "rollbackcompleted" => GitOpsTimelineStatus.RolledBack,
             "submitted" or "reconciling" or "running" or "inprogress" or "in-progress" or "rollbackrequested" =>
                 GitOpsTimelineStatus.Running,
-            _ => GitOpsTimelineStatus.Pending
+            "planned" or "awaitingapproval" => GitOpsTimelineStatus.Pending,
+            _ => GitOpsTimelineStatus.Unknown
         };
 
     private static string ResolveDesiredRevision(
@@ -264,6 +273,7 @@ internal static class GitOpsReleaseMapper
         MetadataSemanticArtifactKindWire.Catalog => "catalog",
         MetadataSemanticArtifactKindWire.Policy => "policy",
         MetadataSemanticArtifactKindWire.Role => "role",
+        MetadataSemanticArtifactKindWire.Workflow => "workflow",
         _ => "resource"
     };
 

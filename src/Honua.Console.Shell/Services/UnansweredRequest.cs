@@ -39,7 +39,7 @@ internal static class UnansweredRequest
 
         return mayHaveStarted
             ? OperateSectionResult<T>.Denied(
-                OperateSectionStatus.Unavailable, $"{ServerReason.AsSentence(problem.Message)} {UnclearMessage}", problem.Detail)
+                OperateSectionStatus.Unavailable, $"{ServerMessageText.AsSentence(problem.Message)} {UnclearMessage}", problem.Detail)
             : null;
     }
 

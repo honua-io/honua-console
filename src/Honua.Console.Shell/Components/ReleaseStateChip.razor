@@ -1,0 +1,7 @@
+@using Honua.Console.Shell.Models
+<span class="console-status @State.CssClass">@State.Text</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public required ReleaseStateLabel State { get; set; }
+}

@@ -49,9 +49,14 @@ public sealed record GitOpsReleaseProposal(
     string DesiredRevision,
     IReadOnlyList<GitOpsChangedResource> ChangedResources,
     GitOpsRollbackClassification RollbackClassification,
-    bool HasBlockingFindings)
+    bool? HasBlockingFindings)
 {
-    public bool CanProposePullRequest => !HasBlockingFindings;
+    // A list row reports how many entries the package has, but not the entries or their findings.
+    public int? EntryCount { get; init; }
+
+    public string? PackageStatus { get; init; }
+
+    public bool CanProposePullRequest => HasBlockingFindings == false;
 }
 
 public enum GitOpsTargetBindingState
@@ -77,18 +82,27 @@ public sealed record GitOpsEnvironmentMatrixCell(
         && CurrentRevision is { } current
         && current >= DesiredRevision;
 
+    // Null when the target was not compared, which is neither aligned nor behind.
+    public bool? HasDrift => BindingState switch
+    {
+        GitOpsTargetBindingState.Missing => true,
+        GitOpsTargetBindingState.Bound when CurrentRevision is not null => !IsAligned,
+        _ => null
+    };
+
     public string DriftLabel => BindingState switch
     {
         GitOpsTargetBindingState.EnvironmentUnavailable => "environment unavailable",
         GitOpsTargetBindingState.Missing => "not yet bound",
         GitOpsTargetBindingState.Bound when IsAligned => "aligned",
-        GitOpsTargetBindingState.Bound => "behind",
+        GitOpsTargetBindingState.Bound when CurrentRevision is not null => "behind",
         _ => "unknown"
     };
 }
 
 public enum GitOpsTimelineStatus
 {
+    Unknown,
     Pending,
     Running,
     Succeeded,
@@ -116,6 +130,10 @@ public sealed record GitOpsReleaseOperation(
     IReadOnlyList<string> Warnings,
     GitOpsRollbackPlan? RollbackPlan)
 {
+    public string? CurrentPhase { get; init; }
+
+    public string? ErrorMessage { get; init; }
+
     public bool HasBlockers => Blockers.Count > 0;
 }
 
@@ -128,7 +146,7 @@ public sealed record GitOpsRollbackPlan(
     string? ApprovalPolicyRef)
 {
     public bool IsRollbackReady =>
-        Classification != GitOpsRollbackClassification.Unknown
+        Classification is not (GitOpsRollbackClassification.Unknown or GitOpsRollbackClassification.Manual)
         && (!IsDataAffecting || (Steps.Count > 0 && EvidenceRequired.Count > 0));
 }
 
@@ -159,7 +177,23 @@ public sealed record GitOpsReleaseDetail(
     public bool CanProposePullRequest =>
         Proposal.CanProposePullRequest && (Operation is null || !Operation.HasBlockers);
 
-    public bool HasDrift => EnvironmentMatrix.Any(cell => !cell.IsAligned);
+    // Null when no target is known to be behind but not every target was compared.
+    public bool? HasDrift => EnvironmentMatrix.Any(cell => cell.HasDrift == true) ? true
+        : EnvironmentMatrix.Count > 0 && EnvironmentMatrix.All(cell => cell.IsAligned) ? false
+        : null;
+
+    // The panel reads the operation more often than the release is read, so its state is used everywhere on the page.
+    public GitOpsReleaseDetail WithStateOf(DeployOperationProposal? read) =>
+        Operation is { } operation && string.Equals(operation.OperationId, read?.OperationId, StringComparison.Ordinal)
+            ? this with
+            {
+                Operation = operation with { Status = read!.RawStatus, CurrentPhase = read.CurrentPhase, ErrorMessage = read.ErrorMessage },
+            }
+            : this;
+
+    // A package without an operation is reported as missing; every other failed read leaves the operation unknown.
+    public bool IsOperationUnread => Operation is null
+        && OperationStatus is not (OperateSectionStatus.Missing or OperateSectionStatus.Allowed);
 
     public IReadOnlyList<GitOpsDataScript> Scripts => DataScripts ?? [];
 
@@ -170,7 +204,7 @@ public sealed record GitOpsReleaseDetail(
         Scripts.Count > 0 && Scripts.All(script => script.Coverage == GitOpsDataScriptCoverage.Covered);
 }
 
-public static class GitOpsReleasePresentation
+public static partial class GitOpsReleasePresentation
 {
     public static string Label(GitOpsChangeClass changeClass) => changeClass switch
     {
