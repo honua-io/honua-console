@@ -52,6 +52,6 @@ internal static class UnansweredRequest
 
     public static OperateSectionResult<T> Describe<T>(HttpRequestMessage request, Exception failure) =>
         ConsoleWriteOutcome.IsNotSent(request)
-            ? OperateSectionResult<T>.Denied(OperateSectionStatus.Unavailable, $"The request was not sent. {failure.Message}")
+            ? OperateSectionResult<T>.Denied(OperateSectionStatus.Unavailable, ConsoleWriteOutcome.NotSentDetail(failure))
             : Describe<T>(request);
 }

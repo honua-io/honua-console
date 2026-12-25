@@ -245,8 +245,8 @@ public sealed class QuickPublishRequestRenderTests
     private sealed class RecordingPublish : IServiceLayerPublishOperation
     {
         public List<ServiceLayerPublishCommand> Commands { get; } = [];
-        public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>([new() { Schema = "hydro", Table = "streams", GeometryType = "LineString" }]);
+        public Task<ServiceLayerTableList> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ServiceLayerTableList([new() { Schema = "hydro", Table = "streams", GeometryType = "LineString" }]));
         public Task<ServiceLayerPublishResult> PublishAsync(ServiceLayerPublishCommand command, CancellationToken cancellationToken = default)
         {
             Commands.Add(command);

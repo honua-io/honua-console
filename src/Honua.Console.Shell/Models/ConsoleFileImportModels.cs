@@ -32,20 +32,35 @@ public sealed record ConsoleFileImportResult : ConsoleOperationResult<ConsoleFil
     public const string CoordinateSystemMismatchState = "Imported with a different coordinate system";
     public const string QueuedState = "Importing in the background";
     public const string TargetExistsState = "Table already exists";
+    public const string LayerNotRefreshedState = "Layer not refreshed";
 
-    public bool RequiresReconciliation => State is ConsoleWriteOutcome.UnverifiedState or CoordinateSystemMismatchState or QueuedState;
+    public bool RequiresReconciliation => State is ConsoleWriteOutcome.UnverifiedState or CoordinateSystemMismatchState or QueuedState or LayerNotRefreshedState;
 
     // Lists every table on the connection, published or not, so an unconfirmed import can be checked there.
     public const string TableCheckRoute = "/operate/publishing/quick";
 
-    public static ConsoleFileImportResult Unverified(string tableName) => new()
+    public const string RecordedImportsRoute = "/operate/data";
+
+    public static ConsoleFileImportResult Unverified(string tableName, HonuaAdminImportLoadMode loadMode) => new()
     {
         State = ConsoleWriteOutcome.UnverifiedState,
         TableName = tableName,
+        LoadMode = loadMode,
         Detail = $"honua-server did not confirm the import of table '{tableName}'. It may have finished, may still be running, or may have stopped; the Console cannot tell which. " +
-            $"Do not import the file again yet: open Publish a layer and look for table '{tableName}'. If it is listed and was not there before this import, the import finished; publish it from there. " +
-            "If it is not listed, the import may still be running: check again later rather than importing the same file twice."
+            (loadMode == HonuaAdminImportLoadMode.CreateOnly ? NewTableCheck(tableName) : ExistingTableCheck)
     };
+
+    private const string ExistingTableCheck =
+        "Do not import the file again yet. The table was there before this import, so finding it does not show whether the import finished. " +
+        "If the table has a layer, open its Dataset and look under Imports for this file and the time you started it. If it is not there, or the table has no layer, the Console cannot tell what happened to the import.";
+
+    private static string NewTableCheck(string tableName) =>
+        $"Do not import the file again yet: open Publish a layer and look for table '{tableName}'. If it is listed and was not there before this import, the import finished; publish it from there. " +
+        "If it is not listed, the import may still be running: check again later rather than importing the same file twice.";
+
+    public HonuaAdminImportLoadMode LoadMode { get; init; } = HonuaAdminImportLoadMode.CreateOnly;
+
+    public bool TargetExistedBefore => LoadMode != HonuaAdminImportLoadMode.CreateOnly;
 
     public static ConsoleFileImportResult Queued(string tableName, string jobId) => new()
     {
@@ -61,6 +76,15 @@ public sealed record ConsoleFileImportResult : ConsoleOperationResult<ConsoleFil
         State = TargetExistsState,
         TableName = tableName,
         Detail = $"A table named '{tableName}' already exists, and nothing was changed. Replace its rows with this file, add this file's rows to it, or enter another table name."
+    };
+
+    public static ConsoleFileImportResult LayerNotRefreshed(string tableName, string? reason) => new()
+    {
+        State = LayerNotRefreshedState,
+        TableName = tableName,
+        Detail = string.IsNullOrWhiteSpace(reason)
+            ? $"The rows were imported into table '{tableName}', but a layer published from it could not be refreshed and still serves the earlier data."
+            : reason
     };
 
     // Set while honua-server is still running the import as a background job.

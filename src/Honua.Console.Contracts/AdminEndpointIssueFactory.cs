@@ -52,17 +52,20 @@ public static class AdminEndpointIssueFactory
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(response);
-        string? body = null;
+        return CreateIssue(contract, response, await ReadBodyAsync(response, cancellationToken).ConfigureAwait(false));
+    }
+
+    internal static async Task<string?> ReadBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
         try
         {
-            body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException)
         {
             // Headers and status remain a useful terminal receipt when a broken body stream cannot be read.
+            return null;
         }
-
-        return CreateIssue(contract, response, body);
     }
 
     private static HonuaAdminEndpointIssue CreateIssue(

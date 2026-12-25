@@ -120,6 +120,8 @@
             </label>
         </div>
 
+        <UnlistedSchemasNotice Tables="_tableLoad.Listing" />
+
         @if (_tableLoad.Unavailable)
         {
             <div data-table-load-failure>
@@ -234,6 +236,7 @@
     private string _serviceSelection = NewServiceSentinel;
     private string _serviceName = string.Empty;
     private string _layerName = string.Empty;
+    private string? _suggestedName;
     private OptionalString _folderId;
     private string _publicName = "";
     private string? _folderAuthority;
@@ -320,9 +323,9 @@
         _selectedTable = _tableLoad.Tables.FirstOrDefault(table =>
             string.Equals(table.QualifiedName, _tableKey, StringComparison.Ordinal));
         if (_selectedTable is not { } t) return;
-        if (string.IsNullOrWhiteSpace(_layerName)) _layerName = t.Table;
-        if (string.IsNullOrWhiteSpace(_serviceName) && CreatesService)
-            _serviceName = t.Table;
+        _layerName = SuggestedName.Follow(_layerName, _suggestedName, t.Table);
+        if (CreatesService) _serviceName = SuggestedName.Follow(_serviceName, _suggestedName, t.Table);
+        _suggestedName = t.Table;
     }
 
     private void ClearResult()

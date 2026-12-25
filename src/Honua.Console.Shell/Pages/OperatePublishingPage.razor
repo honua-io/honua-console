@@ -84,6 +84,7 @@
                 @if (_lookup is not null)
                 {
                     <OperateCapabilityStateList States="@_lookup.CapabilityStates" />
+                    <UnconfirmedPublicationNotice Change="@_unconfirmed" Disabled="@IsBusy" ReadAgain="ReadAgainAsync" />
 
                     @if (_lookup.HasReview)
                     {
@@ -101,11 +102,11 @@
                                        aria-label="Republish title"
                                        @bind="_republishTitle"
                                        @bind:event="oninput"
-                                       disabled="@IsBusy" />
+                                       disabled="@ActionsOff" />
                                 <button class="console-button"
                                         type="button"
                                         @onclick="ConfirmRepublish"
-                                        disabled="@IsBusy">
+                                        disabled="@ActionsOff">
                                     Republish
                                 </button>
                             </div>
@@ -142,7 +143,7 @@
                                                             <button class="console-button console-button-secondary"
                                                                     type="button"
                                                                     @onclick="() => ConfirmRollback(version.VersionId, version.Revision)"
-                                                                    disabled="@IsBusy">
+                                                                    disabled="@ActionsOff">
                                                                 Roll back to rev @version.Revision
                                                             </button>
                                                         }
@@ -268,6 +269,7 @@
         _publicationId = publicationId;
         _lookupId = publicationId ?? string.Empty;
         _lookup = null;
+        _unconfirmed = null;
         _republishTitle = string.Empty;
         _lookupGeneration++;
         _busy = false;
@@ -288,6 +290,7 @@
         var generation = ++_lookupGeneration;
         var publicationId = _lookupId.Trim();
         _lookup = null;
+        _unconfirmed = null;
         _republishTitle = string.Empty;
         _lookingUp = true;
         try
@@ -308,7 +311,7 @@
     // failure surfaces as a toast (and disables the controls while in flight) instead of vanishing silently.
     private void ConfirmRepublish()
     {
-        if (_disposed || _lookup?.Review is null || _busy || _confirm is null)
+        if (_disposed || _lookup?.Review is null || ActionsOff || _confirm is null)
         {
             return;
         }
@@ -326,7 +329,7 @@
 
     private void ConfirmRollback(string targetVersionId, long revision)
     {
-        if (_disposed || _lookup?.Review is null || _busy || _confirm is null)
+        if (_disposed || _lookup?.Review is null || ActionsOff || _confirm is null)
         {
             return;
         }
@@ -340,65 +343,6 @@
             onConfirm: () => generation == _lookupGeneration ? RollbackAsync(targetVersionId) : Task.CompletedTask,
             body: $"This makes revision {revision} the live version of \"{resourceName}\" again. The current live version is superseded.",
             confirmLabel: $"Roll back to rev {revision}");
-    }
-
-    private Task RepublishAsync()
-    {
-        if (_disposed || _lookup?.Review is null || _busy)
-        {
-            return Task.CompletedTask;
-        }
-
-        var resourceId = _lookup.Review.ResourceId;
-        var generation = _lookupGeneration;
-        const string failureMessage = "Couldn't release the new version";
-        return Notifications.RunGuardedAsync(
-            async () =>
-            {
-                var command = new PublishingRepublishCommand(
-                    Title: string.IsNullOrWhiteSpace(_republishTitle) ? null : _republishTitle.Trim());
-                var lookup = await PublishingData.RepublishAsync(resourceId, command);
-                AnnounceOutcome(lookup, "New version released.", failureMessage);
-                if (generation != _lookupGeneration) return;
-                _lookup = lookup;
-                _republishTitle = string.Empty;
-            },
-            setBusy: BusyFor(generation),
-            failureMessage: failureMessage);
-    }
-
-    private Task RollbackAsync(string targetVersionId)
-    {
-        if (_disposed || _lookup?.Review is null || _busy)
-        {
-            return Task.CompletedTask;
-        }
-
-        var resourceId = _lookup.Review.ResourceId;
-        var generation = _lookupGeneration;
-        const string failureMessage = "Couldn't restore the previous version";
-        return Notifications.RunGuardedAsync(
-            async () =>
-            {
-                var command = new PublishingRollbackCommand(TargetVersionId: targetVersionId);
-                var lookup = await PublishingData.RollbackAsync(resourceId, command);
-                AnnounceOutcome(lookup, "Previous version restored.", failureMessage);
-                if (generation == _lookupGeneration) _lookup = lookup;
-            },
-            setBusy: BusyFor(generation),
-            failureMessage: failureMessage);
-    }
-
-    private void AnnounceOutcome(PublishingLookupResult result, string successMessage, string failureMessage)
-    {
-        if (result.HasReview)
-        {
-            Notifications.Success(successMessage);
-        }
-        else
-        {
-            Notifications.Error($"{failureMessage}. {result.CapabilityStates.FirstOrDefault()?.Detail}".TrimEnd());
-        }
     }
 
     private Action<bool> BusyFor(int generation) => busy =>

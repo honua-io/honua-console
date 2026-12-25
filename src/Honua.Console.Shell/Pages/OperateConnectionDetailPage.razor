@@ -68,7 +68,7 @@
 
         <div class="console-panel-grid">
             <ConsolePanel Title="Overview" HeadingId="connection-overview">
-                <Actions><span class="@StatusClass(_connection.Status)">@_connection.Status</span></Actions>
+                <Actions><span class="@StatusClass(StatusLabel)" data-connection-status>@StatusLabel</span></Actions>
                 <ChildContent>@Overview</ChildContent>
             </ConsolePanel>
             <ConsolePanel Title="Diagnostics" HeadingId="connection-diagnostics">@Diagnostics</ConsolePanel>
@@ -161,7 +161,7 @@
     };
 
     private RenderFragment HeaderActions => @<div class="console-action-row">
-        <button class="console-button console-button-secondary" type="button" disabled="@(_testing || _deleting)" data-connection-test @onclick="TestConnectionAsync">
+        <button class="console-button console-button-secondary" type="button" disabled="@(!CanTest)" data-connection-test @onclick="TestConnectionAsync">
             @(_testing ? "Testing…" : "Test connection")
         </button>
         @if (!IsObjectStorage)
@@ -266,7 +266,7 @@
         @EditResult
 
         <div class="console-action-row">
-            <button type="button" class="console-button" disabled="@_savingEdit" data-connection-edit-save @onclick="SaveEditAsync">
+            <button type="button" class="console-button" disabled="@(!CanSaveEdit)" data-connection-edit-save @onclick="SaveEditAsync">
                 @(_savingEdit ? "Saving…" : "Save changes")
             </button>
             <button type="button" class="console-button console-button-secondary" disabled="@_savingEdit" @onclick="CancelEdit">
@@ -299,12 +299,14 @@
     </text>;
 
     private RenderFragment Diagnostics => @<text>
+        @if (SavedAfterItsTest)
+        {
+            <p role="note" data-connection-saved-after-test>The settings were saved after the last test. Test the connection to check the saved settings.</p>
+        }
         @if (_safeDiagnostic is null)
         {
             <OperateSectionHeading Text="No Active Diagnostic" />
-            <p class="console-muted">@(_connection!.Status is "Passed" or "Healthy"
-                ? "The latest connection test passed without an operator action."
-                : "No connection test result is available. Test the connection to check its health.")</p>
+            <p class="console-muted">@NoDiagnosticText</p>
         }
         else
         {
@@ -323,6 +325,7 @@
     </text>;
 
     private RenderFragment TablesContent => @<div data-connection-tables>
+        <UnlistedSchemasNotice Tables="_tables" />
         @if (_loadingTables)
         {
             <p class="console-muted">Loading tables…</p>
@@ -331,7 +334,7 @@
         {
             <p class="console-muted" role="status">@_tablesError</p>
         }
-        else if (_tables.Count == 0)
+        else if (_tables.Tables.Count == 0)
         {
             <p class="console-muted">No publishable tables were reported for this connection.</p>
         }
@@ -349,7 +352,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var table in _tables)
+                        @foreach (var table in _tables.Tables)
                         {
                             <tr data-connection-table-row="@table.QualifiedName">
                                 <td class="console-mono">@table.QualifiedName</td>
@@ -389,6 +392,31 @@
     private ConnectionEditDraft _stored = new();
     private ConnectionEditDraft _draft = new();
 
+    // Null until the server's times of the last save and the last test are both read.
+    private bool? _savedAfterLastTest;
+
+    // A test that ends after a save is stored as the newer one although it tested the settings before it.
+    private bool CanTest => !_testing && !_deleting && !_savingEdit;
+    private bool CanSaveEdit => !_savingEdit && !_testing;
+
+    private bool HasTestResult => _connection?.Status is "Passed" or "Healthy" or "Warning" or "Failed";
+    private bool SavedAfterItsTest => HasTestResult && _savedAfterLastTest == true;
+    private string StatusLabel => SavedAfterItsTest ? "Not tested since last save" : _connection!.Status;
+
+    private const string LatestTestPassed = "The latest connection test passed without an operator action.";
+
+    // The settings of a bucket connection cannot be changed here, so its last test stays the current result.
+    private string NoDiagnosticText => _connection!.Status is not ("Passed" or "Healthy")
+        ? "No connection test result is available. Test the connection to check its health."
+        : _savedAfterLastTest switch
+        {
+            true => "The last connection test passed, before the settings were saved.",
+            _ when IsObjectStorage => LatestTestPassed,
+            false => LatestTestPassed,
+            null when _loading => "The last connection test passed. Reading the settings of this connection…",
+            null => "The last connection test passed. The Console could not read whether the settings were saved after it."
+        };
+
     private bool UsesSecretReference => !string.IsNullOrWhiteSpace(_detail?.CredentialReference);
     private bool PortComesFromSecret => UsesSecretReference && _stored.Port is null;
 
@@ -398,7 +426,7 @@
 
     private bool _loadingTables;
     private string? _tablesError;
-    private IReadOnlyList<ServiceLayerPublishTable> _tables = [];
+    private ServiceLayerTableList _tables = ServiceLayerTableList.Empty;
 
     private string? _loadedConnectionId;
     private int _connectionGeneration;
@@ -412,17 +440,19 @@
             _connectionGeneration++;
             _connection = null;
             _detail = null;
+            _savedAfterLastTest = null;
             _safeDiagnostic = null;
             _states = Array.Empty<OperateCapabilityState>();
             _readFailure = null;
             _testOutcome = null;
             _testing = false;
             _editing = false;
+            _savingEdit = false;
             _editResult = null;
             _confirmDelete = false;
             _deleting = false;
             _deleteResult = null;
-            _tables = [];
+            _tables = ServiceLayerTableList.Empty;
             _tablesError = null;
         }
 
@@ -478,7 +508,7 @@
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (generation != _connectionGeneration) return;
-            _tables = [];
+            _tables = ServiceLayerTableList.Empty;
             _tablesError = "Tables could not be read from this connection right now.";
         }
         finally
@@ -492,6 +522,7 @@
     {
         var keepsEdit = _editing && _detail is not null && _draft != _stored;
         _detail = keepsEdit ? detail ?? _detail : detail;
+        if (detail is not null) _savedAfterLastTest = detail.SavedAfterLastTest;
         if (!keepsEdit) SeedEditDraft();
     }
 
@@ -520,7 +551,7 @@
 
     private async Task SaveEditAsync()
     {
-        if (_savingEdit || _connection is null) return;
+        if (!CanSaveEdit || _connection is null) return;
         var generation = _connectionGeneration;
         _savingEdit = true;
         _editResult = null;
@@ -538,6 +569,8 @@
             _editResult = result;
             if (result.Succeeded)
             {
+                _savedAfterLastTest = true;
+                _testOutcome = null;
                 _stored = sent with { Password = string.Empty };
                 if (_draft.Password == sent.Password) _draft.Password = string.Empty;
                 await LoadAsync();
@@ -577,7 +610,7 @@
 
     private async Task TestConnectionAsync()
     {
-        if (_testing) return;
+        if (!CanTest) return;
 
         var connectionId = ConnectionId;
         var generation = _connectionGeneration;
@@ -588,6 +621,7 @@
             var outcome = await ConnectionOps.TestExistingAsync(connectionId);
             if (generation != _connectionGeneration) return;
             _testOutcome = outcome;
+            if (outcome.Tested) _savedAfterLastTest = null;
             await LoadAsync();
         }
         finally

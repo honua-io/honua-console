@@ -10,8 +10,8 @@ public sealed class UnsupportedServiceLayerPublishOperation : IServiceLayerPubli
         Task.FromResult(ServiceLayerPublishResult.MissingBinding(
             "Configure Honua:Server:BaseUrl or HONUA_SERVER_BASE_URL so the console can publish layers to honua-server."));
 
-    public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(
+    public Task<ServiceLayerTableList> ListTablesAsync(
         string connectionId,
         CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>([]);
+        Task.FromResult(ServiceLayerTableList.Empty);
 }

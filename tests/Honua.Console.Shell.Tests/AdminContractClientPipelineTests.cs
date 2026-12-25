@@ -126,9 +126,10 @@ public sealed class AdminContractClientPipelineTests
     {
         var call = Find(client);
 
-        var outcome = await call.Send(ScriptedHttpHandler.Throwing(new TaskCanceledException("timed out")));
+        var outcome = await call.Send(ScriptedHttpHandler.Throwing(new TaskCanceledException("timed out", new TimeoutException())));
 
-        Assert.Equal($"{call.Endpoint} could not be reached. {RetryGuidance}", outcome.Issue?.Detail);
+        Assert.Equal("Unavailable", outcome.Issue?.State);
+        Assert.StartsWith($"{call.Endpoint} did not answer in time, so the Console stopped waiting.", outcome.Issue?.Detail, StringComparison.Ordinal);
     }
 
     [Theory]

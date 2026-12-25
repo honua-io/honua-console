@@ -4,6 +4,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { startPresentationFixtureServer } from "./presentation-fixture-server.mjs";
+import { openStyledPage } from "./styled-page.mjs";
 import { checkKeyboardControls } from "./console-presentation.mjs";
 
 const previews = path.resolve(process.env.HONUA_CATALOG_PREVIEW_DIR ?? "artifacts/catalog-preview");
@@ -25,7 +26,7 @@ try {
   for (const name of pages.keys()) {
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.goto(`http://127.0.0.1:${server.address().port}/${name}`);
+      await openStyledPage(page, `http://127.0.0.1:${server.address().port}/${name}`);
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Welcome");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}/${width} overflows`);
