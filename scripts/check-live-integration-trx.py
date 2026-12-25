@@ -54,11 +54,8 @@ REQUIRED_COUNTS: dict[str, int] = {
     "PublishWizard_AsksBeforeItChangesTheServer": 2,
 }
 
-# Replica tests lack GeoServices createReplica / offline-sync entitlement on the pinned image.
 # FieldErrors validation test is skipped while the pinned image returns empty FieldErrors on invalid publish.
 KNOWN_INTEGRATION_SKIPS: frozenset[str] = frozenset({
-    "NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt",
-    "TemporalViewer_RendersReplicaConflictReview_FromLiveServer",
     "LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands",
 })
 

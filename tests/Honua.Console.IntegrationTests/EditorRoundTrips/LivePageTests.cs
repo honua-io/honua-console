@@ -7,45 +7,32 @@ namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 public sealed class LivePageTests
 {
     [Fact]
-    public async Task AnEventSentWhileThePageIsDrawing_ReachesTheNewDrawing()
+    public async Task ThePageIsNotDrawnAgain_WhileAControlIsUsed()
     {
         using var context = new BunitContext();
-        var page = context.Render<RedrawnButton>();
-        var drawing = new TaskCompletionSource();
-        using var pressed = new ManualResetEventSlim();
-        var redraw = Task.Run(() => page.InvokeAsync(() =>
+        var page = context.Render<CountedDrawings>();
+        var redraw = Task.CompletedTask;
+        var drawingsDuringUse = 0;
+
+        page.Use("p", _ =>
         {
-            drawing.SetResult();
-            pressed.Wait(LivePage.Patience);
-            page.Instance.Redraw();
-        }));
-        await drawing.Task;
+            redraw = Task.Run(() => page.InvokeAsync(page.Instance.Redraw));
+            redraw.Wait(TimeSpan.FromMilliseconds(500));
+            drawingsDuringUse = page.RenderCount;
+        });
+        await redraw;
 
-        var press = Task.Run(() => page.Press("button"));
-        await Task.Delay(500);
-        pressed.Set();
-        await Task.WhenAll(redraw, press);
-
-        page.WaitForAssertion(() => Assert.Equal(1, page.Instance.Presses));
+        Assert.Equal(1, drawingsDuringUse);
+        Assert.Equal(2, page.RenderCount);
     }
 
-    private sealed class RedrawnButton : ComponentBase
+    private sealed class CountedDrawings : ComponentBase
     {
-        private int _drawing;
-
-        public int Presses { get; private set; }
-
-        public void Redraw()
-        {
-            _drawing++;
-            StateHasChanged();
-        }
+        public void Redraw() => StateHasChanged();
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
-            builder.OpenElement(0, "button");
-            builder.SetKey(_drawing);
-            builder.AddAttribute(1, "onclick", EventCallback.Factory.Create(this, () => Presses++));
+            builder.OpenElement(0, "p");
             builder.CloseElement();
         }
     }

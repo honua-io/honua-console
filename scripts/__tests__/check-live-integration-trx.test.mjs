@@ -98,8 +98,6 @@ test('integration checker passes when all required proofs pass and only known sk
   withTempDir(dir => {
     const entries = [
       ...REQUIRED_INTEGRATION_TESTS.map(name => ({ name, outcome: 'Passed' })),
-      { name: 'NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt', outcome: 'NotExecuted' },
-      { name: 'TemporalViewer_RendersReplicaConflictReview_FromLiveServer', outcome: 'NotExecuted' },
       { name: 'LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands', outcome: 'NotExecuted' },
     ];
     writeFileSync(join(dir, 'integration.trx'), makeTrx(entries));

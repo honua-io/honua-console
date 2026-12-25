@@ -1,7 +1,5 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
@@ -145,31 +143,5 @@ internal static class PublishedLayerSeeder
         var connectionId = document.RootElement.GetProperty("data").GetProperty("connectionId").GetString();
         Assert.False(string.IsNullOrWhiteSpace(connectionId), $"connection create returned no id: {payload}");
         return connectionId!;
-    }
-
-    // Creates a named replica through the GeoServices FeatureServer createReplica verb (the durable-sync
-    // entry point, mirroring honua-server's ReplicaManagementEndpointTests seed).
-    public static async Task<ReplicaCreateResponses.Decision> CreateReplicaAsync(
-        TemporalReplicaFixture fixture, SeededLayer layer, string replicaName)
-    {
-        using var http = fixture.CreateRawClient();
-        if (!string.IsNullOrWhiteSpace(fixture.AdminApiKey))
-        {
-            http.DefaultRequestHeaders.TryAddWithoutValidation("X-API-Key", fixture.AdminApiKey);
-        }
-
-        var payload = JsonSerializer.Serialize(new
-        {
-            replicaName,
-            layers = layer.ServiceLayerNumber.ToString(CultureInfo.InvariantCulture),
-            syncModel = "perReplica",
-            f = "json"
-        });
-
-        using var response = await http.PostAsync(
-            $"/rest/services/{Uri.EscapeDataString(layer.ServiceName)}/FeatureServer/createReplica",
-            new StringContent(payload, Encoding.UTF8, "application/json"));
-        var content = await response.Content.ReadAsStringAsync();
-        return ReplicaCreateResponses.Classify((int)response.StatusCode, content);
     }
 }
