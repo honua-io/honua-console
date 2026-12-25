@@ -38,3 +38,15 @@ test("other failed requests and loaded stylesheets are accepted", async () => {
 test("a page without its own stylesheet is refused", async () => {
   await assert.rejects(openStyledPage(pageThat(() => {}), url, "operate-activity-v4.css"), /does not use operate-activity-v4\.css/);
 });
+
+test("a stylesheet that fails during the wait for the tokens is named", async () => {
+  const page = pageThat(() => {});
+  page.waitForFunction = async () => page.emit("requestfailed", request("v4-shell.css", "stylesheet", "net::ERR_FAILED"));
+  await assert.rejects(openStyledPage(page, url), /\/css\/v4-shell\.css: net::ERR_FAILED/);
+});
+
+test("tokens that never apply are named", async () => {
+  const page = pageThat(() => {});
+  page.waitForFunction = async () => { throw new Error("Timeout"); };
+  await assert.rejects(openStyledPage(page, url), /no --text-2xl from tokens\.css/);
+});
