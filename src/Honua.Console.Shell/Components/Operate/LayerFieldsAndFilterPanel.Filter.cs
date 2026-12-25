@@ -13,6 +13,7 @@ public partial class LayerFieldsAndFilterPanel
     private string _baselineFilterExpression = string.Empty;
     private string _baselineFilterLanguage = "arcgis-sql";
     private bool _savingFilter;
+    private bool _filterUnconfirmed;
     private ConsoleSetLayerFilterResult? _filterResult;
     private ConsoleConfirmDialog? _confirmDialog;
 
@@ -26,7 +27,7 @@ public partial class LayerFieldsAndFilterPanel
         _filter = ConsoleLayerFilter.Unbound("Loading…");
         _editFilterExpression = _baselineFilterExpression = string.Empty;
         _editFilterLanguage = _baselineFilterLanguage = "arcgis-sql";
-        _savingFilter = false;
+        _savingFilter = _filterUnconfirmed = false;
         _filterResult = null;
     }
 
@@ -96,26 +97,28 @@ public partial class LayerFieldsAndFilterPanel
                     : await filterOp.SaveFilterAsync(layerId, new ConsoleLayerFilterDraft(snapshot.Expression, snapshot.Language));
                 if (snapshot.Generation != _generation) return;
                 _filterResult = result;
-                if (!result.Succeeded) return;
-                await RefreshFilterAfterWriteAsync(filterOp, snapshot);
+                _filterUnconfirmed = !result.Succeeded;
+                await ReadFilterAgainAsync(filterOp, snapshot);
             },
             BusySetter(snapshot.Generation, busy => _savingFilter = busy),
             failureMessage);
     }
 
-    private async Task RefreshFilterAfterWriteAsync(IConsoleLayerFilterOperation filterOp, FilterWriteSnapshot snapshot)
+    private async Task ReadFilterAgainAsync(IConsoleLayerFilterOperation filterOp, FilterWriteSnapshot snapshot)
     {
         var refreshed = await filterOp.GetFilterAsync(LayerId);
         if (snapshot.Generation != _generation) return;
         if (!refreshed.Bound)
         {
+            if (_filterUnconfirmed) return;
             var expression = snapshot.Operation == FilterWriteOperation.Clear ? string.Empty : snapshot.Expression;
             refreshed = _filter with { HasFilter = !string.IsNullOrWhiteSpace(expression), Expression = expression, Language = snapshot.Language };
         }
 
         _filter = refreshed;
-        if (_editFilterExpression == snapshot.Expression) _editFilterExpression = refreshed.Expression;
-        if (_editFilterLanguage == snapshot.Language) _editFilterLanguage = refreshed.Language;
+        if (!_filterUnconfirmed && _editFilterExpression == snapshot.Expression) _editFilterExpression = refreshed.Expression;
+        if (!_filterUnconfirmed && _editFilterLanguage == snapshot.Language) _editFilterLanguage = refreshed.Language;
+        _filterUnconfirmed = false;
         _baselineFilterExpression = refreshed.Expression;
         _baselineFilterLanguage = refreshed.Language;
         await EmitCountsAsync();

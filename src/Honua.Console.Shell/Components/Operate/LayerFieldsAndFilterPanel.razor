@@ -93,7 +93,7 @@
                     </button>
                     <button class="console-button console-button-secondary"
                             type="button"
-                            disabled="@(_savingFilter || !_filter.HasFilter)"
+                            disabled="@(_savingFilter || !(_filter.HasFilter || _filterUnconfirmed))"
                             data-filter-clear
                             @onclick="ConfirmClearFilter">
                         Clear filter
@@ -130,7 +130,7 @@
                     <div class="layer-fields-toolbar-left">
                         <button type="button"
                                 class="console-button"
-                                disabled="@(_savingFields || _syncingSchema || DirtyFieldRowCount == 0)"
+                                disabled="@(!CanSaveFields)"
                                 data-fields-save-all
                                 @onclick="SaveAllFieldsAsync">
                             @(_savingFields
@@ -141,7 +141,7 @@
                         </button>
                         <button type="button"
                                 class="console-button console-button-secondary"
-                                disabled="@(_savingFields || _syncingSchema || DirtyFieldRowCount == 0)"
+                                disabled="@(IsFieldsBusy || DirtyFieldRowCount == 0)"
                                 data-fields-reset
                                 @onclick="ResetFieldEditsAsync">
                             Reset
@@ -156,7 +156,7 @@
                     <div class="layer-fields-toolbar-right">
                         <button type="button"
                                 class="console-button console-button-secondary"
-                                disabled="@(_syncingSchema || _savingFields)"
+                                disabled="@IsFieldsBusy"
                                 data-fields-sync
                                 @onclick="SyncSchemaAsync">
                             @(_syncingSchema ? "Syncing…" : "Sync table schema")
@@ -190,11 +190,17 @@
                     </div>
                 }
 
-                @if (_rereadFailed)
+                @if (_rereadFailed && !IsFieldsBusy)
                 {
-                    <p class="console-state console-state-warning" role="status" data-fields-reread-failed>
-                        The fields could not be read again after the last change. This table shows what was last read, with the alias and visibility changes that were saved since.
-                    </p>
+                    <div class="console-state console-state-warning" role="status" data-fields-reread-failed>
+                        <p>The fields could not be read again after the last change, so this table may be out of date. Domains can be edited after the fields have been read again.</p>
+                        <button class="console-button console-button-secondary"
+                                type="button"
+                                data-fields-read-again
+                                @onclick="ReadFieldsAgainAsync">
+                            Read the fields again
+                        </button>
+                    </div>
                 }
 
                 @if (_fields.Fields.Count == 0)
@@ -264,6 +270,7 @@
                                                     class="layer-domain-pill @(layerField.DomainKind == ConsoleDomainKind.None ? "layer-domain-pill--empty" : "layer-domain-pill--configured")"
                                                     data-field-domain-edit="@layerField.Name"
                                                     title="@DomainTooltip(layerField)"
+                                                    disabled="@(!CanEditDomain)"
                                                     @onclick="() => OpenDomainModal(layerField)">
                                                 @FormatDomainPill(layerField)
                                             </button>

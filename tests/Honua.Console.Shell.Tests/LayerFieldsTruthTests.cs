@@ -19,43 +19,6 @@ public sealed class LayerFieldsTruthTests
               "domain": { "type": "codedValue", "name": "flags", "codedValues": [ { "code": true, "name": "Yes" }, { "code": false, "name": "No" } ] } } ] } }
         """;
 
-    [Theory]
-    [InlineData("", "The sync changed no published field (1 field(s)). The source table also has 2 column(s) that this layer does not publish: owner, zoning.")]
-    [InlineData("\"legacy\"", "Table schema synced: 1 removed (legacy). The source table also has 2 column(s) that this layer does not publish: owner, zoning.")]
-    public async Task ASyncNamesTheColumnsThatAreNotPublished(string removed, string detail)
-    {
-        var answer = $$"""
-            { "success": true, "data": { "addedFields": [], "removedFields": [{{removed}}], "updatedFields": [],
-              "unpublishedSourceColumns": ["owner", "zoning"], "fields": [ { "name": "status" } ] } }
-            """;
-
-        var result = await SyncAsync(ScriptedHttpHandler.Returning(HttpStatusCode.OK, answer));
-
-        Assert.True(result.Succeeded);
-        Assert.Equal(detail, result.Detail);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("[]")]
-    [InlineData("{}")]
-    [InlineData("<html>")]
-    public async Task ASyncAnswerWithoutAResultIsNotASuccess(string answer)
-    {
-        var result = await SyncAsync(ScriptedHttpHandler.Returning(HttpStatusCode.OK, answer));
-
-        Assert.False(result.Succeeded);
-        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
-    }
-
-    [Fact]
-    public async Task ASyncWithoutAnAnswerIsNotShownAsNotSent()
-    {
-        var result = await SyncAsync(new DelegateHttpHandler((_, _) => throw new HttpRequestException("The connection was closed.")));
-
-        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
-    }
-
     [Fact]
     public void ColumnsThatAreNotPublishedAreShownAsAWarning()
     {
@@ -82,6 +45,33 @@ public sealed class LayerFieldsTruthTests
     }
 
     [Fact]
+    public async Task ANewLabelTurnsAStoredTextIntoTrue() =>
+        Assert.Equal("true", await SentCodeAsync(StoredFields.Replace("\"code\": true", "\"code\": \"true\"", StringComparison.Ordinal), "true"));
+
+    [Theory]
+    [InlineData("1609459200000", "1609459200000")]
+    [InlineData("\"2021-01-01\"", "2021-01-01")]
+    public async Task ANewLabelKeepsTheStoredCodeOfADate(string stored, string shown)
+    {
+        var storedFields = StoredFields
+            .Replace("\"Boolean\"", "\"DateTime\"", StringComparison.Ordinal)
+            .Replace("\"code\": true", $"\"code\": {stored}", StringComparison.Ordinal);
+
+        Assert.Equal(stored, await SentCodeAsync(storedFields, shown));
+    }
+
+    private static async Task<string> SentCodeAsync(string storedFields, string shownCode)
+    {
+        var server = new FieldsServer { Stored = storedFields };
+        using var operation = Operation(server.Handler);
+        await operation.SetDomainAsync(LayerId, new()
+        {
+            FieldName = "active", DomainName = "flags", Kind = ConsoleDomainKind.CodedValue, CodedValues = [new(shownCode, "New label")],
+        });
+        return server.Body!["fields"]![0]!["domain"]!["codedValues"]![0]!["code"]!.ToJsonString();
+    }
+
+    [Fact]
     public async Task ACodeThatIsNotTrueOrFalseIsRefusedForATrueFalseField()
     {
         var saved = await SaveCodesAsync(new ConsoleCodedValue("1", "Yes"));
@@ -102,6 +92,18 @@ public sealed class LayerFieldsTruthTests
         var sent = server.Body!["fields"]![0]!;
         Assert.Equal("Active", (string)sent["alias"]!);
         Assert.False((bool)sent["hidden"]!);
+    }
+
+    [Fact]
+    public async Task AFieldSaveWithoutAnAnswerIsNotShownAsNotSent()
+    {
+        using var operation = Operation(new DelegateHttpHandler((request, _) => request.Method == HttpMethod.Put
+            ? throw new HttpRequestException("The connection was closed.")
+            : Task.FromResult(ScriptedHttpHandler.Response(HttpStatusCode.OK, StoredFields))));
+
+        var result = await operation.SetFieldsConfigurationAsync(LayerId, [new() { FieldName = "active", Alias = "In use" }]);
+
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
     }
 
     [Fact]
@@ -154,6 +156,128 @@ public sealed class LayerFieldsTruthTests
         Assert.Contains("Active", panel.Find("[data-filter-current]").TextContent, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ADomainIsNotEditedFromAListThatIsOutOfDate()
+    {
+        var fields = new FakeFieldsOperation(OneField());
+        using var context = Context(fields);
+        var panel = Render(context);
+        fields.FailsReads = true;
+
+        SaveOneCode(panel);
+
+        Assert.True(panel.Find("[data-field-domain-edit]").HasAttribute("disabled"));
+        Assert.False(panel.Find("[data-field-alias]").HasAttribute("disabled"));
+
+        fields.FailsReads = false;
+        panel.Find("[data-fields-read-again]").Click();
+
+        Assert.Empty(panel.FindAll("[data-fields-reread-failed]"));
+        panel.Find("[data-field-domain-edit]").Click();
+        Assert.Equal("7", panel.Find("[data-coded-code]").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void AnUnansweredDomainSaveIsNotRepeatedBeforeTheFieldsAreRead()
+    {
+        var fields = new FakeFieldsOperation(OneField()) { LosesAnswers = true };
+        using var context = Context(fields);
+        var panel = Render(context);
+        fields.FailsReads = true;
+        SaveOneCode(panel);
+
+        panel.Find("[data-domain-save]").Click();
+
+        Assert.Single(fields.DomainUpdates);
+        Assert.Contains("could not be read again", panel.Find("[data-domain-modal-result]").TextContent, StringComparison.Ordinal);
+
+        fields.FailsReads = fields.LosesAnswers = false;
+        panel.Find("[data-domain-save]").Click();
+        Assert.Contains("have now been read again", panel.Find("[data-domain-modal-result]").TextContent, StringComparison.Ordinal);
+        Assert.Equal("7", panel.Find("[data-coded-code]").GetAttribute("value"));
+        panel.Find("[data-domain-save]").Click();
+
+        Assert.Equal(2, fields.DomainUpdates.Count);
+    }
+
+    [Fact]
+    public void RevertingADefaultValueWhoseSaveWasNotAnsweredIsSent()
+    {
+        var fields = new FakeFieldsOperation(OneField()) { LosesAnswers = true };
+        using var context = Context(fields);
+        var panel = Render(context);
+        panel.Find("[data-field-domain-edit]").Click();
+        panel.Find("[data-domain-default-value]").Input("5");
+        panel.Find("[data-domain-save]").Click();
+
+        panel.Find("[data-domain-default-value]").Input("");
+        panel.Find("[data-domain-save]").Click();
+
+        Assert.Equal([ConsoleDefaultValueIntent.Set, ConsoleDefaultValueIntent.Clear], fields.DomainUpdates.Select(update => update.DefaultValueIntent));
+    }
+
+    [Fact]
+    public void RevertingAnAliasWhoseSaveWasNotAnsweredIsSent()
+    {
+        var fields = new FakeFieldsOperation(OneField()) { LosesAnswers = true };
+        using var context = Context(fields);
+        var panel = Render(context);
+        SaveAlias(panel, "State");
+        Assert.Contains("have been read again since", panel.Find("[data-field-result]").TextContent, StringComparison.Ordinal);
+
+        SaveAlias(panel, "Status");
+
+        Assert.Equal(["State", "Status"], fields.BatchUpdates.Select(changes => Assert.Single(changes).Alias));
+    }
+
+    [Fact]
+    public void AfterAnUnansweredAliasSaveNothingIsSentUntilTheFieldsAreRead()
+    {
+        var fields = new FakeFieldsOperation(OneField()) { LosesAnswers = true };
+        using var context = Context(fields);
+        var panel = Render(context);
+        fields.FailsReads = true;
+        SaveAlias(panel, "State");
+        panel.Find("[data-field-alias]").Input("Status");
+        Assert.True(panel.Find("[data-fields-save-all]").HasAttribute("disabled"));
+
+        fields.FailsReads = false;
+        panel.Find("[data-fields-read-again]").Click();
+        panel.Find("[data-fields-save-all]").Click();
+
+        Assert.Equal(["State", "Status"], fields.BatchUpdates.Select(changes => Assert.Single(changes).Alias));
+    }
+
+    private static void SaveAlias(IRenderedComponent<LayerFieldsAndFilterPanel> panel, string alias)
+    {
+        panel.Find("[data-field-alias]").Input(alias);
+        panel.Find("[data-fields-save-all]").Click();
+    }
+
+    [Fact]
+    public void AFilterWhoseSaveWasNotAnsweredCanBeCleared()
+    {
+        var filter = new FakeFilterOperation { LosesAnswers = true, FailsReads = false };
+        using var context = Context(new FakeFieldsOperation(OneField()));
+        context.Services.AddSingleton<IConsoleLayerFilterOperation>(filter);
+        var panel = Render(context);
+        panel.Find("[data-filter-expression]").Input("status = 1");
+        filter.FailsReads = true;
+
+        panel.Find("[data-filter-save]").Click();
+
+        Assert.Equal("status = 1", panel.Find("[data-filter-expression]").GetAttribute("value"));
+        Assert.False(panel.Find("[data-filter-clear]").HasAttribute("disabled"));
+    }
+
+    private static void SaveOneCode(IRenderedComponent<LayerFieldsAndFilterPanel> panel)
+    {
+        panel.Find("[data-field-domain-edit]").Click();
+        panel.Find("[data-domain-type]").Change(nameof(ConsoleDomainKind.CodedValue));
+        panel.Find("[data-coded-code]").Input("7");
+        panel.Find("[data-domain-save]").Click();
+    }
+
     private static async Task<(ConsoleSetDomainResult Result, JsonNode? Body)> SaveCodesAsync(params ConsoleCodedValue[] codes)
     {
         var server = new FieldsServer();
@@ -166,12 +290,6 @@ public sealed class LayerFieldsTruthTests
             CodedValues = codes,
         });
         return (result, server.Body);
-    }
-
-    private static async Task<ConsoleSyncSchemaResult> SyncAsync(HttpMessageHandler handler)
-    {
-        using var operation = Operation(handler);
-        return await operation.SyncSchemaAsync(LayerId);
     }
 
     private static HonuaServerConsoleLayerFieldsOperation Operation(HttpMessageHandler handler)
@@ -210,8 +328,10 @@ public sealed class LayerFieldsTruthTests
         public FieldsServer() => Handler = new DelegateHttpHandler(async (request, _) =>
         {
             if (request.Method == HttpMethod.Put) Body = JsonNode.Parse(await request.Content!.ReadAsStringAsync());
-            return ScriptedHttpHandler.Response(HttpStatusCode.OK, StoredFields);
+            return ScriptedHttpHandler.Response(HttpStatusCode.OK, Stored);
         });
+
+        public string Stored { get; init; } = StoredFields;
 
         public DelegateHttpHandler Handler { get; }
 

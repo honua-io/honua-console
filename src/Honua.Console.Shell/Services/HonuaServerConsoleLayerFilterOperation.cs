@@ -70,7 +70,7 @@ public sealed class HonuaServerConsoleLayerFilterOperation : IConsoleLayerFilter
             };
         }
 
-        var issue = result.Issue;
+        var issue = result.Issue?.AsWriteOutcome();
         return new ConsoleSetLayerFilterResult
         {
             Succeeded = false,
@@ -97,7 +97,7 @@ public sealed class HonuaServerConsoleLayerFilterOperation : IConsoleLayerFilter
             };
         }
 
-        var issue = result.Issue;
+        var issue = result.Issue?.AsWriteOutcome();
         return new ConsoleSetLayerFilterResult
         {
             Succeeded = false,

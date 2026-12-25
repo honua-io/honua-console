@@ -1,3 +1,4 @@
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 
@@ -14,6 +15,13 @@ internal sealed class FakeFieldsOperation : IConsoleLayerFieldsOperation
     public ConsoleSyncSchemaResult? SyncResult { get; init; }
     public ConsoleLayerField? AddFieldOnSync { get; init; }
     public bool FailsReads { get; set; }
+
+    // Stores what was sent, and its answer does not arrive.
+    public bool LosesAnswers { get; set; }
+
+    private ConsoleSetDomainResult Answer(string detail) => LosesAnswers
+        ? new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail }
+        : new() { Succeeded = true, State = "Updated", Detail = detail };
 
     public Task<ConsoleLayerFields> GetFieldsAsync(int layerId, CancellationToken cancellationToken = default) =>
         Task.FromResult(FailsReads ? ConsoleLayerFields.Unbound("The server did not answer.") : _state);
@@ -47,7 +55,7 @@ internal sealed class FakeFieldsOperation : IConsoleLayerFieldsOperation
                 }
                 : f).ToArray(),
         };
-        return Task.FromResult(new ConsoleSetDomainResult { Succeeded = true, State = "Updated", Detail = "Domain saved." });
+        return Task.FromResult(Answer("Domain saved."));
     }
 
     public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(
@@ -69,7 +77,7 @@ internal sealed class FakeFieldsOperation : IConsoleLayerFieldsOperation
                 }
                 : f).ToArray(),
         };
-        return Task.FromResult(new ConsoleSetDomainResult { Succeeded = true, State = "Updated", Detail = $"Saved {changes.Count} field(s)." });
+        return Task.FromResult(Answer($"Saved {changes.Count} field(s)."));
     }
 
     public Task<ConsoleSyncSchemaResult> SyncSchemaAsync(int layerId, CancellationToken cancellationToken = default)
@@ -90,6 +98,7 @@ internal sealed class FakeFilterOperation : IConsoleLayerFilterOperation
     public (string Expression, string Language)? LastSave { get; private set; }
     public int ClearCalls { get; private set; }
     public bool FailsReads { get; set; }
+    public bool LosesAnswers { get; init; }
 
     public Task<ConsoleLayerFilter> GetFilterAsync(int layerId, CancellationToken cancellationToken = default) =>
         Task.FromResult(FailsReads ? ConsoleLayerFilter.Unbound("The server did not answer.") : new ConsoleLayerFilter
@@ -107,7 +116,9 @@ internal sealed class FakeFilterOperation : IConsoleLayerFilterOperation
         SavedExpression = draft.Expression.Trim();
         SavedLanguage = draft.Language;
         LastSave = (SavedExpression, draft.Language);
-        return Task.FromResult(new ConsoleSetLayerFilterResult { Succeeded = true, State = "Saved", Detail = "Filter saved." });
+        return Task.FromResult(LosesAnswers
+            ? new ConsoleSetLayerFilterResult { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail }
+            : new ConsoleSetLayerFilterResult { Succeeded = true, State = "Saved", Detail = "Filter saved." });
     }
 
     public Task<ConsoleSetLayerFilterResult> ClearFilterAsync(int layerId, CancellationToken cancellationToken = default)

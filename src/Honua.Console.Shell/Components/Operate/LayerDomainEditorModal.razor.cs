@@ -24,6 +24,7 @@ public partial class LayerDomainEditorModal
     private string _splitPolicy = string.Empty;
     private string _defaultValueText = string.Empty;
     private string _initialDefaultValueText = string.Empty;
+    private string _submittedDefaultValueText = string.Empty;
     private bool _clearDefaultValue;
     private string? _validationError;
     private int _lastReportedUnsaved;
@@ -50,9 +51,11 @@ public partial class LayerDomainEditorModal
 
         if (!ReferenceEquals(_seededField, Field))
         {
+            var wasReadAgain = _seededField?.Name == Field.Name;
             _seededField = Field;
-            SeedFromField(Field);
-            await EmitUnsavedCountAsync(0);
+            if (wasReadAgain) CompareDefaultValueWith(Field);
+            else SeedFromField(Field);
+            await EmitUnsavedCountAsync(ComputeDirtyCount());
         }
     }
 
@@ -72,9 +75,17 @@ public partial class LayerDomainEditorModal
         _rangeMax = layerField.RangeMax ?? string.Empty;
         _mergePolicy = layerField.MergePolicy ?? string.Empty;
         _splitPolicy = layerField.SplitPolicy ?? string.Empty;
-        _defaultValueText = _initialDefaultValueText = layerField.DefaultValueText ?? string.Empty;
+        _defaultValueText = _initialDefaultValueText = _submittedDefaultValueText = layerField.DefaultValueText ?? string.Empty;
         _clearDefaultValue = false;
         _validationError = null;
+    }
+
+    // The default value is only sent when it differs from the stored one.
+    private void CompareDefaultValueWith(ConsoleLayerField stored)
+    {
+        var isUntouched = _defaultValueText == _initialDefaultValueText && _submittedDefaultValueText == _initialDefaultValueText;
+        _initialDefaultValueText = stored.DefaultValueText ?? string.Empty;
+        if (isUntouched) _defaultValueText = _initialDefaultValueText;
     }
 
     private Task OnDomainKindChangedAsync(ChangeEventArgs args)
@@ -238,6 +249,7 @@ public partial class LayerDomainEditorModal
             return;
         }
 
+        _submittedDefaultValueText = _defaultValueText;
         await OnSave.InvokeAsync(BuildAuthoring(Field.Name, codedValues));
     }
 

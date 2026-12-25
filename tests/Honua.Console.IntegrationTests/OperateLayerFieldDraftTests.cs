@@ -116,7 +116,7 @@ public sealed class OperateLayerFieldDraftTests
 
     [Theory]
     [InlineData(true)]
-    public async Task FailedSaveKeepsTheLatestDraftWithoutReloading(bool enabled)
+    public async Task FailedSaveKeepsTheLatestDraft(bool enabled)
     {
         var fields = new DraftFields { DelayWrite = true };
         using var context = CreateContext(fields, enabled);
@@ -130,7 +130,7 @@ public sealed class OperateLayerFieldDraftTests
         await save;
 
         harness.AssertDraft("Retry alias", FieldVisibility.Visible);
-        Assert.Equal(1, fields.Reads);
+        Assert.Equal(2, fields.Reads);
         Assert.Equal(enabled ? 1 : 0, ChangedFields(context));
     }
 

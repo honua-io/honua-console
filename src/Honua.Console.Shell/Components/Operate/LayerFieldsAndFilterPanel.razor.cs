@@ -1,4 +1,5 @@
 using Honua.Console.Shell.Components;
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
@@ -29,8 +30,12 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
     private ConsoleLayerFields _fields = ConsoleLayerFields.Unbound("Loading…");
     private readonly Dictionary<string, FieldEdit> _fieldEdits = new(StringComparer.Ordinal);
     private bool _rereadFailed;
+
+    // What was sent in a save that was not confirmed, until the fields have been read again.
+    private Dictionary<string, FieldEdit>? _unconfirmedEdits;
     private bool _savingFields;
     private bool _syncingSchema;
+    private bool _readingFields;
     private ConsoleSetDomainResult? _fieldResult;
     private ConsoleSyncSchemaResult? _syncResult;
 
@@ -66,6 +71,7 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
         + (_savingFilter ? 1 : 0)
         + (_savingFields ? 1 : 0)
         + (_syncingSchema ? 1 : 0)
+        + (_readingFields ? 1 : 0)
         + (_savingDomain ? 1 : 0);
 
     protected override async Task OnParametersSetAsync()
@@ -128,7 +134,8 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
         _fields = ConsoleLayerFields.Unbound("Loading…");
         _fieldEdits.Clear();
         _rereadFailed = false;
-        _savingFields = _syncingSchema = false;
+        _unconfirmedEdits = null;
+        _savingFields = _syncingSchema = _readingFields = false;
         _fieldResult = null;
         _syncResult = null;
         _editingDomainField = null;
@@ -162,16 +169,14 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
             _fieldEdits[layerField.Name] = new FieldEdit { Alias = layerField.Alias, Hidden = layerField.Hidden };
         }
 
-        _fieldResult = null;
+        if (_unconfirmedEdits is null) _fieldResult = null;
         return EmitCountsAsync();
     }
 
     private Task SaveAllFieldsAsync()
     {
-        if (LayerFields is not { } fieldsOp || _savingFields) return Task.CompletedTask;
+        if (LayerFields is not { } fieldsOp || !CanSaveFields) return Task.CompletedTask;
         var (submittedByName, changes) = CollectDirtyFieldChanges();
-        if (changes.Count == 0) return Task.CompletedTask;
-
         var generation = _generation;
         var layerId = LayerId;
         _fieldResult = null;
@@ -181,7 +186,9 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
                 var result = await fieldsOp.SetFieldsConfigurationAsync(layerId, changes);
                 if (generation != _generation) return;
                 _fieldResult = result;
-                if (result.Succeeded) await RefreshFieldsAfterSaveAsync(generation, submittedByName);
+                if (result.Succeeded) _fields = WithSubmittedEdits(submittedByName);
+                else _unconfirmedEdits = submittedByName;
+                await ReadFieldsAgainAsync(generation);
             },
             BusySetter(generation, busy => _savingFields = busy),
             "Couldn't save field changes");
@@ -208,23 +215,49 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
         return (submittedByName, changes);
     }
 
-    private async Task RefreshFieldsAfterSaveAsync(
-        long generation,
-        IReadOnlyDictionary<string, FieldEdit>? submittedByName = null)
+    private bool IsFieldsBusy => _savingFields || _syncingSchema || _savingDomain || _readingFields;
+
+    private bool CanSaveFields => !IsFieldsBusy && _unconfirmedEdits is null && DirtyFieldRowCount > 0;
+
+    // A domain save replaces the whole stored domain, so it needs the fields as they are after the last save.
+    private bool CanEditDomain => !_rereadFailed && !IsFieldsBusy;
+
+    private Task ReadFieldsAgainAsync()
+    {
+        if (IsFieldsBusy) return Task.CompletedTask;
+        var generation = _generation;
+        return RunGuardedAsync(
+            () => ReadFieldsAgainAsync(generation),
+            BusySetter(generation, busy => _readingFields = busy),
+            "Couldn't read the fields");
+    }
+
+    private async Task ReadFieldsAgainAsync(long generation)
     {
         if (LayerFields is not { } fieldsOp) return;
-        var refreshed = await fieldsOp.GetFieldsAsync(LayerId);
-        if (generation != _generation) return;
-        _rereadFailed = !refreshed.Bound;
-        ApplyLoadedFields(refreshed.Bound ? refreshed : WithSubmittedEdits(submittedByName), submittedByName);
-        if (refreshed.Bound) await FieldsLoaded.InvokeAsync(refreshed.Fields);
+        _rereadFailed = true;
+        var stored = await fieldsOp.GetFieldsAsync(LayerId);
+        if (generation != _generation || !stored.Bound) return;
+        _rereadFailed = false;
+        ApplyLoadedFields(stored);
+        _unconfirmedEdits = null;
+        _fieldResult = DescribeReadAgain(_fieldResult);
+        _domainResult = DescribeReadAgain(_domainResult);
+        _domainModalResult = DescribeReadAgain(_domainModalResult);
+        if (_editingDomainField is { } edited) _editingDomainField = stored.Fields.FirstOrDefault(field => field.Name == edited.Name) ?? edited;
+        await FieldsLoaded.InvokeAsync(stored.Fields);
         await EmitCountsAsync();
     }
 
-    private ConsoleLayerFields WithSubmittedEdits(IReadOnlyDictionary<string, FieldEdit>? submittedByName) => _fields with
+    private static ConsoleSetDomainResult? DescribeReadAgain(ConsoleSetDomainResult? result) =>
+        result?.State == ConsoleWriteOutcome.UnverifiedState
+            ? result with { Detail = "The save was not confirmed. The fields have been read again since. This page keeps your entries, which may differ from them." }
+            : result;
+
+    private ConsoleLayerFields WithSubmittedEdits(Dictionary<string, FieldEdit> submittedByName) => _fields with
     {
         Fields = _fields.Fields
-            .Select(field => submittedByName?.GetValueOrDefault(field.Name) is { } submitted
+            .Select(field => submittedByName.GetValueOrDefault(field.Name) is { } submitted
                 ? field with { Alias = submitted.Alias, Hidden = submitted.Hidden }
                 : field)
             .ToArray(),
@@ -232,7 +265,7 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
 
     private Task SyncSchemaAsync()
     {
-        if (LayerFields is not { } fieldsOp || _syncingSchema) return Task.CompletedTask;
+        if (LayerFields is not { } fieldsOp || IsFieldsBusy) return Task.CompletedTask;
         var generation = _generation;
         var layerId = LayerId;
         _syncResult = null;
@@ -242,45 +275,35 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
                 var result = await fieldsOp.SyncSchemaAsync(layerId);
                 if (generation != _generation) return;
                 _syncResult = result;
-                if (result.Succeeded) await RefreshFieldsAfterSaveAsync(generation);
+                await ReadFieldsAgainAsync(generation);
             },
             BusySetter(generation, busy => _syncingSchema = busy),
             "Couldn't sync table schema");
     }
 
-    private void ApplyLoadedFields(
-        ConsoleLayerFields fields,
-        IReadOnlyDictionary<string, FieldEdit>? submittedByName = null)
+    private void ApplyLoadedFields(ConsoleLayerFields fields)
     {
         var nextEdits = new Dictionary<string, FieldEdit>(StringComparer.Ordinal);
-        foreach (var layerField in fields.Fields)
-        {
-            nextEdits[layerField.Name] = MergeFieldEdit(layerField, submittedByName);
-        }
-
+        foreach (var layerField in fields.Fields) nextEdits[layerField.Name] = KeepEdit(layerField);
         _fields = fields;
         _fieldEdits.Clear();
         foreach (var (name, edit) in nextEdits) _fieldEdits[name] = edit;
     }
 
-    private FieldEdit MergeFieldEdit(ConsoleLayerField layerField, IReadOnlyDictionary<string, FieldEdit>? submittedByName)
+    // Follows the newly read field, except where the operator or an unconfirmed save departed from the last read.
+    private FieldEdit KeepEdit(ConsoleLayerField stored)
     {
-        var previous = _fields.Fields.FirstOrDefault(f => string.Equals(f.Name, layerField.Name, StringComparison.Ordinal));
-        FieldEdit? baseline = submittedByName is not null && submittedByName.TryGetValue(layerField.Name, out var submitted)
-            ? submitted
-            : previous is not null ? new FieldEdit { Alias = previous.Alias, Hidden = previous.Hidden } : null;
-
-        if (_fieldEdits.TryGetValue(layerField.Name, out var existing) && baseline is not null)
+        var lastRead = _fields.Fields.FirstOrDefault(field => field.Name == stored.Name);
+        if (lastRead is null || !_fieldEdits.TryGetValue(stored.Name, out var edit)) return new() { Alias = stored.Alias, Hidden = stored.Hidden };
+        var submitted = _unconfirmedEdits?.GetValueOrDefault(stored.Name) ?? edit;
+        return new()
         {
-            return new FieldEdit
-            {
-                Alias = NormalizeAlias(existing.Alias) == NormalizeAlias(baseline.Alias) ? layerField.Alias : existing.Alias,
-                Hidden = existing.Hidden == baseline.Hidden ? layerField.Hidden : existing.Hidden,
-            };
-        }
-
-        return new FieldEdit { Alias = layerField.Alias, Hidden = layerField.Hidden };
+            Alias = IsSameAlias(edit.Alias, lastRead.Alias) && IsSameAlias(submitted.Alias, lastRead.Alias) ? stored.Alias : edit.Alias,
+            Hidden = edit.Hidden == lastRead.Hidden && submitted.Hidden == lastRead.Hidden ? stored.Hidden : edit.Hidden,
+        };
     }
+
+    private static bool IsSameAlias(string? first, string? second) => NormalizeAlias(first) == NormalizeAlias(second);
 
     private void OpenDomainModal(ConsoleLayerField layerField)
     {
@@ -307,28 +330,43 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
     {
         if (LayerFields is not { } fieldsOp || _savingDomain) return Task.CompletedTask;
         var generation = _generation;
-        var layerId = LayerId;
-        _domainModalResult = _domainResult = null;
+        _domainModalResult = null;
+        if (!_rereadFailed) _domainResult = null;
         return RunGuardedAsync(
-            async () =>
-            {
-                var result = await fieldsOp.SetDomainAsync(layerId, authoring);
-                if (generation != _generation) return;
-                if (result.Succeeded)
-                {
-                    _domainResult = result;
-                    _editingDomainField = null;
-                    _domainModalResult = null;
-                    _domainModalUnsavedCount = 0;
-                    await RefreshFieldsAfterSaveAsync(generation);
-                }
-                else
-                {
-                    _domainModalResult = _domainResult = result;
-                }
-            },
+            () => _rereadFailed ? ReadBeforeDomainSaveAsync(generation) : SendDomainAsync(fieldsOp, authoring, generation),
             BusySetter(generation, busy => _savingDomain = busy),
             "Couldn't save domain");
+    }
+
+    private async Task ReadBeforeDomainSaveAsync(long generation)
+    {
+        await ReadFieldsAgainAsync(generation);
+        if (generation != _generation) return;
+        _domainModalResult = new()
+        {
+            State = "Not saved",
+            Detail = _rereadFailed
+                ? "Nothing was saved. The fields could not be read again after the last save. Try again."
+                : "Nothing was saved. The fields have now been read again. Check the entries, then save.",
+        };
+    }
+
+    private async Task SendDomainAsync(IConsoleLayerFieldsOperation fieldsOp, ConsoleDomainAuthoring authoring, long generation)
+    {
+        var result = await fieldsOp.SetDomainAsync(LayerId, authoring);
+        if (generation != _generation) return;
+        _domainResult = result;
+        if (result.Succeeded)
+        {
+            _editingDomainField = null;
+            _domainModalUnsavedCount = 0;
+        }
+        else
+        {
+            _domainModalResult = result;
+        }
+
+        await ReadFieldsAgainAsync(generation);
     }
 
     private Action<bool> BusySetter(long generation, Action<bool> assign) => busy =>
