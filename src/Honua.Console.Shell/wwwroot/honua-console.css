@@ -8626,6 +8626,12 @@ p {
 
 /* Available-to-promote list on the Deploy page: the dev → staging → prod release
    proposals the operator can start, each linking into the governed release detail. */
+.operate-deploy-proposal-select,
+.operate-deploy-promote-link {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
 .operate-deploy-promote-list {
     list-style: none;
     margin: 0 0 1rem;

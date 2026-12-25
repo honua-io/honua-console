@@ -6,24 +6,7 @@
 @using Honua.Console.Shell.Services
 @inject IConsoleDeployApprovalClient ApprovalClient
 @inject IConsoleGitOpsReleaseClient ReleaseClient
-
-@* OPERATE → DEPLOY — one governed flow for two capabilities, both hiding the gitops
-   plumbing behind an approval + outcome surface (matching the AI-mode direction in #193/#200):
-
-     1. Server version upgrade — show the running Honua version and the upgrade steps, and
-        approve the outcome of a governed deploy-control operation when the server has one.
-     2. Cross-environment metadata promotion — promote metadata/service+layer changes
-        dev -> staging -> prod as an ordered, approved, rollback-able operation (the
-        GitOps metadata release lifecycle, surfaced in full on the Releases page).
-
-   console#290 (deploy cockpit completion): the honua-server deploy-control surface now
-   exposes a paged, newest-first list endpoint (GET /api/v1/admin/deploy/operations, honua-
-   server PR #2577) — the "All deploy operations" section below consumes it directly, so an
-   operation no longer needs to be discovered only by hand-copying a deployOperationId off a
-   release. The release-derived + operator-tracked id projection is kept as a documented
-   fallback for an older server where the list route is unsupported (feature-detected: a
-   404/501 there degrades this page to exactly its pre-#290 behavior). Raw PR/gitops
-   mechanics live behind a Details toggle on each card, never on the primary surface. *@
+@implements IDisposable
 
 <section class="console-page console-operate-page console-monitoring-v4 console-deploy-v4 operate-deploy-page">
     <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
@@ -39,7 +22,7 @@
         <a href="#deploy-approvals">Approvals queue</a>
     </nav>
 
-    @* ── ALL DEPLOY OPERATIONS (console#290 AC1) ────────────────────────────── *@
+    @* ── ALL DEPLOY OPERATIONS ────────────────────────────── *@
     <section id="all-operations" class="operate-section" aria-labelledby="all-operations-heading">
         <div class="operate-section-heading">
             <div>
@@ -49,7 +32,18 @@
                 </p>
             </div>
         </div>
-        <OperateDeployOperationsList SelectedOperationId="@_selectedOperationId" OnSelect="OnTrackedSelected" />
+        <OperateDeployOperationsList SelectedOperationId="@_selectedOperationId" OperationReads="_operationReads" OnSelect="Select" />
+        @if (_openFailure is { Origin: OpenOrigin.Link } linkFailure)
+        {
+            <p class="console-state-warning" role="alert" data-operation-not-opened>@linkFailure.Message</p>
+        }
+        @if (SelectedElsewhere is { } selected)
+        {
+            <div class="operate-deploy-selected-outcome" data-selected-operation>
+                <OperateDeploymentApprovalPanel OperationId="@selected.OperationId"
+                    OnActioned="RefreshQueuesAsync" OnStatusChanged="_operationReads.Record" />
+            </div>
+        }
     </section>
 
     @* ── SERVER VERSION UPGRADE ─────────────────────────────────────────────── *@
@@ -65,7 +59,7 @@
         </div>
 
         <OperateServerUpgradeCard UpgradeOperationId="@_upgradeOperationId"
-            OnUpgradeActioned="OnApprovalActioned" />
+            OnUpgradeActioned="OnUpgradeActionedAsync" OnUpgradeRead="_operationReads.Record" />
     </section>
 
     @* ── CROSS-ENVIRONMENT METADATA PROMOTION ───────────────────────────────── *@
@@ -86,20 +80,15 @@
             </a>
         </div>
 
-        @* AVAILABLE TO PROMOTE — the dev → staging → prod release proposals the operator can
-           start, surfaced directly on the Deploy page so the promotion entry point is not hidden
-           behind a separate page (information-rich approval surface, forms-light). Each row shows
-           source → targets and the change count, and links into the governed release detail where
-           the promotion is reviewed and approved. Server-owned proposals only; a missing/empty read
-           renders the honest shared state, never seeded data. *@
+        <LastReadNotice IsStale="_releases?.IsStale == true" />
         @if (!_promotionLoaded)
         {
             <OperateSectionStatusPanel Heading="Available to promote" Loading="true" />
         }
-        else if (!_promotionProposals.IsAllowed)
+        else if (!PromotionRead.IsAllowed)
         {
             <OperateSectionStatusPanel Heading="Available to promote"
-                Status="_promotionProposals.Status" Message="@_promotionProposals.Message" />
+                Status="PromotionRead.Status" Message="@PromotionRead.Message" />
         }
         else if (PromotionProposals.Count == 0)
         {
@@ -109,6 +98,10 @@
         }
         else
         {
+            @if (PromotionRead.PartialResult)
+            {
+                <p class="console-muted" data-releases-partial>@PromotionRead.Message</p>
+            }
             <ul class="operate-deploy-promote-list" data-promote-available aria-label="Release proposals available to promote">
                 @foreach (var proposal in PromotionProposals)
                 {
@@ -130,33 +123,29 @@
             </ul>
         }
 
-        @* IN-FLIGHT PROMOTIONS — the governed deploy-control operations already promoting across
-           environments (projected from release-derived + operator-tracked ids; this narrower,
-           promotion-scoped view still uses the tracked-id projection rather than the unscoped
-           "All deploy operations" list above). Selecting one binds its approve / outcome /
-           rollback surface. *@
         @if (!_promotionLoaded)
         {
             <OperateSectionStatusPanel Heading="In-flight promotions" Loading="true" />
         }
         else
         {
-            <OperateDeploymentProposalList Result="_promotions"
+            <OperateDeploymentProposalList Result="Listed(PromotionsOnly)"
+                Empty="DeployListEmptyText.NoPromotion"
                 SelectedOperationId="@_selectedOperationId"
-                OnSelect="OnPromotionSelected" />
+                OnSelect="Select" />
 
-            @if (_selectedPromotionOperationId is { Length: > 0 } promotionOperationId)
+            @if (_selected is { IsMetadataPromotion: true } promotion)
             {
                 <div class="operate-deploy-selected-outcome" data-promotion-outcome>
-                    <OperateDeploymentApprovalPanel OperationId="@promotionOperationId"
-                        OnActioned="OnApprovalActioned" />
+                    <OperateDeploymentApprovalPanel OperationId="@promotion.OperationId"
+                        OnActioned="RefreshQueuesAsync" OnStatusChanged="_operationReads.Record" />
                 </div>
             }
         }
     </section>
     </ConsoleCapabilityGate>
 
-    @* ── PLATFORM RELEASE (console#290 AC5) ─────────────────────────────────── *@
+    @* ── PLATFORM RELEASE ─────────────────────────────────── *@
     <section id="platform-release" class="operate-section" aria-labelledby="platform-release-heading">
         <div class="operate-section-heading">
             <div>
@@ -164,7 +153,7 @@
                 <h2 id="platform-release-heading">Platform release</h2>
                 <p class="console-muted">
                     Review the target platform release across server components and request alignment if versions drift.
-                    Convergence requests go through the approval queue before running.
+                    The server runs a convergence request directly or asks for an approval first.
                 </p>
             </div>
         </div>
@@ -178,7 +167,7 @@
                 <p class="console-kicker">Pending approvals</p>
                 <h2 id="deploy-approvals-heading">Approvals queue</h2>
                 <p class="console-muted">
-                    Review deployment operations awaiting approval or rollback.
+                    Review the operations that were looked up and have not finished.
                 </p>
             </div>
         </div>
@@ -200,6 +189,10 @@
                     Track operation
                 </button>
             </div>
+            @if (_openFailure is { Origin: OpenOrigin.TrackedId } trackFailure)
+            {
+                <p class="console-state-warning" role="alert" data-operation-not-tracked>@trackFailure.Message</p>
+            }
         </details>
 
         @if (!_promotionLoaded)
@@ -208,81 +201,104 @@
         }
         else
         {
-            <OperateDeploymentProposalList Result="_tracked"
+            <OperateDeploymentProposalList Result="Listed(EveryKind)"
+                Empty="@(HasPromotionSection ? DeployListEmptyText.NoReleaseOrOpenedOperation : DeployListEmptyText.NoOpenedOperation)"
                 SelectedOperationId="@_selectedOperationId"
-                OnSelect="OnTrackedSelected" />
+                OnSelect="Select" />
         }
     </section>
 </section>
 
 @code {
-    /// <summary>
-    /// A deploy-control operation id to pre-track on load (console#292 correlation-id chip deep
-    /// link, e.g. <c>CorrelationIdRoutes.Resolve(CorrelationIdKind.OperationId, id)</c>). Kept
-    /// as the tracked-id fallback path (console#290): a deep link tracks the id the same way the
-    /// manual "Track operation" input does, for an older server where the deploy-operations
-    /// list is unsupported.
-    /// </summary>
     [SupplyParameterFromQuery(Name = "operationId")]
     public string? OperationId { get; set; }
 
-    // The operator-tracked deploy-control operation ids — the tracked-id fallback path
-    // (console#290) for an older server where the deploy-operations list is unsupported.
     private readonly List<string> _trackedOperationIds = new();
     private string _trackOperationIdInput = string.Empty;
-    private bool _queryOperationIdTracked;
+    private string? _openedQueryId;
+    private bool _initialized;
+    private bool _queuesRequested;
 
     private bool _promotionLoaded;
+    private bool _areReleasesRequested;
+    private int _queueGeneration;
+    private bool _disposed;
 
-    // The dev → staging → prod release proposals available to promote, surfaced as the
-    // promotion entry point. Read from the GitOps release client; a missing/empty read renders
-    // the honest shared state. Captured from the same read that resolves release-derived deploy
-    // operation ids so the page does not double-fetch the proposal list.
-    private OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>> _promotionProposals =
-        OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed([]);
-
-    private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _promotions =
+    private LastRead<IReadOnlyList<GitOpsReleaseProposal>>? _releases;
+    private ReleaseOperationLookup _lookup = ReleaseOperationLookup.None;
+    private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _open =
         OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed([]);
-    private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _tracked =
-        OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed([]);
+    private readonly DeployOperationReads _operationReads = new();
 
-    private string? _selectedOperationId;
-    private string? _selectedPromotionOperationId;
+    // What the person opened stays open until something else is opened, also when it has finished.
+    private DeployOperationProposal? _selected;
+    private OpenFailure? _openFailure;
+    private int _openGeneration;
+    // Stays shown when it finishes, so that what was typed and compared for it is kept until a newer upgrade is found.
+    private DeployOperationProposal? _shownUpgrade;
+    private string? _actedUpgradeOperationId;
 
-    // The in-flight server-upgrade operation (a Deploy/Rollback-kind operation), bound into
-    // the upgrade card so the governed outcome surface is shown there. Resolved from the
-    // tracked operation set; null until an upgrade operation is being tracked.
-    private string? _upgradeOperationId;
+    private enum OpenOrigin
+    {
+        Link,
+        TrackedId,
+    }
+
+    private sealed record OpenFailure(OpenOrigin Origin, string Message);
+
+    private string? _selectedOperationId => _selected?.OperationId;
+
+    private string? _upgradeOperationId =>
+        _selected is { IsServerUpgrade: true } ? _selected.OperationId : _actedUpgradeOperationId ?? _shownUpgrade?.OperationId;
+
+    // The upgrade card shows deploys and the promotion section shows promotions, when this server has that section.
+    private DeployOperationProposal? SelectedElsewhere =>
+        _selected is { IsServerUpgrade: false } selected && !(selected.IsMetadataPromotion && HasPromotionSection) ? selected : null;
+
+    private bool HasPromotionSection => Capabilities.IsAdvertised(ConsoleCapabilityKeys.CrossEnvironmentPromotion);
 
     protected override async Task OnInitializedAsync()
     {
         await Capabilities.RefreshAsync();
-        // A deep-linked operation id (console#292) tracks and selects it up front, exactly as
-        // the manual "Track operation" input does, so the golden path from a correlation-id chip
-        // lands directly on the operation's approval panel.
-        if (!string.IsNullOrWhiteSpace(OperationId) && !_queryOperationIdTracked)
-        {
-            var id = OperationId.Trim();
-            if (!_trackedOperationIds.Contains(id, StringComparer.Ordinal))
-            {
-                _trackedOperationIds.Add(id);
-            }
+        _initialized = true;
+        if (!_disposed) Capabilities.Changed += OnCapabilitiesChanged;
+    }
 
-            _queryOperationIdTracked = true;
-        }
-
+    // Another refresh can replace the one of this page, and then it is known only later that there are releases to read.
+    private void OnCapabilitiesChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_disposed || _areReleasesRequested || !HasPromotionSection) return;
+        _promotionLoaded = false;
         await RefreshQueuesAsync();
+        StateHasChanged();
+    });
 
-        if (_queryOperationIdTracked && OperationId is { Length: > 0 })
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_initialized)
         {
-            var id = OperationId.Trim();
-            var match = _tracked.Value?.FirstOrDefault(p => string.Equals(p.OperationId, id, StringComparison.Ordinal))
-                ?? _promotions.Value?.FirstOrDefault(p => string.Equals(p.OperationId, id, StringComparison.Ordinal));
-            if (match is not null)
-            {
-                OnTrackedSelected(match);
-            }
+            return;
         }
+
+        await OpenQueryOperationAsync();
+        if (!_queuesRequested)
+        {
+            _queuesRequested = true;
+            await RefreshQueuesAsync();
+        }
+    }
+
+    private async Task OpenQueryOperationAsync()
+    {
+        var id = OperationId?.Trim();
+        var isOpened = string.Equals(id, _openedQueryId, StringComparison.Ordinal) && _openFailure is not { Origin: OpenOrigin.Link };
+        if (string.IsNullOrEmpty(id) || isOpened)
+        {
+            return;
+        }
+
+        _openedQueryId = id;
+        await OpenAsync(id, OpenOrigin.Link);
     }
 
     private async Task TrackOperationAsync()
@@ -293,117 +309,157 @@
             return;
         }
 
+        if (await OpenAsync(id, OpenOrigin.TrackedId))
+        {
+            _trackOperationIdInput = string.Empty;
+        }
+
+        await RefreshQueuesAsync();
+    }
+
+    private async Task<bool> OpenAsync(string id, OpenOrigin origin)
+    {
+        var generation = ++_openGeneration;
+        _openFailure = null;
+        var result = await ApprovalClient.GetOperationAsync(id);
+        if (generation != _openGeneration)
+        {
+            return false;
+        }
+
+        if (result is not { IsAllowed: true, Value: { } operation })
+        {
+            _openFailure = new(origin, $"Operation {id} could not be opened. {result.Message}");
+            return false;
+        }
+
         if (!_trackedOperationIds.Contains(id, StringComparer.Ordinal))
         {
             _trackedOperationIds.Add(id);
         }
 
-        _trackOperationIdInput = string.Empty;
-        await RefreshQueuesAsync();
+        Select(operation);
+        return true;
     }
 
-    // Projects the in-flight queues from the deploy operation ids discovered on the release
-    // operations in view, plus any operator-tracked ids. Classifies each operation into the
-    // server-upgrade capability (Deploy/Rollback kind) or the cross-env promotion capability
-    // (MetadataRelease kind). Keeps the queue honest (server-owned, no list endpoint) without
-    // fabricating ids.
+    private void Select(DeployOperationProposal operation)
+    {
+        _openGeneration++;
+        _openFailure = null;
+        _selected = operation;
+        if (operation.IsServerUpgrade)
+        {
+            _actedUpgradeOperationId = null;
+            _shownUpgrade = operation;
+        }
+
+        ShowInAddress(operation.OperationId);
+    }
+
+    // The address names the open operation, so that a link to any other one opens that one, also when it was open before.
+    private void ShowInAddress(string id)
+    {
+        _openedQueryId = id;
+        if (!string.Equals(OperationId?.Trim(), id, StringComparison.Ordinal))
+        {
+            ConsoleNavigation.NavigateTo(ConsoleNavigation.GetUriWithQueryParameter("operationId", id), replace: true);
+        }
+    }
+
     private async Task RefreshQueuesAsync()
     {
+        var generation = ++_queueGeneration;
         try
         {
-            var releaseDerivedIds = await ResolveReleaseDeployOperationIdsAsync();
-            var allIds = releaseDerivedIds
-                .Concat(_trackedOperationIds)
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Select(id => id.Trim())
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-
-            var pending = await ApprovalClient.ListPendingAsync(allIds);
-
-            if (!pending.IsAllowed)
+            var lookup = (await LookUpReleaseOperationsAsync()).After(_lookup);
+            var open = await KeepUnreadAsync(await ApprovalClient.ListPendingAsync(
+                lookup.OperationIds.Concat(_trackedOperationIds).Distinct(StringComparer.Ordinal).ToArray()));
+            if (generation != _queueGeneration)
             {
-                _promotions = pending;
-                _tracked = pending;
-                _upgradeOperationId = null;
                 return;
             }
 
-            var all = pending.Value ?? [];
-
-            _promotions = OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed(
-                all.Where(p => p.IsMetadataPromotion).ToArray(),
-                pending.PartialResult,
-                pending.Message);
-
-            _tracked = OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed(
-                all,
-                pending.PartialResult,
-                pending.Message);
-
-            // Bind the most-recent in-flight server-upgrade operation into the upgrade card.
-            _upgradeOperationId = all
-                .Where(p => p.IsServerUpgrade)
+            _lookup = lookup;
+            _open = open;
+            _shownUpgrade = (_open.Value ?? [])
+                .Where(p => p.IsServerUpgrade && (_shownUpgrade is null || p.CreatedAt > _shownUpgrade.CreatedAt))
                 .OrderByDescending(p => p.IsAwaitingApproval)
                 .ThenByDescending(p => p.UpdatedAt)
-                .Select(p => p.OperationId)
-                .FirstOrDefault();
+                .FirstOrDefault() ?? _shownUpgrade;
         }
         finally
         {
-            _promotionLoaded = true;
+            _promotionLoaded |= generation == _queueGeneration;
         }
     }
 
-    private IReadOnlyList<GitOpsReleaseProposal> PromotionProposals => _promotionProposals.Value ?? [];
-
-    private async Task<IReadOnlyList<string>> ResolveReleaseDeployOperationIdsAsync()
+    // The answer does not name the operations that could not be read, so the ones that are missing in it are read one by one.
+    private async Task<OperateSectionResult<IReadOnlyList<DeployOperationProposal>>> KeepUnreadAsync(
+        OperateSectionResult<IReadOnlyList<DeployOperationProposal>> read)
     {
-        if (!Capabilities.IsAdvertised(ConsoleCapabilityKeys.CrossEnvironmentPromotion))
+        var listed = read.Value ?? [];
+        var missing = (_open.Value ?? []).ExceptBy(listed.Select(p => p.OperationId), p => p.OperationId).ToArray();
+        if (missing.Length == 0 || read is { IsAllowed: true, PartialResult: false })
         {
-            return [];
-        }
-        var proposals = await ReleaseClient.GetReleaseProposalsAsync();
-        // Capture the proposal read for the "available to promote" surface. A denied read
-        // (missing/unsupported/unavailable) is preserved so the section renders that state
-        // honestly rather than an empty list.
-        _promotionProposals = proposals;
-        if (proposals is not { IsAllowed: true, Value: { } list } || list.Count == 0)
-        {
-            return [];
+            return read;
         }
 
-        var details = await Task.WhenAll(list.Select(p => ReleaseClient.GetReleaseDetailAsync(p.ReleasePackageId)));
-        return details
-            .Where(d => d.IsAllowed && d.Value?.Operation is { DeployOperationId: { Length: > 0 } })
-            .Select(d => d.Value!.Operation!.DeployOperationId!)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+        var again = await BoundedFanOut.RunAsync(missing, (p, ct) => ApprovalClient.GetOperationAsync(p.OperationId, ct));
+        var unread = missing.Zip(again).Where(pair => !pair.Second.IsAllowed).Select(pair => pair.First).ToArray();
+        DeployOperationProposal[] shown = [.. listed, .. again.Select(answer => answer.Value).OfType<DeployOperationProposal>().Where(p => !p.IsTerminal)];
+        if (unread.Length == 0)
+        {
+            return shown.Length == 0 ? read : read with { Status = OperateSectionStatus.Allowed, Value = shown, PartialResult = true };
+        }
+
+        return OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed(
+            [.. shown, .. unread], true, shown.Length == 0 ? LastReadNotice.Text : SomeOperationsUnread);
     }
 
-    private void OnPromotionSelected(DeployOperationProposal proposal)
+    private const string SomeOperationsUnread =
+        "Not every operation could be read again. The ones that could not are shown as they were last read.";
+
+    private static bool EveryKind(DeployOperationProposal operation) => true;
+
+    private static bool PromotionsOnly(DeployOperationProposal operation) => operation.IsMetadataPromotion;
+
+    private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> Listed(Func<DeployOperationProposal, bool> isListed) =>
+        _open is { IsAllowed: true, Value: { } open }
+            ? _lookup.Listed(open.Select(_operationReads.Latest).Where(p => !p.IsTerminal && isListed(p)).ToArray(), _open)
+            : _open;
+
+    private OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>> PromotionRead =>
+        _releases?.Result ?? OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>.Allowed([]);
+
+    private IReadOnlyList<GitOpsReleaseProposal> PromotionProposals => PromotionRead.Value ?? [];
+
+    private async Task<ReleaseOperationLookup> LookUpReleaseOperationsAsync()
     {
-        _selectedOperationId = proposal.OperationId;
-        _selectedPromotionOperationId = proposal.OperationId;
+        if (!HasPromotionSection)
+        {
+            return ReleaseOperationLookup.None;
+        }
+
+        _areReleasesRequested = true;
+        var releases = await ReleaseClient.GetReleaseProposalsAsync();
+        _releases = LastRead<IReadOnlyList<GitOpsReleaseProposal>>.Next(_releases, releases);
+        var details = await Task.WhenAll(
+            (releases.Value ?? []).Select(release => ReleaseClient.GetReleaseDetailAsync(release.ReleasePackageId)));
+        return ReleaseOperationLookup.Of(releases, details);
     }
 
-    private void OnTrackedSelected(DeployOperationProposal proposal)
+    // The card keeps showing the upgrade that was acted on, also when it leaves the list of open operations.
+    private Task OnUpgradeActionedAsync(DeployOperationProposal operation)
     {
-        _selectedOperationId = proposal.OperationId;
-        if (proposal.IsMetadataPromotion)
-        {
-            _selectedPromotionOperationId = proposal.OperationId;
-        }
-        else if (proposal.IsServerUpgrade)
-        {
-            _upgradeOperationId = proposal.OperationId;
-        }
+        _actedUpgradeOperationId = operation.OperationId;
+        return RefreshQueuesAsync();
     }
 
-    private async Task OnApprovalActioned(DeployOperationProposal proposal)
+    // An operation that is read after the page was left must not change the address of the next page.
+    public void Dispose()
     {
-        // After an approve/rollback, refresh the queues so a now-terminal/submitted operation
-        // drops out of the pending set.
-        await RefreshQueuesAsync();
+        _disposed = true;
+        _openGeneration++;
+        Capabilities.Changed -= OnCapabilitiesChanged;
     }
 }

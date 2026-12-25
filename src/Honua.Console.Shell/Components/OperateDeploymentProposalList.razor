@@ -12,8 +12,8 @@ else if (Proposals.Count == 0 && Result.PartialResult)
 else if (Proposals.Count == 0)
 {
     <OperateSectionStatusPanel Heading="Deploy approvals" Empty="true"
-        EmptyTitle="@(Empty?.Title ?? "No pending deploy operations")"
-        EmptyMessage="@(Empty?.Message ?? "No paused or in-flight deploy-control operations are awaiting an approval decision.")" />
+        EmptyTitle="@Empty.Title"
+        EmptyMessage="@Empty.Message" />
 }
 else
 {
@@ -59,8 +59,8 @@ else
     public required OperateSectionResult<IReadOnlyList<DeployOperationProposal>> Result { get; set; }
 
     // Only the caller knows which operations were read, and so what an empty list means.
-    [Parameter]
-    public DeployListEmptyText? Empty { get; set; }
+    [Parameter, EditorRequired]
+    public required DeployListEmptyText Empty { get; set; }
 
     /// <summary>The currently selected operation id, used to highlight the active row.</summary>
     [Parameter]
