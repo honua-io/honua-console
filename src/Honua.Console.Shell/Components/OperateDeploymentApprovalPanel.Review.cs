@@ -8,25 +8,27 @@ public partial class OperateDeploymentApprovalPanel
     private ConsoleDeployApprovalReview? _review;
     private int _reviewGeneration;
 
+    private bool ApproveOff => ActionsOff || _proposal is { BlockingReasons.Count: > 0 };
+
     private void CancelReview()
     {
+        if (_busy) return;
         _review = null;
         _reviewGeneration++;
     }
 
     private async Task ApproveAsync()
     {
-        if (ActionsOff) return;
+        if (ApproveOff) return;
         if (_review is { } review)
         {
             _review = null;
-            await RunActionAsync(() => ApprovalClient.SubmitAsync(review, _reason),
-                "Approved — operation submitted for execution.");
+            await RunActionAsync(DeployAction.Approval, () => ApprovalClient.SubmitAsync(review, _reason));
             return;
         }
 
         _busy = true;
-        _actionMessage = null;
+        ForgetAnswer();
         var generation = ++_reviewGeneration;
         var operationGeneration = _operationGeneration;
         try
@@ -40,8 +42,7 @@ public partial class OperateDeploymentApprovalPanel
             }
             else
             {
-                _actionMessage = result.Message;
-                _actionMessageClass = "console-state-danger";
+                _answer = Refusal(DeployAction.Approval, result);
             }
         }
         finally
