@@ -1,14 +1,18 @@
 using System.Globalization;
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Honua.Console.Shell.Components.Operate;
 
-public partial class LayerRelationshipsPanel
+public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
 {
     private const string CustomOptionValue = "__custom__";
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     [Parameter, EditorRequired]
     public OperateServiceLayer Layer { get; set; } = default!;
@@ -33,20 +37,40 @@ public partial class LayerRelationshipsPanel
     private bool _loading;
     private bool _loadingForeignKeys;
     private bool _saving;
+    private bool _disposed;
     private ConsoleLayerRelationships _relationships = ConsoleLayerRelationships.Unbound("Loading…");
     private ConsoleLayerForeignKeys _foreignKeys = ConsoleLayerForeignKeys.Unsupported();
     private IReadOnlyList<ConsoleLayerField> _availableFields = [];
     private readonly Dictionary<int, IReadOnlyList<ConsoleLayerField>> _relatedLayerFields = new();
     private HashSet<int>? _otherServiceRelationshipIds = new();
     private readonly List<LayerRelationshipDraftRow> _rows = new();
-    private ConsoleLayerRelationship[] _baseline = [];
+
+    // The lists this page knows: the one it last read, and one it sent since. Changes are counted against the first.
+    private IReadOnlyList<ConsoleLayerRelationship[]> _knownLists = [[]];
+    private bool _isSentListUnread;
+    private bool _isStoredListUnreadable;
+    private RelationshipListChange? _listChange;
     private ConsoleSetRelationshipsResult? _result;
+    private SaveRefusal? _refusal;
+    private NumberFormCheck? _numberCheck;
+    private ElementReference _formElement;
     private int _lastReportedUnsaved = -1;
     private int _lastReportedPending = -1;
 
+    private NumberFormCheck NumberCheck => _numberCheck ??= new(JS, OnNumberCheckChanged);
+
+    private string EmptyListText => (_isSentListUnread, _knownLists[0].Length) switch
+    {
+        (true, _) => "This list is empty. The stored list has not been read since the last save.",
+        (_, 0) => "No relationships are authored on this layer yet.",
+        _ => $"This list is empty and not saved. The layer had {_knownLists[0].Length} relationship(s) when it was last read.",
+    };
+
     private IReadOnlyList<CatalogLayerChoice> CatalogLayerChoices => BuildCatalogChoices();
 
-    private int ChangedFields => LayerRelationshipDraftRow.CountChanges(_rows, _baseline);
+    private int ChangedFields => ChangedValues + NumberCheck.InvalidTextCount;
+
+    private int ChangedValues => LayerRelationshipDraftRow.CountChanges(_rows, _knownLists[0]);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -85,8 +109,10 @@ public partial class LayerRelationshipsPanel
     private void ResetState()
     {
         _rows.Clear();
-        _baseline = [];
-        _result = null;
+        _knownLists = [[]];
+        _isSentListUnread = _isStoredListUnreadable = false;
+        _listChange = null;
+        ClearOutcome();
         _saving = false;
         _relationships = ConsoleLayerRelationships.Unbound("Loading…");
         _foreignKeys = ConsoleLayerForeignKeys.Unsupported();
@@ -103,8 +129,8 @@ public partial class LayerRelationshipsPanel
             _relationships = relationships;
             if (!relationships.Bound) return;
 
-            _rows.AddRange(relationships.Relationships.Select(LayerRelationshipDraftRow.From));
-            _baseline = _rows.Select(row => row.ToModel()).ToArray();
+            _rows.AddRange(LayerRelationshipDraftRow.FromList(relationships.Relationships));
+            _knownLists = [CurrentRelationships()];
 
             await LoadServiceRelationshipIdsAsync(layerId, generation);
             if (generation != _generation) return;
@@ -154,6 +180,11 @@ public partial class LayerRelationshipsPanel
         _foreignKeys = fkResult;
         _loadingForeignKeys = false;
 
+        await LoadRelatedLayerFieldsAsync(generation);
+    }
+
+    private async Task LoadRelatedLayerFieldsAsync(long generation)
+    {
         foreach (var relatedId in _rows.Where(r => r.RelatedLayerId.HasValue).Select(r => r.RelatedLayerId!.Value).Distinct().ToArray())
         {
             await EnsureDestinationFieldsLoadedAsync(relatedId, generation);
@@ -254,8 +285,17 @@ public partial class LayerRelationshipsPanel
         await ReportCountsAsync();
     }
 
-    private async Task OnCustomRelatedLayerChangedAsync(LayerRelationshipDraftRow row)
+    private static string RelatedInputName(LayerRelationshipDraftRow row) => $"related-layer-{row.Key}";
+
+    private Task OnRelationshipIdChangedAsync(LayerRelationshipDraftRow row, double? id)
     {
+        row.EsriRelationshipId = (int?)id;
+        return ReportCountsAsync();
+    }
+
+    private async Task OnRelatedLayerIdChangedAsync(LayerRelationshipDraftRow row, double? id)
+    {
+        row.RelatedLayerId = (int?)id;
         if (row.RelatedLayerId.HasValue)
         {
             await EnsureDestinationFieldsLoadedAsync(row.RelatedLayerId.Value, _generation);
@@ -288,16 +328,37 @@ public partial class LayerRelationshipsPanel
         return ReportCountsAsync();
     }
 
+    public ValueTask DisposeAsync()
+    {
+        _generation++;
+        _disposed = true;
+        return _numberCheck?.DisposeAsync() ?? ValueTask.CompletedTask;
+    }
+
+    private void ClearOutcome()
+    {
+        if (!_isSentListUnread || _result?.Succeeded == true) _result = null;
+        _refusal = null;
+        NumberCheck.Reset();
+    }
+
+    private void OnNumberCheckChanged()
+    {
+        _ = ReportCountsAsync();
+        StateHasChanged();
+    }
+
     private async Task SaveAsync()
     {
-        if (Layer is null || _saving) return;
+        if (Layer is null || _saving || NumberCheck.Running) return;
         var generation = _generation;
         var layerId = Layer.LayerId;
-        var payload = _rows.Select(row => row.ToModel()).ToArray();
-        _result = null;
+        ClearOutcome();
+        if (!await NumberCheck.PassesAsync(_formElement) || generation != _generation) return;
+        var submitted = CurrentRelationships();
 
         await Notifications.RunGuardedAsync(
-            () => PersistAndRefreshRelationshipsAsync(layerId, payload, generation),
+            () => SendRelationshipsAsync(layerId, submitted, generation),
             setBusy: busy =>
             {
                 if (generation == _generation)
@@ -312,28 +373,85 @@ public partial class LayerRelationshipsPanel
         if (generation == _generation) await ReportCountsAsync();
     }
 
-    private async Task PersistAndRefreshRelationshipsAsync(int layerId, ConsoleLayerRelationship[] payload, long generation)
+    // The server replaces the whole list without a version check, so the stored list is read and compared first.
+    private async Task SendRelationshipsAsync(int layerId, ConsoleLayerRelationship[] submitted, long generation)
     {
-        var result = await LayerRelationships.SetRelationshipsAsync(layerId, payload);
+        await ReadStoredListAsync(layerId, generation);
         if (generation != _generation) return;
-        _result = result;
-        if (!result.Succeeded) { await ReportCountsAsync(); return; }
-
-        var relationships = await LayerRelationships.GetRelationshipsAsync(layerId);
-        if (generation != _generation) return;
-        _relationships = relationships;
-        if (!relationships.Bound) { await ReportCountsAsync(); return; }
-
-        var savedRows = relationships.Relationships.Select(LayerRelationshipDraftRow.From).ToArray();
-        if (_rows.Select(row => row.ToModel()).SequenceEqual(payload))
+        if (_isStoredListUnreadable || _listChange is not null || ChangedValues == 0)
         {
-            _rows.Clear();
-            _rows.AddRange(savedRows);
+            _refusal = DescribeRefusal();
+            return;
         }
 
-        _baseline = savedRows.Select(row => row.ToModel()).ToArray();
-        await ReportCountsAsync();
+        if (!CurrentRelationships().SequenceEqual(submitted))
+        {
+            _refusal = SaveRefusal.EditedMeanwhile(() => ChangedFields);
+            return;
+        }
+
+        _knownLists = [_knownLists[0], submitted];
+        _isSentListUnread = true;
+        var result = await LayerRelationships.SetRelationshipsAsync(layerId, submitted);
+        if (generation != _generation) return;
+        _result = result;
+        if (result.Succeeded) TakeOverSavedList(submitted, result.Stored);
+        await ReadStoredListAsync(layerId, generation);
+        if (generation != _generation) return;
+        if (_isStoredListUnreadable)
+        {
+            _result = result with { Detail = $"{result.Detail} The stored list could not be read again." };
+            if (result.Stored is { Count: > 0 } answered && !RelationshipListMerge.HasSameRows(answered, submitted)) await FollowStoredListAsync(answered, generation);
+        }
+
+        await LoadRelatedLayerFieldsAsync(generation);
     }
+
+    private void TakeOverSavedList(ConsoleLayerRelationship[] submitted, IReadOnlyList<ConsoleLayerRelationship>? answered)
+    {
+        var stored = Normalize(answered is not null && RelationshipListMerge.HasSameRows(answered, submitted) ? answered : submitted);
+        RelationshipListMerge.TakeOver(_rows, [submitted], stored);
+        foreach (var row in _rows) row.ChangedElsewhere = null;
+        _knownLists = [stored];
+    }
+
+    private static ConsoleLayerRelationship[] Normalize(IReadOnlyList<ConsoleLayerRelationship> relationships) =>
+        LayerRelationshipDraftRow.FromList(relationships).Select(row => row.ToModel()).ToArray();
+
+    private SaveRefusal DescribeRefusal()
+    {
+        if (_isStoredListUnreadable)
+        {
+            return new("Nothing was saved. The stored relationships could not be read before the save. Try again.", () => _isStoredListUnreadable);
+        }
+
+        return _listChange is null
+            ? new(SaveRefusal.NoChanges, () => ChangedValues == 0)
+            : new("Nothing was saved, because the stored list had changed.", () => _listChange is not null);
+    }
+
+    private async Task ReadStoredListAsync(int layerId, long generation)
+    {
+        var relationships = await LayerRelationships.GetRelationshipsAsync(layerId);
+        if (generation != _generation) return;
+        _isStoredListUnreadable = !relationships.Bound;
+        if (_isStoredListUnreadable) return;
+
+        _relationships = relationships;
+        await FollowStoredListAsync(relationships.Relationships, generation);
+    }
+
+    private async Task FollowStoredListAsync(IReadOnlyList<ConsoleLayerRelationship> relationships, long generation)
+    {
+        var stored = Normalize(relationships);
+        _listChange = RelationshipListMerge.TakeOver(_rows, _knownLists, stored);
+        _knownLists = [stored];
+        _isSentListUnread = false;
+        if (_result?.State == ConsoleWriteOutcome.UnverifiedState) _result = _result with { Detail = SaveRefusal.ReadAgainDetail };
+        if (_listChange is not null) await LoadRelatedLayerFieldsAsync(generation);
+    }
+
+    private ConsoleLayerRelationship[] CurrentRelationships() => _rows.Select(row => row.ToModel()).ToArray();
 
     private async Task LoadServiceRelationshipIdsAsync(int layerId, long generation)
     {
@@ -364,6 +482,7 @@ public partial class LayerRelationshipsPanel
 
     private async Task ReportCountsAsync()
     {
+        if (_disposed) return;
         var unsaved = ChangedFields;
         if (unsaved != _lastReportedUnsaved)
         {

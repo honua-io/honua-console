@@ -185,15 +185,6 @@ internal static class OperateMetricsMapper
         var resilience = r.Resilience;
         var pool = r.ConnectionPool;
 
-        var errorRate = resilience?.ErrorRate ?? 0.0;
-        var errorStatus = errorRate > 0.1
-            ? Danger($"Database query error rate is very high ({resilience?.ErrorRatePercentage ?? Percent(errorRate)}).")
-            : errorRate > 0.05
-                ? Warning($"Database query error rate is elevated ({resilience?.ErrorRatePercentage ?? Percent(errorRate)}).")
-                : Success($"Database query error rate is healthy ({resilience?.ErrorRatePercentage ?? Percent(errorRate)}).");
-
-        var errorBar = Bar(errorRate * 100.0, resilience?.ErrorRatePercentage ?? Percent(errorRate), errorStatus, hasData: true);
-
         var poolUtilization = RatioBar(
             pool?.Utilization ?? 0.0,
             pool?.UtilizationPercentage,
@@ -201,7 +192,7 @@ internal static class OperateMetricsMapper
         var poolHealth = HealthStatusToOperate(pool?.HealthStatus, pool?.IsHealthy ?? false);
 
         return OperateMetricSection<OperateDatabaseResilienceMetric>.Allowed(new OperateDatabaseResilienceMetric(
-            errorBar,
+            ErrorRateBar(resilience),
             resilience?.CircuitBreakerEnabled ?? false,
             resilience?.ConnectionFailures ?? 0,
             resilience?.QueryFailures ?? 0,
@@ -297,6 +288,23 @@ internal static class OperateMetricsMapper
         }
 
         return Bar(ratio * 100.0, displayPercentage ?? Percent(ratio), SaturationStatus(ratio), hasData: true);
+    }
+
+    private static OperateMetricBar ErrorRateBar(DatabaseResilienceStatusResponse? resilience)
+    {
+        if (resilience?.ErrorRate is not { } errorRate)
+        {
+            return Bar(0, "Not enough data", Neutral("The database query error rate was not measured."), hasData: false);
+        }
+
+        var displayValue = resilience.ErrorRatePercentage ?? Percent(errorRate);
+        var status = errorRate switch
+        {
+            > 0.1 => Danger($"Database query error rate is very high ({displayValue})."),
+            > 0.05 => Warning($"Database query error rate is elevated ({displayValue})."),
+            _ => Success($"Database query error rate is healthy ({displayValue}).")
+        };
+        return Bar(errorRate * 100.0, displayValue, status, hasData: true);
     }
 
     private static OperateMetricBar Bar(double percent, string displayValue, OperateStatus status, bool hasData) =>

@@ -24,7 +24,7 @@ public sealed class OperateUpgradeErrorRateTests
         var row = Assert.Single(Summary(Reading(40, 20), Reading(1, 0)).Rows, row => row.Label == "SLO breaches");
 
         Assert.Equal(
-            "Not compared. 7 signals are counted. Not known when opened: 4. Not known after it succeeded: 5.",
+            "Not compared. 7 signals are counted. Not known when opened: 4. Not known after it succeeded: 6.",
             row.Verdict.Description);
         Assert.Equal("unknown", row.Verdict.Label);
     }
@@ -43,5 +43,11 @@ public sealed class OperateUpgradeErrorRateTests
     };
 
     private static OpsServingLatencyProtocolResponse Protocol(string name, long requests, long errors) =>
-        new() { Protocol = name, RequestCount = requests, ErrorCount = errors };
+        new()
+        {
+            Protocol = name,
+            RequestCount = requests,
+            ErrorCount = errors,
+            ErrorRate = requests == 0 ? null : (double)errors / requests,
+        };
 }

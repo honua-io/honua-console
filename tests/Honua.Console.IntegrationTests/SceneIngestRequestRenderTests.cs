@@ -2,6 +2,7 @@ using Bunit;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestSupport;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public sealed class SceneIngestRequestRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         var client = new RecordingSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());
@@ -52,6 +54,7 @@ public sealed class SceneIngestRequestRenderTests
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
         var client = new RecordingSceneClient();
         ctx.Services.AddSingleton<IConsoleSceneClient>(client);
         ctx.Services.AddSingleton(SceneTestCapabilities.Served());

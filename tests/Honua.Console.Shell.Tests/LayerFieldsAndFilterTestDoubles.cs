@@ -1,9 +1,10 @@
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 
 namespace Honua.Console.Shell.Tests;
 
-internal sealed class FakeFieldsOperation : IConsoleLayerFieldsOperation
+internal class FakeFieldsOperation : IConsoleLayerFieldsOperation
 {
     private ConsoleLayerFields _state;
 
@@ -13,9 +14,17 @@ internal sealed class FakeFieldsOperation : IConsoleLayerFieldsOperation
     public List<ConsoleDomainAuthoring> DomainUpdates { get; } = [];
     public ConsoleSyncSchemaResult? SyncResult { get; init; }
     public ConsoleLayerField? AddFieldOnSync { get; init; }
+    public bool FailsReads { get; set; }
+
+    // Stores what was sent, and its answer does not arrive.
+    public bool LosesAnswers { get; set; }
+
+    private ConsoleSetDomainResult Answer(string detail) => LosesAnswers
+        ? new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail }
+        : new() { Succeeded = true, State = "Updated", Detail = detail };
 
     public Task<ConsoleLayerFields> GetFieldsAsync(int layerId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(_state);
+        Task.FromResult(FailsReads ? ConsoleLayerFields.Unbound("The server did not answer.") : _state);
 
     public Task<ConsoleSetDomainResult> SetCodedValueDomainAsync(
         int layerId, ConsoleCodedValueDomainChange change, CancellationToken cancellationToken = default) =>
@@ -46,7 +55,7 @@ internal sealed class FakeFieldsOperation : IConsoleLayerFieldsOperation
                 }
                 : f).ToArray(),
         };
-        return Task.FromResult(new ConsoleSetDomainResult { Succeeded = true, State = "Updated", Detail = "Domain saved." });
+        return Task.FromResult(Answer("Domain saved."));
     }
 
     public Task<ConsoleSetDomainResult> SetFieldConfigurationAsync(
@@ -61,10 +70,14 @@ internal sealed class FakeFieldsOperation : IConsoleLayerFieldsOperation
         _state = _state with
         {
             Fields = _state.Fields.Select(f => map.TryGetValue(f.Name, out var change)
-                ? f with { Alias = string.IsNullOrWhiteSpace(change.Alias) ? null : change.Alias.Trim(), Hidden = change.Hidden }
+                ? f with
+                {
+                    Alias = change.AliasChanged ? change.Alias?.Trim() is { Length: > 0 } alias ? alias : null : f.Alias,
+                    Hidden = change.Hidden ?? f.Hidden,
+                }
                 : f).ToArray(),
         };
-        return Task.FromResult(new ConsoleSetDomainResult { Succeeded = true, State = "Updated", Detail = $"Saved {changes.Count} field(s)." });
+        return Task.FromResult(Answer($"Saved {changes.Count} field(s)."));
     }
 
     public Task<ConsoleSyncSchemaResult> SyncSchemaAsync(int layerId, CancellationToken cancellationToken = default)
@@ -84,9 +97,11 @@ internal sealed class FakeFilterOperation : IConsoleLayerFilterOperation
     public string SavedLanguage { get; set; } = "arcgis-sql";
     public (string Expression, string Language)? LastSave { get; private set; }
     public int ClearCalls { get; private set; }
+    public bool FailsReads { get; set; }
+    public bool LosesAnswers { get; init; }
 
     public Task<ConsoleLayerFilter> GetFilterAsync(int layerId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ConsoleLayerFilter
+        Task.FromResult(FailsReads ? ConsoleLayerFilter.Unbound("The server did not answer.") : new ConsoleLayerFilter
         {
             Bound = true,
             LayerId = layerId,
@@ -101,7 +116,9 @@ internal sealed class FakeFilterOperation : IConsoleLayerFilterOperation
         SavedExpression = draft.Expression.Trim();
         SavedLanguage = draft.Language;
         LastSave = (SavedExpression, draft.Language);
-        return Task.FromResult(new ConsoleSetLayerFilterResult { Succeeded = true, State = "Saved", Detail = "Filter saved." });
+        return Task.FromResult(LosesAnswers
+            ? new ConsoleSetLayerFilterResult { IsOutcomeOpen = true, State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail }
+            : new ConsoleSetLayerFilterResult { Succeeded = true, State = "Saved", Detail = "Filter saved." });
     }
 
     public Task<ConsoleSetLayerFilterResult> ClearFilterAsync(int layerId, CancellationToken cancellationToken = default)

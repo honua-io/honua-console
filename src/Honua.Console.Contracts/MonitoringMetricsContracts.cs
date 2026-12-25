@@ -224,7 +224,7 @@ public sealed class DatabaseResilienceStatusResponse
     public long QueryFailures { get; set; }
 
     [JsonPropertyName("errorRate")]
-    public double ErrorRate { get; set; }
+    public double? ErrorRate { get; set; }
 
     [JsonPropertyName("errorRatePercentage")]
     public string? ErrorRatePercentage { get; set; }

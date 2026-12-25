@@ -5,7 +5,7 @@
 @inject IConsoleNotificationService Notifications
 @inject IServiceProvider ServiceProvider
 
-<div class="layer-relationships-panel" data-relationships-panel>
+<div class="layer-relationships-panel" @ref="_formElement" data-relationships-panel>
     @if (_loading)
     {
         <p class="console-muted" role="status" data-relationships-loading>Loading relationships…</p>
@@ -86,210 +86,239 @@
             }
         </section>
 
-        <ConsoleTableRegion Class="console-table-wrap" Label="Layer relationships">
-            <table class="console-table" aria-label="Relationships">
-                <thead>
-                    <tr>
-                        <th scope="col">Name</th>
-                        <th scope="col">Related layer</th>
-                        <th scope="col">Role</th>
-                        <th scope="col">Cardinality</th>
-                        <th scope="col">Origin field</th>
-                        <th scope="col">Destination field</th>
-                        <th scope="col">GeoServices rel id</th>
-                        <th scope="col" aria-label="Actions">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (_rows.Count == 0)
-                    {
-                        <tr data-relationships-empty>
-                            <td colspan="8" class="console-muted">No relationships are authored on this layer yet.</td>
+        <NumberForm Check="NumberCheck">
+            <ConsoleTableRegion Class="console-table-wrap" Label="Layer relationships">
+                <table class="console-table" aria-label="Relationships">
+                    <thead>
+                        <tr>
+                            <th scope="col">Name</th>
+                            <th scope="col">Related layer</th>
+                            <th scope="col">Role</th>
+                            <th scope="col">Cardinality</th>
+                            <th scope="col">Origin field</th>
+                            <th scope="col">Destination field</th>
+                            <th scope="col">GeoServices rel id</th>
+                            <th scope="col" aria-label="Actions">Actions</th>
                         </tr>
-                    }
-                    else
-                    {
-                        @for (var i = 0; i < _rows.Count; i++)
+                    </thead>
+                    <tbody>
+                        @if (_rows.Count == 0)
                         {
-                            var row = _rows[i];
-                            var catalogChoices = CatalogLayerChoices;
-                            var destinationFields = GetDestinationFields(row.RelatedLayerId);
-                            <tr data-relationship-row>
-                                <td>
-                                    <input class="console-input"
-                                           @bind="row.Name"
-                                           @bind:after="ReportCountsAsync"
-                                           aria-label="Relationship name"
-                                           data-rel-name
-                                           placeholder="parcels_owner" />
-                                </td>
-                                <td class="layer-rel-picker-cell">
-                                    @if (catalogChoices.Count > 0)
-                                    {
-                                        var showCustomLayer = row.CustomRelatedLayerMode
-                                            || (row.RelatedLayerId.HasValue && !catalogChoices.Any(c => c.LayerId == row.RelatedLayerId.Value));
-                                        <select class="console-input"
-                                                value="@(showCustomLayer ? CustomOptionValue : (row.RelatedLayerId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty))"
-                                                @onchange="e => OnRelatedLayerSelectChangedAsync(row, e)"
-                                                aria-label="Related layer"
-                                                data-rel-related>
-                                            <option value="">Select layer…</option>
-                                            @foreach (var choice in catalogChoices)
-                                            {
-                                                <option value="@choice.LayerId">@($"{choice.Name} (#{choice.LayerId})")</option>
-                                            }
-                                            <option value="@CustomOptionValue">Enter layer ID…</option>
-                                        </select>
-                                        @if (showCustomLayer)
-                                        {
-                                            <input class="console-input console-input-narrow layer-rel-custom-input"
-                                                   type="number"
-                                                   @bind="row.RelatedLayerId"
-                                                   @bind:after="() => OnCustomRelatedLayerChangedAsync(row)"
-                                                   aria-label="Related layer id"
-                                                   data-rel-related-custom
-                                                   placeholder="Layer ID" />
-                                        }
-                                    }
-                                    else
-                                    {
-                                        <input class="console-input console-input-narrow"
-                                               type="number"
-                                               @bind="row.RelatedLayerId"
-                                               @bind:after="() => OnCustomRelatedLayerChangedAsync(row)"
-                                               aria-label="Related layer id"
-                                               data-rel-related />
-                                    }
-                                </td>
-                                <td>
-                                    <select class="console-input"
-                                            @bind="row.Role"
-                                            @bind:after="ReportCountsAsync"
-                                            aria-label="Role"
-                                            data-rel-role>
-                                        <option value="origin">origin</option>
-                                        <option value="destination">destination</option>
-                                    </select>
-                                </td>
-                                <td>
-                                    <select class="console-input"
-                                            @bind="row.Cardinality"
-                                            @bind:after="ReportCountsAsync"
-                                            aria-label="Cardinality"
-                                            data-rel-cardinality>
-                                        <option value="one-to-many">one-to-many</option>
-                                        <option value="one-to-one">one-to-one</option>
-                                        <option value="many-to-many">many-to-many</option>
-                                    </select>
-                                </td>
-                                <td class="layer-rel-picker-cell">
-                                    @if (_availableFields.Count > 0)
-                                    {
-                                        var showCustomOrigin = row.CustomOriginFieldMode
-                                            || (!string.IsNullOrWhiteSpace(row.OriginField)
-                                                && !_availableFields.Any(f => string.Equals(f.Name, row.OriginField, StringComparison.Ordinal)));
-                                        <select class="console-input"
-                                                value="@(showCustomOrigin ? CustomOptionValue : (row.OriginField ?? string.Empty))"
-                                                @onchange="e => OnOriginFieldSelectChangedAsync(row, e)"
-                                                aria-label="Origin field"
-                                                data-rel-origin>
-                                            <option value="">Select field…</option>
-                                            @foreach (var field in _availableFields)
-                                            {
-                                                <option value="@field.Name">@field.Name</option>
-                                            }
-                                            <option value="@CustomOptionValue">Custom field…</option>
-                                        </select>
-                                        @if (showCustomOrigin)
-                                        {
-                                            <input class="console-input layer-rel-custom-input"
-                                                   @bind="row.OriginField"
-                                                   @bind:after="ReportCountsAsync"
-                                                   aria-label="Custom origin field"
-                                                   data-rel-origin-custom
-                                                   placeholder="id" />
-                                        }
-                                    }
-                                    else
-                                    {
-                                        <input class="console-input"
-                                               @bind="row.OriginField"
-                                               @bind:after="ReportCountsAsync"
-                                               aria-label="Origin field"
-                                               data-rel-origin
-                                               placeholder="id" />
-                                    }
-                                </td>
-                                <td class="layer-rel-picker-cell">
-                                    @if (destinationFields.Count > 0)
-                                    {
-                                        var showCustomDest = row.CustomDestinationFieldMode
-                                            || (!string.IsNullOrWhiteSpace(row.DestinationField)
-                                                && !destinationFields.Any(f => string.Equals(f.Name, row.DestinationField, StringComparison.Ordinal)));
-                                        <select class="console-input"
-                                                value="@(showCustomDest ? CustomOptionValue : (row.DestinationField ?? string.Empty))"
-                                                @onchange="e => OnDestinationFieldSelectChangedAsync(row, e)"
-                                                aria-label="Destination field"
-                                                data-rel-destination>
-                                            <option value="">Select field…</option>
-                                            @foreach (var field in destinationFields)
-                                            {
-                                                <option value="@field.Name">@field.Name</option>
-                                            }
-                                            <option value="@CustomOptionValue">Custom field…</option>
-                                        </select>
-                                        @if (showCustomDest)
-                                        {
-                                            <input class="console-input layer-rel-custom-input"
-                                                   @bind="row.DestinationField"
-                                                   @bind:after="ReportCountsAsync"
-                                                   aria-label="Custom destination field"
-                                                   data-rel-destination-custom
-                                                   placeholder="parcel_id" />
-                                        }
-                                    }
-                                    else
-                                    {
-                                        <input class="console-input"
-                                               @bind="row.DestinationField"
-                                               @bind:after="ReportCountsAsync"
-                                               aria-label="Destination field"
-                                               data-rel-destination
-                                               placeholder="parcel_id" />
-                                    }
-                                </td>
-                                <td>
-                                    <input class="console-input console-input-narrow"
-                                           type="number"
-                                           @bind="row.EsriRelationshipId"
-                                           @bind:after="ReportCountsAsync"
-                                           aria-label="GeoServices relationship id"
-                                           data-rel-esri />
-                                </td>
-                                <td>
-                                    <button class="console-button console-button-secondary"
-                                            type="button"
-                                            @onclick="() => RemoveRowAsync(row)"
-                                            data-rel-remove
-                                            aria-label="Remove relationship">
-                                        Remove
-                                    </button>
-                                </td>
+                            <tr data-relationships-empty>
+                                <td colspan="8" class="console-muted">@EmptyListText</td>
                             </tr>
                         }
-                    }
-                </tbody>
-            </table>
-        </ConsoleTableRegion>
+                        else
+                        {
+                            @for (var i = 0; i < _rows.Count; i++)
+                            {
+                                var row = _rows[i];
+                                var catalogChoices = CatalogLayerChoices;
+                                var destinationFields = GetDestinationFields(row.RelatedLayerId);
+                                <tr @key="row" data-relationship-row>
+                                    <td>
+                                        <input class="console-input"
+                                               @bind="row.Name"
+                                               @bind:after="ReportCountsAsync"
+                                               aria-label="Relationship name"
+                                               data-rel-name
+                                               placeholder="parcels_owner" />
+                                        @if (row.ChangedElsewhere is { } change)
+                                        {
+                                            <small class="console-state-warning" data-rel-changed-elsewhere>@change</small>
+                                        }
+                                    </td>
+                                    <td class="layer-rel-picker-cell">
+                                        @if (catalogChoices.Count > 0)
+                                        {
+                                            var showCustomLayer = row.CustomRelatedLayerMode
+                                                || (row.RelatedLayerId.HasValue && !catalogChoices.Any(c => c.LayerId == row.RelatedLayerId.Value));
+                                            <select class="console-input"
+                                                    value="@(showCustomLayer ? CustomOptionValue : (row.RelatedLayerId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty))"
+                                                    @onchange="e => OnRelatedLayerSelectChangedAsync(row, e)"
+                                                    aria-label="Related layer"
+                                                    data-rel-related>
+                                                <option value="">Select layer…</option>
+                                                @foreach (var choice in catalogChoices)
+                                                {
+                                                    <option value="@choice.LayerId">@($"{choice.Name} (#{choice.LayerId})")</option>
+                                                }
+                                                <option value="@CustomOptionValue">Enter layer ID…</option>
+                                            </select>
+                                            @if (showCustomLayer)
+                                            {
+                                                <ClearableNumberInput Name="@RelatedInputName(row)"
+                                                                      AriaLabel="Related layer id"
+                                                                      Class="console-input-narrow layer-rel-custom-input"
+                                                                      WholeNumber
+                                                                      Placeholder="Layer ID"
+                                                                      Value="row.RelatedLayerId"
+                                                                      ValueChanged="id => OnRelatedLayerIdChangedAsync(row, id)"
+                                                                      data-rel-related-custom />
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <ClearableNumberInput Name="@RelatedInputName(row)"
+                                                                  AriaLabel="Related layer id"
+                                                                  Class="console-input-narrow"
+                                                                  WholeNumber
+                                                                  Value="row.RelatedLayerId"
+                                                                  ValueChanged="id => OnRelatedLayerIdChangedAsync(row, id)"
+                                                                  data-rel-related />
+                                        }
+                                    </td>
+                                    <td>
+                                        <select class="console-input"
+                                                @bind="row.Role"
+                                                @bind:after="ReportCountsAsync"
+                                                aria-label="Role"
+                                                data-rel-role>
+                                            <option value="origin">origin</option>
+                                            <option value="destination">destination</option>
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <select class="console-input"
+                                                @bind="row.Cardinality"
+                                                @bind:after="ReportCountsAsync"
+                                                aria-label="Cardinality"
+                                                data-rel-cardinality>
+                                            <option value="one-to-many">one-to-many</option>
+                                            <option value="one-to-one">one-to-one</option>
+                                            <option value="many-to-many">many-to-many</option>
+                                        </select>
+                                    </td>
+                                    <td class="layer-rel-picker-cell">
+                                        @if (_availableFields.Count > 0)
+                                        {
+                                            var showCustomOrigin = row.CustomOriginFieldMode
+                                                || (!string.IsNullOrWhiteSpace(row.OriginField)
+                                                    && !_availableFields.Any(f => string.Equals(f.Name, row.OriginField, StringComparison.Ordinal)));
+                                            <select class="console-input"
+                                                    value="@(showCustomOrigin ? CustomOptionValue : (row.OriginField ?? string.Empty))"
+                                                    @onchange="e => OnOriginFieldSelectChangedAsync(row, e)"
+                                                    aria-label="Origin field"
+                                                    data-rel-origin>
+                                                <option value="">Select field…</option>
+                                                @foreach (var field in _availableFields)
+                                                {
+                                                    <option value="@field.Name">@field.Name</option>
+                                                }
+                                                <option value="@CustomOptionValue">Custom field…</option>
+                                            </select>
+                                            @if (showCustomOrigin)
+                                            {
+                                                <input class="console-input layer-rel-custom-input"
+                                                       @bind="row.OriginField"
+                                                       @bind:after="ReportCountsAsync"
+                                                       aria-label="Custom origin field"
+                                                       data-rel-origin-custom
+                                                       placeholder="id" />
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <input class="console-input"
+                                                   @bind="row.OriginField"
+                                                   @bind:after="ReportCountsAsync"
+                                                   aria-label="Origin field"
+                                                   data-rel-origin
+                                                   placeholder="id" />
+                                        }
+                                    </td>
+                                    <td class="layer-rel-picker-cell">
+                                        @if (destinationFields.Count > 0)
+                                        {
+                                            var showCustomDest = row.CustomDestinationFieldMode
+                                                || (!string.IsNullOrWhiteSpace(row.DestinationField)
+                                                    && !destinationFields.Any(f => string.Equals(f.Name, row.DestinationField, StringComparison.Ordinal)));
+                                            <select class="console-input"
+                                                    value="@(showCustomDest ? CustomOptionValue : (row.DestinationField ?? string.Empty))"
+                                                    @onchange="e => OnDestinationFieldSelectChangedAsync(row, e)"
+                                                    aria-label="Destination field"
+                                                    data-rel-destination>
+                                                <option value="">Select field…</option>
+                                                @foreach (var field in destinationFields)
+                                                {
+                                                    <option value="@field.Name">@field.Name</option>
+                                                }
+                                                <option value="@CustomOptionValue">Custom field…</option>
+                                            </select>
+                                            @if (showCustomDest)
+                                            {
+                                                <input class="console-input layer-rel-custom-input"
+                                                       @bind="row.DestinationField"
+                                                       @bind:after="ReportCountsAsync"
+                                                       aria-label="Custom destination field"
+                                                       data-rel-destination-custom
+                                                       placeholder="parcel_id" />
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <input class="console-input"
+                                                   @bind="row.DestinationField"
+                                                   @bind:after="ReportCountsAsync"
+                                                   aria-label="Destination field"
+                                                   data-rel-destination
+                                                   placeholder="parcel_id" />
+                                        }
+                                    </td>
+                                    <td>
+                                        <ClearableNumberInput Name="@($"relationship-{row.Key}")"
+                                                              AriaLabel="GeoServices relationship id"
+                                                              Class="console-input-narrow"
+                                                              WholeNumber
+                                                              Value="row.EsriRelationshipId"
+                                                              ValueChanged="id => OnRelationshipIdChangedAsync(row, id)"
+                                                              data-rel-esri />
+                                    </td>
+                                    <td>
+                                        <button class="console-button console-button-secondary"
+                                                type="button"
+                                                @onclick="() => RemoveRowAsync(row)"
+                                                data-rel-remove
+                                                aria-label="Remove relationship">
+                                            Remove
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </ConsoleTableRegion>
+        </NumberForm>
 
         <div class="layer-rel-actions console-action-row">
             <button class="console-button console-button-secondary" type="button" @onclick="AddRowAsync" data-rel-add>
                 Add relationship
             </button>
-            <button class="console-button" type="button" disabled="@_saving" @onclick="SaveAsync" data-rel-save>
+            <button class="console-button" type="button" disabled="@(_saving || NumberCheck.Running)" @onclick="SaveAsync" data-rel-save>
                 @(_saving ? "Saving…" : "Save relationships")
             </button>
         </div>
+
+        @if (_listChange is { } listChange)
+        {
+            <div class="console-state console-state-warning" role="status" data-relationships-list-changed>
+                <p>The stored list is no longer the one this page last read or sent. Its changes are taken over here and your edits are kept. Check the list before you save it.</p>
+                @if (listChange.Removed.Count > 0)
+                {
+                    <p>No longer stored: @string.Join(", ", listChange.Removed).</p>
+                }
+                @if (listChange.RemovedHereButChanged.Count > 0)
+                {
+                    <p>Removed here, but changed in the stored list: @string.Join(", ", listChange.RemovedHereButChanged).</p>
+                }
+            </div>
+        }
+
+        @if ((NumberCheck.Message ?? _refusal?.CurrentText) is { } message)
+        {
+            <p class="console-state console-state-warning" role="alert" data-relationships-not-saved>@message</p>
+        }
 
         @if (_result is { } r)
         {

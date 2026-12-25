@@ -12,7 +12,7 @@ public static class OpsHealthTrendCharts
     public static string? BuildLatencySpec(OpsHealthLatencyTrendSeriesView series, DateTimeOffset? seamAt)
     {
         ArgumentNullException.ThrowIfNull(series);
-        var rows = series.Points.SelectMany(p => new (DateTimeOffset BucketStart, string Series, double Value)[]
+        var rows = series.Points.SelectMany(p => new (DateTimeOffset BucketStart, string Series, double? Value)[]
         {
             (p.BucketStart, "p50", p.P50Ms),
             (p.BucketStart, "p95", p.P95Ms),
@@ -36,7 +36,7 @@ public static class OpsHealthTrendCharts
     {
         ArgumentNullException.ThrowIfNull(points);
         var rows = points
-            .Select(p => (p.BucketStart, Series: p.ReplicaId ?? "cluster", Value: (double)p.GpQueueTotal))
+            .Select(p => (p.BucketStart, Series: p.ReplicaId ?? "cluster", Value: (double?)p.GpQueueTotal))
             .ToArray();
 
         return BuildLineSpec(rows, "Active jobs", seamAt);
@@ -45,7 +45,7 @@ public static class OpsHealthTrendCharts
     public static string? BuildAlertBacklogSpec(IReadOnlyList<OpsHealthVitalsTrendPointView> points, DateTimeOffset? seamAt)
     {
         ArgumentNullException.ThrowIfNull(points);
-        var rows = new List<(DateTimeOffset BucketStart, string Series, double Value)>();
+        var rows = new List<(DateTimeOffset BucketStart, string Series, double? Value)>();
         foreach (var point in points)
         {
             var prefix = point.ReplicaId is null ? string.Empty : $"{point.ReplicaId} ";
@@ -63,8 +63,9 @@ public static class OpsHealthTrendCharts
         return BuildLineSpec(rows, "Count", seamAt);
     }
 
+    // A row without a value leaves a gap in the line.
     private static string? BuildLineSpec(
-        IReadOnlyList<(DateTimeOffset BucketStart, string Series, double Value)> rows,
+        IReadOnlyList<(DateTimeOffset BucketStart, string Series, double? Value)> rows,
         string yTitle,
         DateTimeOffset? seamAt)
     {
@@ -114,7 +115,7 @@ public static class OpsHealthTrendCharts
     }
 
     private static JsonObject BuildTimeAxisEncoding(
-        IReadOnlyList<(DateTimeOffset BucketStart, string Series, double Value)> rows)
+        IReadOnlyList<(DateTimeOffset BucketStart, string Series, double? Value)> rows)
     {
         var span = rows.Max(row => row.BucketStart) - rows.Min(row => row.BucketStart);
         var format = span > TimeSpan.FromHours(24) ? "%b %d %H:%M" : "%H:%M";

@@ -108,7 +108,7 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
     // A protocol without a row in one of the readings is not known there.
     private static IEnumerable<(string Name, OperateStatus Status)> CountedSignals(OpsHealthView view) =>
     [
-        .. view.ServingLatency.Rows.Select(row => ($"protocol {row.Protocol}", row.Status)),
+        .. view.ServingLatency.Rows.Select(row => ($"protocol {row.Protocol}", ProtocolStatus(row))),
         ("geoprocessing", view.Geoprocessing.Status),
         ("alerts", view.AlertDispatch.Status),
         ("deploy", view.Deploy.Status),
@@ -118,6 +118,10 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
 
     private static IEnumerable<string> KnownSignals(OpsHealthView view) =>
         CountedSignals(view).GroupBy(signal => signal.Name).Where(group => group.All(signal => IsKnown(signal.Status))).Select(group => group.Key);
+
+    // A protocol without a measured error rate is judged by its latency alone, so only a breach is certain.
+    private static OperateStatus ProtocolStatus(OpsServingLatencyRowView row) =>
+        row.ErrorRateLabel is null && !row.Status.IsBreach ? new OperateStatus(NotReported, row.Status.Description) : row.Status;
 
     private static OperateStatus BreachCountVerdict(int before, int after) => (before, after) switch
     {
