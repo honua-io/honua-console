@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 
@@ -98,7 +99,7 @@ public static class OperateAlertRuleMapper
             ZoneId = zoneId,
             RuleName = edit.Name,
             TriggerType = triggerType,
-            ConditionsJson = conditionsJson,
+            ConditionsJson = MergeIntoStoredConditions(current, (triggerType, conditionsJson)),
             CooldownSeconds = current.CooldownSeconds,
             Severity = string.IsNullOrWhiteSpace(current.Severity) ? "warning" : current.Severity,
             EditionRequired = string.IsNullOrWhiteSpace(current.EditionRequired) ? "pro" : current.EditionRequired,
@@ -107,6 +108,40 @@ public static class OperateAlertRuleMapper
         };
         error = string.Empty;
         return true;
+    }
+
+    // The form has no control for some stored members, and it shows dwell time rounded up to whole minutes.
+    private static string MergeIntoStoredConditions(AlertRuleResponse current, (string TriggerType, string ConditionsJson) edited)
+    {
+        if (edited.TriggerType != NormalizeToken(current.TriggerType)
+            || ReadStoredConditions(current.ConditionsJson) is not { } conditions)
+        {
+            return edited.ConditionsJson;
+        }
+
+        var shownDwellSeconds = MapCondition(current).DwellMinutes * 60;
+        foreach (var (name, value) in JsonNode.Parse(edited.ConditionsJson)!.AsObject())
+        {
+            if (name != "dwellSeconds" || value?.GetValue<int>() != shownDwellSeconds)
+            {
+                conditions[name] = value?.DeepClone();
+            }
+        }
+
+        return conditions.ToJsonString();
+    }
+
+    private static JsonObject? ReadStoredConditions(string? conditionsJson)
+    {
+        try
+        {
+            var options = new JsonDocumentOptions { AllowDuplicateProperties = false };
+            return JsonNode.Parse(conditionsJson ?? string.Empty, documentOptions: options) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public static bool TryBuildConditionsJson(
