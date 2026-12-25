@@ -51,12 +51,12 @@ internal sealed class LayerFieldsEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<LayerFieldsAndFilterPanel>("IConsoleLayerFieldsOperation.SetFieldsConfigurationAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.schemaFields[1].alias"];
+    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.schemaFields[2].alias"];
 
     protected override string SaveButton => "[data-fields-save-all]";
 
     protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-field-name='name'] [data-field-alias]").Input("Official name");
+        page.Find("[data-field-name='category'] [data-field-alias]").Input("Building type");
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "fields");
 }
@@ -78,7 +78,7 @@ internal sealed class LayerValueListEditor : LayerEditor
     protected override IRenderedComponent<IComponent> Render(LiveConsole console)
     {
         var page = RenderWorkbench(console, "fields");
-        page.WaitForElement("[data-field-domain-edit='category']", Patience).Click();
+        page.Await("[data-field-domain-edit='category']").Click();
         return page;
     }
 }
@@ -154,6 +154,13 @@ internal sealed class LayerDiscoveryEditor : LayerEditor
         Writes<DiscoveryMetadataEditor>("IHonuaDiscoveryMetadataClient.UpdateDiscoveryAsync");
 
     public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.metadata.customFields.review_year"];
+
+    public override IReadOnlyList<AllowedDifference> AllowedDifferences =>
+    [
+        .. base.AllowedDifferences,
+        .. new[] { "$.layer.metadata.updatedAt", "$.publications[0].metadata.updatedAt", "$.publications[1].metadata.updatedAt" }
+            .Select(path => new AllowedDifference(path, "A newer server records when discovery metadata was last saved."))
+    ];
 
     protected override string SaveButton => "[data-discovery-save]";
 

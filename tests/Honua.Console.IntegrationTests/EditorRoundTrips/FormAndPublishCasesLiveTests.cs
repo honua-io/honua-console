@@ -12,7 +12,6 @@ namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 [Collection(EditorRoundTripCollection.Name)]
 public sealed class FormAndPublishCasesLiveTests(EditorRoundTripFixture server)
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
 
     [SkippableTheory]
     [MemberData(nameof(FormAndPublishCases.FormNames), MemberType = typeof(FormAndPublishCases))]
@@ -57,7 +56,7 @@ public sealed class FormAndPublishCasesLiveTests(EditorRoundTripFixture server)
             ChooseTable(wizard, existing.ConnectionId, $"public.{table}");
         }
 
-        Assert.NotNull(wizard.WaitForElement(publish.Expected.Shows!, Patience));
+        Assert.NotNull(wizard.Await(publish.Expected.Shows!));
         Assert.True(wizard.Find("button.publish-wizard-next").IsDisabled());
         Assert.Empty(console.Writes);
         Assert.Empty(JsonDifference.Between(stored, await server.ReadStoredMetadataAsync()));
@@ -66,22 +65,24 @@ public sealed class FormAndPublishCasesLiveTests(EditorRoundTripFixture server)
     private static IRenderedComponent<PublishWizardWorkspace> OpenWizard(LiveConsole console)
     {
         var wizard = console.Render<PublishWizardWorkspace>();
-        wizard.WaitForState(() => wizard.FindAll("button.publish-segment-option").Count > 1, Patience);
+        wizard.WaitForState(() => wizard.FindAll("button.publish-segment-option").Count > 1, LivePage.Patience);
         return wizard;
     }
 
     private static void NameNewService(IRenderedComponent<PublishWizardWorkspace> wizard, string name)
     {
         wizard.FindAll("button.publish-segment-option")[1].Click();
-        wizard.Find("[data-new-service-name]").Input(name);
+        wizard.Await("[data-new-service-name]");
+        wizard.Use(() => wizard.Find("[data-new-service-name]").Input(name));
     }
 
     private static void ChooseTable(IRenderedComponent<PublishWizardWorkspace> wizard, string connectionId, string table)
     {
+        wizard.WaitForState(() => wizard.IsEnabled("button.publish-wizard-next"), LivePage.Patience);
         wizard.Find("button.publish-wizard-next").Click();
-        wizard.WaitForElement($"[data-connection-picker] option[value='{connectionId}']", Patience);
+        wizard.Await($"[data-connection-picker] option[value='{connectionId}']");
         wizard.Find("[data-connection-picker]").Change(connectionId);
-        wizard.WaitForElement($"[data-table-picker] option[value='{table}']", Patience);
+        wizard.Await($"[data-table-picker] option[value='{table}']");
         wizard.Find("[data-table-picker]").Change(table);
     }
 

@@ -52,7 +52,8 @@ REQUIRED_COUNTS: dict[str, int] = {
 }
 
 # Replica tests lack GeoServices createReplica / offline-sync entitlement on the pinned image.
-# The report content tests need a server that returns the stored content of a published report.
+# The report content tests need a server that returns the stored content of a published report, and the role test
+# needs one that stores custom roles.
 # FieldErrors validation test is skipped while the pinned image returns empty FieldErrors on invalid publish.
 KNOWN_INTEGRATION_SKIPS: frozenset[str] = frozenset({
     "NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt",
@@ -60,6 +61,7 @@ KNOWN_INTEGRATION_SKIPS: frozenset[str] = frozenset({
     "LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands",
     "SavingAReportWithoutAChange_KeepsItsContent",
     "ChangingAReport_ChangesOnlyThatPart",
+    "CreatedRole_IsStoredAsItWasFilledIn",
 })
 
 SHELL_REQUIRED_COUNTS: dict[str, int] = {

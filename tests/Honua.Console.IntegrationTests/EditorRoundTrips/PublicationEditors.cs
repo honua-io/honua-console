@@ -44,7 +44,9 @@ internal abstract class PublicationEditor : StoredDocumentEditor
             {"title":"City map","sourceContentId":"content-1","sourcePackageId":"package-1","contentVersionId":"content-v4",
              "sourceMetadataRevision":12,"sourceMetadataEtag":"metadata-12","appManifestId":"manifest-1","appBundleArtifactId":"bundle-1",
              "defaultViewBbox":{"crs":"EPSG:3857","minX":-17620000.25,"minY":2140000.5,"maxX":-17500000,"maxY":2470000.75},
-             "policy":{"visibility":"organization","embeddable":true},
+             "policy":{"visibility":"organization","embed":{"allowEmbedding":true,"allowedOrigins":["https://maps.example.org"],"frameAncestors":["https://maps.example.org"]},
+                       "share":{"allowSharing":true,"allowAnonymous":false,"allowedScopes":["roads"]},
+                       "service":{"requireAuthenticatedServices":true,"allowedServiceIds":["city"]}},
              "provenance":[{"kind":"process","refId":"run-9","rel":"generatedBy"}],"jobId":"job-1","operationId":"operation-1"}
             """)!;
         body["contentPayload"] = ContentPayload;
@@ -64,7 +66,7 @@ internal abstract class PublicationEditor : StoredDocumentEditor
     protected IRenderedComponent<IComponent> OpenReport(LiveConsole console)
     {
         var page = RenderAt<StudioReportBuilderPage>(console, "/studio/report");
-        page.WaitForElement("[data-report-publication]", Patience)
+        page.Await("[data-report-publication]")
             .QuerySelectorAll("button").Single(button => button.TextContent == "Edit / republish").Click();
         return page;
     }
@@ -110,7 +112,7 @@ internal sealed class ReportAccessEditor : PublicationEditor
 
     public override IReadOnlyList<PageWrite> Covers => Writes<StudioReportBuilderPage>("IStudioReportPublicationDataSource.UpdatePolicyAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.route.policy.embeddable"];
+    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.route.policy.embed.allowEmbedding"];
 
     public override IReadOnlyList<AllowedDifference> AllowedDifferences => WrittenForEveryChange;
 
@@ -119,7 +121,7 @@ internal sealed class ReportAccessEditor : PublicationEditor
     protected override string SaveButton => ".studio-report-breakpoint ~ .console-button-secondary:nth-last-of-type(2)";
 
     protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-report-content-issue] input[type='checkbox']").Change(false);
+        page.Await("[data-report-content-issue] input[type='checkbox']").Change(false);
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
         OpenReport(console);
@@ -143,15 +145,18 @@ internal sealed class ReportContentEditor : PublicationEditor
         new("$.content.title", "The document takes the title the report was given elsewhere.")
     ];
 
-    public Task<(int Status, JsonNode? Answer)> TryReadContentAsync() =>
-        Server.TrySendAsync(HttpMethod.Get, $"{PublicationsPath}{PublicationId}/versions/active/document");
+    public async Task<(int Status, JsonNode? Answer)> TryReadContentAsync()
+    {
+        var version = (await base.ReadAsync())["activeVersion"]!["versionId"];
+        return await Server.TrySendAsync(HttpMethod.Get, $"{PublicationsPath}{PublicationId}/versions/{version}/document");
+    }
 
     protected override string Kind => "report";
 
     protected override string ContentPayload => """
         {"format":"honua.report-document.v1","title":"City map","description":"Monthly","narrative":"All assets","theme":"plain",
          "bindings":[{"alias":"assets","contentRef":"content:assets","versionPin":"4","note":"kept"}],
-         "panels":[{"title":"By kind","kind":"chart","bindingAlias":"assets","note":"kept","chartSpec":{"mark":"bar","encoding":{"x":{"field":"category","type":"nominal"}}}},
+         "panels":[{"title":"By kind","kind":"chart","bindingAlias":"assets","note":"kept","chartSpec":{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","mark":"bar","encoding":{"x":{"field":"category","type":"nominal"}}}},
                    {"title":"Where","kind":"map","bindingAlias":"assets"}]}
         """;
 

@@ -40,7 +40,7 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         var differences = UnexpectedDifferences(editor, stored, await editor.ReadAsync());
         Assert.True(
             editor.PathsTheChangeTouches.Order().SequenceEqual(differences.Select(difference => difference.Path).Order()),
-            $"Expected only {string.Join(", ", editor.PathsTheChangeTouches)} to change, but found:\n{string.Join("\n", differences)}");
+            $"Expected only {string.Join(", ", editor.PathsTheChangeTouches)} to change, but the outcome was {outcome}, with:\n{string.Join("\n", differences)}\nThe page shows: {page.ShownText()}");
         Assert.Equal(editor.OutcomeOfTheChange, outcome);
     }
 
@@ -66,7 +66,7 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         using var console = new LiveConsole(server, "review_year");
 
         var page = editor.Open(console);
-        page.WaitForElement("[data-discovery-custom='review_year']").Change(string.Empty);
+        page.Await("[data-discovery-custom='review_year']").Change(string.Empty);
 
         Assert.Equal(SaveOutcome.Refused, editor.Save(console, page));
         Assert.Empty(JsonDifference.Between(stored, await editor.ReadAsync()));
@@ -81,7 +81,7 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
 
         var page = report.Open(console);
 
-        Assert.NotNull(page.WaitForElement("[data-report-content-issue]"));
+        Assert.NotNull(page.Await("[data-report-content-issue]"));
         Assert.True(page.FindAll("button").Single(button => button.TextContent.StartsWith("Republish", StringComparison.Ordinal)).IsDisabled());
         Assert.Empty(JsonDifference.Between(stored, await report.ReadAsync()));
     }

@@ -12,9 +12,10 @@ public sealed class EditorRoundTripCollection : ICollectionFixture<EditorRoundTr
 
 public sealed class EditorRoundTripFixture : HonuaServerFixtureBase
 {
-    public const string DatabaseSecret = "ROUND_TRIP_DATABASE";
+    public const string DatabaseSecret = "ConnectionStrings__DefaultConnection";
 
     private HttpClient? _http;
+    private string? _databaseConnectionId;
 
     // The live job builds the reviewed honua-server revision for its license test. The older published image it also
     // runs has no routes for some of these editors.
@@ -24,18 +25,25 @@ public sealed class EditorRoundTripFixture : HonuaServerFixtureBase
         ServerEnvironment = string.Join(';',
             options.ServerEnvironment,
             "Licensing__Mode=Disabled",
+            "Alerts__Enabled=true",
             "Capabilities__Experimental__alerts.geofence__Enabled=true",
             "Alerts__Dispatch__Email__SmtpHost=mail.example",
             "Alerts__Dispatch__Email__FromAddress=alerts@example.org",
             "Alerts__Dispatch__Email__DefaultRecipient=operator@example.org",
             "Alerts__Dispatch__AwsSns__TopicArn=arn:aws:sns:us-east-1:000000000000:alerts",
-            $"Security__RequestSecretReferences__AllowedEnvironmentVariables__0={DatabaseSecret}",
-            $"{DatabaseSecret}=postgresql://honua:honua@postgres:5432/honua")
+            $"Security__RequestSecretReferences__AllowedEnvironmentVariables__0={DatabaseSecret}")
     };
 
     protected override string? ExternalBaseUriSkipReason =>
         "The editor round trips seed PostGIS tables directly and require the Testcontainers PostGIS; "
         + "set HONUA_CONSOLE_SERVER_IMAGE instead of HONUA_CONSOLE_EXTERNAL_BASE_URL.";
+
+    // The layer lists ask once for every connection and service, so the seeded layers share one connection.
+    public async Task<string> UseDatabaseConnectionAsync() => _databaseConnectionId ??=
+        (string)(await SendAsync(HttpMethod.Post, "/api/v1/admin/connections/", JsonNode.Parse("""
+            {"name":"Round trip","host":"postgres","port":5432,"databaseName":"honua","username":"honua","password":"honua",
+             "provider":"postgis","sslRequired":false,"sslMode":"Disable"}
+            """)))["connectionId"]!;
 
     public Task<JsonNode> GetAsync(string path) => SendAsync(HttpMethod.Get, path);
 

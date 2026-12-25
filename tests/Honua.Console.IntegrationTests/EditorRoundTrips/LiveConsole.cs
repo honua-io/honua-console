@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 
-internal sealed record SentWrite(string Method, string Path, int Status, string Answer)
+internal sealed record SentWrite(Uri Target, int Status, string Answer)
 {
     public bool Accepted => Status is >= 200 and < 300;
 }
@@ -24,6 +24,7 @@ internal sealed class LiveConsole : BunitContext
         JSInterop.SetupModule($"{ModuleFolder}input-validity.js").Setup<string[]>("fieldsToCorrect", _ => true).SetResult(fieldsWithInvalidText);
         Services.AddSingleton<IHonuaServerBoundClientFactory>(new RecordingClientFactory(server, Writes));
         Services.AddSingleton<IConsoleAuthorityBindingValidator, SingleOperatorValidator>();
+        Services.AddSingleton<IConsoleOperatorBearerProvider, SignedInOperator>();
         Services.AddSingleton<IConsoleEnvironmentProfileStore>(new InMemoryConsoleEnvironmentProfileStore(
             [new ConsoleEnvironmentProfile { Id = "live", DisplayName = "Live", ServerBaseUri = server.BaseAddress }]));
         Services.AddHonuaConsoleShell(new HonuaConsoleShellOptions
@@ -35,6 +36,13 @@ internal sealed class LiveConsole : BunitContext
     }
 
     public ConcurrentQueue<SentWrite> Writes { get; } = [];
+
+    // Some clients send nothing without a signed-in operator. The recording handler signs every request itself.
+    private sealed class SignedInOperator : IConsoleOperatorBearerProvider
+    {
+        public Task<ConsoleOperatorBearerResolution> ResolveAsync(ConsoleEnvironmentProfile profile, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ConsoleOperatorBearerResolution { AccessToken = "operator", HasInteractiveSession = true });
+    }
 
     private sealed class RecordingClientFactory(EditorRoundTripFixture server, ConcurrentQueue<SentWrite> writes)
         : IHonuaServerBoundClientFactory
@@ -53,6 +61,7 @@ internal sealed class LiveConsole : BunitContext
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             request.Options.Set(ConsoleAuthorityRequestOptions.Resolved, SingleOperatorValidator.Binding);
+            request.Headers.Authorization = null;
             request.Headers.Remove("X-API-Key");
             request.Headers.Add("X-API-Key", adminApiKey);
             var response = await base.SendAsync(request, cancellationToken);
@@ -60,8 +69,7 @@ internal sealed class LiveConsole : BunitContext
             {
                 await response.Content.LoadIntoBufferAsync(cancellationToken);
                 writes.Enqueue(new SentWrite(
-                    request.Method.Method,
-                    request.RequestUri!.PathAndQuery,
+                    request.RequestUri!,
                     (int)response.StatusCode,
                     await response.Content.ReadAsStringAsync(cancellationToken)));
             }

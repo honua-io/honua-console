@@ -10,13 +10,21 @@ internal sealed record KnownDisagreement(string Issue, string ServerVerdict, str
 
 internal sealed record CaseField(string? Attribute = null, string? Palette = null, Dictionary<string, JsonElement>? Settings = null);
 
-internal sealed record PublishCase(string Name, string GeometryColumn, CaseVerdict Expected, bool NewServiceNamedAsExisting = false);
+internal sealed record PublishCase(string Name, string GeometryColumn, CaseVerdict Expected)
+{
+    public bool NewServiceNamedAsExisting { get; init; }
+}
 
-internal sealed record FormCase(
-    string Name, CaseField[] Fields, JsonObject Answers, CaseVerdict Expected, string? PhotoFor = null, KnownDisagreement? KnownDisagreement = null)
+internal sealed record FormCase(string Name, CaseField[] Fields, CaseVerdict Expected)
 {
     public const string Accepted = "accepted";
     public const string Refused = "refused";
+
+    public required JsonObject Answers { get; init; }
+
+    public string? PhotoFor { get; init; }
+
+    public KnownDisagreement? KnownDisagreement { get; init; }
 
     // The form as the builder makes it from the same clicks.
     public StudioFormEditorState Build()

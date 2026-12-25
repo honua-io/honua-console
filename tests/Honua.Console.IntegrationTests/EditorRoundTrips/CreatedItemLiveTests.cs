@@ -2,35 +2,34 @@ using System.Text.Json.Nodes;
 using AngleSharp.Dom;
 using Bunit;
 using Honua.Console.Shell.Pages;
+using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 
 [Collection(EditorRoundTripCollection.Name)]
 public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
-
     [SkippableFact]
     public async Task CreatedFieldMask_IsStoredAsItWasFilledIn()
     {
         var layer = await SeedLayerAsync();
         using var console = new LiveConsole(server);
         var page = console.Render<OperateDataSecurityPage>();
-        page.WaitForElement("[data-datasec-tab='masks']", Patience).Click();
+        page.Await("[data-datasec-tab='masks']").Click();
 
-        page.WaitForElement("[data-mask-role]", Patience).Change("*");
+        page.Await("[data-mask-role]").Change("*");
         page.Find("[data-mask-service]").Change(layer.ServiceName);
-        page.WaitForElement($"[data-mask-layer] option[value='{layer.LayerName}']", Patience);
+        page.Await($"[data-mask-layer] option[value='{layer.LayerName}']");
         page.Find("[data-mask-layer]").Change(layer.LayerName);
-        page.WaitForElement("select[data-mask-attribute] option[value='height']", Patience);
+        page.Await("select[data-mask-attribute] option[value='height']");
         page.Find("[data-mask-attribute]").Change("height");
         page.Find("[data-mask-description]").Change("Hidden from the public map");
         page.Find("[data-mask-form]").Submit();
-        page.WaitForElement("[data-console-confirm-accept]", Patience).Click();
+        page.Await("[data-console-confirm-accept]").Click();
 
         await AssertStoredAsync(
-            "/api/v1/admin/field-mask-policies",
-            policy => (string?)policy["service"] == layer.ServiceName,
+            page,
+            ("/api/v1/admin/field-mask-policies", policy => (string?)policy["service"] == layer.ServiceName),
             new JsonObject
             {
                 ["role"] = "*", ["service"] = layer.ServiceName, ["layer"] = layer.LayerName,
@@ -45,8 +44,11 @@ public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
         var name = $"Surveyor {Guid.NewGuid():N}";
         using var console = new LiveConsole(server);
         var page = console.Render<OperateAccessRolesPage>();
-        page.WaitForElement("[data-rbac-custom-role]:not([disabled])", Patience).Click();
+        var customRole = page.Await("[data-rbac-custom-role]:not([title^='Available once'])");
+        Skip.If(customRole.IsDisabled(), "This server version takes roles from the identity provider and stores no custom roles.");
+        customRole.Click();
 
+        page.Await("[data-rbac-new-role-name]");
         page.Find("[data-rbac-new-role-name]").Input(name);
         page.Find("[data-rbac-new-role-name]").Closest("label")!.NextElementSibling!.QuerySelector("input")!.Input("Checks field data");
         foreach (var label in new[] { "Comment", "Publish" })
@@ -55,13 +57,19 @@ public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
         }
 
         page.Find("[data-rbac-create-form]").Submit();
+        page.WaitForState(() => !console.Writes.IsEmpty, LivePage.Patience);
 
+        // The server counts every other permission as one to view public content.
         await AssertStoredAsync(
-            "/api/v1/console/access/live/roles",
-            role => (string?)role["name"] == name,
+            page,
+            (console.Writes.Single().Target.PathAndQuery, role => (string?)role["name"] == name),
             JsonNode.Parse($$"""
-                {"name":"{{name}}","description":"Checks field data","isBuiltIn":false,
-                 "grants":[{"permission":"comment","grant":"granted"},{"permission":"publish","grant":"granted"}]}
+                {"name":"{{name}}","description":"Checks field data","isCustom":true,"grants":[
+                  {"permission":"view-public","grant":"granted","qualifier":null},
+                  {"permission":"comment","grant":"granted","qualifier":null},
+                  {"permission":"draft","grant":"not-granted","qualifier":null},
+                  {"permission":"publish","grant":"granted","qualifier":null},
+                  {"permission":"manage-roles","grant":"not-granted","qualifier":null}]}
                 """)!.AsObject());
     }
 
@@ -73,22 +81,16 @@ public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
         using var console = new LiveConsole(server);
         var page = console.Render<OperateExportNewPage>();
 
-        page.WaitForElement($"[data-export-service-select] option[value='{layer.ServiceName}']", Patience);
+        page.Await($"[data-export-service-select] option[value='{layer.ServiceName}']");
         page.Find("[data-export-service-select]").Change(layer.ServiceName);
-        page.WaitForElement("[data-export-layer-select]:not([disabled])", Patience);
+        page.Await("[data-export-layer-select]:not([disabled])");
         page.Find("[data-export-id]").Input(exportId);
         page.Find("[data-export-create]").Click();
 
         await AssertStoredAsync(
-            "/api/v1/admin/exports",
-            export => (string?)export["id"] == exportId,
-            new JsonObject
-            {
-                ["source"] = new JsonObject
-                {
-                    ["kind"] = "layer", ["serviceId"] = layer.ServiceName, ["layerId"] = SeededLayer.IndexInService
-                }
-            });
+            page,
+            ("/api/v1/admin/exports", source => (string?)source["serviceId"] == layer.ServiceName),
+            new JsonObject { ["kind"] = "layer", ["serviceId"] = layer.ServiceName, ["layerId"] = SeededLayer.IndexInService });
     }
 
     private async Task<SeededLayer> SeedLayerAsync()
@@ -97,23 +99,19 @@ public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
         return await SeededLayer.CreateAsync(server);
     }
 
-    private async Task AssertStoredAsync(string listPath, Func<JsonNode, bool> isTheItem, JsonObject expected)
+    private async Task AssertStoredAsync(
+        IRenderedComponent<IComponent> page, (string ListPath, Func<JsonObject, bool> IsTheItem) stored, JsonObject expected)
     {
-        var deadline = DateTimeOffset.UtcNow + Patience;
-        JsonNode list;
-        while ((list = await server.GetAsync(listPath)) is not null)
+        var deadline = DateTimeOffset.UtcNow + LivePage.Patience;
+        JsonObject? item;
+        while ((item = ObjectsIn(await server.GetAsync(stored.ListPath)).FirstOrDefault(stored.IsTheItem)) is null)
         {
-            var stored = ObjectsIn(list).FirstOrDefault(isTheItem);
-            if (stored is not null)
-            {
-                var filledIn = new JsonObject(expected.Select(member => KeyValuePair.Create(member.Key, stored[member.Key]?.DeepClone())));
-                Assert.Empty(JsonDifference.Between(expected, filledIn));
-                return;
-            }
-
-            Assert.True(DateTimeOffset.UtcNow < deadline, $"The new item is not in {listPath}: {list.ToJsonString()}");
+            Assert.True(DateTimeOffset.UtcNow < deadline, $"The new item is not in {stored.ListPath}. The page shows: {page.ShownText()}");
             await Task.Delay(200);
         }
+
+        var filledIn = new JsonObject(expected.Select(member => KeyValuePair.Create(member.Key, item[member.Key]?.DeepClone())));
+        Assert.Empty(JsonDifference.Between(expected, filledIn));
     }
 
     private static IEnumerable<JsonObject> ObjectsIn(JsonNode? node) => node switch

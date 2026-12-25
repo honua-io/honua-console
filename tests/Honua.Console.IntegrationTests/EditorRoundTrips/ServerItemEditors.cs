@@ -40,7 +40,7 @@ internal sealed class ConnectionBySecretReferenceEditor : StoredDocumentEditor
     protected override IRenderedComponent<IComponent> Render(LiveConsole console)
     {
         var page = console.Render<OperateConnectionDetailPage>(parameters => parameters.Add(component => component.ConnectionId, _path.Split('/')[^1]));
-        page.WaitForElement("[data-connection-edit-toggle]", Patience).Click();
+        page.Await("[data-connection-edit-toggle]").Click();
         return page;
     }
 }
@@ -78,7 +78,7 @@ internal sealed class ApiKeyLimitsEditor : StoredDocumentEditor
     protected override IRenderedComponent<IComponent> Render(LiveConsole console)
     {
         var page = console.Render<OperateApiKeysPage>();
-        page.WaitForElement($"[data-apikey-restrictions='{_id}']", Patience).Click();
+        page.Await($"[data-apikey-restrictions='{_id}']").Click();
         return page;
     }
 }

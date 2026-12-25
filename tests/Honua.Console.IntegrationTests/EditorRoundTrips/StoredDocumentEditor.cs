@@ -1,8 +1,5 @@
 using System.Text.Json.Nodes;
-using AngleSharp.Dom;
 using Bunit;
-using Bunit.Extensions.WaitForHelpers;
-using Bunit.Rendering;
 using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.IntegrationTests.EditorRoundTrips;
@@ -14,7 +11,7 @@ internal sealed record AllowedDifference(string Path, string Reason);
 // One editor of a stored document: how to seed it, open it, save it and read it back.
 internal abstract class StoredDocumentEditor
 {
-    protected static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
+    protected static TimeSpan Patience => LivePage.Patience;
 
     public abstract string Name { get; }
 
@@ -45,15 +42,7 @@ internal abstract class StoredDocumentEditor
     public IRenderedComponent<IComponent> Open(LiveConsole console)
     {
         var page = Render(console);
-        try
-        {
-            page.WaitForElement(SaveButton, Patience);
-        }
-        catch (WaitForFailedException)
-        {
-            Assert.Fail($"The page does not offer {SaveButton}. It shows: {string.Join(' ', page.Nodes.Select(node => node.TextContent.Trim()))}");
-        }
-
+        page.Await(SaveButton);
         return page;
     }
 
@@ -63,27 +52,11 @@ internal abstract class StoredDocumentEditor
 
     protected abstract void ChangeOneControl(IRenderedComponent<IComponent> page);
 
-    // A page can still be drawing when it is used; an event sent to an old drawing is tried again.
-    public void Change(IRenderedComponent<IComponent> page)
-    {
-        var deadline = DateTimeOffset.UtcNow + Patience;
-        while (true)
-        {
-            try
-            {
-                ChangeOneControl(page);
-                return;
-            }
-            catch (UnknownEventHandlerIdException) when (DateTimeOffset.UtcNow < deadline)
-            {
-                Thread.Sleep(50);
-            }
-        }
-    }
+    public void Change(IRenderedComponent<IComponent> page) => page.Use(() => ChangeOneControl(page));
 
     public SaveOutcome Save(LiveConsole console, IRenderedComponent<IComponent> page)
     {
-        if (page.Find(SaveButton).IsDisabled())
+        if (!page.Enables(SaveButton))
         {
             return SaveOutcome.NothingToSave;
         }
@@ -108,7 +81,7 @@ internal abstract class StoredDocumentEditor
     protected abstract IRenderedComponent<IComponent> Render(LiveConsole console);
 
     protected static void AcceptConfirmation(IRenderedComponent<IComponent> page) =>
-        page.WaitForElement("[data-console-confirm-accept]", Patience).Click();
+        page.Await("[data-console-confirm-accept]").Click();
 
     protected static IReadOnlyList<PageWrite> Writes<TComponent>(params string[] operations) =>
         [.. operations.Select(operation => new PageWrite(typeof(TComponent).Name, operation))];

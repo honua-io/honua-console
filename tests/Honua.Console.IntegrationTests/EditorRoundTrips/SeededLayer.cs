@@ -40,7 +40,7 @@ internal sealed class SeededLayer
     {
         var layer = new SeededLayer(server, Guid.NewGuid().ToString("N")[..8]);
         await layer.CreateTablesAsync();
-        layer.ConnectionId = await layer.CreateConnectionAsync();
+        layer.ConnectionId = await server.UseDatabaseConnectionAsync();
         layer.LayerId = await layer.PublishAsync(layer.Table, layer.LayerName);
         var inspections = await layer.PublishAsync($"{layer.Table}_inspections", "Inspections");
         await layer.FillServiceSettingsAsync();
@@ -52,7 +52,7 @@ internal sealed class SeededLayer
     {
         var layer = new SeededLayer(server, Guid.NewGuid().ToString("N")[..8]);
         await layer.CreateTablesAsync();
-        layer.ConnectionId = await layer.CreateConnectionAsync();
+        layer.ConnectionId = await server.UseDatabaseConnectionAsync();
         layer.LayerId = await layer.PublishAsync(layer.Table, layer.LayerName, "Query", "Create", "Update");
         return layer;
     }
@@ -71,7 +71,17 @@ internal sealed class SeededLayer
         graph.Remove("layers");
         resources.Remove(resource);
         services.Remove(service);
-        return new JsonObject { ["layer"] = resource, ["service"] = service, ["everythingElse"] = graph };
+        var publications = graph["publications"]!.AsArray();
+        JsonNode[] published = [.. publications.Where(item => ((string)item!["metadata"]!["id"]!).Contains(ServiceName, StringComparison.Ordinal))!];
+        foreach (var publication in published)
+        {
+            publications.Remove(publication);
+        }
+
+        return new JsonObject
+        {
+            ["layer"] = resource, ["service"] = service, ["publications"] = new JsonArray([.. published]), ["everythingElse"] = graph
+        };
     }
 
     private Task CreateTablesAsync() => _server.ExecuteSqlAsync($"""
@@ -87,16 +97,6 @@ internal sealed class SeededLayer
             id integer PRIMARY KEY, asset_id integer, result text, geom geometry(Point, 3857) NOT NULL);
         INSERT INTO public.{Table}_inspections VALUES (1, 1, 'passed', ST_SetSRID(ST_MakePoint(100, 200), 3857));
         """);
-
-    private async Task<string> CreateConnectionAsync()
-    {
-        var created = await _server.SendAsync(HttpMethod.Post, "/api/v1/admin/connections/", new JsonObject
-        {
-            ["name"] = ServiceName, ["host"] = "postgres", ["port"] = 5432, ["databaseName"] = "honua",
-            ["username"] = "honua", ["password"] = "honua", ["provider"] = "postgis", ["sslRequired"] = false, ["sslMode"] = "Disable"
-        });
-        return (string)created["connectionId"]!;
-    }
 
     private async Task<int> PublishAsync(string table, string layerName, params string[] capabilities)
     {

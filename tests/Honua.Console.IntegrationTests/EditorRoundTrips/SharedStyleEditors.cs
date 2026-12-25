@@ -49,7 +49,7 @@ internal abstract class SharedStyleRendererEditor : StoredDocumentEditor
     private void Show(IRenderedComponent<IComponent> page, string mode)
     {
         page.Find("[data-style-mode]").Change(mode);
-        page.WaitForState(() => !page.Find(SaveButton).HasAttribute("disabled"), Patience);
+        page.Await($"{SaveButton}:not([disabled])");
     }
 }
 
