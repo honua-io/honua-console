@@ -246,6 +246,17 @@ public sealed class LayerSettingsSaveTests
     }
 
     [Fact]
+    public void ANumberTypedRightBeforeTheSaveIsSent()
+    {
+        using var settings = new SettingsPage(SettingsServer.AllSettings);
+        settings.Panel.Find("[data-settings-min-scale]").Input("75000");
+
+        settings.Save();
+
+        Assert.Equal("""{"display":{"minScale":75000}}""", Assert.Single(settings.Server.SentBodies));
+    }
+
+    [Fact]
     public void AnEditMadeWhileTheSettingsAreReadIsNotSent()
     {
         using var settings = new SettingsPage(SettingsServer.AllSettings);
@@ -263,7 +274,7 @@ public sealed class LayerSettingsSaveTests
 
         settings.Panel.WaitForAssertion(() => Assert.Equal("Nothing was saved. The entries changed before the save was sent. Save again.", settings.NotSaved));
         Assert.Single(settings.Server.SentBodies);
-        Assert.Equal("100", settings.Shown("[data-settings-max-scale]"));
+        Assert.Equal(2, settings.UnsavedCount);
 
         settings.Save();
 

@@ -324,9 +324,9 @@ public sealed partial class LayerSettingsPanel : IAsyncDisposable
     {
         if (_saving || NumberCheck.Running || Layer is null) return;
         var generation = _generation;
-        var submission = new Submission(_form, _form.Clone());
         ClearOutcome();
         if (!await NumberCheck.PassesAsync(_fieldsElement) || generation != _generation) return;
+        var submission = new Submission(_form, _form.Clone());
         if (_form.LacksTimeField)
         {
             _refusal = new("Nothing was saved. Choose a time field, or turn off Time-aware layer.", () => _form.LacksTimeField);
