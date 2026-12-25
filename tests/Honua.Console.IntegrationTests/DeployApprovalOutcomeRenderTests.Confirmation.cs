@@ -170,6 +170,7 @@ public sealed partial class DeployApprovalOutcomeRenderTests
         var second = Record.ExceptionAsync(() => button.ClickAsync(new()));
         answering.SetResult();
         await first;
-        Assert.True(await second is null or UnknownEventHandlerIdException or MissingEventHandlerException);
+        var failure = await second;
+        Assert.True(failure is null or ElementRemovedFromDomException or UnknownEventHandlerIdException, failure?.ToString());
     }
 }
