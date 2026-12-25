@@ -8556,8 +8556,17 @@ p {
     margin-bottom: 16px;
 }
 
+[data-version-manager] :is([data-loaded-service], [data-version-owner]) {
+    overflow-wrap: anywhere;
+}
+
+.version-conflict-choice small {
+    flex-basis: 100%;
+}
+
 .version-conflict-choice {
     display: flex;
+    flex-wrap: wrap;
     gap: 14px;
     align-items: center;
     border: 0;

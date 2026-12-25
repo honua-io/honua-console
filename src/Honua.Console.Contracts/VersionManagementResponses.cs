@@ -10,6 +10,9 @@ internal static class VersionManagementResponses
     private const int TokenRefused = 498;
     private const int TokenRequired = 499;
 
+    // Labelled entries of the server's details that do not explain the failure.
+    private static readonly string[] DetailLabels = ["Code: ", "CorrelationId: ", "Timestamp: "];
+
     public static AdminResponseReader<T> UnlessError<T>(AdminResponseReader<T> readBody) =>
         async (contract, response, cancellationToken) =>
         {
@@ -49,16 +52,24 @@ internal static class VersionManagementResponses
         _ => string.Format(CultureInfo.InvariantCulture, "The Honua server returned HTTP {0} ({1}).", (int)statusCode, statusCode)
     };
 
-    // A GeoServices error body ({ error: { message } }) takes precedence over the ApiResponse/ProblemDetails text.
+    // A GeoServices error body takes precedence over the ApiResponse/ProblemDetails text. Its message is only a title when details give a reason.
     private static string? ParseFailureMessage(string? payload)
     {
-        var message = ReadError(payload, error => error.TryGetProperty("message", out var text) && text.ValueKind == JsonValueKind.String
-            ? ServerMessageText.Clean(text.GetString())
-            : null) is { Length: > 0 } reported
-                ? reported
-                : AdminFailureMappings.ParseServerMessage(payload);
+        var message = ServerMessageText.Clean(ReadError(payload, error => ReadReason(error) ?? ReadText(error, "message"))) is { Length: > 0 } reported
+            ? reported
+            : AdminFailureMappings.ParseServerMessage(payload);
         return string.IsNullOrWhiteSpace(message) ? null : message;
     }
+
+    private static string? ReadReason(JsonElement error) =>
+        error.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Array
+            ? details.EnumerateArray()
+                .Select(detail => detail.ValueKind == JsonValueKind.String ? detail.GetString() : null)
+                .FirstOrDefault(detail => !string.IsNullOrWhiteSpace(detail) && !DetailLabels.Any(label => detail.StartsWith(label, StringComparison.Ordinal)))
+            : null;
+
+    private static string? ReadText(JsonElement error, string name) =>
+        error.TryGetProperty(name, out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : null;
 
     private static HttpStatusCode? ReadErrorStatus(string? payload) => ReadError<HttpStatusCode?>(payload, error =>
         error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out var status) && status >= 400

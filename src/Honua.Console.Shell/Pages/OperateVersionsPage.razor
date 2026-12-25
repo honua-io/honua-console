@@ -172,15 +172,15 @@
                                         <td>
                                             <div class="console-action-row">
                                                 <button class="console-button console-button-secondary" type="button"
-                                                        @onclick="() => ReconcileAsync(version)" disabled="@_busy"
+                                                        @onclick="() => ReconcileAsync(version)" disabled="@IsWorking"
                                                         data-reconcile="@version.VersionGuid">Reconcile</button>
                                                 <a class="console-button-link" href="@ConflictsHref(version.VersionGuid)"
                                                    data-conflicts="@version.VersionGuid">Conflicts</a>
                                                 <button class="console-button console-button-secondary" type="button"
-                                                        @onclick="() => BeginAlter(version)" disabled="@(_busy || _failedReread is not null)"
+                                                        @onclick="() => BeginAlter(version)" disabled="@(IsWorking || _failedReread is not null)"
                                                         data-alter="@version.VersionGuid">Alter</button>
                                                 <button class="console-button console-button-danger" type="button"
-                                                        @onclick="() => ConfirmDelete(version)" disabled="@_busy"
+                                                        @onclick="() => ConfirmDelete(version)" disabled="@IsWorking"
                                                         data-delete="@version.VersionGuid">Delete</button>
                                             </div>
                                         </td>
@@ -247,7 +247,7 @@
                 </div>
                 <div class="console-action-row">
                     <button class="console-button" type="button" @onclick="SubmitFormAsync"
-                            disabled="@(_busy || string.IsNullOrWhiteSpace(_formName) || (_alterGuid is not null && ChangedFieldCount == 0 && _unconfirmedAlter is null))" data-submit-version>
+                            disabled="@(!CanSubmitForm)" data-submit-version>
                         @(_alterGuid is null ? "Create version" : "Save changes")
                     </button>
                     @if (_alterGuid is not null)
@@ -256,6 +256,10 @@
                                 data-cancel-alter>Cancel</button>
                     }
                 </div>
+                @if (_notSentReason is { } reason)
+                {
+                    <p class="console-muted" role="status" data-version-not-sent>@reason</p>
+                }
             </section>
         }
     }
@@ -266,6 +270,7 @@
     private string? _serviceId;
     private OperateVersionListView? _versions;
     private string? _failedReread;
+    private string? _notSentReason;
     private bool _loading;
     private int _serviceGeneration;
     private bool _busy;
@@ -282,7 +287,11 @@
     // Create/alter form state. _alterGuid is null in create mode and the version guid in alter mode.
     private int _formRevision;
     private int _formSession;
-    private void OnFormEdit() => _formRevision++;
+    private void OnFormEdit()
+    {
+        _formRevision++;
+        _notSentReason = null;
+    }
 
     private string? _alterGuid;
     private string? _alterName;
@@ -342,6 +351,7 @@
     // Moves the open form to the stored values, except where the operator or an unconfirmed alter departed from the last read.
     private void CompareOpenFormWith(OperateVersionListView read)
     {
+        _notSentReason = null;
         if (read.Versions.FirstOrDefault(version => version.VersionGuid == _alterGuid) is not { } stored)
         {
             _unconfirmedAlter = null;
@@ -368,7 +378,7 @@
 
     private Task ReconcileAsync(OperateVersionView version)
     {
-        if (_disposed || _serviceId is null || _loading || _busy) return Task.CompletedTask;
+        if (_disposed || _serviceId is null || IsWorking) return Task.CompletedTask;
         if (_failedReread is null) _lastResult = null;
         _lastReconcile = null;
         _reconciledVersionGuid = version.VersionGuid;
@@ -389,7 +399,7 @@
 
     private void ConfirmDelete(OperateVersionView version)
     {
-        if (_disposed || _confirm is null || _serviceId is null || _loading || _busy) return;
+        if (_disposed || _confirm is null || _serviceId is null || IsWorking) return;
         var generation = _serviceGeneration;
         _confirm.Open(
             title: $"Delete version '{version.VersionName}'?",
@@ -400,7 +410,7 @@
 
     private Task DeleteAsync(OperateVersionView version)
     {
-        if (_disposed || _serviceId is null || _loading || _busy) return Task.CompletedTask;
+        if (_disposed || _serviceId is null || IsWorking) return Task.CompletedTask;
         _lastReconcile = null;
         return Notifications.RunGuardedAsync(
             async () =>
@@ -415,7 +425,7 @@
     private void BeginAlter(OperateVersionView version)
     {
         _formSession++;
-        _formRevision++;
+        OnFormEdit();
         _alterGuid = version.VersionGuid;
         _alterName = version.VersionName;
         _alterOwner = version.Owner;
@@ -436,7 +446,7 @@
     private void CancelAlter()
     {
         _formSession++;
-        _formRevision++;
+        OnFormEdit();
         _alterGuid = null;
         _alterName = null;
         _unconfirmedAlter = null;
@@ -446,13 +456,16 @@
         CaptureFormBaseline();
     }
 
+    private bool IsWorking => _busy || _loading;
+
+    private bool CanSubmitForm => !_disposed && !IsWorking && !string.IsNullOrWhiteSpace(_formName)
+        && (_alterGuid is null || ChangedFieldCount > 0 || _unconfirmedAlter is not null);
+
     private Task SubmitFormAsync()
     {
-        if (_disposed || _serviceId is null || _loading || _busy || string.IsNullOrWhiteSpace(_formName))
-        {
-            return Task.CompletedTask;
-        }
+        if (_serviceId is null || !CanSubmitForm) return Task.CompletedTask;
 
+        _notSentReason = null;
         _lastReconcile = null;
         return Notifications.RunGuardedAsync(
             () => _alterGuid is { } guid ? AlterAsync(_serviceId, guid) : CreateAsync(_serviceId),
@@ -480,7 +493,10 @@
         if (_unconfirmedAlter is not null)
         {
             await ReadVersionsAsync(serviceId);
-            if (_disposed || _unconfirmedAlter is not null || ChangedFieldCount == 0) return;
+            _notSentReason = _unconfirmedAlter is not null
+                ? "Nothing was sent. The versions could not be read again. Try again."
+                : ChangedFieldCount == 0 ? "Nothing was sent. The stored version no longer differs from this form." : null;
+            if (_disposed || _notSentReason is not null) return;
         }
 
         var (revision, session) = (_formRevision, _formSession);

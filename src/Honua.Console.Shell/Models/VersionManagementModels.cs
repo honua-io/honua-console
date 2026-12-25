@@ -181,7 +181,9 @@ public sealed record VersionConflictView
 
     public bool GeometryChanged { get; init; }
 
-    public ConflictSides SidesWithRecord { get; init; } = ConflictSides.All;
+    public ConflictSides Sides { get; init; } = ConflictSides.AllPresent;
+
+    public bool OffersBase => Sides.Base != ConflictSideState.Absent;
 
     public IReadOnlyList<VersionFieldDiffView> FieldDiffs { get; init; } = [];
 

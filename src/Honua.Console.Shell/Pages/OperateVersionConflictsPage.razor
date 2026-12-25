@@ -227,11 +227,11 @@
 
             _failedReread = null;
             _conflicts = conflicts;
-            // Drop any stale choices for conflicts that are no longer present.
+            // A choice stays only while its conflict still offers it.
             if (_conflicts is { Bound: true })
             {
-                var present = _conflicts.Conflicts.Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
-                foreach (var key in _choices.Keys.Where(k => !present.Contains(k)).ToArray())
+                var present = _conflicts.Conflicts.ToDictionary(conflict => conflict.Key, StringComparer.Ordinal);
+                foreach (var key in _choices.Keys.Where(key => !present.TryGetValue(key, out var conflict) || (_choices[key] == "base" && !conflict.OffersBase)).ToArray())
                 {
                     _choices.Remove(key);
                 }
@@ -307,7 +307,9 @@
             async () =>
             {
                 var result = await VersionOps.PostAsync(serviceId, versionGuid);
-                if (generation == _generation) _postResult = result;
+                if (generation != _generation) return;
+                _postResult = result;
+                if (!result.Succeeded) await LoadAsync();
             },
             setBusy: busy => { if (generation == _generation) { _busy = busy; StateHasChanged(); } },
             failureMessage: "Couldn't post the version to DEFAULT");

@@ -24,12 +24,19 @@
                        @onchange="@(_ => OnChoiceAsync("default"))" data-choice-default />
                 <span>Take default</span>
             </label>
-            <label class="console-inline-check">
-                <input type="radio" name="@($"choice-{Conflict.Key}")" value="base"
-                       checked="@(Choice == "base")"
-                       @onchange="@(_ => OnChoiceAsync("base"))" data-choice-base />
-                <span>Take base</span>
-            </label>
+            @if (Conflict.OffersBase)
+            {
+                <label class="console-inline-check">
+                    <input type="radio" name="@($"choice-{Conflict.Key}")" value="base"
+                           checked="@(Choice == "base")"
+                           @onchange="@(_ => OnChoiceAsync("base"))" data-choice-base />
+                    <span>Take base</span>
+                </label>
+                @if (Conflict.Sides.Base == ConflictSideState.NotSent)
+                {
+                    <small class="console-muted" data-base-not-sent>The server did not send the base values.</small>
+                }
+            }
         </fieldset>
     </div>
 
@@ -44,13 +51,13 @@
                 </tr>
             </thead>
             <tbody>
-                @if (Conflict.SidesWithRecord != ConflictSides.All)
+                @if (Conflict.Sides != ConflictSides.AllPresent)
                 {
-                    <tr class="version-conflict-changed" data-record-presence>
+                    <tr class="@(IsRecordMissing ? "version-conflict-changed" : string.Empty)" data-record-presence>
                         <td><strong>Record</strong></td>
-                        <td>@(HasRecord(ConflictSides.Base) ? "Present" : "Not in base")</td>
-                        <td>@(HasRecord(ConflictSides.Default) ? "Present" : "Deleted")</td>
-                        <td>@(HasRecord(ConflictSides.Version) ? "Present" : "Deleted")</td>
+                        <td>@RecordText(Conflict.Sides.Base, "The server sent no base record")</td>
+                        <td>@RecordText(Conflict.Sides.Default, "Deleted")</td>
+                        <td>@RecordText(Conflict.Sides.Version, "Deleted")</td>
                     </tr>
                 }
                 @foreach (var field in Conflict.FieldDiffs)
@@ -58,9 +65,9 @@
                     <tr class="@(field.Changed ? "version-conflict-changed" : string.Empty)"
                         data-field="@field.Name" data-changed="@field.Changed.ToString().ToLowerInvariant()">
                         <td><strong>@field.Name</strong></td>
-                        <td><code>@SideValue(ConflictSides.Base, field.Base)</code></td>
-                        <td class="@(CellClass(field.Base, field.Default))"><code>@SideValue(ConflictSides.Default, field.Default)</code></td>
-                        <td class="@(CellClass(field.Base, field.Version))"><code>@SideValue(ConflictSides.Version, field.Version)</code></td>
+                        <td><code>@SideValue(Conflict.Sides.Base, field.Base)</code></td>
+                        <td class="@CellClass(Conflict.Sides.Default, field.Base, field.Default)"><code>@SideValue(Conflict.Sides.Default, field.Default)</code></td>
+                        <td class="@CellClass(Conflict.Sides.Version, field.Base, field.Version)"><code>@SideValue(Conflict.Sides.Version, field.Version)</code></td>
                     </tr>
                 }
                 @if (HasGeometry)
@@ -68,12 +75,12 @@
                     <tr class="@(Conflict.GeometryChanged ? "version-conflict-changed" : string.Empty)"
                         data-field="geometry" data-changed="@Conflict.GeometryChanged.ToString().ToLowerInvariant()">
                         <td><strong>geometry (WKT)</strong></td>
-                        <td><code class="version-conflict-wkt">@SideValue(ConflictSides.Base, Conflict.BaseGeometry)</code></td>
-                        <td class="@(CellClass(Conflict.BaseGeometry, Conflict.DefaultGeometry))">
-                            <code class="version-conflict-wkt">@SideValue(ConflictSides.Default, Conflict.DefaultGeometry)</code>
+                        <td><code class="version-conflict-wkt">@SideValue(Conflict.Sides.Base, Conflict.BaseGeometry)</code></td>
+                        <td class="@CellClass(Conflict.Sides.Default, Conflict.BaseGeometry, Conflict.DefaultGeometry)">
+                            <code class="version-conflict-wkt">@SideValue(Conflict.Sides.Default, Conflict.DefaultGeometry)</code>
                         </td>
-                        <td class="@(CellClass(Conflict.BaseGeometry, Conflict.VersionGeometry))">
-                            <code class="version-conflict-wkt">@SideValue(ConflictSides.Version, Conflict.VersionGeometry)</code>
+                        <td class="@CellClass(Conflict.Sides.Version, Conflict.BaseGeometry, Conflict.VersionGeometry)">
+                            <code class="version-conflict-wkt">@SideValue(Conflict.Sides.Version, Conflict.VersionGeometry)</code>
                         </td>
                     </tr>
                 }
@@ -120,18 +127,29 @@
         }
     }
 
-    private bool HasRecord(ConflictSides side) => Conflict.SidesWithRecord.HasFlag(side);
+    private bool IsRecordMissing => new[] { Conflict.Sides.Base, Conflict.Sides.Default, Conflict.Sides.Version }.Contains(ConflictSideState.Absent);
 
-    private string SideValue(ConflictSides side, string? value) => (HasRecord(side), value) switch
+    private const string NotSent = "Not sent";
+
+    private static string RecordText(ConflictSideState side, string absent) => side switch
     {
-        (false, _) => "—",
+        ConflictSideState.Present => "Present",
+        ConflictSideState.Absent => absent,
+        _ => NotSent
+    };
+
+    private static string SideValue(ConflictSideState side, string? value) => (side, value) switch
+    {
+        (ConflictSideState.Absent, _) => "—",
+        (ConflictSideState.NotSent, _) => NotSent,
         (_, null) => "∅",
         (_, "") => "(empty text)",
         _ => value
     };
 
-    // Highlight a DEFAULT/version cell only when it diverges from base, so the operator's eye lands on the
-    // side(s) that actually changed.
-    private static string CellClass(string? @base, string? candidate) =>
-        string.Equals(@base, candidate, StringComparison.Ordinal) ? string.Empty : "version-conflict-diff-cell";
+    // Highlights a DEFAULT or version cell that is known to differ from the base.
+    private string CellClass(ConflictSideState side, string? baseValue, string? value) =>
+        side == ConflictSideState.NotSent || Conflict.Sides.Base == ConflictSideState.NotSent || string.Equals(baseValue, value, StringComparison.Ordinal)
+            ? string.Empty
+            : "version-conflict-diff-cell";
 }

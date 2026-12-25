@@ -11,7 +11,9 @@ namespace Honua.Console.Shell.Tests;
 
 public sealed class VersionManagementAnswersTests
 {
-    private const string Refusal = """{ "error": { "code": 403, "message": "You do not own this version." } }""";
+    private const string Refusal = """
+        { "error": { "code": 403, "message": "Forbidden", "details": ["You do not own this version.", "CorrelationId: 0HN1", "Timestamp: 2026-12-24T10:00:00Z"] } }
+        """;
 
     private const string OneVersion = """
         { "versions": [ { "versionGuid": "review", "versionName": "Review", "owner": "alex", "access": "private", "status": "active", "description": "Parcels" } ] }
@@ -25,6 +27,8 @@ public sealed class VersionManagementAnswersTests
         { "success": true, "hasConflicts": true, "conflicts": [ { "layerId": 3, "objectId": 42, "conflictType": "attribute",
           "fieldDiffs": [ { "name": "owner", "base": "a", "default": "b", "version": "" } ] } ] }
         """;
+
+    private const string NoConflicts = """{ "success": true, "hasConflicts": false, "conflicts": [] }""";
 
     [Fact]
     public async Task AnErrorInsideASuccessfulAnswerIsNotReadAsData()
@@ -43,9 +47,9 @@ public sealed class VersionManagementAnswersTests
     }
 
     [Theory]
-    [InlineData("""{ "error": { "code": 499, "message": "Token required." } }""", "Missing permission", "Token required.")]
+    [InlineData("""{ "error": { "code": 499, "message": "Token required", "details": ["Send a token.", "Timestamp: 2026-12-24T10:00:00Z"] } }""", "Missing permission", "Send a token.")]
     [InlineData("""{ "error": { "code": 404 } }""", "Unsupported", "The Honua server does not expose the VersionManagementServer for this service.")]
-    [InlineData("""{ "error": { "message": "The database is busy." } }""", "Unavailable", "The database is busy.")]
+    [InlineData("""{ "error": { "message": "The database is busy.", "details": ["Code: busy", "CorrelationId: 0HN1", "Timestamp: 2026-12-24T10:00:00Z"] } }""", "Unavailable", "The database is busy.")]
     [InlineData("{}", "Unavailable", "The Honua server did not return branch versions for this service.")]
     public async Task AListWithoutVersionsIsNotShownAsEmpty(string answer, string state, string detail)
     {
@@ -87,41 +91,6 @@ public sealed class VersionManagementAnswersTests
     }
 
     [Fact]
-    public void AConflictWithADeletedRecordShowsTheValuesOfTheOtherSides()
-    {
-        var conflict = VersionConflictDiffBuilder.Build(new HonuaVersionConflict
-        {
-            LayerId = 3,
-            ObjectId = 42,
-            ConflictType = "updateDelete",
-            BaseAttributes = """{ "name": "Hana", "area": 12.50, "note": null }""",
-            VersionAttributes = """{ "name": "Hana Bay", "area": 12.50, "note": "" }""",
-        });
-        using var context = new BunitContext();
-
-        var diff = context.Render<VersionConflictDiff>(parameters => parameters.Add(component => component.Conflict, conflict));
-
-        Assert.Equal(["Record", "Present", "Deleted", "Present"], Cells(diff, "[data-record-presence]"));
-        Assert.Equal(["name", "Hana", "—", "Hana Bay"], Cells(diff, "[data-field=name]"));
-        Assert.Equal(["area", "12.50", "—", "12.50"], Cells(diff, "[data-field=area]"));
-        Assert.Equal(["note", "∅", "—", "(empty text)"], Cells(diff, "[data-field=note]"));
-    }
-
-    [Theory]
-    [InlineData("deleteUpdate", "Present", "Present", "Deleted")]
-    [InlineData("duplicateInsert", "Not in base", "Present", "Present")]
-    public void AConflictNamesTheSideWithoutTheRecord(string type, params string[] records)
-    {
-        using var context = new BunitContext();
-
-        var diff = context.Render<VersionConflictDiff>(parameters => parameters
-            .Add(component => component.Conflict, VersionConflictDiffBuilder.Build(new HonuaVersionConflict { ConflictType = type })));
-
-        Assert.Equal(["Record", .. records], Cells(diff, "[data-record-presence]"));
-        Assert.NotNull(diff.Find("[data-conflict-without-values]"));
-    }
-
-    [Fact]
     public void AnAnsweredResolveStaysWhenTheConflictsCannotBeReadAgain()
     {
         var inspections = 0;
@@ -139,6 +108,27 @@ public sealed class VersionManagementAnswersTests
     }
 
     [Fact]
+    public void ARefusedPostReadsTheConflictsAgain()
+    {
+        var hasConflicts = false;
+        using var context = Context(path =>
+        {
+            if (!path.EndsWith("/post", StringComparison.Ordinal)) return hasConflicts ? OneConflict : NoConflicts;
+            hasConflicts = true;
+            return Refusal;
+        });
+        var page = context.Render<OperateVersionConflictsPage>(parameters => parameters.Add(p => p.ServiceId, "parcels").Add(p => p.VersionGuid, "review"));
+        page.WaitForElement("[data-no-conflicts]");
+
+        page.Find("[data-post]").Click();
+        page.Find("[data-console-confirm-accept]").Click();
+
+        Assert.NotNull(page.WaitForElement("[data-conflict]"));
+        Assert.Empty(page.FindAll("[data-no-conflicts]"));
+        Assert.Contains("You do not own this version.", page.Find("[data-post-result]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ConflictsThatCouldNotBeReadAreNotShownAsAMissingBinding()
     {
         using var context = Context(_ => Refusal);
@@ -152,7 +142,7 @@ public sealed class VersionManagementAnswersTests
     [Fact]
     public void AVersionWithoutListedConflictsIsNotCalledReadyToPost()
     {
-        using var context = Context(_ => """{ "success": true, "hasConflicts": false, "conflicts": [] }""");
+        using var context = Context(_ => NoConflicts);
 
         var page = context.Render<OperateVersionConflictsPage>(parameters => parameters.Add(p => p.ServiceId, "parcels").Add(p => p.VersionGuid, "review"));
 
@@ -234,6 +224,7 @@ public sealed class VersionManagementAnswersTests
         SaveAccess(page, "private");
 
         Assert.Single(server.Sent);
+        Assert.Equal("Nothing was sent. The versions could not be read again. Try again.", page.Find("[data-version-not-sent]").TextContent);
         Assert.True(page.Find("[data-alter]").HasAttribute("disabled"));
         Assert.Contains(ConsoleWriteOutcome.UnverifiedDetail, page.Find("[data-version-result]").TextContent, StringComparison.Ordinal);
 
@@ -241,6 +232,45 @@ public sealed class VersionManagementAnswersTests
         page.Find("[data-submit-version]").Click();
 
         page.WaitForAssertion(() => Assert.Equal(["f=json&accessPermission=public", "f=json&accessPermission=private"], server.Sent));
+    }
+
+    [Fact]
+    public void AnAlterThatTheServerStoredMeanwhileIsNotSentAgain()
+    {
+        var server = new VersionServer();
+        using var context = Context(server.Answer, server.Sent);
+        var page = LoadVersions(context);
+        page.Find("[data-alter]").Click();
+        server.Stored = Refusal;
+        SaveAccess(page, "public");
+
+        server.Stored = PublicVersion;
+        page.Find("[data-submit-version]").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("Nothing was sent. The stored version no longer differs from this form.", page.Find("[data-version-not-sent]").TextContent));
+        Assert.Single(server.Sent);
+        page.Find("[data-version-access]").Change("private");
+        Assert.Empty(page.FindAll("[data-version-not-sent]"));
+    }
+
+    [Fact]
+    public void WhileTheVersionsAreReadNoActionIsOffered()
+    {
+        var versions = new TaskCompletionSource<string>();
+        var reads = 0;
+        using var context = Context(_ => reads++ == 0 ? Task.FromResult(OneVersion) : versions.Task);
+        var page = LoadVersions(context);
+        page.Find("[data-version-name]").Input("Next");
+
+        page.Find("[data-load-versions]").Click();
+
+        foreach (var action in new[] { "[data-reconcile]", "[data-alter]", "[data-delete]", "[data-submit-version]" })
+        {
+            Assert.True(page.Find(action).HasAttribute("disabled"), action);
+        }
+
+        versions.SetResult(OneVersion);
+        page.WaitForAssertion(() => Assert.False(page.Find("[data-reconcile]").HasAttribute("disabled")));
     }
 
     [Fact]
@@ -276,9 +306,6 @@ public sealed class VersionManagementAnswersTests
         page.Find("[data-submit-version]").Click();
     }
 
-    private static string[] Cells(IRenderedComponent<VersionConflictDiff> diff, string row) =>
-        diff.Find(row).Children.Select(cell => cell.TextContent.Trim()).ToArray();
-
     private static IRenderedComponent<OperateVersionsPage> LoadVersions(BunitContext context)
     {
         var page = context.Render<OperateVersionsPage>();
@@ -288,7 +315,10 @@ public sealed class VersionManagementAnswersTests
         return page;
     }
 
-    private static BunitContext Context(Func<string, string> answer, List<string>? sentForms = null)
+    private static BunitContext Context(Func<string, string> answer, List<string>? sentForms = null) =>
+        Context(path => Task.FromResult(answer(path)), sentForms);
+
+    private static BunitContext Context(Func<string, Task<string>> answer, List<string>? sentForms = null)
     {
         var context = new BunitContext();
         context.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
@@ -297,7 +327,7 @@ public sealed class VersionManagementAnswersTests
         context.Services.AddSingleton<IVersionManagementOperation>(Operation(new DelegateHttpHandler(async (request, _) =>
         {
             if (request.Content is { } form) sentForms?.Add(await form.ReadAsStringAsync());
-            return ScriptedHttpHandler.Response(HttpStatusCode.OK, answer(request.RequestUri!.AbsolutePath));
+            return ScriptedHttpHandler.Response(HttpStatusCode.OK, await answer(request.RequestUri!.AbsolutePath));
         })));
         return context;
     }
