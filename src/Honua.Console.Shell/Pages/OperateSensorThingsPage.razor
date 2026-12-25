@@ -39,22 +39,22 @@
     };
 
     private RenderFragment ThingsContent => @<div>
-        <ConsoleMetricTile Label="Things" Value="@(_things?.IsOk == true ? _things.Value!.Count : (long?)null)" />
-@if (_things is null)
+        <ConsoleMetricTile Label="Things" Value="@_things.Total" />
+@if (_things.FirstPage is not { } thingPage)
         {
             <OperateSectionStatusPanel Heading="Things" Loading="true" />
         }
-        else if (!_things.IsOk)
+        else if (!thingPage.IsOk)
         {
             <OperateSectionStatusPanel Heading="Things"
-                Status="MapStatus(_things.Status)"
-                Message="@Message(_things)" />
+                Status="MapStatus(thingPage.Status)"
+                Message="@SensorThingsPresentation.Message(thingPage)" />
         }
-        else if (_things.Value!.Value.Count == 0)
+        else if (_things.RowCount == 0)
         {
             <OperateSectionStatusPanel Heading="Things" Empty="true"
-                EmptyTitle="No Things published"
-                EmptyMessage="The connected server has no SensorThings Things." />
+                EmptyTitle="No Things listed"
+                EmptyMessage="The connected server listed no SensorThings Things." />
         }
         else
         {
@@ -64,7 +64,7 @@
                     <tr><th scope="col">@IotIdLabel</th><th scope="col">Name</th><th scope="col">Description</th></tr>
                 </thead>
                 <tbody>
-                    @foreach (var thing in _things.Value.Value)
+                    @foreach (var thing in _things.Rows)
                     {
                         <tr data-thing-id="@thing.IotId">
                             <td>@thing.IotId</td>
@@ -75,26 +75,27 @@
                 </tbody>
             </table>
 </ConsoleTableRegion>
+            <SensorThingsListProgress List="_things" Name="things" OnShowMore="_things.ReadNextAsync" />
         }
     </div>;
 
     private RenderFragment DatastreamsContent => @<div>
-        <ConsoleMetricTile Label="Datastreams" Value="@(_datastreams?.IsOk == true ? _datastreams.Value!.Count : (long?)null)" />
-@if (_datastreams is null)
+        <ConsoleMetricTile Label="Datastreams" Value="@_datastreams.Total" />
+@if (_datastreams.FirstPage is not { } datastreamPage)
         {
             <OperateSectionStatusPanel Heading="Datastreams" Loading="true" />
         }
-        else if (!_datastreams.IsOk)
+        else if (!datastreamPage.IsOk)
         {
             <OperateSectionStatusPanel Heading="Datastreams"
-                Status="MapStatus(_datastreams.Status)"
-                Message="@Message(_datastreams)" />
+                Status="MapStatus(datastreamPage.Status)"
+                Message="@SensorThingsPresentation.Message(datastreamPage)" />
         }
-        else if (_datastreams.Value!.Value.Count == 0)
+        else if (_datastreams.RowCount == 0)
         {
             <OperateSectionStatusPanel Heading="Datastreams" Empty="true"
-                EmptyTitle="No Datastreams published"
-                EmptyMessage="The connected server has no SensorThings Datastreams to chart." />
+                EmptyTitle="No Datastreams listed"
+                EmptyMessage="The connected server listed no SensorThings Datastreams." />
         }
         else
         {
@@ -104,7 +105,7 @@
                     <tr><th scope="col">@IotIdLabel</th><th scope="col">Name</th><th scope="col">Unit</th><th scope="col">Observations</th></tr>
                 </thead>
                 <tbody>
-                    @foreach (var datastream in _datastreams.Value.Value)
+                    @foreach (var datastream in _datastreams.Rows)
                     {
                         <tr data-datastream-id="@datastream.IotId">
                             <td>@datastream.IotId</td>
@@ -122,6 +123,7 @@
                 </tbody>
             </table>
 </ConsoleTableRegion>
+            <SensorThingsListProgress List="_datastreams" Name="datastreams" OnShowMore="_datastreams.ReadNextAsync" />
         }
     </div>;
 
@@ -138,12 +140,16 @@
             {
                 <OperateSectionStatusPanel Heading="Observations"
                     Status="MapStatus(_series.Status)"
-                    Message="@Message(_series)" />
+                    Message="@SensorThingsPresentation.Message(_series)" />
             }
             else
             {
                 var series = _series.Value!;
                 <h3 data-series-name>@series.DatastreamName</h3>
+                @if (!series.HasDatastream)
+                {
+                    <p class="console-state-warning" role="status" data-series-without-datastream>The name and the unit of this datastream could not be read.</p>
+                }
                 <SensorThingsTimeSeriesChart Series="series" />
 
                 @if (series.HasPoints)
@@ -160,7 +166,7 @@
                                 {
                                     <tr>
                                         <td>@point.PhenomenonTime.ToString("u", CultureInfo.InvariantCulture)</td>
-                                        <td>@point.Result.ToString("0.##", CultureInfo.InvariantCulture)</td>
+                                        <td>@SensorThingsPresentation.FormatResult(point.Result)</td>
                                     </tr>
                                 }
                             </tbody>
@@ -176,20 +182,17 @@
 
     private const string IotIdLabel = "@iot.id";
 
-    private SensorThingsReadResult<StaEntitySet<StaThing>>? _things;
-    private SensorThingsReadResult<StaEntitySet<StaDatastream>>? _datastreams;
+    private SensorThingsPagedList<StaThing> _things = default!;
+    private SensorThingsPagedList<StaDatastream> _datastreams = default!;
     private SensorThingsReadResult<SensorThingsTimeSeries>? _series;
     private long? _loadedSeriesFor;
     private int _seriesGeneration;
 
     protected override async Task OnInitializedAsync()
     {
-        // Fan-out the browse reads (no waterfall).
-        var thingsTask = SensorThings.ListThingsAsync();
-        var datastreamsTask = SensorThings.ListDatastreamsAsync();
-        await Task.WhenAll(thingsTask, datastreamsTask).ConfigureAwait(false);
-        _things = await thingsTask.ConfigureAwait(false);
-        _datastreams = await datastreamsTask.ConfigureAwait(false);
+        _things = new(skip => SensorThings.ListThingsAsync(skip: skip));
+        _datastreams = new(skip => SensorThings.ListDatastreamsAsync(skip: skip));
+        await Task.WhenAll(_things.ReadNextAsync(), _datastreams.ReadNextAsync());
     }
 
     protected override async Task OnParametersSetAsync()
@@ -220,9 +223,4 @@
         SensorThingsReadStatus.Unsupported => OperateSectionStatus.Unsupported,
         _ => OperateSectionStatus.Unavailable
     };
-
-    private static string Message<T>(SensorThingsReadResult<T> result) =>
-        string.IsNullOrWhiteSpace(result.Message)
-            ? SensorThingsPresentation.FallbackMessage(result.Status)
-            : result.Message;
 }

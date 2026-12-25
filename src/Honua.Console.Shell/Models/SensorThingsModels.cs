@@ -18,6 +18,7 @@ public sealed record StaEntitySet<T>
     [JsonPropertyName("@iot.count")]
     public long? Count { get; init; }
 
+    [JsonRequired]
     [JsonPropertyName("value")]
     public IReadOnlyList<T> Value { get; init; } = [];
 
@@ -181,6 +182,11 @@ public static class SensorThingsPresentation
         _ => "Temporarily unavailable"
     };
 
+    public static string Message<T>(SensorThingsReadResult<T> result) =>
+        string.IsNullOrWhiteSpace(result.Message) ? FallbackMessage(result.Status) : result.Message;
+
+    public static string FormatResult(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+
     public static string FallbackMessage(SensorThingsReadStatus status) => status switch
     {
         SensorThingsReadStatus.Missing => "This server build does not expose the requested SensorThings entity.",
@@ -198,7 +204,12 @@ public sealed record SensorThingsTimeSeries(
     string UnitSymbol,
     IReadOnlyList<SensorThingsTimeSeriesPoint> Points)
 {
+    // False when only the observations could be read, so the name and the unit are not known.
+    public bool HasDatastream { get; init; } = true;
+
     public int LoadedObservations { get; init; }
+
+    public int OmittedResults => Math.Max(0, LoadedObservations - Points.Count);
 
     public long? TotalObservations { get; init; }
 
