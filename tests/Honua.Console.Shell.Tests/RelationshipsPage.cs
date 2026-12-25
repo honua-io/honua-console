@@ -13,7 +13,13 @@ internal sealed class RelationshipsPage : IDisposable
     private readonly BunitContext _context = new();
 
     public RelationshipsPage(params ConsoleLayerRelationship[] stored)
+        : this(new FakeFieldsOperation(ConsoleLayerFields.Unbound("No fields.")), stored)
     {
+    }
+
+    public RelationshipsPage(IConsoleLayerFieldsOperation fields, params ConsoleLayerRelationship[] stored)
+    {
+        _context.Services.AddSingleton(fields);
         if (stored.Length > 0) Server.Stored = stored;
         Browser = new(_context);
         _context.Services.AddSingleton<IConsoleNotificationService, ConsoleNotificationService>();
