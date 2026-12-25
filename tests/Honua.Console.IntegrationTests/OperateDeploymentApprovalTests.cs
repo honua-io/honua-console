@@ -113,10 +113,6 @@ public sealed class OperateDeploymentApprovalTests
     [Fact]
     public void ApprovalPanel_NoRejectButton_StatesModelInstead()
     {
-        // console#290 addendum item 2: kill the fake Reject. There is no server reject
-        // endpoint, so a Reject button that recorded a local "rejection" without calling
-        // anything was worse than no button — it is removed, and the model (approve in the
-        // inbox; rollback is the recovery lever) is stated in prose instead.
         var client = new InMemoryConsoleDeployApprovalClient([Awaiting("op-no-reject")]);
 
         using var ctx = new BunitContext();
@@ -138,7 +134,7 @@ public sealed class OperateDeploymentApprovalTests
     }
 
     [Fact]
-    public void ApprovalPanel_ManualInterventionWithoutFindingsClient_RendersRollbackOnly_NoRecoveryPanel()
+    public void ApprovalPanel_ManualInterventionWithoutFindingsClient_OffersNeitherRecoveryNorRollback()
     {
         // IConsoleOpsFindingsClient is resolved OPTIONALLY; a host that has not wired it up
         // (this test's DI container) must degrade by skipping the recovery panel, never throw.
@@ -157,8 +153,7 @@ public sealed class OperateDeploymentApprovalTests
             {
                 Assert.Contains("manual intervention required", panel.Markup, StringComparison.Ordinal);
                 Assert.Empty(panel.FindAll("[data-manual-intervention-panel]"));
-                // Rollback stays offered — the recovery lever the "no Reject" note points to.
-                Assert.NotNull(panel.Find("button.operate-deploy-rollback-button"));
+                Assert.Empty(panel.FindAll("button.operate-deploy-rollback-button"));
             },
             TimeSpan.FromSeconds(5));
     }
@@ -166,9 +161,6 @@ public sealed class OperateDeploymentApprovalTests
     [Fact]
     public void ApprovalPanel_ManualInterventionWithRecordedFinding_ProposesRecovery_AndShowsProposalChip()
     {
-        // console#290 AC4: surfaces the EXISTING findings recovery (forward-deploy to the
-        // recorded prior revision), proposed through the same findings/propose flow Copilot
-        // Findings already uses — never rebuilt.
         var client = new InMemoryConsoleDeployApprovalClient([ManualIntervention("op-mir-recoverable")]);
         var findingsClient = new StubOpsFindingsClient("op-mir-recoverable");
 
@@ -197,7 +189,7 @@ public sealed class OperateDeploymentApprovalTests
     }
 
     [Fact]
-    public void ApprovalPanel_ManualInterventionWithNoRecordedFinding_RendersHonestSupersedeGuidance()
+    public void ApprovalPanel_ManualInterventionWithNoRecordedFinding_SaysThatNothingIsRecorded()
     {
         var client = new InMemoryConsoleDeployApprovalClient([ManualIntervention("op-mir-no-recovery")]);
 
@@ -213,9 +205,8 @@ public sealed class OperateDeploymentApprovalTests
         panel.WaitForAssertion(
             () =>
             {
-                Assert.NotNull(panel.Find("[data-no-recovery-finding]"));
                 Assert.Empty(panel.FindAll("[data-propose-recovery]"));
-                Assert.Contains("Supersede", panel.Markup, StringComparison.Ordinal);
+                Assert.Contains("No finding records a recovery for this operation", panel.Find("[data-no-recovery-finding]").TextContent, StringComparison.Ordinal);
             },
             TimeSpan.FromSeconds(5));
     }
@@ -242,7 +233,7 @@ public sealed class OperateDeploymentApprovalTests
         OperationId: operationId,
         Lifecycle: DeployOperationLifecycle.AwaitingApproval,
         RawStatus: "AwaitingApproval",
-        Kind: "gitops-deploy",
+        Kind: "Deploy",
         Priority: "normal",
         Service: "roads-api",
         Environment: "prod",

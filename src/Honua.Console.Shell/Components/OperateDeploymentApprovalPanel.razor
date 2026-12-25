@@ -271,68 +271,9 @@ else
             }
         </div>
 
-        @* MANUAL-INTERVENTION RECOVERY — console#290 acceptance criterion 4: surfaces the
-           EXISTING findings recovery (forward-deploy to the recorded prior revision), proposed
-           through the same findings/propose flow Copilot Findings already uses, rather than
-           rebuilding a bespoke recovery action. Converge/preflight-override style approvals land
-           in the inbox only (single-approval-seat rule); this panel only surfaces the option and
-           links to where it is decided. *@
-        @if (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired && _findingsClient is not null)
+        @if (_findingsClient is not null && (proposal.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired || _isRecoveryAnswered))
         {
-            <div class="operate-deploy-manual-intervention" data-manual-intervention-panel>
-                <h4>Manual intervention required</h4>
-                @if (!_recoveryLoaded)
-                {
-                    <p class="console-muted">Looking for a recorded recovery finding&hellip;</p>
-                }
-                else if (_recoveryFinding is { } finding)
-                {
-                    <p class="console-muted">
-                        A recorded recovery finding is available for this operation: forward-deploy to the last
-                        known-good revision.
-                    </p>
-                    <p><strong>@finding.RecommendedAction!.Summary</strong></p>
-                    <button type="button" class="console-button" disabled="@_busy" data-propose-recovery
-                            @onclick="ProposeRecoveryAsync">
-                        Propose recovery
-                    </button>
-                    @if (_recoveryOutcome is { } outcome)
-                    {
-                        @if (outcome.ProposalId is { Length: > 0 } recoveryProposalId)
-                        {
-                            <p class="console-state-success" data-recovery-proposal>
-                                Proposal created &mdash;
-                                <CorrelationIdChip Value="@recoveryProposalId" Kind="CorrelationIdKind.ProposalId" />
-                                approve it in the inbox to actuate the forward deploy.
-                            </p>
-                        }
-                        else if (outcome.ExecutionOperationId is { Length: > 0 } execId)
-                        {
-                            <p class="console-state-success" data-recovery-executed>
-                                Executed directly &mdash;
-                                <CorrelationIdChip Value="@execId" Kind="CorrelationIdKind.OperationId" />
-                            </p>
-                        }
-                        else
-                        {
-                            <p class="console-state-warning" data-recovery-message>
-                                @(string.IsNullOrWhiteSpace(outcome.Message) ? "The propose call did not create a proposal or execute directly." : outcome.Message)
-                            </p>
-                        }
-                    }
-                }
-                else
-                {
-                    @* Honest guidance for the no-recorded-revision case (issue #290 AC4): there is
-                       nothing to propose, so no button pretends otherwise. *@
-                    <p class="console-muted" data-no-recovery-finding>
-                        No recorded prior revision is available for this operation, so there is no forward-deploy
-                        recovery to propose. <strong>Supersede with a new operation:</strong> create a fresh deploy
-                        operation targeting this same target id through your devops/agent tooling, then track its
-                        operation id on the <a class="console-link" href="@ConsoleNavigation.ToConsoleLinkHref(GitOpsReleaseRoutes.Deploy)">Deploy page</a>.
-                    </p>
-                }
-            </div>
+            <DeployRecoveryPanel @key="proposal.OperationId" Operation="proposal" OnAnswered="() => _isRecoveryAnswered = true" />
         }
 
         <p class="operate-deploy-governed console-state-danger">
@@ -385,9 +326,7 @@ else
     // skipping the manual-intervention recovery lookup, never throwing at render time.
     private IConsoleOpsFindingsClient? _findingsClient;
 
-    private bool _recoveryLoaded;
-    private OpsFindingResponse? _recoveryFinding;
-    private OpsFindingProposeResponse? _recoveryOutcome;
+    private bool _isRecoveryAnswered;
 
     private PeriodicTimer? _timer;
     private CancellationTokenSource? _pollCts;
@@ -413,19 +352,10 @@ else
             _reviewGeneration++;
             _confirmingRollback = false;
             _actionMessage = null;
-            _recoveryLoaded = false;
-            _recoveryFinding = null;
-            _recoveryOutcome = null;
+            _isRecoveryAnswered = false;
             await LoadAsync();
             if (!IsCurrentOperation(generation)) return;
             StartPolling();
-        }
-
-        if (_findingsClient is not null
-            && _proposal?.Lifecycle == DeployOperationLifecycle.ManualInterventionRequired
-            && !_recoveryLoaded)
-        {
-            await LoadRecoveryFindingAsync();
         }
     }
 
@@ -449,63 +379,6 @@ else
         _status = result.Status;
         _message = result.Message;
         _proposal = result.IsAllowed ? result.Value : null;
-    }
-
-    // console#290 acceptance criterion 4: surfaces the EXISTING findings recovery rather than
-    // rebuilding it. A finding whose subject pins this operation id and carries a recommended
-    // action is the recorded forward-deploy-to-prior-revision recovery; its absence is the
-    // honest "no recorded prior revision" case (no button, no fabricated recovery).
-    private async Task LoadRecoveryFindingAsync()
-    {
-        if (_findingsClient is null)
-        {
-            _recoveryLoaded = true;
-            return;
-        }
-
-        var generation = _operationGeneration;
-        var operationId = OperationId;
-        try
-        {
-            var result = await _findingsClient.ListAsync();
-            if (!IsCurrentOperation(generation)) return;
-            _recoveryFinding = result.IsAllowed
-                ? result.Value?.Findings?.FirstOrDefault(f =>
-                    string.Equals(f.Subject?.OperationId, operationId, StringComparison.Ordinal)
-                    && f.RecommendedAction is not null)
-                : null;
-        }
-        finally
-        {
-            if (IsCurrentOperation(generation)) _recoveryLoaded = true;
-        }
-    }
-
-    private async Task ProposeRecoveryAsync()
-    {
-        if (_findingsClient is null || _busy || _recoveryFinding?.Id is not { Length: > 0 } findingId)
-        {
-            return;
-        }
-
-        _busy = true;
-        var generation = _operationGeneration;
-        try
-        {
-            var result = await _findingsClient.ProposeAsync(findingId);
-            if (!IsCurrentOperation(generation)) return;
-            _recoveryOutcome = result.IsAllowed ? result.Value : new OpsFindingProposeResponse
-            {
-                FindingId = findingId,
-                Message = string.IsNullOrWhiteSpace(result.Message)
-                    ? OperateSectionPresentation.FallbackMessage(result.Status)
-                    : result.Message,
-            };
-        }
-        finally
-        {
-            if (IsCurrentOperation(generation)) _busy = false;
-        }
     }
 
     private void RequestRollbackAsync()
