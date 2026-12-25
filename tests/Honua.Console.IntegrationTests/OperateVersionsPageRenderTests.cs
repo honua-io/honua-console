@@ -52,7 +52,6 @@ public sealed partial class OperateVersionsPageRenderTests
         var page = ctx.Render<OperateVersionsPage>();
         Load(page);
         page.Find("[data-version-name]").Input(" Review edits ");
-        page.Find("[data-version-owner]").Input(" operator ");
         page.Find("[data-version-description]").Input(" Parcel updates ");
         page.Find("[data-version-access]").Change("protected");
         page.Find("[data-submit-version]").Click();
@@ -61,7 +60,6 @@ public sealed partial class OperateVersionsPageRenderTests
         Assert.Equal("div", page.Find("[data-version-result][role=status]").TagName.ToLowerInvariant());
         Assert.Equal("parcels", operation.Created!.ServiceId);
         Assert.Equal("Review edits", operation.Created.VersionName);
-        Assert.Equal("operator", operation.Created.Owner);
         Assert.Equal("Parcel updates", operation.Created.Description);
         Assert.Equal("protected", operation.Created.Access);
         Assert.Equal(string.Empty, page.Find("[data-version-name]").GetAttribute("value"));
