@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Console.TestFixtures;
 using Honua.Console.Web.Runtime;
 
 namespace Honua.Console.IntegrationTests;
@@ -96,6 +97,10 @@ public sealed partial class BrowserDeployApprovalTests
     [Fact]
     public Task LostAnswerOfADecisionIsNotARefusal() =>
         AssertUnansweredAsync(() => throw new HttpRequestException("connection reset"));
+
+    [Fact]
+    public Task DecisionWhoseAnswerBreaksOffIsNotARefusal() =>
+        AssertUnansweredAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream()) });
 
     [Fact]
     public Task TimedOutDecisionIsNotARefusal() =>

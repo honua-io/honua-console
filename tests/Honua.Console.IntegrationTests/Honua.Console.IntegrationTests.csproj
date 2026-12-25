@@ -34,6 +34,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/BrokenStream.cs" Link="Fixtures/BrokenStream.cs" />
     <Compile Include="../Shared/ReceiptProposalClient.cs" Link="Fixtures/ReceiptProposalClient.cs" />
   </ItemGroup>
 </Project>

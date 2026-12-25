@@ -130,7 +130,7 @@ public sealed partial class HttpConsoleDeployApprovalClient
                 : OperateSectionResult<T>.Allowed(value);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return UnansweredRequest.Describe<T>(request, ex);
         }

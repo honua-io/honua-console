@@ -1,4 +1,4 @@
-namespace Honua.Console.Shell.Tests;
+namespace Honua.Console.TestFixtures;
 
 internal sealed class BrokenStream : MemoryStream
 {
