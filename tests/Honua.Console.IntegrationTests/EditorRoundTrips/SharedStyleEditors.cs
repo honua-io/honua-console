@@ -11,7 +11,7 @@ namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 
 internal abstract class SharedStyleRendererEditor : StoredDocumentEditor
 {
-    private const string StylesPath = "/ogc/styles";
+    protected const string StylesPath = "/ogc/styles";
 
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<StudioStyleEditorPage>("IStudioMapStyleCatalogDataSource.SaveStylesheetBoundAsync");
@@ -57,14 +57,22 @@ internal abstract class SharedStyleRendererEditor : StoredDocumentEditor
 internal sealed class LayerStyleInRendererModeEditor : SharedStyleRendererEditor
 {
     private SeededLayer _layer = null!;
+    private string _styleId = string.Empty;
 
     public override string Name => "Style of a layer with its own drawing settings, in renderer mode";
 
-    protected override string StyleId => _layer.LayerName;
+    protected override string StyleId => _styleId;
 
     public override Task<JsonNode> ReadAsync() => _layer.ReadAsync();
 
-    protected override async Task SeedAsync() => _layer = await SeededLayer.CreateAsync(Server);
+    // A newer server names the style of a layer after the id of the layer, not after its name.
+    protected override async Task SeedAsync()
+    {
+        _layer = await SeededLayer.CreateAsync(Server);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{StylesPath}/{_layer.ResourceId}");
+        var (status, _) = await Server.TrySendAsync(request);
+        _styleId = status == 200 ? _layer.ResourceId : _layer.LayerName;
+    }
 }
 
 // A renderer cannot hold labels, a second layer or zoom ranges.
@@ -76,7 +84,7 @@ internal sealed class CatalogStyleInRendererModeEditor : SharedStyleRendererEdit
 
     protected override async Task SeedAsync()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/ogc/styles") { Headers = { { "X-Style-Id", StyleId } } };
+        using var request = new HttpRequestMessage(HttpMethod.Post, StylesPath) { Headers = { { "X-Style-Id", StyleId } } };
         request.Content = JsonContent.Create(JsonNode.Parse("""
             {"version":8,"name":"City","metadata":{"author":"Roads"},"glyphs":"https://example.org/fonts/{fontstack}/{range}.pbf",
              "sources":{"city":{"type":"vector","tiles":["https://example.org/city/{z}/{x}/{y}.pbf"],"minzoom":3,"maxzoom":16}},

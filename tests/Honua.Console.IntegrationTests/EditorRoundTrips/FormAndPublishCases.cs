@@ -56,7 +56,7 @@ internal sealed record FormCase(string Name, CaseField[] Fields, CaseVerdict Exp
 internal sealed record FormAndPublishCases(Dictionary<string, string> Attributes, FormCase[] Forms, PublishCase[] Publishes)
 {
     public static FormAndPublishCases All { get; } = JsonSerializer.Deserialize<FormAndPublishCases>(
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "EditorRoundTrips", "form-and-publish-cases.json")), JsonSerializerOptions.Web)!;
+        SeedFiles.Read("form-and-publish-cases.json"), JsonSerializerOptions.Web)!;
 
     public static TheoryData<string> FormNames => [.. All.Forms.Select(form => form.Name)];
 

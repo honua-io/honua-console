@@ -54,7 +54,11 @@ internal abstract class PublicationEditor : StoredDocumentEditor
         body["routeSlug"] = $"round-trip-{Guid.NewGuid():N}";
         body["dependencies"] = new JsonArray(new JsonObject
         {
-            ["kind"] = "layer", ["refId"] = layer.PublicationId, ["revision"] = 5, ["etag"] = "layer-5", ["label"] = "Assets"
+            ["kind"] = "layer",
+            ["refId"] = layer.PublicationId,
+            ["revision"] = 5,
+            ["etag"] = "layer-5",
+            ["label"] = "Assets"
         });
         var created = await Server.SendAsync(HttpMethod.Post, PublicationsPath, body);
         PublicationId = (string)created["route"]!["publicationId"]!;

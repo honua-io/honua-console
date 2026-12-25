@@ -86,6 +86,22 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         Assert.Empty(JsonDifference.Between(stored, await report.ReadAsync()));
     }
 
+    [SkippableFact]
+    public async Task AForm_OffersTheFieldsOfTheLayerItNames()
+    {
+        Skip.If(server.SkipReason is not null, server.SkipReason ?? string.Empty);
+        var formId = await FormEditor.CreateAsync(server, SeededLayer.InspectionsIndexInService);
+        using var console = new LiveConsole(server);
+
+        var page = FormEditor.Open(console, formId);
+        page.Await("[data-palette-tab='layer']").Click();
+        page.Await("[data-layer-column]");
+
+        var offered = page.FindAll("[data-layer-column]").Select(column => column.GetAttribute("data-layer-column")).ToArray();
+        Assert.Contains("result", offered);
+        Assert.DoesNotContain("floors", offered);
+    }
+
     private async Task SkipWhenTheServerCannotReturnReportContentAsync()
     {
         var report = (ReportContentEditor)await SeedAsync(new ReportContentEditor().Name);

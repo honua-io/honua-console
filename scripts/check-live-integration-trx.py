@@ -43,10 +43,11 @@ REQUIRED_COUNTS: dict[str, int] = {
     "TemporalViewer_RendersTemporalHistory_FromLiveServer": 1,
     "TemporalCapability_ForPublishedLayer_ConsoleReflectionMatchesServerCapability": 1,
     "TemporalCapability_ForUnconfiguredSource_ConsoleReportsCapabilityState_NeverFabricates": 1,
-    "SavingWithoutAChange_KeepsTheWholeDocument": 17,
-    "ChangingOneControl_ChangesOnlyThatPath": 17,
+    "SavingWithoutAChange_KeepsTheWholeDocument": 19,
+    "ChangingOneControl_ChangesOnlyThatPath": 19,
     "AnInvalidCustomFieldEntry_IsRefusedAndTheStoredValueStays": 1,
     "RepublishingAReport_WhenItsContentCannotBeRead_IsRefused": 1,
+    "AForm_OffersTheFieldsOfTheLayerItNames": 1,
     "PublishedForm_GivesTheExpectedVerdict": 8,
     "PublishWizard_AsksBeforeItChangesTheServer": 2,
 }

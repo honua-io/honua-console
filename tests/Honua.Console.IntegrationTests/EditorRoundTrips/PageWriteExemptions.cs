@@ -98,10 +98,15 @@ internal static class PageWriteExemptions
             "ProposalApprovalPanel -> IConsoleOpsAutonomyClient.SetPolicyModeAsync",
             "ShareManagePage -> IShareAccessDataSource.SetEmbedAsync",
             "ShareManagePage -> IShareAccessDataSource.UpdateAccessTierAsync",
+            "StudioFormBuilderPage -> IStudioFormPackageDataSource.PublishAsync",
             "StudioFormBuilderPage -> IStudioFormPackageDataSource.ReopenAsync",
             "StudioReportBuilderPage -> IStudioReportPublicationDataSource.RollbackAsync",
             "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.ChangePublicationAsync",
             "SupportRemoteSessionBanner -> IConsoleSupportTicketClient.RevokeSessionAsync"
+        ],
+        ["Stores the document with the code of the page's save, which has a row, and then publishes it."] =
+        [
+            "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.PublishAsync"
         ],
         ["Not covered yet: an editor of a stored document that still needs a row."] =
         [
@@ -111,11 +116,7 @@ internal static class PageWriteExemptions
             "OperateIdentityProvidersPage -> IHonuaAdminOperateClient.UpdateOidcProviderAsync",
             "OperateSettingsPage -> IConsoleCorsPolicyOperation.SaveCorsPolicyAsync",
             "OperateVersionsPage -> IVersionManagementOperation.AlterVersionAsync",
-            "ServerDefaultsPanel -> IConsoleServerSettingsOperation.SaveServerSettingsAsync",
-            "StudioFormBuilderPage -> IStudioFormPackageDataSource.PublishAsync",
-            "StudioFormBuilderPage -> IStudioFormPackageDataSource.SaveDraftAsync",
-            "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.PublishAsync",
-            "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.SaveVersionAsync"
+            "ServerDefaultsPanel -> IConsoleServerSettingsOperation.SaveServerSettingsAsync"
         ]
     };
 }

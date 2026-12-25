@@ -30,9 +30,13 @@ internal sealed class ConnectionBySecretReferenceEditor : StoredDocumentEditor
     {
         var created = await Server.SendAsync(HttpMethod.Post, "/api/v1/admin/connections/", new JsonObject
         {
-            ["name"] = $"by_secret_{Guid.NewGuid():N}", ["description"] = "City database", ["provider"] = "postgis",
-            ["secretReference"] = $"env:{EditorRoundTripFixture.DatabaseSecret}", ["secretType"] = "env",
-            ["sslRequired"] = true, ["sslMode"] = "Require"
+            ["name"] = $"by_secret_{Guid.NewGuid():N}",
+            ["description"] = "City database",
+            ["provider"] = "postgis",
+            ["secretReference"] = $"env:{EditorRoundTripFixture.DatabaseSecret}",
+            ["secretType"] = "env",
+            ["sslRequired"] = true,
+            ["sslMode"] = "Require"
         });
         _path = $"/api/v1/admin/connections/{created["connectionId"]}";
     }
@@ -110,14 +114,24 @@ internal class AlertRuleEditor : StoredDocumentEditor
         var layer = await SeededLayer.CreateAsync(Server);
         var zone = await Server.SendAsync(HttpMethod.Post, "/api/v1/admin/alerts/zones", new JsonObject
         {
-            ["serviceId"] = layer.ServiceName, ["zoneName"] = "Harbour", ["wkt"] = "POLYGON((0 0, 0 1, 1 1, 1 0, 0 0))", ["srid"] = 4326
+            ["serviceId"] = layer.ServiceName,
+            ["zoneName"] = "Harbour",
+            ["wkt"] = "POLYGON((0 0, 0 1, 1 1, 1 0, 0 0))",
+            ["srid"] = 4326
         });
         var created = await Server.SendAsync(HttpMethod.Post, RulesPath, new JsonObject
         {
-            ["serviceId"] = layer.ServiceName, ["layerId"] = layer.LayerId, ["ruleName"] = "High buildings", ["triggerType"] = Trigger,
-            ["zoneId"] = Trigger == "threshold" ? null : zone["zoneId"]!.DeepClone(), ["conditionsJson"] = Conditions,
-            ["cooldownSeconds"] = 90, ["severity"] = "critical", ["editionRequired"] = "pro",
-            ["channels"] = new JsonArray("email", "aws_sns"), ["isActive"] = true
+            ["serviceId"] = layer.ServiceName,
+            ["layerId"] = layer.LayerId,
+            ["ruleName"] = "High buildings",
+            ["triggerType"] = Trigger,
+            ["zoneId"] = Trigger == "threshold" ? null : zone["zoneId"]!.DeepClone(),
+            ["conditionsJson"] = Conditions,
+            ["cooldownSeconds"] = 90,
+            ["severity"] = "critical",
+            ["editionRequired"] = "pro",
+            ["channels"] = new JsonArray("email", "aws_sns"),
+            ["isActive"] = true
         });
         _id = created["ruleId"]!.ToString();
     }

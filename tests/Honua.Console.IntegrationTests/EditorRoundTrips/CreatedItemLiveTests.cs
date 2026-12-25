@@ -32,8 +32,11 @@ public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
             ("/api/v1/admin/field-mask-policies", policy => (string?)policy["service"] == layer.ServiceName),
             new JsonObject
             {
-                ["role"] = "*", ["service"] = layer.ServiceName, ["layer"] = layer.LayerName,
-                ["attribute"] = "height", ["description"] = "Hidden from the public map"
+                ["role"] = "*",
+                ["service"] = layer.ServiceName,
+                ["layer"] = layer.LayerName,
+                ["attribute"] = "height",
+                ["description"] = "Hidden from the public map"
             });
     }
 

@@ -35,6 +35,6 @@
 
   <ItemGroup>
     <Compile Include="../Shared/ReceiptProposalClient.cs" Link="Fixtures/ReceiptProposalClient.cs" />
-    <None Update="EditorRoundTrips/form-and-publish-cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="EditorRoundTrips/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

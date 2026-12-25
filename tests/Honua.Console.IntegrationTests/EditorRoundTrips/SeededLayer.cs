@@ -24,6 +24,8 @@ internal sealed class SeededLayer
 
     public const int IndexInService = 0;
 
+    public const int InspectionsIndexInService = 1;
+
     public string LayerName => $"assets_{Table[^8..]}";
 
     public string ResourceId => $"res-layer-{ConnectionId}-{LayerId}";
@@ -80,7 +82,10 @@ internal sealed class SeededLayer
 
         return new JsonObject
         {
-            ["layer"] = resource, ["service"] = service, ["publications"] = new JsonArray([.. published]), ["everythingElse"] = graph
+            ["layer"] = resource,
+            ["service"] = service,
+            ["publications"] = new JsonArray([.. published]),
+            ["everythingElse"] = graph
         };
     }
 
@@ -102,12 +107,24 @@ internal sealed class SeededLayer
     {
         var published = await _server.SendAsync(HttpMethod.Post, $"/api/v1/admin/connections/{ConnectionId}/layers", new JsonObject
         {
-            ["schema"] = "public", ["table"] = table, ["layerName"] = layerName, ["serviceName"] = ServiceName,
-            ["description"] = "Public buildings", ["license"] = "CC-BY-4.0", ["attribution"] = "City survey", ["publisher"] = "City",
-            ["licenseUrl"] = "https://example.org/license", ["sourceUrl"] = "https://example.org/source",
-            ["geometryColumn"] = "geom", ["geometryType"] = "Point", ["srid"] = 3857, ["primaryKey"] = "id", ["enabled"] = true,
+            ["schema"] = "public",
+            ["table"] = table,
+            ["layerName"] = layerName,
+            ["serviceName"] = ServiceName,
+            ["description"] = "Public buildings",
+            ["license"] = "CC-BY-4.0",
+            ["attribution"] = "City survey",
+            ["publisher"] = "City",
+            ["licenseUrl"] = "https://example.org/license",
+            ["sourceUrl"] = "https://example.org/source",
+            ["geometryColumn"] = "geom",
+            ["geometryType"] = "Point",
+            ["srid"] = 3857,
+            ["primaryKey"] = "id",
+            ["enabled"] = true,
             ["capabilities"] = capabilities.Length == 0 ? null : new JsonArray([.. capabilities.Select(name => JsonValue.Create(name))]),
-            ["storageMode"] = capabilities.Length == 0 ? null : "managed", ["supportsAttachments"] = capabilities.Length > 0
+            ["storageMode"] = capabilities.Length == 0 ? null : "managed",
+            ["supportsAttachments"] = capabilities.Length > 0
         });
         return (int)published["layerId"]!;
     }
@@ -146,9 +163,15 @@ internal sealed class SeededLayer
         {
             ["relationships"] = new JsonArray(new JsonObject
             {
-                ["id"] = "inspections", ["name"] = "Inspections", ["description"] = "Yearly inspections",
-                ["relatedStorageLayerId"] = inspectionsLayerId, ["role"] = "origin", ["cardinality"] = "one-to-many",
-                ["originField"] = "id", ["destinationField"] = "asset_id", ["geoServicesRelationshipId"] = 7
+                ["id"] = "inspections",
+                ["name"] = "Inspections",
+                ["description"] = "Yearly inspections",
+                ["relatedStorageLayerId"] = inspectionsLayerId,
+                ["role"] = "origin",
+                ["cardinality"] = "one-to-many",
+                ["originField"] = "id",
+                ["destinationField"] = "asset_id",
+                ["geoServicesRelationshipId"] = 7
             })
         }.ToJsonString());
         await FillDiscoveryMetadataAsync();

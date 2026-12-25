@@ -117,8 +117,12 @@ public sealed class FormAndPublishCasesLiveTests(EditorRoundTripFixture server)
         {
             submission["attachments"] = new JsonArray(new JsonObject
             {
-                ["clientAttachmentId"] = "photo-1", ["fieldId"] = field, ["partName"] = "photo-1", ["filename"] = "photo.jpg",
-                ["contentType"] = "image/jpeg", ["sizeBytes"] = photo.Length
+                ["clientAttachmentId"] = "photo-1",
+                ["fieldId"] = field,
+                ["partName"] = "photo-1",
+                ["filename"] = "photo.jpg",
+                ["contentType"] = "image/jpeg",
+                ["sizeBytes"] = photo.Length
             });
             var part = new ByteArrayContent(photo);
             part.Headers.ContentType = new("image/jpeg");
