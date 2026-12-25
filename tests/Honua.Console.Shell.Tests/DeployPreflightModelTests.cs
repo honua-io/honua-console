@@ -27,6 +27,19 @@ public sealed class DeployPreflightModelTests
         Assert.Equal("unavailable", view.Serving[1].ObservationStatus);
     }
 
+    [Theory]
+    [InlineData("""{"migration":{}}""", "not known")]
+    [InlineData("""{"migration":{},"databaseCompatibility":{}}""", "not known")]
+    [InlineData("""{"migration":{},"databaseCompatibility":{"isCompatible":false}}""", "blocks")]
+    [InlineData("""{"migration":{},"databaseCompatibility":{"isCompatible":true}}""", "compatible")]
+    public void DatabaseCompatibility_IsKnownOnlyWhenTheServerReportsIt(string json, string expected)
+    {
+        var view = DeployPreflightMapper.Map(System.Text.Json.JsonSerializer.Deserialize<DeployPreflightResponse>(json)!);
+
+        var isBlocking = view.BlockingReasons.Any(reason => reason.Contains("database", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(expected, isBlocking ? "blocks" : view.DatabaseCompatible == true ? "compatible" : "not known");
+    }
+
     [Fact]
     public void Map_ReadyWithNoDiagnostics_IsReadyAndDiagnosticsNotIncluded()
     {

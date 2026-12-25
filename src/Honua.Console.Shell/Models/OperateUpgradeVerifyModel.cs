@@ -9,6 +9,9 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
 {
     private const string NotReported = "unknown";
 
+    // The server's default minimum. A smaller number of requests says nothing about the error rate.
+    private const long DefaultMinRequestsForErrorRate = 20;
+
     public static OperateUpgradeVerifySummaryData Build(
         OperateSectionResult<OpsHealthView>? before,
         OperateSectionResult<OpsHealthView>? after)
@@ -21,7 +24,7 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
             Row("Overall status", beforeView?.Overall, afterView?.Overall),
             Row("Health checks", beforeView?.Health.Status, afterView?.Health.Status),
             Row("Alert dispatch", beforeView?.AlertDispatch.Status, afterView?.AlertDispatch.Status),
-            Row("Server error rate", beforeView?.Database.ErrorRate.Status, afterView?.Database.ErrorRate.Status),
+            Row("Server error rate", ErrorRate(beforeView), ErrorRate(afterView)),
         };
 
         if (beforeView is not null && afterView is not null)
@@ -52,13 +55,33 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
         }
 
         return IsKnown(before)
-            ? new OperateStatus("healthy", before!.IsBreach ? "Recovered since the operation was opened." : "No problem reported before or after.")
-            : new OperateStatus(NotReported, "No problem reported now. There is no earlier reading to compare with.");
+            ? new OperateStatus("healthy", before!.IsBreach ? "There was a problem when the operation was opened, and none after it succeeded." : "No problem reported when the operation was opened or after it succeeded.")
+            : new OperateStatus(NotReported, "No problem reported after it succeeded. There is no earlier reading to compare with.");
     }
 
     private static string DescribeProblem(OperateStatus? before) => IsKnown(before)
-        ? before!.IsBreach ? "There was a problem before, and there still is one." : "This problem is new since the operation was opened."
-        : "There is a problem now. There is no earlier reading to compare with.";
+        ? before!.IsBreach ? "There was a problem when the operation was opened, and also after it succeeded." : "There was no problem when the operation was opened, but there was one after it succeeded."
+        : "There was a problem after it succeeded. There is no earlier reading to compare with.";
+
+    // The rate that the server reports covers one of its instances only, and the counts of the protocols cover all of them.
+    private static OperateStatus? ErrorRate(OpsHealthView? view)
+    {
+        if (view is null)
+        {
+            return null;
+        }
+
+        var requests = view.ServingLatency.Rows.Sum(row => row.RequestCount);
+        var rate = (double)view.ServingLatency.Rows.Sum(row => row.ErrorCount) / Math.Max(requests, 1);
+        var label = rate switch
+        {
+            _ when requests < DefaultMinRequestsForErrorRate => NotReported,
+            >= OpsHealthDataSource.ErrorRateCritical => "critical",
+            >= OpsHealthDataSource.ErrorRateWarn => "warning",
+            _ => "healthy",
+        };
+        return new OperateStatus(label, string.Empty);
+    }
 
     private static bool IsKnown(OperateStatus? status) => status is { IsNeutral: false };
 
@@ -67,20 +90,22 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
         var signals = CountedSignals(before).Concat(CountedSignals(after)).Select(signal => signal.Name).Distinct().ToArray();
         var unknownBefore = signals.Length - KnownSignals(before).Count();
         var unknownAfter = signals.Length - KnownSignals(after).Count();
+        var breachesBefore = CountedSignals(before).Count(signal => signal.Status.IsBreach);
+        var breachesAfter = CountedSignals(after).Count(signal => signal.Status.IsBreach);
         return new OperateUpgradeVerifyRow(
             "SLO breaches",
-            BreachCountText(before.BreachCount, unknownBefore),
-            BreachCountText(after.BreachCount, unknownAfter),
+            BreachCountText(breachesBefore, unknownBefore),
+            BreachCountText(breachesAfter, unknownAfter),
             unknownBefore + unknownAfter == 0
-                ? BreachCountVerdict(before.BreachCount, after.BreachCount)
+                ? BreachCountVerdict(breachesBefore, breachesAfter)
                 : new OperateStatus(
-                    after.BreachCount == 0 ? NotReported : "warning",
-                    $"Not compared. {signals.Length} signals are counted. Not known before: {unknownBefore}. Not known after: {unknownAfter}."));
+                    breachesAfter == 0 ? NotReported : "warning",
+                    $"Not compared. {signals.Length} signals are counted. Not known when opened: {unknownBefore}. Not known after it succeeded: {unknownAfter}."));
     }
 
     private static string BreachCountText(int breaches, int unknown) => unknown == 0 ? $"{breaches}" : $"{breaches}, {unknown} not known";
 
-    // The signals that BreachCount looks at. A protocol without a row in one of the readings is not known there.
+    // A protocol without a row in one of the readings is not known there.
     private static IEnumerable<(string Name, OperateStatus Status)> CountedSignals(OpsHealthView view) =>
     [
         .. view.ServingLatency.Rows.Select(row => ($"protocol {row.Protocol}", row.Status)),
@@ -88,7 +113,7 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
         ("alerts", view.AlertDispatch.Status),
         ("deploy", view.Deploy.Status),
         ("connection pool", view.Database.PoolUtilization.Status),
-        ("error rate", view.Database.ErrorRate.Status),
+        ("error rate", ErrorRate(view)!),
     ];
 
     private static IEnumerable<string> KnownSignals(OpsHealthView view) =>
@@ -96,9 +121,9 @@ public sealed record OperateUpgradeVerifySummaryData(IReadOnlyList<OperateUpgrad
 
     private static OperateStatus BreachCountVerdict(int before, int after) => (before, after) switch
     {
-        (_, 0) => new OperateStatus("healthy", before == 0 ? "None before or after." : $"Fell from {before} to 0."),
+        (_, 0) => new OperateStatus("healthy", before == 0 ? "None when the operation was opened or after it succeeded." : $"Fell from {before} to 0."),
         _ when after > before => new OperateStatus("warning", $"Rose from {before} to {after}."),
         _ when after < before => new OperateStatus("warning", $"Fell from {before} to {after}, not to 0."),
-        _ => new OperateStatus("warning", $"Still {after}."),
+        _ => new OperateStatus("warning", $"{after} in both readings."),
     };
 }
