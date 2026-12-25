@@ -37,6 +37,7 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
     private bool _loading;
     private bool _loadingForeignKeys;
     private bool _saving;
+    private bool _disposed;
     private ConsoleLayerRelationships _relationships = ConsoleLayerRelationships.Unbound("Loading…");
     private ConsoleLayerForeignKeys _foreignKeys = ConsoleLayerForeignKeys.Unsupported();
     private IReadOnlyList<ConsoleLayerField> _availableFields = [];
@@ -328,6 +329,7 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         _generation++;
+        _disposed = true;
         return _numberCheck?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
 
@@ -391,9 +393,21 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
         var result = await LayerRelationships.SetRelationshipsAsync(layerId, submitted);
         if (generation != _generation) return;
         _result = result;
-        if (result.Succeeded) _knownLists = [submitted];
+        if (result.Succeeded) TakeOverSavedList(submitted, result.Stored);
         await ReadStoredListAsync(layerId, generation);
+        if (generation == _generation && _isStoredListUnreadable) _result = result with { Detail = $"{result.Detail} The stored list could not be read again." };
     }
+
+    private void TakeOverSavedList(ConsoleLayerRelationship[] submitted, IReadOnlyList<ConsoleLayerRelationship>? answered)
+    {
+        var stored = Normalize(answered?.Count == submitted.Length ? answered : submitted);
+        RelationshipListMerge.TakeOver(_rows, [submitted], stored);
+        foreach (var row in _rows) row.ChangedElsewhere = null;
+        _knownLists = [stored];
+    }
+
+    private static ConsoleLayerRelationship[] Normalize(IReadOnlyList<ConsoleLayerRelationship> relationships) =>
+        LayerRelationshipDraftRow.FromList(relationships).Select(row => row.ToModel()).ToArray();
 
     private SaveRefusal DescribeRefusal()
     {
@@ -415,7 +429,7 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
         if (_isStoredListUnreadable) return;
 
         _relationships = relationships;
-        var stored = LayerRelationshipDraftRow.FromList(relationships.Relationships).Select(row => row.ToModel()).ToArray();
+        var stored = Normalize(relationships.Relationships);
         _listChange = RelationshipListMerge.TakeOver(_rows, _knownLists, stored);
         _knownLists = [stored];
         _isSentListUnread = false;
@@ -454,6 +468,7 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
 
     private async Task ReportCountsAsync()
     {
+        if (_disposed) return;
         var unsaved = ChangedFields;
         if (unsaved != _lastReportedUnsaved)
         {

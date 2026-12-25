@@ -66,7 +66,7 @@ public sealed class LayerRelationshipsSaveTests
 
         page.Save();
 
-        Assert.Contains("Updated", page.Panel.Find("[data-relationships-result]").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Saved. The stored list could not be read again.", page.Result, StringComparison.Ordinal);
         Assert.Equal("renamed", page.Panel.Find("[data-rel-name]").GetAttribute("value"));
         Assert.Equal(0, page.UnsavedCount);
     }

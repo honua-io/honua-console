@@ -1,0 +1,158 @@
+using System.Net;
+using Bunit;
+using Honua.Console.Contracts;
+using Honua.Console.Shell.Models;
+using Honua.Console.Shell.Services;
+using Honua.Console.TestSupport;
+
+namespace Honua.Console.Shell.Tests;
+
+public sealed class LayerRelationshipsServerAnswerTests
+{
+    private static readonly ConsoleLayerRelationship Owners = StoredRelationships.Owners;
+
+    [Fact]
+    public void ANewRelationshipIsSavedWithoutANotice()
+    {
+        using var page = new RelationshipsPage();
+        page.AddRow("permits");
+
+        page.Save();
+
+        page.AssertHasNoListChange();
+        Assert.Equal(0, page.UnsavedCount);
+    }
+
+    [Fact]
+    public void ANewRelationshipWhoseSaveWasNotAnsweredIsReadWithoutANotice()
+    {
+        using var page = new RelationshipsPage();
+        page.AddRow("permits");
+        page.Server.LosesAnswers = true;
+
+        page.Save();
+
+        page.AssertHasNoListChange();
+        Assert.Equal(0, page.UnsavedCount);
+    }
+
+    [Fact]
+    public void AfterANewRelationshipWasSavedButNotReadAgainTheNextEditIsSent()
+    {
+        using var page = new RelationshipsPage();
+        page.AddRow("permits");
+        page.Server.LosesReadsAfterSave = true;
+        page.Save();
+        page.Server.LosesReadsAfterSave = page.Server.FailsReads = false;
+
+        page.RenameLast("building permits");
+        page.Save();
+
+        page.AssertHasNoListChange();
+        Assert.Equal(["owners", "building permits"], page.Server.Saved[1].Select(relationship => relationship.Name));
+    }
+
+    [Fact]
+    public void AnotherIdOfTheRelatedLayerIsReplacedByTheOneTheServerKeeps()
+    {
+        using var page = new RelationshipsPage();
+        page.Server.PrimaryLayerIds[6] = 9;
+        page.Panel.Find("[data-rel-related]").Change("__custom__");
+        page.Panel.Find("[data-rel-related-custom]").Change("6");
+
+        page.Save();
+
+        page.AssertHasNoListChange();
+        Assert.Equal(0, page.UnsavedCount);
+        Assert.Equal("9", page.Panel.Find("[data-rel-related-custom]").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void AnEditOfANewRowStaysWhenItsUnansweredSaveIsStoredLate()
+    {
+        using var page = new RelationshipsPage();
+        page.AddRow("permits");
+        page.Server.LosesAnswers = page.Server.StoresNothing = true;
+        page.Save();
+        page.Server.LosesAnswers = page.Server.StoresNothing = false;
+        page.Server.Stored = page.Server.AsStored(page.Server.Saved[0]);
+
+        page.RenameLast("building permits");
+        page.Save();
+
+        Assert.Single(page.Server.Saved);
+        Assert.Equal(["owners", "building permits"], page.Names);
+
+        page.Save();
+
+        Assert.Equal(["owners", "building permits"], page.Server.Saved[1].Select(relationship => relationship.Name));
+    }
+
+    [Fact]
+    public void ASaveIsNotSentAfterAnotherLayerWasOpened()
+    {
+        using var page = new RelationshipsPage();
+        page.Rename("renamed");
+        var read = page.Server.HeldRead = new();
+        page.Panel.Find("[data-rel-save]").Click();
+        page.Server.HeldRead = null;
+
+        page.OpenLayer(8);
+        read.SetResult();
+
+        page.Panel.WaitForAssertion(() => Assert.False(page.Panel.Find("[data-rel-save]").HasAttribute("disabled")));
+        Assert.Empty(page.Server.Saved);
+        Assert.Equal(["owners"], page.Names);
+        Assert.Equal(0, page.UnsavedCount);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    [InlineData(null)]
+    public async Task ASaveWithoutAnAnswerOfTheServerIsNotConfirmed(HttpStatusCode? status)
+    {
+        var operation = Operation((_, _) => status is { } answered
+            ? Task.FromResult(ScriptedHttpHandler.Response(answered, "<html>The gateway did not answer.</html>"))
+            : throw new HttpRequestException("The connection was closed."));
+
+        var result = await operation.SetRelationshipsAsync(5, [Owners]);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, result.State);
+    }
+
+    [Fact]
+    public async Task ARefusedSaveIsNotCalledUnconfirmed()
+    {
+        const string Refusal = """{ "success": false, "message": "Relationship 'rel-1' role must be origin or destination." }""";
+        var operation = Operation((_, _) => Task.FromResult(ScriptedHttpHandler.Response(HttpStatusCode.BadRequest, Refusal)));
+
+        var result = await operation.SetRelationshipsAsync(5, [Owners]);
+
+        Assert.False(result.Succeeded);
+        Assert.NotEqual(ConsoleWriteOutcome.UnverifiedState, result.State);
+        Assert.Contains("role must be origin or destination", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheSavedListIsTheOneTheServerAnswered()
+    {
+        const string Saved = """
+            { "success": true, "data": { "layerId": 5, "relationships": [ { "id": "rel-1", "name": "owners", "relatedStorageLayerId": 9, "composite": false } ] } }
+            """;
+        var operation = Operation((_, _) => Task.FromResult(ScriptedHttpHandler.Response(HttpStatusCode.OK, Saved)));
+
+        var result = await operation.SetRelationshipsAsync(5, [Owners]);
+
+        Assert.Equal(9, Assert.Single(result.Stored!).RelatedLayerId);
+    }
+
+    private static HonuaServerConsoleLayerRelationshipsOperation Operation(
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> answer)
+    {
+        var address = new Uri("https://honua.test");
+        var client = new HttpClient(new DelegateHttpHandler(answer)) { BaseAddress = address };
+        return new(new HonuaAdminOperateHttpClient(client, new HonuaAdminOperateClientOptions(address, "test-key")));
+    }
+}

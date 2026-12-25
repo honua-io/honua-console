@@ -44,11 +44,24 @@ internal sealed class RelationshipsPage : IDisposable
 
     public void Rename(string name) => Panel.Find("[data-rel-name]").Change(name);
 
+    public void AddRow(string name)
+    {
+        Panel.Find("[data-rel-add]").Click();
+        RenameLast(name);
+    }
+
+    public void RenameLast(string name) => Panel.FindAll("[data-rel-name]")[^1].Change(name);
+
+    public void AssertHasNoListChange() => Assert.Empty(Panel.FindAll("[data-relationships-list-changed], [data-rel-changed-elsewhere]"));
+
     public void Save()
     {
         Panel.Find("[data-rel-save]").Click();
         Panel.WaitForElement("[data-relationships-result], [data-relationships-not-saved]");
     }
+
+    public void OpenLayer(int layerId) => Panel.Render(parameters => parameters
+        .Add(panel => panel.Layer, new OperateServiceLayer(layerId, "Roads", "Polyline", $"conn-1-layer-{layerId}", "roads")));
 
     public void Dispose() => _context.Dispose();
 }
@@ -66,6 +79,7 @@ internal sealed class StoredRelationships : IConsoleLayerRelationshipsOperation
         DestinationField = "parcel",
         EsriRelationshipId = 7,
         Description = "Owners of a parcel",
+        Composite = false,
     };
 
     public static readonly ConsoleLayerRelationship Permits = Owners with { Id = "rel-2", Name = "permits", EsriRelationshipId = 8 };
@@ -82,6 +96,9 @@ internal sealed class StoredRelationships : IConsoleLayerRelationshipsOperation
     public bool LosesAnswers { get; set; }
 
     public bool StoresNothing { get; set; }
+
+    // The server answers another storage id of a related layer with the primary one.
+    public Dictionary<int, int> PrimaryLayerIds { get; } = [];
 
     public ConsoleSetRelationshipsResult? Refusal { get; set; }
 
@@ -104,9 +121,18 @@ internal sealed class StoredRelationships : IConsoleLayerRelationshipsOperation
         Saved.Add(relationships);
         FailsReads |= LosesReadsAfterSave;
         if (Refusal is not null) return Task.FromResult(Refusal);
-        if (!StoresNothing) Stored = relationships;
+        var saved = AsStored(relationships);
+        if (!StoresNothing) Stored = saved;
         return Task.FromResult(LosesAnswers
             ? new ConsoleSetRelationshipsResult { State = ConsoleWriteOutcome.UnverifiedState, Detail = ConsoleWriteOutcome.UnverifiedDetail }
-            : new ConsoleSetRelationshipsResult { Succeeded = true, State = "Updated", Detail = "Saved." });
+            : new ConsoleSetRelationshipsResult { Succeeded = true, State = "Updated", Detail = "Saved.", Stored = saved });
     }
+
+    public ConsoleLayerRelationship[] AsStored(IEnumerable<ConsoleLayerRelationship> sent) =>
+        [.. sent.Select(relationship => relationship with
+        {
+            RelatedLayerId = relationship.RelatedLayerId is { } id ? PrimaryLayerIds.GetValueOrDefault(id, id) : null,
+            Role = string.IsNullOrWhiteSpace(relationship.Role) ? "origin" : relationship.Role,
+            Composite = relationship.Composite ?? false,
+        })];
 }

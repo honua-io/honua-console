@@ -51,7 +51,7 @@ internal sealed class LayerRelationshipDraftRow
     public static LayerRelationshipDraftRow CreateNew(int? esriRelationshipId)
     {
         var id = NewRelationshipId();
-        return new() { Id = id, StoredKey = RelationshipListMerge.KeyOf(id, 0), EsriRelationshipId = esriRelationshipId };
+        return new() { Id = id, StoredKey = RelationshipListMerge.KeyOf(id, 0), EsriRelationshipId = esriRelationshipId, Composite = false };
     }
 
     public static LayerRelationshipDraftRow FromForeignKey(ConsoleLayerForeignKeySuggestion fk, int? esriRelationshipId)
@@ -80,7 +80,7 @@ internal sealed class LayerRelationshipDraftRow
         Composite = Composite,
     };
 
-    // Keeps a value that differs from what this page read or sent before, and otherwise follows the stored one.
+    // An edited value stays if it differs from what this page read or sent before, or if the page did not know this row as stored.
     public void TakeOver(ConsoleLayerRelationship stored, IReadOnlyList<ConsoleLayerRelationship> known)
     {
         var own = ToModel();
@@ -91,11 +91,11 @@ internal sealed class LayerRelationshipDraftRow
         OriginField = Keep(row => row.OriginField);
         DestinationField = Keep(row => row.DestinationField);
         EsriRelationshipId = Keep(row => row.EsriRelationshipId);
-        Description = Keep(row => row.Description);
-        Composite = Keep(row => row.Composite);
+        Description = stored.Description;
+        Composite = stored.Composite;
 
         T Keep<T>(Func<ConsoleLayerRelationship, T> member) =>
-            known.All(version => Equals(member(version), member(own))) ? member(stored) : member(own);
+            known.Count > 0 && known.All(version => Equals(member(version), member(own))) ? member(stored) : member(own);
     }
 
     public static int CountChanges(IReadOnlyList<LayerRelationshipDraftRow> rows, IEnumerable<ConsoleLayerRelationship> baseline)

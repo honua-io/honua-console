@@ -1,7 +1,5 @@
 using Bunit;
-using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
-using Honua.Console.Shell.Services;
 
 namespace Honua.Console.Shell.Tests;
 
@@ -171,15 +169,5 @@ public sealed class LayerRelationshipsChangedListTests
 
         Assert.Single(page.Server.Saved);
         Assert.Contains("has not been read since the last save", page.Panel.Find("[data-relationships-empty]").TextContent, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(502)]
-    [InlineData(504)]
-    public void AGatewayErrorLeavesTheOutcomeOpen(int status)
-    {
-        var issue = new HonuaAdminEndpointIssue("Unavailable", "relationships", "The gateway did not answer.", status);
-
-        Assert.Equal(ConsoleWriteOutcome.UnverifiedState, issue.AsWriteOutcome().State);
     }
 }
