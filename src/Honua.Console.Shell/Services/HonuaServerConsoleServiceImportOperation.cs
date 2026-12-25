@@ -64,19 +64,7 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var result = await _client.StartGeoservicesImportAsync(
-                new HonuaAdminGeoservicesImportRequest
-                {
-                    ServiceUrl = request.ServiceUrl,
-                    LayerId = request.LayerId,
-                    TableName = request.TableName,
-                    TargetSchema = request.TargetSchema,
-                    OverwriteExisting = request.OverwriteExisting,
-                    AutoPublish = request.AutoPublish,
-                    ServiceName = request.ServiceName,
-                    Credentials = MapImportCredentials(request.Auth),
-                },
-                cancellationToken)
+        var result = await _client.StartGeoservicesImportAsync(MapImportRequest(request), cancellationToken)
             .ConfigureAwait(false);
 
         if (result.Data is { } job && !string.IsNullOrWhiteSpace(job.JobId))
@@ -211,6 +199,18 @@ public sealed class HonuaServerConsoleServiceImportOperation : IConsoleServiceIm
         GeoservicesImportStatus.Failed => ("Failed", true, false),
         GeoservicesImportStatus.Cancelled => ("Cancelled", true, false),
         _ => ("Working", false, false),
+    };
+
+    private static HonuaAdminGeoservicesImportRequest MapImportRequest(ConsoleServiceImportRunRequest request) => new()
+    {
+        ServiceUrl = request.ServiceUrl,
+        LayerId = request.LayerId,
+        TableName = request.TableName,
+        TargetSchema = request.TargetSchema,
+        OverwriteExisting = request.OverwriteExisting,
+        AutoPublish = request.AutoPublish,
+        ServiceName = request.ServiceName,
+        Credentials = MapImportCredentials(request.Auth),
     };
 
     private static HonuaAdminGeoservicesImportCredentials? MapImportCredentials(ConsoleServiceImportAuth? auth)

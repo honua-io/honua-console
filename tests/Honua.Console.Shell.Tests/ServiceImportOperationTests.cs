@@ -190,22 +190,33 @@ public sealed class ServiceImportOperationTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.RequestTimeout, true)]
-    [InlineData(HttpStatusCode.InternalServerError, true)]
-    [InlineData(HttpStatusCode.BadGateway, true)]
-    [InlineData(HttpStatusCode.GatewayTimeout, true)]
-    [InlineData(HttpStatusCode.OK, true)]
-    [InlineData(HttpStatusCode.BadRequest, false)]
-    [InlineData(HttpStatusCode.Conflict, false)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
-    public async Task StartLayerImport_TellsAnOpenAnswerFromARefusal(HttpStatusCode status, bool unconfirmed)
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    [InlineData(HttpStatusCode.OK)]
+    public async Task StartLayerImport_OpenAnswerIsUnconfirmed(HttpStatusCode status)
     {
         var operation = CreateOperation(_ => new HttpResponseMessage(status) { Content = JsonContent.Create(new { }) });
 
         var run = await operation.StartLayerImportAsync(new() { ServiceUrl = "https://source.example/FeatureServer", LayerId = 7, TableName = "roads_7" });
 
         Assert.False(run.Succeeded);
-        Assert.Equal(unconfirmed, run.Unconfirmed);
+        Assert.True(run.Unconfirmed);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task StartLayerImport_RefusalIsConfirmed(HttpStatusCode status)
+    {
+        var operation = CreateOperation(_ => new HttpResponseMessage(status) { Content = JsonContent.Create(new { }) });
+
+        var run = await operation.StartLayerImportAsync(new() { ServiceUrl = "https://source.example/FeatureServer", LayerId = 7, TableName = "roads_7" });
+
+        Assert.False(run.Succeeded);
+        Assert.False(run.Unconfirmed);
     }
 
     [Fact]
