@@ -48,6 +48,25 @@ public sealed partial class OperateDeployPageRenderTests
     }
 
     [Fact]
+    public async Task ReleaseReadThatBreaksOff_DoesNotLookLikeNoOpenOperation()
+    {
+        var release = OperateReleasesPageRenderTests.BuildDetail(blocked: false).Proposal;
+        using var ctx = NewContext(
+            new InMemoryConsoleDeployApprovalClient([]),
+            releaseClient: new StubReleaseClient([release]) { DetailFailure = new IOException("The connection was closed.") });
+        var capabilities = new LateCapabilityManifest();
+        ctx.Services.AddSingleton<IConsoleCapabilityManifest>(capabilities);
+        var page = ctx.Render<OperateDeployPage>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("#deploy-approvals")), TimeSpan.FromSeconds(5));
+        await page.InvokeAsync(capabilities.Complete);
+
+        page.Render();
+
+        Assert.DoesNotContain("None of them is open.", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
+        Assert.Contains(GitOpsReleasePresentation.OperationsMayBeMissing, page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task OperationsThatCouldNotAllBeReadAgain_AreSaidToBeMixed()
     {
         var approvals = new RecoveringApprovalClient(OperationOfRelease("Reconciling"), OperationOfRelease("Reconciling") with { OperationId = "op-10" })
