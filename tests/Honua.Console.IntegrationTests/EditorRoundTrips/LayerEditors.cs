@@ -13,13 +13,14 @@ internal abstract class LayerEditor : StoredDocumentEditor
 {
     protected SeededLayer Layer { get; private set; } = null!;
 
-    public override IReadOnlyList<AllowedDifference> AllowedDifferences =>
-        [new("$.everythingElse.revision", "The server counts every saved change of its metadata.")];
-
     protected override IReadOnlyList<string> IdsInTheSavePath =>
         [Layer.LayerId.ToString(CultureInfo.InvariantCulture), Layer.ServiceName, Layer.ResourceId];
 
     public override Task<JsonNode> ReadAsync() => Layer.ReadAsync();
+
+    // The server counts every save of its metadata.
+    protected override void ExpectEverySave(JsonNode document) =>
+        document["everythingElse"]!["revision"] = (int)document["everythingElse"]!["revision"]! + 1;
 
     protected override async Task SeedAsync() => Layer = await SeededLayer.CreateAsync(Server);
 
@@ -37,7 +38,8 @@ internal sealed class LayerFilterEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<LayerFieldsAndFilterPanel>("IConsoleLayerFilterOperation.SaveFilterAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.permanentFilter.expression"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["layer"]!["permanentFilter"]!["expression"] = "floors > 1";
 
     protected override string SaveButton => "[data-filter-save]";
 
@@ -55,7 +57,8 @@ internal sealed class LayerFieldsEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<LayerFieldsAndFilterPanel>("IConsoleLayerFieldsOperation.SetFieldsConfigurationAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.schemaFields[2].alias"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["layer"]!["schemaFields"]![2]!["alias"] = "Building type";
 
     public override SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.NothingToSave;
 
@@ -74,7 +77,8 @@ internal sealed class LayerValueListEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<LayerFieldsAndFilterPanel>("IConsoleLayerFieldsOperation.SetDomainAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.schemaFields[2].domain.codedValues[0].name"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["layer"]!["schemaFields"]![2]!["domain"]!["codedValues"]![0]!["name"] = "Public school";
 
     protected override string SaveButton => "[data-domain-save]";
 
@@ -96,7 +100,8 @@ internal sealed class LayerRelationshipsEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<LayerRelationshipsPanel>("IConsoleLayerRelationshipsOperation.SetRelationshipsAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.relationships[0].name"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["layer"]!["relationships"]![0]!["name"] = "Yearly inspections";
 
     protected override string SaveButton => "[data-rel-save]";
 
@@ -113,7 +118,8 @@ internal sealed class LayerSettingsEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<LayerSettingsPanel>("IConsoleLayerMetadataOperation.SetEditingAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.display.minScale"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["layer"]!["display"]!["minScale"] = 90000;
 
     public override SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.NothingToSave;
 
@@ -137,8 +143,8 @@ internal sealed class LayerStyleEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<LayerStyleBuilderPanel>("IOperateLayerStyleOverrideDataSource.SaveOverrideAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches =>
-        ["$.layer.extensions.geoservices:drawingInfo.labelingInfo[0].symbol.font.size"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["layer"]!["extensions"]!["geoservices:drawingInfo"]!["labelingInfo"]![0]!["symbol"]!["font"]!["size"] = 14;
 
     protected override string SaveButton => "[data-layer-style-save]";
 
@@ -166,14 +172,12 @@ internal sealed class LayerDiscoveryEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<DiscoveryMetadataEditor>("IHonuaDiscoveryMetadataClient.UpdateDiscoveryAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layer.metadata.customFields.review_year"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["layer"]!["metadata"]!["customFields"]!["review_year"] = 2027;
 
     public override IReadOnlyList<AllowedDifference> AllowedDifferences =>
-    [
-        .. base.AllowedDifferences,
-        .. new[] { "$.layer.metadata.updatedAt", "$.publications[0].metadata.updatedAt", "$.publications[1].metadata.updatedAt" }
-            .Select(path => new AllowedDifference(path, "A newer server records when discovery metadata was last saved."))
-    ];
+        [.. new[] { "$.layer.metadata.updatedAt", "$.publications[0].metadata.updatedAt", "$.publications[1].metadata.updatedAt" }
+            .Select(path => new AllowedDifference(path, "A newer server records when discovery metadata was last saved."))];
 
     protected override string SaveButton => "[data-discovery-save]";
 
@@ -192,7 +196,8 @@ internal sealed class ServiceAccessEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<OperateServiceDetailPage>("IServiceConfigurationOperation.UpdateAccessPolicyAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.service.accessPolicy.allowAnonymous"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["service"]!["accessPolicy"]!["allowAnonymous"] = false;
 
     protected override string SaveButton => "[data-save-access]";
 
@@ -216,7 +221,8 @@ internal sealed class ServiceProtocolsEditor : LayerEditor
     public override IReadOnlyList<PageWrite> Covers =>
         Writes<OperateServiceDetailPage>("IServiceConfigurationOperation.UpdateProtocolsAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.service.protocols"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        RemoveEntry(document["service"]!["protocols"]!, "Wfs20");
 
     protected override string SaveButton => "[data-save-protocols]";
 

@@ -61,8 +61,6 @@ internal abstract class SharedStyleRendererEditor : SharedStylePageEditor
 
     public override SaveOutcome OutcomeOfTheChange => SaveOutcome.Refused;
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => [];
-
     protected override string RefusalMessage => "[data-style-save-losses]";
 
     public override void VisitEveryMode(IRenderedComponent<IComponent> page)
@@ -117,7 +115,8 @@ internal sealed class CatalogStyleInMapLibreModeEditor : SharedStylePageEditor
 {
     public override string Name => "Shared style with labels, extra layers and zoom ranges, in MapLibre mode";
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.layers[0].paint.circle-radius"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["layers"]![0]!["paint"]!["circle-radius"] = 9;
 
     protected override string StyleId { get; } = $"round-trip-{Guid.NewGuid():N}";
 

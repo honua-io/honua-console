@@ -9,6 +9,7 @@ namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 internal sealed class FormEditor : StoredDocumentEditor
 {
     private const string FormsPath = "/api/v1/admin/forms";
+    private const string FieldSettings = "honua.formBuilder.fieldUi";
     private string _formId = string.Empty;
 
     public override string Name => "Form: fields, section rule and policies";
@@ -22,8 +23,11 @@ internal sealed class FormEditor : StoredDocumentEditor
     ];
 
     // The section keeps its rule in the entry of the field that follows it.
-    public override IReadOnlyList<string> PathsTheChangeTouches =>
-        ["$.package.fields[1].visibility.value", "$.package.metadata.honua.formBuilder.fieldUi"];
+    protected override void ExpectTheChange(JsonNode document)
+    {
+        document["package"]!["fields"]![1]!["visibility"]!["value"] = "Bravo";
+        document["package"]!["metadata"]![FieldSettings]!["category"]!["sectionRule"]!["value"] = "Bravo";
+    }
 
     protected override IReadOnlyList<string> IdsInTheSavePath => [_formId];
 
@@ -31,7 +35,15 @@ internal sealed class FormEditor : StoredDocumentEditor
 
     protected override string RefusalMessage => "[data-validation-summary='blocking']";
 
-    public override Task<JsonNode> ReadAsync() => Server.GetAsync($"{FormsPath}/{_formId}/versions/1");
+    public override async Task<JsonNode> ReadAsync() => OpenFieldSettings(await Server.GetAsync($"{FormsPath}/{_formId}/versions/1"));
+
+    // The form stores the settings of its fields as one text.
+    public static JsonNode OpenFieldSettings(JsonNode form)
+    {
+        var metadata = form["package"]!["metadata"]!;
+        metadata[FieldSettings] = JsonNode.Parse((string)metadata[FieldSettings]!);
+        return form;
+    }
 
     public static IRenderedComponent<IComponent> Open(LiveConsole console, string formId)
     {
@@ -68,12 +80,12 @@ internal sealed class WorkflowEditor : StoredDocumentEditor
     public override IReadOnlyList<PageWrite> Covers => Writes<StudioWorkflowEditorPage>("IStudioWorkflowPackageClient.SaveVersionAsync");
 
     public override IReadOnlyList<AllowedDifference> AllowedDifferences =>
-    [
-        new("$.updatedAt", "The server stamps every save."),
-        new("$.latestVersion", "Every save makes a new version.")
-    ];
+        [new("$.updatedAt", "The server stamps every save.")];
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.name"];
+    protected override void ExpectEverySave(JsonNode document) => document["latestVersion"] = 1;
+
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["name"] = "Renamed workflow";
 
     protected override IReadOnlyList<string> IdsInTheSavePath => [_packageId];
 

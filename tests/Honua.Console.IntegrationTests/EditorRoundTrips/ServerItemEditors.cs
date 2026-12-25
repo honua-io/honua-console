@@ -17,7 +17,8 @@ internal sealed class ConnectionBySecretReferenceEditor : StoredDocumentEditor
 
     public override IReadOnlyList<AllowedDifference> AllowedDifferences => [new("$.updatedAt", "The server stamps every save.")];
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.description"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["description"] = "Moved to the new database";
 
     protected override IReadOnlyList<string> IdsInTheSavePath => [_path.Split('/')[^1]];
 
@@ -62,7 +63,8 @@ internal sealed class ApiKeyLimitsEditor : StoredDocumentEditor
 
     public override IReadOnlyList<AllowedDifference> AllowedDifferences => [new("$.updatedAt", "The server stamps every save.")];
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.allowedReferrers"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        RemoveEntry(document["allowedReferrers"]!, "https://b.example");
 
     protected override IReadOnlyList<string> IdsInTheSavePath => [_id];
 
@@ -100,7 +102,8 @@ internal class AlertRuleEditor : StoredDocumentEditor
 
     public override IReadOnlyList<PageWrite> Covers => Writes<OperateAlertRuleDetailPage>("IOperateAlertRulesDataSource.SaveRuleAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.ruleName"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["ruleName"] = "Tall buildings";
 
     protected virtual string Trigger => "threshold";
 

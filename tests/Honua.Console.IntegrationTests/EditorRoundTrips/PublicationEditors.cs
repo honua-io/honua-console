@@ -18,17 +18,27 @@ internal abstract class PublicationEditor : StoredDocumentEditor
     protected virtual string ContentPayload => """{"sections":[]}""";
 
     protected static IReadOnlyList<AllowedDifference> WrittenForEveryChange { get; } =
-        Stamps("The server writes this for every change of a publication.", "$.route.etag", "$.route.generation", "$.route.updatedAt");
+        Stamps("The server writes this for every change of a publication.", "$.route.etag", "$.route.updatedAt");
 
     protected static IReadOnlyList<AllowedDifference> WrittenForEveryVersion { get; } =
     [
         .. WrittenForEveryChange,
         .. Stamps(
             "A republish adds a version, and the server identifies it.",
-            "$.route.activeVersionId", "$.route.activeRevision", "$.route.previousVersionId", "$.route.rollbackTargetVersionId",
-            "$.activeVersion.versionId", "$.activeVersion.revision", "$.activeVersion.createdAt",
+            "$.route.activeVersionId", "$.activeVersion.versionId", "$.activeVersion.createdAt",
             "$.activeVersion.correlationId", "$.activeVersion.auditRef")
     ];
+
+    protected static void ExpectANewVersion(JsonNode document)
+    {
+        var (route, version) = (document["route"]!, document["activeVersion"]!);
+        route["previousVersionId"] = (string)route["activeVersionId"]!;
+        route["activeRevision"] = (int)route["activeRevision"]! + 1;
+        version["revision"] = (int)version["revision"]! + 1;
+    }
+
+    protected override void ExpectEverySave(JsonNode document) =>
+        document["route"]!["generation"] = (int)document["route"]!["generation"]! + 1;
 
     protected override IReadOnlyList<string> IdsInTheSavePath => [PublicationId];
 
@@ -91,9 +101,16 @@ internal sealed class PublicationRepublishEditor : PublicationEditor
 
     public override IReadOnlyList<PageWrite> Covers => Writes<OperatePublishingPage>("IPublishingWorkspaceDataSource.RepublishAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.activeVersion.title"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["activeVersion"]!["title"] = "City map 2027";
 
     public override IReadOnlyList<AllowedDifference> AllowedDifferences => WrittenForEveryVersion;
+
+    protected override void ExpectEverySave(JsonNode document)
+    {
+        base.ExpectEverySave(document);
+        ExpectANewVersion(document);
+    }
 
     protected override string Kind => "map";
 
@@ -118,7 +135,8 @@ internal sealed class ReportAccessEditor : PublicationEditor
 
     public override IReadOnlyList<PageWrite> Covers => Writes<StudioReportBuilderPage>("IStudioReportPublicationDataSource.UpdatePolicyAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.route.policy.embed.allowEmbedding"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["route"]!["policy"]!["embed"]!["allowEmbedding"] = false;
 
     public override IReadOnlyList<AllowedDifference> AllowedDifferences => WrittenForEveryChange;
 
@@ -136,20 +154,32 @@ internal sealed class ReportAccessEditor : PublicationEditor
 // Renamed elsewhere before the editor opens it, so the title and the document's title differ.
 internal sealed class ReportContentEditor : PublicationEditor
 {
+    private const string TitleGivenElsewhere = "Renamed elsewhere";
+
     public override string Name => "Report: content, renamed elsewhere first";
 
     public override IReadOnlyList<PageWrite> Covers => Writes<StudioReportBuilderPage>("IStudioReportPublicationDataSource.PublishAsync");
 
-    public override IReadOnlyList<string> PathsTheChangeTouches => ["$.content.narrative"];
+    protected override void ExpectTheChange(JsonNode document) =>
+        document["content"]!["narrative"] = "Assets of this month";
 
     public override IReadOnlyList<AllowedDifference> AllowedDifferences =>
     [
         .. WrittenForEveryVersion,
-        .. Stamps(
-            "It describes the document that was loaded, which the saved one replaces.",
-            "$.activeVersion.contentHash", "$.activeVersion.contentVersionId", "$.activeVersion.jobId", "$.activeVersion.operationId"),
-        new("$.content.title", "The document takes the title the report was given elsewhere.")
+        new("$.activeVersion.contentHash", "The server computes it from the content.")
     ];
+
+    // The document takes the title the report was given elsewhere. The ids belong to the document that it replaces.
+    protected override void ExpectEverySave(JsonNode document)
+    {
+        base.ExpectEverySave(document);
+        ExpectANewVersion(document);
+        document["content"]!["title"] = TitleGivenElsewhere;
+        foreach (var id in new[] { "contentVersionId", "jobId", "operationId" })
+        {
+            document["activeVersion"]!.AsObject().Remove(id);
+        }
+    }
 
     protected override string Kind => "report";
 
@@ -176,7 +206,7 @@ internal sealed class ReportContentEditor : PublicationEditor
     {
         await base.SeedAsync();
         var version = (await base.ReadAsync())["activeVersion"]!.DeepClone();
-        version["title"] = "Renamed elsewhere";
+        version["title"] = TitleGivenElsewhere;
         await Server.SendAsync(HttpMethod.Post, $"{PublicationsPath}{PublicationId}/republish", version);
     }
 

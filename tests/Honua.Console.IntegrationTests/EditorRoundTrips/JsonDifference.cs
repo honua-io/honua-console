@@ -6,6 +6,8 @@ internal sealed record JsonDifference(string Path, string Before, string After)
 {
     private const string Absent = "(absent)";
 
+    public bool IsRemoval => After is Absent or "null";
+
     public override string ToString() => $"{Path}: {Before} -> {After}";
 
     public static IReadOnlyList<JsonDifference> Between(JsonNode? before, JsonNode? after) => [.. Compare("$", before, after)];

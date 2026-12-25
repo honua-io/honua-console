@@ -22,7 +22,7 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         editor.VisitEveryMode(page);
         var outcome = editor.Save(console, page);
 
-        Assert.Empty(UnexpectedDifferences(editor, stored, await editor.ReadAsync()));
+        Assert.Empty(editor.UnexpectedAfterAnUnchangedSave(stored, await editor.ReadAsync()));
         Assert.Equal(editor.OutcomeOfAnUnchangedSave, outcome);
     }
 
@@ -38,10 +38,10 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         editor.ChangeOneControl(page);
         var outcome = editor.Save(console, page);
 
-        var differences = UnexpectedDifferences(editor, stored, await editor.ReadAsync());
+        var differences = editor.UnexpectedAfterTheChange(stored, await editor.ReadAsync());
         Assert.True(
-            editor.PathsTheChangeTouches.Order().SequenceEqual(differences.Select(difference => difference.Path).Order()),
-            $"Expected only {string.Join(", ", editor.PathsTheChangeTouches)} to change, but the outcome was {outcome}, with:\n{string.Join("\n", differences)}\nThe page shows: {page.ShownText()}");
+            differences.Count == 0,
+            $"The outcome was {outcome}. Expected -> stored:\n{string.Join("\n", differences)}\nThe page shows: {page.ShownText()}");
         Assert.Equal(editor.OutcomeOfTheChange, outcome);
     }
 
@@ -107,8 +107,4 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         await editor.SeedAsync(server);
         return editor;
     }
-
-    private static JsonDifference[] UnexpectedDifferences(StoredDocumentEditor editor, JsonNode before, JsonNode after) =>
-        [.. JsonDifference.Between(before, after)
-            .Where(difference => editor.AllowedDifferences.All(allowed => allowed.Path != difference.Path))];
 }

@@ -15,9 +15,9 @@ internal static class LivePage
         {
             return page.WaitForElement(selector, Patience);
         }
-        catch (WaitForFailedException)
+        catch (WaitForFailedException notOffered)
         {
-            throw new InvalidOperationException($"The page does not offer {selector}. It shows: {page.ShownText()}");
+            throw new InvalidOperationException($"The page does not offer {selector}. It shows: {page.ShownText()}", notOffered);
         }
     }
 
@@ -48,7 +48,7 @@ internal static class LivePage
     {
         try
         {
-            page.WaitForState(() => page.IsEnabled(selector), TimeSpan.FromSeconds(10));
+            page.WaitForState(() => page.IsEnabled(selector), Patience);
             return true;
         }
         catch (WaitForFailedException)

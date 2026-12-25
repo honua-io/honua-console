@@ -19,8 +19,6 @@ internal abstract class StoredDocumentEditor
 
     public virtual IReadOnlyList<AllowedDifference> AllowedDifferences => [];
 
-    public abstract IReadOnlyList<string> PathsTheChangeTouches { get; }
-
     public virtual SaveOutcome OutcomeOfAnUnchangedSave => SaveOutcome.Saved;
 
     public virtual SaveOutcome OutcomeOfTheChange => SaveOutcome.Saved;
@@ -59,6 +57,25 @@ internal abstract class StoredDocumentEditor
 
     public abstract void ChangeOneControl(IRenderedComponent<IComponent> page);
 
+    public IReadOnlyList<JsonDifference> UnexpectedAfterAnUnchangedSave(JsonNode before, JsonNode after)
+    {
+        var expected = before.DeepClone();
+        if (OutcomeOfAnUnchangedSave is SaveOutcome.Saved)
+        {
+            ExpectEverySave(expected);
+        }
+
+        return DifferencesNotAllowed(expected, after);
+    }
+
+    public IReadOnlyList<JsonDifference> UnexpectedAfterTheChange(JsonNode before, JsonNode after)
+    {
+        var expected = before.DeepClone();
+        ExpectEverySave(expected);
+        ExpectTheChange(expected);
+        return DifferencesNotAllowed(expected, after);
+    }
+
     public SaveOutcome Save(LiveConsole console, IRenderedComponent<IComponent> page)
     {
         if (!page.Enables(SaveButton))
@@ -79,6 +96,19 @@ internal abstract class StoredDocumentEditor
         return outcome!.Value;
     }
 
+    // Writes into the document what every save of this editor stores besides the changed value.
+    protected virtual void ExpectEverySave(JsonNode document)
+    {
+    }
+
+    // Writes into the document what the save stores after ChangeOneControl. A refused save stores nothing.
+    protected virtual void ExpectTheChange(JsonNode document)
+    {
+    }
+
+    protected static void RemoveEntry(JsonNode list, string entry) =>
+        list.AsArray().Remove(list.AsArray().Single(item => (string?)item == entry));
+
     protected abstract Task SeedAsync();
 
     protected virtual void PressSave(IRenderedComponent<IComponent> page) => page.Press(SaveButton);
@@ -90,6 +120,10 @@ internal abstract class StoredDocumentEditor
 
     protected static IReadOnlyList<PageWrite> Writes<TComponent>(params string[] operations) =>
         [.. operations.Select(operation => new PageWrite(typeof(TComponent).Name, operation))];
+
+    private IReadOnlyList<JsonDifference> DifferencesNotAllowed(JsonNode expected, JsonNode after) =>
+        [.. JsonDifference.Between(expected, after)
+            .Where(difference => difference.IsRemoval || AllowedDifferences.All(allowed => allowed.Path != difference.Path))];
 
     private SaveOutcome? OutcomeOf(LiveConsole console, IRenderedComponent<IComponent> page) =>
         console.Writes.Any(IsTheSave) ? SaveOutcome.Saved
