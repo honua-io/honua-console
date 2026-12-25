@@ -137,20 +137,30 @@ public sealed class PublishingChangeOutcomeTests
         Assert.Empty(view.Page.FindAll(Notice));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ALaterRefusal_KeepsTheEarlierChangeUnconfirmed(bool readFails)
+    [Fact]
+    public void ALaterRefusal_KeepsTheEarlierChangeUnconfirmed()
     {
         using var view = new PublishingView(new() { ChangeAnswer = () => PublicationChangeAnswers.Lose("504") });
         view.Change("Republish");
         view.Server.ChangeAnswer = PublicationChangeAnswers.RefuseForAMissingLayer;
-        view.Server.ReadsFail = readFails;
 
         view.ChangeAgain("Republish");
 
         Assert.Contains("HTTP 504", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
-        Assert.Equal(readFails ? 1 : 2, view.Server.Changes.Count);
+        Assert.Equal(2, view.Server.Changes.Count);
+    }
+
+    [Fact]
+    public void ALaterChangeThatStopsAtItsFirstRead_KeepsTheEarlierChangeUnconfirmed()
+    {
+        using var view = new PublishingView(new() { ChangeAnswer = () => PublicationChangeAnswers.Lose("504") });
+        view.Change("Republish");
+        view.Server.ReadsFail = true;
+
+        view.ChangeAgain("Republish");
+
+        Assert.Contains("HTTP 504", view.Page.Find(Notice).TextContent, StringComparison.Ordinal);
+        Assert.Single(view.Server.Changes);
     }
 
     [Fact]
