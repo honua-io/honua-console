@@ -225,10 +225,10 @@ public sealed partial class OperateReleasesPageRenderTests
     private static string Stage(IRenderedComponent<OperateReleasesPage> page) =>
         page.Find(".operate-release-title-row .console-status").TextContent.Trim();
 
-    private static Task RollBackAsync(IRenderedComponent<OperateReleasesPage> page)
+    private static async Task RollBackAsync(IRenderedComponent<OperateReleasesPage> page)
     {
-        page.Find("#deploy-approval button.operate-deploy-rollback-button").Click();
-        return page.Find("#deploy-approval button.console-button-danger").ClickAsync(new());
+        await page.Find("#deploy-approval button.operate-deploy-rollback-button").ClickAsync(new());
+        await page.Find("#deploy-approval button.console-button-danger").ClickAsync(new());
     }
 
     private static RenderedRelease RenderList(IConsoleGitOpsReleaseClient releases, params DeployOperationProposal[] operations)
