@@ -10,6 +10,8 @@ namespace Honua.Console.IntegrationTests;
 [Collection(ServiceConfigurationIntegrationCollection.Name)]
 public sealed class ServiceConfigurationRoundTripTests
 {
+    private const string ParcelsLayerName = "Parcels";
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly ServiceConfigurationFixture _fixture;
@@ -26,13 +28,13 @@ public sealed class ServiceConfigurationRoundTripTests
 
         var setup = await SeedAndPublishAsync("layertoggle");
         Assert.False(setup is null, "The pinned honua-server image could not service the layer-publish precondition.");
-        var (connectionId, serviceName, layerId) = setup!.Value;
+        var (connectionId, serviceName, storageLayerId) = setup!.Value;
 
         var operation = new HonuaServerServiceConfigurationOperation(_fixture.CreateOperateClient());
         using var verifier = _fixture.CreateVerifier();
 
         // Precondition: published layer is enabled + queryable.
-        var initial = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
+        var initial = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, storageLayerId);
         Assert.NotNull(initial);
         Assert.True(initial!.Enabled ?? false);
 
@@ -40,7 +42,7 @@ public sealed class ServiceConfigurationRoundTripTests
         var disable = await operation.SetLayerEnabledAsync(new ServiceLayerEnableCommand
         {
             ConnectionId = connectionId,
-            LayerId = layerId,
+            LayerId = storageLayerId,
             ServiceName = serviceName,
             Enabled = false
         });
@@ -49,7 +51,7 @@ public sealed class ServiceConfigurationRoundTripTests
         Assert.False(disable.Enabled ?? true);
 
         // Independent verification: the admin layer registry reflects enabled=false.
-        var afterDisable = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
+        var afterDisable = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, storageLayerId);
         Assert.NotNull(afterDisable);
         Assert.False(afterDisable!.Enabled ?? true);
 
@@ -57,7 +59,7 @@ public sealed class ServiceConfigurationRoundTripTests
         var enable = await operation.SetLayerEnabledAsync(new ServiceLayerEnableCommand
         {
             ConnectionId = connectionId,
-            LayerId = layerId,
+            LayerId = storageLayerId,
             ServiceName = serviceName,
             Enabled = true
         });
@@ -66,11 +68,11 @@ public sealed class ServiceConfigurationRoundTripTests
         Assert.True(enable.Enabled ?? false);
 
         // Independent verification: re-enabled and queryable again with the right data.
-        var afterEnable = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, layerId);
+        var afterEnable = await verifier.GetRegisteredLayerAsync(connectionId, serviceName, storageLayerId);
         Assert.NotNull(afterEnable);
         Assert.True(afterEnable!.Enabled ?? false);
 
-        var rows = await verifier.QueryFeatureServerAsync(serviceName, layerId, "1=1");
+        var rows = await QueryParcelsAsync(verifier, serviceName);
         Assert.NotNull(rows);
         Assert.Equal(3, rows!.Count);
     }
@@ -82,7 +84,7 @@ public sealed class ServiceConfigurationRoundTripTests
 
         var setup = await SeedAndPublishAsync("protocols");
         Assert.False(setup is null, "The pinned honua-server image could not service the layer-publish precondition.");
-        var (_, serviceName, layerId) = setup!.Value;
+        var (_, serviceName, _) = setup!.Value;
 
         var operation = new HonuaServerServiceConfigurationOperation(_fixture.CreateOperateClient());
         using var verifier = _fixture.CreateVerifier();
@@ -112,7 +114,7 @@ public sealed class ServiceConfigurationRoundTripTests
         // Independent verification via the actual GeoServices protocol surface: FeatureServer still resolves
         // (and remains queryable), proving the protocol config is real and not just a settings projection.
         Assert.True(await verifier.GeoServicesProtocolResolvesAsync(serviceName, "FeatureServer"));
-        var rows = await verifier.QueryFeatureServerAsync(serviceName, layerId, "1=1");
+        var rows = await QueryParcelsAsync(verifier, serviceName);
         Assert.NotNull(rows);
         Assert.Equal(3, rows!.Count);
     }
@@ -242,9 +244,15 @@ public sealed class ServiceConfigurationRoundTripTests
     //  Shared seed + publish precondition (mirrors the Wave-1 flagship setup).
     // ---------------------------------------------------------------------------------------------
 
+    private static async Task<VerifiedQueryResult?> QueryParcelsAsync(ServerStateVerifier verifier, string serviceName)
+    {
+        var serviceLayerNumber = await verifier.GetServiceLayerNumberAsync(serviceName, ParcelsLayerName);
+        return await verifier.QueryFeatureServerAsync(serviceName, serviceLayerNumber, "1=1");
+    }
+
     // Seeds a parcels table + admin connection and publishes a queryable layer. Returns null when the
     // pinned server image cannot service the publish path (contract drift), so callers fail with their setup diagnostic.
-    private async Task<(string ConnectionId, string ServiceName, int LayerId)?> SeedAndPublishAsync(string tag)
+    private async Task<(string ConnectionId, string ServiceName, int StorageLayerId)?> SeedAndPublishAsync(string tag)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var table = $"parcels_{tag}_{suffix}";
@@ -258,7 +266,7 @@ public sealed class ServiceConfigurationRoundTripTests
             ConnectionId = connectionId,
             Schema = "public",
             Table = table,
-            LayerName = "Parcels",
+            LayerName = ParcelsLayerName,
             ServiceName = serviceName,
             GeometryColumn = "geom",
             GeometryType = "Polygon",

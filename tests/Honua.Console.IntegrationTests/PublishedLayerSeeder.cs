@@ -10,9 +10,11 @@ namespace Honua.Console.IntegrationTests;
 
 internal static class PublishedLayerSeeder
 {
+    private const string WorkspaceLayerName = "Workspace observations";
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public sealed record SeededLayer(string ServiceName, int LayerId, string ConnectionId, string Table);
+    public sealed record SeededLayer(string ServiceName, int ServiceLayerNumber, string ConnectionId, string Table);
 
     public static async Task SeedPointTableAsync(string postgresConnectionString, string table)
     {
@@ -69,7 +71,7 @@ internal static class PublishedLayerSeeder
             result.Succeeded && result.LayerId is not null,
             $"Layer publish failed ({result.State}).");
 
-        return new SeededLayer(serviceName, result.LayerId!.Value, connectionId, table);
+        return new SeededLayer(serviceName, await ServiceLayerNumberAsync(fixture, serviceName, command.LayerName), connectionId, table);
     }
 
     public static async Task<SeededLayer> PublishNamespacedLayerAsync(
@@ -85,7 +87,7 @@ internal static class PublishedLayerSeeder
         {
             schema = "public",
             table,
-            layerName = "Workspace observations",
+            layerName = WorkspaceLayerName,
             serviceName,
             @namespace = metadataNamespace,
             geometryColumn = "geom",
@@ -101,7 +103,13 @@ internal static class PublishedLayerSeeder
         using var document = JsonDocument.Parse(payload);
         var data = document.RootElement.GetProperty("data");
         Assert.Equal(serviceName, data.GetProperty("serviceName").GetString());
-        return new SeededLayer(serviceName, data.GetProperty("layerId").GetInt32(), connectionId, table);
+        return new SeededLayer(serviceName, await ServiceLayerNumberAsync(fixture, serviceName, WorkspaceLayerName), connectionId, table);
+    }
+
+    private static async Task<int> ServiceLayerNumberAsync(TemporalReplicaFixture fixture, string serviceName, string layerName)
+    {
+        using var verifier = fixture.CreateVerifier();
+        return await verifier.GetServiceLayerNumberAsync(serviceName, layerName);
     }
 
     private static async Task<string> CreateConnectionAsync(TemporalReplicaFixture fixture, string name)

@@ -110,9 +110,10 @@ public sealed class OperateSyncPageRenderTests
     }
 
     [Theory]
-    [InlineData("cadastre/0", 1)]
-    [InlineData("CADASTRE/0", 0)]
-    public async Task Sync_DeepLinkLoadsReplicaAndPublishesSelectionAndUnsavedSummary(string sourceId, int expectedSelections)
+    [InlineData("cadastre/0", "1")]
+    [InlineData("cadastre/1", "2")]
+    [InlineData("CADASTRE/0", null)]
+    public async Task Sync_DeepLinkLoadsReplicaAndPublishesSelectionAndUnsavedSummary(string sourceId, string? expectedLayerId)
     {
         using var ctx = new BunitContext();
         ctx.AddConsoleNotifications();
@@ -131,13 +132,13 @@ public sealed class OperateSyncPageRenderTests
         Assert.Equal(sourceId, registry.Current.Filters["sourceId"]);
         Assert.Equal("replica-1", registry.Current.Filters["replicaId"]);
         // Source ids match the server exactly, so another casing never borrows the cadastre layer identity.
-        page.WaitForAssertion(() => Assert.Equal(expectedSelections, registry.Current.Selection.Count));
+        page.WaitForAssertion(() => Assert.Equal(expectedLayerId is null ? 0 : 1, registry.Current.Selection.Count));
         foreach (var selected in registry.Current.Selection)
         {
             Assert.Equal(ConsoleAgentEntityKind.Layer, selected.Kind);
-            Assert.Equal("0", selected.Id);
-            Assert.Equal("conn-a-layer-0", selected.ResourceId);
-            Assert.Equal("/operate/layers/conn-a-layer-0", ConsoleAgentRoutes.ForEntity(selected));
+            Assert.Equal(expectedLayerId, selected.Id);
+            Assert.Equal($"conn-a-layer-{expectedLayerId}", selected.ResourceId);
+            Assert.Equal($"/operate/layers/conn-a-layer-{expectedLayerId}", ConsoleAgentRoutes.ForEntity(selected));
         }
         page.Find("[data-sync-conflict] input[type=checkbox]").Change(true);
         Assert.Equal(1, registry.Current.Unsaved.ChangedFieldCount);
@@ -317,9 +318,12 @@ public sealed class OperateSyncPageRenderTests
             Task.FromResult(new OperateTransitionWorkspace([], [],
             [
                 new("cadastre", "Cadastre", "FeatureServer", "Running", "honua-server",
-                    [new(0, "Parcels", "Polygon", "conn-a-layer-0", "parcels")], [], []),
+                    [
+                        new(1, "Parcels", "Polygon", "conn-a-layer-1", "parcels") { ServiceLayerIndex = new(0) },
+                        new(2, "Boundaries", "LineString", "conn-a-layer-2", "boundaries") { ServiceLayerIndex = new(1) }
+                    ], [], []),
                 new("transport", "Transport", "FeatureServer", "Running", "honua-server",
-                    [new(0, "Roads", "LineString", "conn-b-layer-0", "roads")], [], [])
+                    [new(3, "Roads", "LineString", "conn-b-layer-3", "roads") { ServiceLayerIndex = new(0) }], [], [])
             ], [], []));
         public Task<OperateConnectionSummary?> FindConnectionAsync(string id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<OperateResourceEditPreview?> FindResourceEditAsync(string id, CancellationToken cancellationToken = default) => throw new NotSupportedException();

@@ -13,6 +13,10 @@
             {
                 <text>None of the latest observations has a numeric result to chart. @OlderObservationsNote</text>
             }
+            else if (Series?.LoadedObservations > 0)
+            {
+                <text>None of the observations of this datastream has a numeric result and a time to chart.</text>
+            }
             else
             {
                 <text>No observations to chart for this datastream yet.</text>
@@ -33,10 +37,15 @@
         </svg>
         <figcaption class="console-muted" data-timeseries-caption>
             @Series.Points.Count.ToString(CultureInfo.InvariantCulture) observations ·
-            min @Format(Series.Minimum) · max @Format(Series.Maximum)
+            min @SensorThingsPresentation.FormatResult(Series.Minimum) · max @SensorThingsPresentation.FormatResult(Series.Maximum)
             @if (!string.IsNullOrWhiteSpace(Series.UnitSymbol))
             {
                 <text> @Series.UnitSymbol</text>
+            }
+            @if (Series.OmittedResults > 0)
+            {
+                <text> · </text>
+                <span data-timeseries-omitted>@Series.OmittedResults.ToString("N0", CultureInfo.InvariantCulture) more without a numeric result or a time are not shown</span>
             }
             @if (Series.OmitsOlderObservations)
             {
@@ -78,7 +87,7 @@
             var maxTime = points.Max(p => p.PhenomenonTime).ToUnixTimeMilliseconds();
             var timeSpan = Math.Max(1, maxTime - minTime);
             var min = Series.Minimum;
-            var range = Math.Max(1e-9, Series.Maximum - min);
+            var range = Series.Maximum > min ? Series.Maximum - min : 1;
 
             var plotWidth = Width - (2 * PadX);
             var plotHeight = Height - (2 * PadY);
