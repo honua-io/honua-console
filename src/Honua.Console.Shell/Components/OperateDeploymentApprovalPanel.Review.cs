@@ -16,17 +16,16 @@ public partial class OperateDeploymentApprovalPanel
 
     private async Task ApproveAsync()
     {
-        if (_busy) return;
+        if (ActionsOff) return;
         if (_review is { } review)
         {
             _review = null;
-            await RunActionAsync(() => ApprovalClient.SubmitAsync(review, _reason),
-                "Approved — operation submitted for execution.");
+            await RunActionAsync(DeployAction.Approval, () => ApprovalClient.SubmitAsync(review, _reason));
             return;
         }
 
         _busy = true;
-        _actionMessage = null;
+        ForgetAnswer();
         var generation = ++_reviewGeneration;
         var operationGeneration = _operationGeneration;
         try
@@ -40,8 +39,7 @@ public partial class OperateDeploymentApprovalPanel
             }
             else
             {
-                _actionMessage = result.Message;
-                _actionMessageClass = "console-state-danger";
+                _answer = Refusal(DeployAction.Approval, result);
             }
         }
         finally

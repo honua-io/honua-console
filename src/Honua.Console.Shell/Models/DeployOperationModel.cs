@@ -50,6 +50,10 @@ public sealed record DeployOperationProposal(
 
     public string? PlanHash { get; init; }
 
+    public string? CurrentPhase { get; init; }
+
+    public string? ErrorMessage { get; init; }
+
     public bool IsAwaitingApproval => Lifecycle == DeployOperationLifecycle.AwaitingApproval;
 
     // The server rolls back a finished-with-an-error operation only when it is a metadata release, and answers the
