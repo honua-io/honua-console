@@ -12,19 +12,19 @@ else if (Proposals.Count == 0 && Result.PartialResult)
 else if (Proposals.Count == 0)
 {
     <OperateSectionStatusPanel Heading="Deploy approvals" Empty="true"
-        EmptyTitle="@(Empty?.Title ?? "No pending deploy operations")"
-        EmptyMessage="@(Empty?.Message ?? "No paused or in-flight deploy-control operations are awaiting an approval decision.")" />
+        EmptyTitle="@Empty.Title"
+        EmptyMessage="@Empty.Message" />
 }
 else
 {
     @if (Result.PartialResult && !string.IsNullOrWhiteSpace(Result.Message))
     {
-        <p class="console-muted operate-deploy-partial">@Result.Message</p>
+        <p class="console-muted operate-deploy-partial" role="status">@Result.Message</p>
     }
     <ul class="operate-deploy-proposal-list" aria-label="Pending deploy operations">
         @foreach (var proposal in Proposals)
         {
-            <li class="operate-deploy-proposal-row @(IsSelected(proposal) ? "is-selected" : null)">
+            <li @key="proposal.OperationId" class="operate-deploy-proposal-row @(IsSelected(proposal) ? "is-selected" : null)">
                 <button type="button"
                         class="operate-deploy-proposal-select"
                         aria-pressed="@(IsSelected(proposal) ? "true" : "false")"
@@ -59,8 +59,8 @@ else
     public required OperateSectionResult<IReadOnlyList<DeployOperationProposal>> Result { get; set; }
 
     // Only the caller knows which operations were read, and so what an empty list means.
-    [Parameter]
-    public DeployListEmptyText? Empty { get; set; }
+    [Parameter, EditorRequired]
+    public required DeployListEmptyText Empty { get; set; }
 
     /// <summary>The currently selected operation id, used to highlight the active row.</summary>
     [Parameter]

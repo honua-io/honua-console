@@ -12,7 +12,7 @@ const outputPath = process.env.HONUA_CONSOLE_FOCUSED_EVIDENCE_PATH
 const idpUser = process.env.HONUA_CONSOLE_FOCUSED_IDP_USER;
 const idpPassword = process.env.HONUA_CONSOLE_FOCUSED_IDP_PASSWORD;
 
-function successSurface(page: import('@playwright/test').Page, kind: FocusedClientEvidence['inspected'][number]['kind']) {
+function successSurface(page: import('@playwright/test').Page, { kind, id }: ReturnType<typeof focusedResourceIdentities>[number]) {
   switch (kind) {
     case 'connection': return page.locator('.console-page-heading h1');
     case 'service': return page.locator('[data-service-detail]');
@@ -22,7 +22,7 @@ function successSurface(page: import('@playwright/test').Page, kind: FocusedClie
     case 'savedMap':
     case 'savedDashboard': return page.locator('h2').filter({ hasText: 'Versions' });
     case 'proposal': return page.locator('.proposal-approval-panel[data-proposal-id]');
-    case 'operation': return page.locator('#deploy-approval-heading');
+    case 'operation': return page.locator(`[id="deploy-approval-heading-${id}"]`);
     case 'audit': return page.locator('#event-detail-heading');
     case 'publication': return page.locator('.publish-review-stack');
   }
@@ -32,9 +32,9 @@ async function expectLoadedResource(page: import('@playwright/test').Page, ident
   // Several missing/forbidden surfaces echo the requested id in their explanatory copy. The
   // explicit success surface must be present before this identity can be recorded as passed.
   await expect(page.locator('body')).not.toContainText(/\b(?:not found|forbidden|access denied|permission denied)\b/i);
-  await expect(successSurface(page, identity.kind)).toBeVisible();
+  await expect(successSurface(page, identity)).toBeVisible();
   if (identity.kind === 'service') {
-    await expect(successSurface(page, identity.kind)).toHaveAttribute('data-service-detail', identity.displayValue ?? identity.id);
+    await expect(successSurface(page, identity)).toHaveAttribute('data-service-detail', identity.displayValue ?? identity.id);
   } else {
     await expect(page.locator('body')).toContainText(identity.id);
   }

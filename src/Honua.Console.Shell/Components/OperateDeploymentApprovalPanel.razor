@@ -16,11 +16,11 @@
 else
 {
     var proposal = _proposal;
-    <section class="console-panel operate-deploy-approval-panel" aria-labelledby="deploy-approval-heading">
+    <section class="console-panel operate-deploy-approval-panel" aria-labelledby="@HeadingId">
         <div class="console-panel-heading">
             <div>
                 <p class="console-kicker">Deploy approval</p>
-                <h3 id="deploy-approval-heading">
+                <h3 id="@HeadingId">
                     <span class="console-mono">@proposal.OperationId</span>
                 </h3>
             </div>
@@ -176,8 +176,8 @@ else
         }
 
         <div class="operate-deploy-actions">
-            <label class="operate-deploy-reason-label" for="deploy-approval-reason">Reason (optional)</label>
-            <textarea id="deploy-approval-reason"
+            <label class="operate-deploy-reason-label" for="@ReasonId">Reason (optional)</label>
+            <textarea id="@ReasonId"
                       class="operate-deploy-reason"
                       rows="2"
                       placeholder="Why are you approving / rolling back?"
@@ -311,6 +311,11 @@ else
     // Raised for every state that is read, also by polling, so that a parent can follow the operation without its own poll.
     [Parameter]
     public EventCallback<DeployOperationProposal?> OnStatusChanged { get; set; }
+
+    // More than one panel can be open on a page.
+    private string HeadingId => $"deploy-approval-heading-{OperationId}";
+
+    private string ReasonId => $"deploy-approval-reason-{OperationId}";
 
     private DeployOperationProposal? _proposal;
     private OperateSectionStatus _status = OperateSectionStatus.Unavailable;

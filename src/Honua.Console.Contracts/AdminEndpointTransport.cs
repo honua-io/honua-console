@@ -44,7 +44,10 @@ internal sealed class AdminEndpointTransport(HttpClient httpClient, string? apiK
         }
         catch (Exception ex) when (transportFailure.Matches(ex, cancellationToken))
         {
-            return HonuaAdminEndpointResult<T>.FromIssue(transportFailure.CreateIssue(call.Contract, ex));
+            var issue = transportFailure.CreateIssue(call.Contract, ex);
+            return HonuaAdminEndpointResult<T>.FromIssue(ConsoleWriteOutcome.IsNotSent(request)
+                ? issue with { NotSent = true, Detail = $"The request was not sent. {ex.Message}" }
+                : issue);
         }
     }
 }

@@ -216,9 +216,9 @@ public sealed class DatasetPageRenderTests
 
     private sealed class RoadsInTwoSchemas : IServiceLayerPublishOperation
     {
-        public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>(
-                [new() { Schema = "transport", Table = "roads" }, new() { Schema = "archive", Table = "roads" }]);
+        public Task<ServiceLayerTableList> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ServiceLayerTableList(
+                [new() { Schema = "transport", Table = "roads" }, new() { Schema = "archive", Table = "roads" }]));
 
         public Task<ServiceLayerPublishResult> PublishAsync(ServiceLayerPublishCommand command, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

@@ -8,7 +8,9 @@ public sealed class ServiceLayerTableLoad
 {
     private long _generation;
 
-    public IReadOnlyList<ServiceLayerPublishTable> Tables { get; private set; } = [];
+    public ServiceLayerTableList Listing { get; private set; } = ServiceLayerTableList.Empty;
+
+    public IReadOnlyList<ServiceLayerPublishTable> Tables => Listing.Tables;
 
     public bool Loading { get; private set; }
 
@@ -21,7 +23,7 @@ public sealed class ServiceLayerTableLoad
     public void Reset()
     {
         _generation++;
-        Tables = [];
+        Listing = ServiceLayerTableList.Empty;
         Loading = false;
         ClearFailure();
     }
@@ -47,13 +49,13 @@ public sealed class ServiceLayerTableLoad
         }
 
         var generation = ++_generation;
-        Tables = [];
+        Listing = ServiceLayerTableList.Empty;
         Loading = true;
         try
         {
-            var tables = await operation.ListTablesAsync(connectionId);
+            var listing = await operation.ListTablesAsync(connectionId);
             if (generation != _generation) return;
-            Tables = tables;
+            Listing = listing;
             ClearFailure();
         }
         catch (ServiceLayerTableReadException ex)

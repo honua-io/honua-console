@@ -714,9 +714,9 @@ public sealed class ResourceFirstPublishFlowTests
             });
         }
 
-        public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(
+        public Task<ServiceLayerTableList> ListTablesAsync(
             string connectionId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>(
+            Task.FromResult(new ServiceLayerTableList(
             [
                 new ServiceLayerPublishTable
                 {
@@ -728,7 +728,7 @@ public sealed class ResourceFirstPublishFlowTests
                     EstimatedRows = 10,
                     Columns = ["id", "name"],
                 },
-            ]);
+            ]));
     }
 
     private sealed class OneResourceDataSource(string resourceId, string name) : IOperateTransitionDataSource
