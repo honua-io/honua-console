@@ -1,14 +1,17 @@
-using System.Globalization;
+using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Honua.Console.Shell.Components.Operate;
 
-public partial class LayerSettingsPanel
+public sealed partial class LayerSettingsPanel : IAsyncDisposable
 {
     private const string CustomOptionValue = "__custom__";
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     [Parameter, EditorRequired]
     public IReadOnlyList<OperateLayerExposure> Exposures { get; set; } = [];
@@ -35,13 +38,29 @@ public partial class LayerSettingsPanel
     private bool _loading;
     private bool _saving;
     private ConsoleSetLayerMetadataResult? _result;
+    private SaveRefusal? _refusal;
+    private int _resetCount;
+    private bool _disposed;
+
+    // The last save without a confirmation, until the stored settings have been read again.
+    private UnconfirmedLayerSettings? _unconfirmed;
+    private NumberFormCheck? _numberCheck;
+    private ElementReference _fieldsElement;
     private int _lastReportedUnsaved = -1;
     private int _lastReportedPending = -1;
+
+    private NumberFormCheck NumberCheck => _numberCheck ??= new(JS, OnNumberCheckChanged);
 
     private bool HasDateFields => _availableFields.Any(IsDateField);
 
     private IReadOnlyList<ConsoleLayerField> TimeFieldCandidates =>
         HasDateFields ? _availableFields.Where(IsDateField).ToArray() : _availableFields;
+
+    private string ScalePlaceholder => _snapshot.DisplayHydrated ? "0 (no limit)" : "(unchanged)";
+
+    private string DisplayFieldPlaceholder => _snapshot.DisplayHydrated ? "(default)" : "(unchanged)";
+
+    private string GlobalIdPlaceholder => _snapshot.EditingHydrated ? "(none)" : "(unchanged)";
 
     private string GlobalIdSelectValue
     {
@@ -55,7 +74,9 @@ public partial class LayerSettingsPanel
         }
     }
 
-    private int ChangedFields => _form.CountChangesFrom(_baseline);
+    private bool LacksNewTimeField => _form.LacksTimeField && !_baseline.TimeAware;
+
+    private int ChangedFields => BuildChange().ChangedSettingCount + NumberCheck.InvalidTextCount + (LacksNewTimeField ? 1 : 0);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -85,7 +106,8 @@ public partial class LayerSettingsPanel
         _loadedLayerKey = layerKey;
         var generation = ++_generation;
         _editableExposures = nextEditable;
-        _result = null;
+        _unconfirmed = null;
+        ClearOutcome();
         _saving = false;
         _globalIdCustomMode = false;
         _snapshot = ConsoleLayerSettingsSnapshot.Unavailable();
@@ -177,7 +199,8 @@ public partial class LayerSettingsPanel
         if (string.Equals(_form.ServiceName, nextService, StringComparison.Ordinal)) return;
 
         var generation = ++_generation;
-        _result = null;
+        _unconfirmed = null;
+        ClearOutcome();
         _globalIdCustomMode = false;
         _snapshot = ConsoleLayerSettingsSnapshot.Unavailable();
         _form = new LayerSettingsFormState { ServiceName = nextService };
@@ -204,18 +227,6 @@ public partial class LayerSettingsPanel
         }
     }
 
-    private Task OnMinScaleChangedAsync(ChangeEventArgs e)
-    {
-        _form.MinScale = ParseNullableDouble(e.Value);
-        return ReportCountsAsync();
-    }
-
-    private Task OnMaxScaleChangedAsync(ChangeEventArgs e)
-    {
-        _form.MaxScale = ParseNullableDouble(e.Value);
-        return ReportCountsAsync();
-    }
-
     private Task OnDisplayFieldChangedAsync(ChangeEventArgs e)
     {
         var value = e.Value?.ToString();
@@ -231,9 +242,9 @@ public partial class LayerSettingsPanel
         {
             _form.TimeField = null;
         }
-        else if (string.IsNullOrWhiteSpace(_form.TimeField) && TimeFieldCandidates.Count > 0)
+        else if (string.IsNullOrWhiteSpace(_form.TimeField))
         {
-            _form.TimeField = TimeFieldCandidates[0].Name;
+            _form.TimeField = _baseline.TimeField ?? TimeFieldCandidates.FirstOrDefault()?.Name;
         }
 
         return ReportCountsAsync();
@@ -243,6 +254,18 @@ public partial class LayerSettingsPanel
     {
         var value = e.Value?.ToString();
         _form.TimeField = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        return ReportCountsAsync();
+    }
+
+    private Task OnEndTimeFieldChangedAsync(string? value)
+    {
+        _form.EndTimeField = value;
+        return ReportCountsAsync();
+    }
+
+    private Task OnTrackFieldChangedAsync(string? value)
+    {
+        _form.TrackIdField = value;
         return ReportCountsAsync();
     }
 
@@ -278,63 +301,129 @@ public partial class LayerSettingsPanel
         _form = _baseline.Clone();
         _globalIdCustomMode = false;
         SyncGlobalIdCustomMode();
-        _result = null;
+        _resetCount++;
+        ClearOutcome();
         return ReportCountsAsync();
+    }
+
+    private void ClearOutcome()
+    {
+        if (_unconfirmed is null) _result = null;
+        _refusal = null;
+        NumberCheck.Reset();
+    }
+
+    private void OnNumberCheckChanged()
+    {
+        _ = ReportCountsAsync();
+        StateHasChanged();
     }
 
     private async Task SaveAsync()
     {
-        if (_saving || Layer is null) return;
+        if (_saving || NumberCheck.Running || Layer is null) return;
         var generation = _generation;
-        var context = new LayerSettingsChangeContext
+        ClearOutcome();
+        if (!await NumberCheck.PassesAsync(_fieldsElement) || generation != _generation) return;
+        if (_form.LacksTimeField)
         {
-            Address = AddressFor(_form.ServiceName),
-            Baseline = _baseline,
-            HasFeatureServer = _editableExposures.Count > 0,
-            EditingHydrated = _snapshot.EditingHydrated,
-        };
-        var change = _form.BuildChange(context);
-        var submitted = _form.Clone();
-        _result = null;
+            _refusal = new("Nothing was saved. Choose a time field, or turn off Time-aware layer.", () => _form.LacksTimeField);
+            return;
+        }
 
         await Notifications.RunGuardedAsync(
-            () => PersistSettingsAsync(change, submitted, generation),
-            setBusy: busy =>
-            {
-                if (generation == _generation)
-                {
-                    _saving = busy;
-                    _ = ReportCountsAsync();
-                    StateHasChanged();
-                }
-            },
+            () => SendChangeAsync(generation),
+            setBusy: busy => { if (generation == _generation) ShowSaving(busy); },
             failureMessage: "Couldn't save layer settings");
 
         if (generation == _generation) await ReportCountsAsync();
     }
 
-    private async Task PersistSettingsAsync(ConsoleLayerEditingChange change, LayerSettingsFormState submitted, long generation)
+    private async Task SendChangeAsync(long generation)
     {
-        var result = await LayerMetadata.SetEditingAsync(change);
+        if (_unconfirmed is { } unconfirmed && !await ReadStoredSettingsAgainAsync(unconfirmed, generation))
+        {
+            _refusal = new(SaveRefusal.NotReadAgain, () => _unconfirmed is not null);
+            return;
+        }
+
+        if (generation != _generation) return;
+        if (ChangedFields == 0)
+        {
+            _refusal = new(SaveRefusal.NoChanges, () => ChangedFields == 0);
+            return;
+        }
+
+        await PersistSettingsAsync(new(BuildChange(), _form.Clone()), generation);
+    }
+
+    private ConsoleLayerEditingChange BuildChange() => _form.BuildChange(new()
+    {
+        Address = AddressFor(_form.ServiceName),
+        Baseline = _baseline,
+        HasFeatureServer = _editableExposures.Count > 0,
+    });
+
+    private Action<bool> ShowSaving => busy =>
+    {
+        _saving = busy;
+        _ = ReportCountsAsync();
+        StateHasChanged();
+    };
+
+    private async Task PersistSettingsAsync(UnconfirmedLayerSettings save, long generation)
+    {
+        _unconfirmed = save;
+        var result = await LayerMetadata.SetEditingAsync(save.Change);
         if (generation != _generation) return;
 
         _result = result;
         if (result.Succeeded)
         {
-            _baseline = submitted;
+            _unconfirmed = null;
+            _baseline = save.Submitted;
             _snapshot = _snapshot with
             {
-                AllowCreate = submitted.AllowCreate,
-                AllowUpdate = submitted.AllowUpdate,
-                AllowDelete = submitted.AllowDelete
+                AllowCreate = save.Submitted.AllowCreate,
+                AllowUpdate = save.Submitted.AllowUpdate,
+                AllowDelete = save.Submitted.AllowDelete
             };
         }
+        else
+        {
+            await ReadStoredSettingsAgainAsync(save, generation);
+        }
+    }
 
-        await ReportCountsAsync();
+    // False while a value that was read before cannot be read again, because a save would compare with an outdated value.
+    private async Task<bool> ReadStoredSettingsAgainAsync(UnconfirmedLayerSettings save, long generation)
+    {
+        var stored = await LayerMetadata.GetSettingsAsync(AddressFor(save.Submitted.ServiceName));
+        if (generation != _generation) return false;
+        if ((_snapshot.EditingHydrated && !stored.EditingHydrated) || (_snapshot.DisplayHydrated && !stored.DisplayHydrated)) return false;
+
+        var baseline = LayerSettingsFormState.FromSnapshot(save.Submitted.ServiceName, stored);
+        _form = _form.KeepEdits(_baseline, save.Submitted, baseline);
+        _baseline = baseline;
+        _snapshot = stored;
+        SyncGlobalIdCustomMode();
+        if (!save.IsSettledBy(stored)) return true;
+
+        _unconfirmed = null;
+        if (_result?.State == ConsoleWriteOutcome.UnverifiedState) _result = _result with { Detail = SaveRefusal.ReadAgainDetail };
+        return true;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _generation++;
+        _disposed = true;
+        return _numberCheck?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
 
     private async Task ReportCountsAsync()
     {
+        if (_disposed) return;
         var unsaved = Layer is null ? 0 : ChangedFields;
         if (unsaved != _lastReportedUnsaved)
         {
@@ -355,18 +444,10 @@ public partial class LayerSettingsPanel
         && (field.Type.Contains("date", StringComparison.OrdinalIgnoreCase)
             || field.Type.Contains("time", StringComparison.OrdinalIgnoreCase));
 
-    private static string FormatFieldOption(ConsoleLayerField field) =>
+    internal static string FormatFieldOption(ConsoleLayerField field) =>
         !string.IsNullOrWhiteSpace(field.Alias) && !string.Equals(field.Alias, field.Name, StringComparison.Ordinal)
             ? $"{field.Alias} ({field.Name})"
             : field.Name;
-
-    private static string FormatScale(double? value) =>
-        value.HasValue ? value.Value.ToString(CultureInfo.InvariantCulture) : string.Empty;
-
-    private static double? ParseNullableDouble(object? value) =>
-        double.TryParse(value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-            ? parsed
-            : null;
 
     private static bool ParseBool(object? value) =>
         value is bool b ? b : string.Equals(value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);

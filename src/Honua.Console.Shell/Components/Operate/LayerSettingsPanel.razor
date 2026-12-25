@@ -12,35 +12,38 @@
     }
     else if (Layer is not null)
     {
-        <div class="layer-settings-grid">
+        <div class="layer-settings-grid" @ref="_fieldsElement">
             <section class="layer-settings-section" data-settings-display-section>
                 <h3 class="layer-settings-section-title">Display &amp; Scale</h3>
 
-                <label class="console-field">
-                    <span>Min scale</span>
-                    <input class="console-input"
-                           type="number"
-                           min="0"
-                           step="any"
-                           placeholder="0 (no limit)"
-                           aria-label="Min scale"
-                           value="@FormatScale(_form.MinScale)"
-                           @onchange="OnMinScaleChangedAsync"
-                           data-settings-min-scale />
-                </label>
+                @if (!_snapshot.DisplayHydrated)
+                {
+                    <p class="console-state console-state-warning" role="status" data-settings-display-unread>
+                        The stored scale range, display field and time fields could not be read. Only what you enter here is sent.
+                    </p>
+                }
 
-                <label class="console-field">
-                    <span>Max scale</span>
-                    <input class="console-input"
-                           type="number"
-                           min="0"
-                           step="any"
-                           placeholder="0 (no limit)"
-                           aria-label="Max scale"
-                           value="@FormatScale(_form.MaxScale)"
-                           @onchange="OnMaxScaleChangedAsync"
-                           data-settings-max-scale />
-                </label>
+                <NumberForm @key="_resetCount" Check="NumberCheck">
+                    <label class="console-field">
+                        <span>Min scale</span>
+                        <ClearableNumberInput Name="min-scale"
+                                              AriaLabel="Min scale"
+                                              Placeholder="@ScalePlaceholder"
+                                              @bind-Value="_form.MinScale"
+                                              @bind-Value:after="ReportCountsAsync"
+                                              data-settings-min-scale />
+                    </label>
+
+                    <label class="console-field">
+                        <span>Max scale</span>
+                        <ClearableNumberInput Name="max-scale"
+                                              AriaLabel="Max scale"
+                                              Placeholder="@ScalePlaceholder"
+                                              @bind-Value="_form.MaxScale"
+                                              @bind-Value:after="ReportCountsAsync"
+                                              data-settings-max-scale />
+                    </label>
+                </NumberForm>
 
                 <label class="console-field">
                     <span>Display field</span>
@@ -51,7 +54,7 @@
                                 value="@(_form.DisplayField ?? string.Empty)"
                                 @onchange="OnDisplayFieldChangedAsync"
                                 data-settings-display-field>
-                            <option value="">(default)</option>
+                            <option value="">@DisplayFieldPlaceholder</option>
                             @foreach (var field in _availableFields)
                             {
                                 <option value="@field.Name">@FormatFieldOption(field)</option>
@@ -67,7 +70,7 @@
                     {
                         <input class="console-input"
                                aria-label="Display field"
-                               placeholder="(default)"
+                               placeholder="@DisplayFieldPlaceholder"
                                value="@(_form.DisplayField ?? string.Empty)"
                                @onchange="OnDisplayFieldChangedAsync"
                                data-settings-display-field />
@@ -122,6 +125,15 @@
                             }
                         </label>
                     }
+
+                    @if ((_baseline.EndTimeField ?? _form.EndTimeField) is not null)
+                    {
+                        <OptionalFieldSelect Label="End time field" Fields="TimeFieldCandidates" Value="@_form.EndTimeField" ValueChanged="OnEndTimeFieldChangedAsync" data-settings-end-time-field />
+                    }
+                    @if ((_baseline.TrackIdField ?? _form.TrackIdField) is not null)
+                    {
+                        <OptionalFieldSelect Label="Track field" Fields="_availableFields" Value="@_form.TrackIdField" ValueChanged="OnTrackFieldChangedAsync" data-settings-track-field />
+                    }
                 </div>
             </section>
 
@@ -145,6 +157,7 @@
                             <select class="console-input"
                                     aria-label="Service"
                                     value="@_form.ServiceName"
+                                    disabled="@_saving"
                                     @onchange="OnServiceChangedAsync"
                                     data-editing-service>
                                 @foreach (var exposure in _editableExposures)
@@ -171,7 +184,7 @@
                                     @onchange="OnGlobalIdSelectChangedAsync"
                                     data-editing-globalid-select
                                     data-editing-globalid="@(_globalIdCustomMode ? null : string.Empty)">
-                                <option value="">(none / unchanged)</option>
+                                <option value="">@GlobalIdPlaceholder</option>
                                 @foreach (var field in _availableFields)
                                 {
                                     <option value="@field.Name">@FormatFieldOption(field)</option>
@@ -192,7 +205,7 @@
                         {
                             <input class="console-input"
                                    aria-label="Global id field"
-                                   placeholder="(unchanged)"
+                                   placeholder="@GlobalIdPlaceholder"
                                    value="@(_form.GlobalIdField ?? string.Empty)"
                                    @onchange="OnGlobalIdInputChangedAsync"
                                    data-editing-globalid />
@@ -265,7 +278,7 @@
             {
                 <button class="console-button"
                         type="button"
-                        disabled="@_saving"
+                        disabled="@(_saving || NumberCheck.Running)"
                         @onclick="SaveAsync"
                         data-editing-save
                         data-settings-save>
@@ -276,7 +289,7 @@
             {
                 <button class="console-button"
                         type="button"
-                        disabled="@_saving"
+                        disabled="@(_saving || NumberCheck.Running)"
                         @onclick="SaveAsync"
                         data-settings-save>
                     @(_saving ? "Saving…" : "Save settings")
@@ -290,6 +303,11 @@
                 Reset
             </button>
         </div>
+
+        @if ((NumberCheck.Message ?? _refusal?.CurrentText) is { } message)
+        {
+            <p class="console-state console-state-warning" role="alert" data-settings-not-saved>@message</p>
+        }
 
         @if (_result is { } result)
         {
