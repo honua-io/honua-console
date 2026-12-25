@@ -27,18 +27,16 @@ public sealed partial class OperateVersionsPageRenderTests
         var save = page.Find("[data-submit-version]").ClickAsync(new MouseEventArgs());
         page.WaitForAssertion(() => Assert.Equal("Submitted name", alter ? operation.Altered?.VersionName : operation.Created?.VersionName));
         page.Find("[data-version-name]").Input("Next name");
-        page.Find("[data-version-owner]").Input("Next owner");
         page.Find("[data-version-description]").Input("Next description");
         page.Find("[data-version-access]").Change("public");
         pending.SetResult(VersionOperationResult.Success("Saved", "Saved submitted draft."));
         await save;
 
         Assert.Equal("Next name", page.Find("[data-version-name]").GetAttribute("value"));
-        Assert.Equal("Next owner", page.Find("[data-version-owner]").GetAttribute("value"));
         Assert.Equal("Next description", page.Find("[data-version-description]").GetAttribute("value"));
         Assert.Equal("public", page.Find("[data-version-access]").GetAttribute("value"));
         var changedFields = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current.Unsaved.ChangedFieldCount;
-        Assert.Equal(enabled ? 4 : 0, changedFields);
+        Assert.Equal(enabled ? 3 : 0, changedFields);
         operation.PendingSave = null;
         page.Find("[data-submit-version]").Click();
         page.WaitForAssertion(() => Assert.Equal("Next name", alter ? operation.Altered?.VersionName : operation.Created?.VersionName));
@@ -48,7 +46,7 @@ public sealed partial class OperateVersionsPageRenderTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SuccessfulSave_DoesNotResetReplacedAlterForm(bool enabled)
+    public async Task SuccessfulSave_DoesNotResetTheFormOpenedAfterCancel(bool enabled)
     {
         using var ctx = CreateContext(enabled);
         var pending = new TaskCompletionSource<VersionOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -61,11 +59,13 @@ public sealed partial class OperateVersionsPageRenderTests
         var save = page.Find("[data-submit-version]").ClickAsync(new MouseEventArgs());
         page.WaitForAssertion(() => Assert.NotNull(operation.Altered));
         page.Find("[data-cancel-alter]").Click();
-        page.Find("[data-alter]").Click();
+        page.Find("[data-version-name]").Input("Next");
         pending.SetResult(VersionOperationResult.Success("Saved", "Saved."));
         await save;
-        Assert.Equal("Review edits", page.Find("[data-version-name]").GetAttribute("value"));
-        Assert.Single(page.FindAll("[data-cancel-alter]"));
+        Assert.Equal("Next", page.Find("[data-version-name]").GetAttribute("value"));
+        var changedFields = ctx.Services.GetRequiredService<ConsoleAgentContextRegistry>().Current.Unsaved.ChangedFieldCount;
+        Assert.Equal(enabled ? 1 : 0, changedFields);
+        Assert.Empty(page.FindAll("[data-cancel-alter]"));
     }
 
     [Theory]
@@ -82,7 +82,7 @@ public sealed partial class OperateVersionsPageRenderTests
         var page = ctx.Render<OperateVersionsPage>();
         Load(page);
         if (alter) page.Find("[data-alter]").Click();
-        else page.Find("[data-version-name]").Input("New branch");
+        page.Find("[data-version-name]").Input("New branch");
         var save = page.Find("[data-submit-version]").ClickAsync(new MouseEventArgs());
         page.WaitForAssertion(() => Assert.True(alter ? operation.Altered is not null : operation.Created is not null));
         await ctx.DisposeComponentsAsync();

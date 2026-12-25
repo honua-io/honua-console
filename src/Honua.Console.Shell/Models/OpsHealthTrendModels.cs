@@ -22,6 +22,8 @@ public sealed record OpsHealthLatencyTrendSeriesView(
     IReadOnlyList<OpsHealthLatencyTrendPointView> Points,
     bool HasBreach)
 {
+    public bool HasMeasuredErrorRate => Points.Any(point => point.ErrorRate is not null);
+
     public string SeriesLabel => ReplicaId is null ? Protocol : $"{Protocol} ({ReplicaId})";
 }
 
@@ -30,7 +32,7 @@ public sealed record OpsHealthLatencyTrendPointView(
     double P50Ms,
     double P95Ms,
     double P99Ms,
-    double ErrorRate,
+    double? ErrorRate,
     long RequestCount,
     long ErrorCount);
 
@@ -45,7 +47,7 @@ public sealed record OpsHealthVitalsTrendPointView(
     double? DbPoolUtilization,
     int DbActiveConnections,
     double CacheHitRatio,
-    double ErrorRate);
+    double? ErrorRate);
 
 public static class OpsHealthTrendMapper
 {
