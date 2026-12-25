@@ -17,7 +17,7 @@
             <ChildContent><p>Review conflicting edits before posting this version to DEFAULT.</p></ChildContent>
             <Actions>
                 <a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/versions")">Back to versions</a>
-                <button class="console-button console-button-secondary" type="button" @onclick="LoadAsync" disabled="@(_loading || _busy)">Refresh conflicts</button>
+                <button class="console-button console-button-secondary" type="button" @onclick="LoadAsync" disabled="@(_loading || _busy)" data-refresh-conflicts>Refresh conflicts</button>
             </Actions>
         </ConsolePageHeading>
     }
@@ -32,7 +32,7 @@
 
     <div class="console-action-row">
         <a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/versions")">Back to versions</a>
-        <button class="console-button console-button-secondary" type="button" @onclick="LoadAsync" disabled="@(_loading || _busy)">
+        <button class="console-button console-button-secondary" type="button" @onclick="LoadAsync" disabled="@(_loading || _busy)" data-refresh-conflicts>
             @(_loading ? "Loading…" : "Refresh conflicts")
         </button>
     </div>
@@ -125,7 +125,7 @@
             <section class="console-section" aria-label="Pending conflicts">
                 @foreach (var conflict in conflicts.Conflicts)
                 {
-                    <VersionConflictDiff Conflict="conflict"
+                    <VersionConflictDiff @key="conflict.Key" Conflict="conflict"
                                          Choice="@GetChoice(conflict.Key)"
                                          ChoiceChanged="OnChoiceChanged"
                                          Panel="@(!V4Enabled)" />

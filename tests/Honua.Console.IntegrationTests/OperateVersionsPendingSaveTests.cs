@@ -46,7 +46,7 @@ public sealed partial class OperateVersionsPageRenderTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SuccessfulSave_DoesNotResetReplacedAlterForm(bool enabled)
+    public async Task SuccessfulSave_DoesNotResetTheFormOpenedAfterCancel(bool enabled)
     {
         using var ctx = CreateContext(enabled);
         var pending = new TaskCompletionSource<VersionOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -59,11 +59,11 @@ public sealed partial class OperateVersionsPageRenderTests
         var save = page.Find("[data-submit-version]").ClickAsync(new MouseEventArgs());
         page.WaitForAssertion(() => Assert.NotNull(operation.Altered));
         page.Find("[data-cancel-alter]").Click();
-        page.Find("[data-alter]").Click();
+        page.Find("[data-version-name]").Input("Next");
         pending.SetResult(VersionOperationResult.Success("Saved", "Saved."));
         await save;
-        Assert.Equal("Review edits", page.Find("[data-version-name]").GetAttribute("value"));
-        Assert.Single(page.FindAll("[data-cancel-alter]"));
+        Assert.Equal("Next", page.Find("[data-version-name]").GetAttribute("value"));
+        Assert.Empty(page.FindAll("[data-cancel-alter]"));
     }
 
     [Theory]

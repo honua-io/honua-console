@@ -8556,7 +8556,7 @@ p {
     margin-bottom: 16px;
 }
 
-[data-version-manager] :is([data-loaded-service], [data-version-owner]) {
+[data-version-manager] :is(h2, [data-version-result], [data-loaded-service], [data-version-owner]) {
     overflow-wrap: anywhere;
 }
 

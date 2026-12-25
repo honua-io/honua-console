@@ -177,7 +177,7 @@
                                                 <a class="console-button-link" href="@ConflictsHref(version.VersionGuid)"
                                                    data-conflicts="@version.VersionGuid">Conflicts</a>
                                                 <button class="console-button console-button-secondary" type="button"
-                                                        @onclick="() => BeginAlter(version)" disabled="@(IsWorking || _failedReread is not null)"
+                                                        @onclick="() => BeginAlter(version)" disabled="@(!CanAlter)"
                                                         data-alter="@version.VersionGuid">Alter</button>
                                                 <button class="console-button console-button-danger" type="button"
                                                         @onclick="() => ConfirmDelete(version)" disabled="@IsWorking"
@@ -424,6 +424,7 @@
 
     private void BeginAlter(OperateVersionView version)
     {
+        if (!CanAlter) return;
         _formSession++;
         OnFormEdit();
         _alterGuid = version.VersionGuid;
@@ -458,6 +459,8 @@
 
     private bool IsWorking => _busy || _loading;
 
+    private bool CanAlter => !_disposed && !IsWorking && _failedReread is null;
+
     private bool CanSubmitForm => !_disposed && !IsWorking && !string.IsNullOrWhiteSpace(_formName)
         && (_alterGuid is null || ChangedFieldCount > 0 || _unconfirmedAlter is not null);
 
@@ -490,16 +493,18 @@
 
     private async Task AlterAsync(string serviceId, string versionGuid)
     {
+        var session = _formSession;
         if (_unconfirmedAlter is not null)
         {
             await ReadVersionsAsync(serviceId);
+            if (_disposed || session != _formSession) return;
             _notSentReason = _unconfirmedAlter is not null
                 ? "Nothing was sent. The versions could not be read again. Try again."
                 : ChangedFieldCount == 0 ? "Nothing was sent. The stored version no longer differs from this form." : null;
-            if (_disposed || _notSentReason is not null) return;
+            if (_notSentReason is not null) return;
         }
 
-        var (revision, session) = (_formRevision, _formSession);
+        var revision = _formRevision;
         var submitted = (_formName, _formAccess, _formDescription);
         var command = new AlterVersionCommand
         {
