@@ -262,24 +262,23 @@ public sealed partial class OperateServerUpgradeCardTests
     [Fact]
     public async Task UpgradeThatSucceedsWhileOpen_IsComparedWithTheReadingTakenWhenItWasOpened()
     {
-        using var ctx = NewVerifyContext(Operation(DeployOperationLifecycle.Submitted), Healthy("before"), Healthy("after"));
+        using var ctx = NewVerifyContext(Operation(DeployOperationLifecycle.Submitted), WithOverall("critical"), Healthy("after"));
         var card = RenderVerifyCard(ctx);
-        var panel = card.WaitForComponent<OperateDeploymentApprovalPanel>();
 
-        await card.InvokeAsync(() => panel.Instance.OnStatusChanged.InvokeAsync(Operation(DeployOperationLifecycle.Succeeded)));
+        await ReportAsync(card, DeployOperationLifecycle.Succeeded);
 
         Assert.Equal(
-            "Overall status healthy healthy healthy No problem reported before or after.",
+            "Overall status critical healthy healthy There was a problem when the operation was opened, and none after it succeeded.",
             NormalizedText(card.Find("[data-verify-row='Overall status']")));
         Assert.Empty(card.FindAll("[data-upgrade-not-compared]"));
     }
 
     [Theory]
-    [InlineData("critical", "critical", "There was a problem before, and there still is one.")]
-    [InlineData("healthy", "critical", "This problem is new since the operation was opened.")]
-    [InlineData("critical", "healthy", "Recovered since the operation was opened.")]
+    [InlineData("critical", "critical", "There was a problem when the operation was opened, and also after it succeeded.")]
+    [InlineData("healthy", "critical", "There was no problem when the operation was opened, but there was one after it succeeded.")]
+    [InlineData("critical", "healthy", "There was a problem when the operation was opened, and none after it succeeded.")]
     [InlineData("healthy", "unknown", "Not known after the upgrade.")]
-    [InlineData("unknown", "critical", "There is a problem now. There is no earlier reading to compare with.")]
+    [InlineData("unknown", "critical", "There was a problem after it succeeded. There is no earlier reading to compare with.")]
     public void VerifyVerdict_IsAboutTheStateAfterTheUpgrade(string before, string after, string description)
     {
         var summary = OperateUpgradeVerifySummaryData.Build(WithOverall(before), WithOverall(after));
@@ -300,16 +299,16 @@ public sealed partial class OperateServerUpgradeCardTests
 
         var row = Assert.Single(summary.Rows, row => row.Label == label);
         Assert.Equal(
-            ("unknown", "No problem reported now. There is no earlier reading to compare with."),
+            ("unknown", "No problem reported after it succeeded. There is no earlier reading to compare with."),
             (row.Verdict.Label, row.Verdict.Description));
     }
 
     [Theory]
     [InlineData("critical", "healthy", "1 -> 0: healthy. Fell from 1 to 0.")]
-    [InlineData("healthy", "healthy", "0 -> 0: healthy. None before or after.")]
-    [InlineData("critical", "unknown", "1 -> 0, 1 not known: unknown. Not compared. 5 signals are counted. Not known before: 0. Not known after: 1.")]
-    [InlineData("unknown", "healthy", "0, 1 not known -> 0: unknown. Not compared. 5 signals are counted. Not known before: 1. Not known after: 0.")]
-    [InlineData("unknown", "critical", "0, 1 not known -> 1: warning. Not compared. 5 signals are counted. Not known before: 1. Not known after: 0.")]
+    [InlineData("healthy", "healthy", "0 -> 0: healthy. None when the operation was opened or after it succeeded.")]
+    [InlineData("critical", "unknown", "1 -> 0, 1 not known: unknown. Not compared. 6 signals are counted. Not known when opened: 0. Not known after it succeeded: 1.")]
+    [InlineData("unknown", "healthy", "0, 1 not known -> 0: unknown. Not compared. 6 signals are counted. Not known when opened: 1. Not known after it succeeded: 0.")]
+    [InlineData("unknown", "critical", "0, 1 not known -> 1: warning. Not compared. 6 signals are counted. Not known when opened: 1. Not known after it succeeded: 0.")]
     public void BreachVerdict_NeedsEveryCountedSignalBeforeAndAfter(string before, string after, string expected)
     {
         var row = BreachRow(WithAlerts(before), WithAlerts(after));
@@ -323,7 +322,7 @@ public sealed partial class OperateServerUpgradeCardTests
         var row = BreachRow(WithProtocol("critical"), Healthy("after"));
 
         Assert.Equal(
-            ("unknown", "Not compared. 6 signals are counted. Not known before: 0. Not known after: 1."),
+            ("unknown", "Not compared. 7 signals are counted. Not known when opened: 0. Not known after it succeeded: 1."),
             (row.Verdict.Label, row.Verdict.Description));
     }
 
@@ -341,7 +340,7 @@ public sealed partial class OperateServerUpgradeCardTests
     private static OperateSectionResult<OpsHealthView> WithProtocol(string label) => OperateSectionResult<OpsHealthView>.Allowed(
         Healthy("reading").Value! with
         {
-            ServingLatency = new("window", [new("tiles", 1, 1, "100%", "1ms", "1ms", "1ms", "1ms", new OperateStatus(label, "reading"))]),
+            ServingLatency = new("window", [.. Healthy("reading").Value!.ServingLatency.Rows, new("tiles", 1, 0, "0%", "1ms", "1ms", "1ms", "1ms", new OperateStatus(label, "reading"))]),
         });
 
     private static OperateSectionResult<OpsHealthView> WithOverall(string label) =>
@@ -349,6 +348,12 @@ public sealed partial class OperateServerUpgradeCardTests
 
     private static DeployOperationProposal Operation(DeployOperationLifecycle lifecycle) =>
         SubmittedUpgrade("upgrade-verify-op") with { Lifecycle = lifecycle, RawStatus = lifecycle.ToString() };
+
+    private static Task ReportAsync(IRenderedComponent<OperateServerUpgradeCard> card, DeployOperationLifecycle state)
+    {
+        var panel = card.WaitForComponent<OperateDeploymentApprovalPanel>().Instance;
+        return card.InvokeAsync(() => panel.OnStatusChanged.InvokeAsync(Operation(state)));
+    }
 
     private static BunitContext NewVerifyContext(
         DeployOperationProposal operation, params OperateSectionResult<OpsHealthView>[] readings) => NewContext(
@@ -364,7 +369,7 @@ public sealed partial class OperateServerUpgradeCardTests
             Overall: new OperateStatus("healthy", tag),
             GeneratedAt: "now",
             Health: new OpsHealthChecksView(new OperateStatus("healthy", tag), "1ms", []),
-            ServingLatency: new OpsServingLatencyView("window", []),
+            ServingLatency: new OpsServingLatencyView("window", [new("features", 100, 0, "0%", "1ms", "1ms", "1ms", "1ms", new OperateStatus("healthy", tag))]),
             Geoprocessing: new OpsGpQueueView(0, true, new OperateStatus("healthy", tag), []),
             AlertDispatch: new OpsAlertDispatchView(new OperateStatus("healthy", tag), true, true, false, "never", "0", "0", false),
             Deploy: new OpsDeployReadinessView(new OperateStatus("healthy", tag), true, 0, 0,

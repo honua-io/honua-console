@@ -28,20 +28,16 @@
         </p>
     </div>
 
-    @if (!_versionLoaded)
+    @if (_version.Shown is not { } version)
     {
         <OperateSectionStatusPanel Heading="Server version" Loading="true" />
     }
-    else if (_version?.Result is not { IsAllowed: true, Value: { } detected })
+    else if (version.Result is not { IsAllowed: true, Value: { } current })
     {
-        <OperateSectionStatusPanel Heading="Server version"
-            Status="@(_version?.Result.Status ?? OperateSectionStatus.Unavailable)"
-            Message="@(_version?.Result.Message ?? string.Empty)" />
+        <OperateSectionStatusPanel Heading="Server version" Status="@version.Result.Status" Message="@version.Result.Message" />
     }
     else
     {
-        var current = detected;
-
         <dl class="console-definition-list operate-upgrade-facts">
             <dt>Environment</dt>
             <dd class="console-mono">@(string.IsNullOrWhiteSpace(current.DeploymentEnvironment) ? "—" : current.DeploymentEnvironment)</dd>
@@ -50,14 +46,15 @@
             <dt>API version</dt>
             <dd class="console-mono">@(string.IsNullOrWhiteSpace(current.ApiVersion) ? "—" : current.ApiVersion)</dd>
         </dl>
-        <LastReadNotice IsStale="_version.IsStale" />
+        <LastReadNotice IsStale="version.IsStale" />
 
         @if (_deployOperationsClient is not null)
         {
-            <OperateDeployPreflightPanel Result="_preflight" />
+            <OperateDeployPreflightPanel Result="_preflight.Shown?.Result" />
+            <LastReadNotice IsStale="_preflight.Shown?.IsStale == true" />
         }
 
-        @if (_preflight is { IsAllowed: true, Value.BackupHook: { } backupHook })
+        @if (_preflight.Shown?.Result is { IsAllowed: true, Value.BackupHook: { } backupHook })
         {
             <div class="console-usage-callout operate-upgrade-backup-status" data-backup-status>
                 <strong>Backup safety.</strong>
@@ -130,15 +127,13 @@
     [Parameter]
     public EventCallback<DeployOperationProposal?> OnUpgradeRead { get; set; }
 
-    private LastRead<ServerVersionInfo>? _version;
-    private bool _versionLoaded;
+    private readonly LatestRead<ServerVersionInfo> _version = new();
+    private readonly LatestRead<DeployPreflightView> _preflight = new();
     private string _comparedVersion = string.Empty;
 
     // A host without these services shows the card without the preflight and the health comparison.
     private IConsoleDeployOperationsClient? _deployOperationsClient;
     private IOpsHealthDataSource? _healthDataSource;
-
-    private OperateSectionResult<DeployPreflightView>? _preflight;
 
     // The first reading is taken when the operation is opened and the second one when it succeeds.
     private OperateSectionResult<OpsHealthView>? _beforeSnapshot;
@@ -153,21 +148,23 @@
         _deployOperationsClient = ServiceProvider.GetService<IConsoleDeployOperationsClient>();
         _healthDataSource = ServiceProvider.GetService<IOpsHealthDataSource>();
 
-        await ReadVersionAsync();
-        _versionLoaded = true;
+        await ReadServerAsync();
+    }
 
-        if (_deployOperationsClient is not null)
+    private async Task ReadServerAsync()
+    {
+        await _version.ReadAsync(() => ServerVersionClient.GetServerVersionAsync());
+        StateHasChanged();
+        if (_deployOperationsClient is { } client)
         {
-            _preflight = await _deployOperationsClient.GetPreflightAsync(includeDiagnostics: true);
+            await _preflight.ReadAsync(() => client.GetPreflightAsync(includeDiagnostics: true));
         }
     }
 
-    private async Task ReadVersionAsync() =>
-        _version = LastRead<ServerVersionInfo>.Next(_version, await ServerVersionClient.GetServerVersionAsync());
-
+    // An operation that has finished leaves the queues of the page. Its comparison stays until another operation is opened.
     protected override void OnParametersSet()
     {
-        if (string.Equals(_followedOperationId, UpgradeOperationId, StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(UpgradeOperationId) || string.Equals(_followedOperationId, UpgradeOperationId, StringComparison.Ordinal))
         {
             return;
         }
@@ -194,7 +191,7 @@
         _followedState = proposal.Lifecycle;
         if (hasJustEnded)
         {
-            await ReadVersionAsync();
+            await ReadServerAsync();
             StateHasChanged();
         }
 
