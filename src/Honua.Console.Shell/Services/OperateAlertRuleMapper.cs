@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 
@@ -99,7 +98,7 @@ public static class OperateAlertRuleMapper
             ZoneId = zoneId,
             RuleName = edit.Name,
             TriggerType = triggerType,
-            ConditionsJson = ConditionsKeepingUneditedParts(current, (triggerType, conditionsJson)),
+            ConditionsJson = conditionsJson,
             CooldownSeconds = current.CooldownSeconds,
             Severity = string.IsNullOrWhiteSpace(current.Severity) ? "warning" : current.Severity,
             EditionRequired = string.IsNullOrWhiteSpace(current.EditionRequired) ? "pro" : current.EditionRequired,
@@ -108,29 +107,6 @@ public static class OperateAlertRuleMapper
         };
         error = string.Empty;
         return true;
-    }
-
-    // The form shows dwell time in whole minutes and has no control for other members, so only an edited part replaces a stored one.
-    private static string ConditionsKeepingUneditedParts(AlertRuleResponse current, (string TriggerType, string ConditionsJson) edited)
-    {
-        if (edited.TriggerType != NormalizeToken(current.TriggerType)
-            || string.IsNullOrWhiteSpace(current.ConditionsJson)
-            || !TryBuildConditionsJson(MapCondition(current), out _, out _, out var unedited, out _))
-        {
-            return edited.ConditionsJson;
-        }
-
-        var conditions = JsonNode.Parse(current.ConditionsJson)!.AsObject();
-        var shown = JsonNode.Parse(unedited)!.AsObject();
-        foreach (var (name, value) in JsonNode.Parse(edited.ConditionsJson)!.AsObject())
-        {
-            if (!JsonNode.DeepEquals(shown[name], value))
-            {
-                conditions[name] = value?.DeepClone();
-            }
-        }
-
-        return conditions.ToJsonString();
     }
 
     public static bool TryBuildConditionsJson(
