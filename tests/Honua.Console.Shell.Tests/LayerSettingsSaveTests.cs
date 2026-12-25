@@ -118,6 +118,8 @@ public sealed class LayerSettingsSaveTests
     [Theory]
     [InlineData("""{ "success": false, "message": "minScale must not be negative" }""", "Rejected", "minScale must not be negative")]
     [InlineData(null, ConsoleWriteOutcome.UnverifiedState, "The stored values have been read again since.")]
+    [InlineData("", ConsoleWriteOutcome.UnverifiedState, "The stored values have been read again since.")]
+    [InlineData("<html></html>", ConsoleWriteOutcome.UnverifiedState, "The stored values have been read again since.")]
     public void AnAnswerThatDoesNotConfirmTheSaveIsNotASuccess(string? answer, string state, string detail)
     {
         using var settings = new SettingsPage(SettingsServer.AllSettings);
@@ -200,6 +202,7 @@ public sealed class LayerSettingsSaveTests
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.RequestTimeout)]
     [InlineData(HttpStatusCode.BadGateway)]
     [InlineData(HttpStatusCode.GatewayTimeout)]
     public void AGatewayErrorDoesNotSayThatTheSaveWasRejected(HttpStatusCode status)
@@ -257,9 +260,40 @@ public sealed class LayerSettingsSaveTests
     }
 
     [Fact]
-    public void AnEditMadeWhileTheSettingsAreReadIsNotSent()
+    public void TheRequestToSaveAgainGoesAwayWithTheLastChange()
     {
         using var settings = new SettingsPage(SettingsServer.AllSettings);
+        StartASaveThatReadsFirst(settings);
+        settings.Panel.Find("[data-settings-max-scale]").Change("100");
+        settings.Server.HeldRead!.SetResult();
+        settings.Panel.WaitForElement("[data-settings-not-saved]");
+
+        settings.Panel.Find("[data-settings-min-scale]").Change("50000");
+        settings.Panel.Find("[data-settings-max-scale]").Change("500");
+
+        settings.Panel.WaitForAssertion(() => Assert.Equal(0, settings.UnsavedCount));
+        Assert.Empty(settings.Panel.FindAll("[data-settings-not-saved]"));
+    }
+
+    [Fact]
+    public void OnlyTextThatIsNotANumberIsNotSentAsAnEmptyChange()
+    {
+        using var settings = new SettingsPage(SettingsServer.AllSettings);
+        StartASaveThatReadsFirst(settings);
+        settings.Browser.ReportInvalidText("max-scale");
+        settings.Panel.Find("[data-settings-max-scale]").Input("");
+        settings.Panel.Find("[data-settings-max-scale]").Blur();
+        settings.Server.Stored = settings.Server.Stored.Replace("50000", "75000", StringComparison.Ordinal);
+
+        settings.Server.HeldRead!.SetResult();
+
+        settings.Panel.WaitForAssertion(() => Assert.Equal("There are no changes to save.", settings.NotSaved));
+        Assert.Single(settings.Server.SentBodies);
+    }
+
+    // An earlier save of the smallest scale was not answered, so the next one waits for a read.
+    private static void StartASaveThatReadsFirst(SettingsPage settings)
+    {
         settings.Server.SaveAnswer = null;
         settings.Server.MetadataStatus = settings.Server.DisplayStatus = HttpStatusCode.NotFound;
         settings.Panel.Find("[data-settings-min-scale]").Change("75000");
@@ -268,9 +302,16 @@ public sealed class LayerSettingsSaveTests
         settings.Server.AnswersReads();
         settings.Server.HeldRead = new();
         settings.Panel.Find("[data-settings-save]").Click();
+    }
+
+    [Fact]
+    public void AnEditMadeWhileTheSettingsAreReadIsNotSent()
+    {
+        using var settings = new SettingsPage(SettingsServer.AllSettings);
+        StartASaveThatReadsFirst(settings);
 
         settings.Panel.Find("[data-settings-max-scale]").Change("100");
-        settings.Server.HeldRead.SetResult();
+        settings.Server.HeldRead!.SetResult();
 
         settings.Panel.WaitForAssertion(() => Assert.Equal("Nothing was saved. The entries changed before the save was sent. Save again.", settings.NotSaved));
         Assert.Single(settings.Server.SentBodies);

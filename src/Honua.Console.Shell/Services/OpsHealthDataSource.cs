@@ -30,8 +30,8 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
     // Serving-latency SLO thresholds used to flag a protocol row. Display-only heuristics
     // (the server does not label rows); kept conservative to surface genuine breaches.
     private const double P95BreachMs = 1000.0;
-    private const double ErrorRateWarn = 0.01;
-    private const double ErrorRateCritical = 0.05;
+    internal const double ErrorRateWarn = 0.01;
+    internal const double ErrorRateCritical = 0.05;
 
     private readonly IConsoleOpsHealthClient _client;
 
@@ -119,7 +119,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
                 string.IsNullOrWhiteSpace(p.Protocol) ? "(unknown)" : p.Protocol!,
                 p.RequestCount,
                 p.ErrorCount,
-                Percent(p.ErrorRate),
+                p.ErrorRate is { } errorRate ? Percent(errorRate) : null,
                 FormatMs(p.P50Ms),
                 FormatMs(p.P95Ms),
                 FormatMs(p.P99Ms),
@@ -134,8 +134,15 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
         return new OpsServingLatencyView(windowLabel, rows);
     }
 
-    private static OperateStatus LatencyRowStatus(double p95Ms, double errorRate)
+    private static OperateStatus LatencyRowStatus(double p95Ms, double? measuredErrorRate)
     {
+        if (measuredErrorRate is not { } errorRate)
+        {
+            return p95Ms >= P95BreachMs
+                ? Warning($"p95 {FormatMs(p95Ms)} breaches an SLO threshold. The error rate was not measured.")
+                : Success($"p95 {FormatMs(p95Ms)}. The error rate was not measured.");
+        }
+
         if (errorRate >= ErrorRateCritical)
         {
             return Danger($"Error rate {Percent(errorRate)} exceeds the critical threshold.");
@@ -282,17 +289,10 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
 
         var cacheBar = CacheBar(database);
 
-        var errorStatus = database.ErrorRate >= ErrorRateCritical
-            ? Danger($"Server error rate is very high ({Percent(database.ErrorRate)}).")
-            : database.ErrorRate >= ErrorRateWarn
-                ? Warning($"Server error rate is elevated ({Percent(database.ErrorRate)}).")
-                : Success($"Server error rate is healthy ({Percent(database.ErrorRate)}).");
-        var errorBar = Bar(database.ErrorRate * 100.0, Percent(database.ErrorRate), errorStatus, hasData: true);
-
         return new OpsDatabaseView(
             poolBar,
             cacheBar,
-            errorBar,
+            ErrorRateBar(database.ErrorRate),
             database.ActiveConnections,
             database.ConnectionAcquisitionTimeouts,
             database.ConnectionAcquisitionFailures);
@@ -330,6 +330,18 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
             ? Success($"Cache hit ratio is healthy ({Percent(ratio)}).")
             : Warning($"Cache hit ratio is below the healthy threshold ({Percent(ratio)}).");
         return Bar(ratio * 100.0, Percent(ratio), status, hasData: true);
+    }
+
+    private static OperateMetricBar ErrorRateBar(double? measuredErrorRate)
+    {
+        if (measuredErrorRate is not { } errorRate)
+            return Bar(0, "Not enough data", Neutral("The server error rate was not measured."), hasData: false);
+        var status = errorRate >= ErrorRateCritical
+            ? Danger($"Server error rate is very high ({Percent(errorRate)}).")
+            : errorRate >= ErrorRateWarn
+                ? Warning($"Server error rate is elevated ({Percent(errorRate)}).")
+                : Success($"Server error rate is healthy ({Percent(errorRate)}).");
+        return Bar(errorRate * 100.0, Percent(errorRate), status, hasData: true);
     }
 
     private static OperateMetricBar NoDataBar() =>

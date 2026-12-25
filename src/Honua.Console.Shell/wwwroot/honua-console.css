@@ -8633,6 +8633,12 @@ p {
     align-items: flex-end;
 }
 
+.operate-deploy-proposal-select,
+.operate-deploy-promote-link {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
 /* Available-to-promote list on the Deploy page: the dev → staging → prod release
    proposals the operator can start, each linking into the governed release detail. */
 .operate-deploy-promote-list {
@@ -8930,16 +8936,17 @@ p {
     z-index: 1;
 }
 
-.scene-viewer-schematic {
+.scene-viewer-message {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-}
-
-.scene-viewer[data-scene-bound="true"] .scene-viewer-schematic {
-    display: none;
+    z-index: 2;
+    display: grid;
+    place-content: center;
+    margin: 0;
+    padding: 1rem;
+    color: #c7e7ff;
+    text-align: center;
+    overflow-wrap: anywhere;
 }
 
 .scene-viewer-source {

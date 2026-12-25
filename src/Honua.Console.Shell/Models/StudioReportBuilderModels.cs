@@ -240,4 +240,13 @@ public sealed record StudioReportCommandResult(
     string Message,
     StudioReportPublicationView? Publication = null,
     StudioReportCapabilityState? Issue = null,
-    IReadOnlyList<HonuaFieldValidationError>? FieldErrors = null);
+    IReadOnlyList<HonuaFieldValidationError>? FieldErrors = null)
+{
+    // The publication as it is now, when the change was refused because it had changed.
+    public StudioReportPublicationView? Changed { get; init; }
+
+    // The change was sent, and no answer says whether the server made it.
+    public string? UnconfirmedReason { get; init; }
+
+    public bool Unconfirmed => UnconfirmedReason is not null;
+}

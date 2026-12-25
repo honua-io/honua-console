@@ -350,8 +350,8 @@ public sealed class CatalogDeletionTests
         public Task<ServiceLayerPublishResult> PublishAsync(ServiceLayerPublishCommand command, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ServiceLayerPublishResult { State = "Unavailable" });
 
-        public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(tables);
+        public Task<ServiceLayerTableList> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ServiceLayerTableList(tables));
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

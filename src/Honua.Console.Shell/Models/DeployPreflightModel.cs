@@ -12,7 +12,7 @@ public sealed record DeployPreflightView(
     IReadOnlyList<string> PendingScripts,
     IReadOnlyList<string> ExecutedButNotDiscoveredScripts,
     string? PlanError,
-    bool DatabaseCompatible,
+    bool? DatabaseCompatible,
     IReadOnlyList<string> DatabaseWarnings,
     string? DatabaseErrorMessage,
     bool PlatformReleaseDeclared,
@@ -23,13 +23,12 @@ public sealed record DeployPreflightView(
     public IReadOnlyList<ServingRevisionView> Serving => ObservedServing ?? [];
     public string? ContractApprovalNonce { get; init; }
     public DeployPreflightBackupHookResponse? BackupHook { get; init; }
-    public bool BlocksSubmit => !ReadyForCoordinatedDeploy;
 
     public IReadOnlyList<string> BlockingReasons
     {
         get
         {
-            if (!BlocksSubmit)
+            if (ReadyForCoordinatedDeploy)
             {
                 return [];
             }
@@ -40,7 +39,7 @@ public sealed record DeployPreflightView(
                 reasons.Add($"{PendingScripts.Count} pending contract migration script(s) must run before this environment can coordinate a deploy.");
             }
 
-            if (!DatabaseCompatible)
+            if (DatabaseCompatible == false)
             {
                 reasons.Add(string.IsNullOrWhiteSpace(DatabaseErrorMessage)
                     ? "The database does not meet Honua's compatibility requirements."
@@ -106,7 +105,7 @@ public static class DeployPreflightMapper
             PendingScripts: migration?.PendingScripts ?? [],
             ExecutedButNotDiscoveredScripts: migration?.ExecutedButNotDiscoveredScripts ?? [],
             PlanError: migration?.PlanError,
-            DatabaseCompatible: db?.IsCompatible ?? true,
+            DatabaseCompatible: db?.IsCompatible,
             DatabaseWarnings: db?.Warnings ?? [],
             DatabaseErrorMessage: db?.ErrorMessage,
             PlatformReleaseDeclared: platformRelease?.ReleaseDeclared ?? false,

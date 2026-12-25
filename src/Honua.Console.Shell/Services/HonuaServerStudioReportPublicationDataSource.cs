@@ -12,7 +12,6 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
     private const string PublishContract = "POST /api/v1/console/publications";
     private const string RepublishContract = "POST /api/v1/console/publications/{publicationId}/republish";
     private const string RollbackContract = "POST /api/v1/console/publications/{publicationId}/rollback";
-    private const string PolicyContract = "PATCH /api/v1/console/publications/{publicationId}/policy";
 
     private readonly IHonuaContentPublicationClient _client;
 
@@ -162,13 +161,11 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             return new StudioReportCommandResult(false, message);
         }
 
-        var republishResult = await _client.RepublishAsync(
-                state.PublicationId!,
-                StartFromStoredVersion(state) with { Title = state.Title, ContentPayload = payload },
-                cancellationToken)
-            .ConfigureAwait(false);
-
-        return ToCommandResult(RepublishContract, ExplainConflict(republishResult), "Republished report");
+        var request = StartFromStoredVersion(state) with { Title = state.Title, ContentPayload = payload };
+        var result = await _client.RepublishAsync(state.PublicationId!, request, cancellationToken).ConfigureAwait(false);
+        return result.FindIssue(RepublishContract) is { } issue
+            ? await RefusedOrUnconfirmedAsync(new(_client, state.PublicationId!, request.ExpectedEtag), issue, cancellationToken).ConfigureAwait(false)
+            : ToCommandResult(RepublishContract, result, "Republished report");
     }
 
     // These four describe the document that was loaded, which the edited one replaces.
@@ -182,13 +179,37 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
             ExpectedEtag = NullIfBlank(state.ETag)
         };
 
-    private static HonuaAdminEndpointResult<T> ExplainConflict<T>(HonuaAdminEndpointResult<T> result) =>
-        result.Issue is { StatusCode: 409 } issue
-            ? HonuaAdminEndpointResult<T>.FromIssue(issue with
-            {
-                Detail = $"This publication changed since you opened it, so nothing was changed. Open it again to continue from the latest version. {issue.Detail}"
-            })
-            : result;
+    private static async Task<StudioReportCommandResult> RefusedOrUnconfirmedAsync(
+        PublicationConflict conflict,
+        HonuaAdminEndpointIssue issue,
+        CancellationToken cancellationToken)
+    {
+        if (!issue.LeavesChangeOpen)
+        {
+            return await RefusedAsync(conflict, issue, cancellationToken).ConfigureAwait(false);
+        }
+
+        var reason = UnconfirmedPublicationChange.ReasonFrom(issue);
+        return new(false, reason) { UnconfirmedReason = reason };
+    }
+
+    private static async Task<StudioReportCommandResult> RefusedAsync(
+        PublicationConflict conflict,
+        HonuaAdminEndpointIssue issue,
+        CancellationToken cancellationToken)
+    {
+        var (explained, changed) = await conflict.ExplainAsync(issue, cancellationToken).ConfigureAwait(false);
+        return Failed(issue.Contract, explained) with
+        {
+            Changed = changed is null ? null : StudioReportPublicationMapper.ToView(changed)
+        };
+    }
+
+    private static StudioReportCommandResult Failed(string contract, HonuaAdminEndpointIssue issue) => new(
+        false,
+        issue.Detail,
+        Issue: ToCapabilityState(contract, issue),
+        FieldErrors: issue.FieldErrors);
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
@@ -211,7 +232,9 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return ToCommandResult(RollbackContract, ExplainConflict(result), $"Rolled back to {targetVersionId}");
+        return result.FindIssue(RollbackContract) is { } issue
+            ? await RefusedOrUnconfirmedAsync(new(_client, publicationId, expectedEtag), issue, cancellationToken).ConfigureAwait(false)
+            : ToCommandResult(RollbackContract, result, $"Rolled back to {targetVersionId}");
     }
 
     public async Task<StudioReportCommandResult> UpdatePolicyAsync(
@@ -230,19 +253,15 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
         }
 
         var update = StartFromStoredPolicy(current.Data!.Route, expectedEtag) with { Visibility = NormalizeVisibility(visibility) };
-        var result = ExplainConflict(await _client.UpdatePolicyAsync(
+        var result = await _client.UpdatePolicyAsync(
                 publicationId,
                 update with { Embed = update.Embed! with { AllowEmbedding = embeddable } },
                 cancellationToken)
-            .ConfigureAwait(false));
+            .ConfigureAwait(false);
 
         if (result.Issue is { } issue)
         {
-            return new StudioReportCommandResult(
-                false,
-                issue.Detail,
-                Issue: ToCapabilityState(PolicyContract, issue),
-                FieldErrors: issue.FieldErrors);
+            return await RefusedAsync(new(_client, publicationId, update.ExpectedEtag), issue, cancellationToken).ConfigureAwait(false);
         }
 
         // A policy update creates no version, and its token must come from this response: a later read could
@@ -296,11 +315,7 @@ public sealed class HonuaServerStudioReportPublicationDataSource : IStudioReport
     {
         if (result.Issue is { } issue)
         {
-            return new StudioReportCommandResult(
-                false,
-                issue.Detail,
-                Issue: ToCapabilityState(contract, issue),
-                FieldErrors: issue.FieldErrors);
+            return Failed(contract, issue);
         }
 
         var detail = result.Data!;

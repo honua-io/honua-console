@@ -49,19 +49,22 @@
         </button>
     </div>
 
-    @if (_result is null)
+    @if (_read is null)
     {
         <OperateSectionStatusPanel Heading="Deploy operations" Loading="true" />
     }
-    else if (!_result.IsAllowed)
+    else if (_read.Result is not { IsAllowed: true, Value: { } list })
     {
-        <OperateSectionStatusPanel Heading="Deploy operations" Status="@_result.Status" Message="@_result.Message" Detail="@_result.Detail" />
+        <OperateSectionStatusPanel Heading="Deploy operations" Status="@_read.Result.Status" Message="@_read.Result.Message" Detail="@_read.Result.Detail" />
     }
     else
     {
-        var rowsResult = OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed(_result.Value!.Items);
+        var rows = list.Items.Select(row => OperationReads?.Latest(row) ?? row).ToArray();
+        var rowsResult = OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed(rows);
+        <LastReadNotice IsStale="_read.IsStale" />
         <OperateDeploymentProposalList
             Result="rowsResult"
+            Empty="DeployListEmptyText.OfPage(_listedWith, list)"
             SelectedOperationId="@SelectedOperationId"
             OnSelect="OnSelect" />
 
@@ -71,10 +74,10 @@
                 Previous
             </button>
             <span class="console-muted">
-                Page @_result.Value!.Page &middot; @_result.Value!.TotalCount total (this window)
+                Page @list.Page &middot; @list.TotalCount total (this window)
             </span>
             <button type="button" class="console-button console-button-secondary" data-page-next
-                    disabled="@(!_result.Value!.HasMore)" @onclick="NextPageAsync">
+                    disabled="@(!list.HasMore)" @onclick="NextPageAsync">
                 Next
             </button>
         </div>
@@ -96,11 +99,16 @@
     [Parameter]
     public string? SelectedOperationId { get; set; }
 
+    // The states that panels beside this list read.
+    [Parameter]
+    public DeployOperationReads? OperationReads { get; set; }
+
     /// <summary>Raised when an operator selects an operation row.</summary>
     [Parameter]
     public EventCallback<DeployOperationProposal> OnSelect { get; set; }
 
-    private OperateSectionResult<DeployOperationListView>? _result;
+    private LastRead<DeployOperationListView>? _read;
+    private DeployOperationListQuery _listedWith = new();
     private string _status = string.Empty;
     private string _kind = string.Empty;
     private int _page = 1;
@@ -151,12 +159,15 @@
             if (_disposed) return;
             // Set inside the gate, because the read before this one replaces the page number when it ends.
             _page = requestedPage ?? _page;
-            _result = await DeployOperationsClient.ListAsync(new DeployOperationListQuery(
+            var query = new DeployOperationListQuery(
                 Status: string.IsNullOrWhiteSpace(_status) ? null : _status,
                 Kind: string.IsNullOrWhiteSpace(_kind) ? null : _kind,
                 Page: _page,
-                PageSize: PageSize));
-            _page = _result is { IsAllowed: true, Value: { } list } ? list.Page : _page;
+                PageSize: PageSize);
+            var read = await DeployOperationsClient.ListAsync(query);
+            _read = LastRead<DeployOperationListView>.Next(query == _listedWith ? _read : null, read);
+            _listedWith = query;
+            _page = read is { IsAllowed: true, Value: { } list } ? list.Page : _page;
             if (!_disposed) await InvokeAsync(StateHasChanged);
         }
         finally { _refreshGate.Release(); }
@@ -165,7 +176,7 @@
     private Task OnRefreshRequiredAsync() => InvokeAsync(async () =>
     {
         await RefreshAsync();
-        if (_disposed || _result is not { IsAllowed: true, PartialResult: false })
+        if (_disposed || _read is not { IsStale: false, Result: { IsAllowed: true, PartialResult: false } })
             throw new InvalidOperationException("The deploy operations could not be reconciled.");
         _liveEntries = [];
         StateHasChanged();
@@ -183,7 +194,7 @@
 
     private async Task NextPageAsync()
     {
-        if (_result is not { IsAllowed: true, Value.HasMore: true })
+        if (_read?.Result is not { IsAllowed: true, Value.HasMore: true })
         {
             return;
         }

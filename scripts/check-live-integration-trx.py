@@ -7,7 +7,7 @@ import pathlib
 import sys
 import xml.etree.ElementTree as ET
 
-# Covers all 12 Testcontainers fixtures plus LicenseExpiryBannerIntegrationTests.
+# Covers all 13 Testcontainers fixtures plus LicenseExpiryBannerIntegrationTests.
 REQUIRED_COUNTS: dict[str, int] = {
     "PaidServer_ActualLicenseStatusRendersExpiryWarning": 1,
     "Catalog_SeedsContentAndRendersFromLiveServer": 1,
@@ -43,15 +43,29 @@ REQUIRED_COUNTS: dict[str, int] = {
     "TemporalViewer_RendersTemporalHistory_FromLiveServer": 1,
     "TemporalCapability_ForPublishedLayer_ConsoleReflectionMatchesServerCapability": 1,
     "TemporalCapability_ForUnconfiguredSource_ConsoleReportsCapabilityState_NeverFabricates": 1,
+    "SavingWithoutAChange_KeepsTheWholeDocument": 20,
+    "ChangingOneControl_ChangesOnlyThatPath": 20,
+    "AnInvalidCustomFieldEntry_IsRefusedAndTheStoredValueStays": 1,
+    "RepublishingAReport_WhenItsContentCannotBeRead_IsRefused": 1,
+    "AForm_OffersTheFieldsOfTheLayerItNames": 1,
+    "CreatedFieldMask_IsStoredAsItWasFilledIn": 1,
+    "CreatedExport_NamesTheLayerThatWasChosen": 1,
+    "PublishedForm_GivesTheExpectedVerdict": 8,
+    "PublishWizard_AsksBeforeItChangesTheServer": 2,
 }
 
-# Replica tests lack GeoServices createReplica / offline-sync entitlement on the pinned image.
 # FieldErrors validation test is skipped while the pinned image returns empty FieldErrors on invalid publish.
 KNOWN_INTEGRATION_SKIPS: frozenset[str] = frozenset({
-    "NamedReplica_LandsServerSide_AndConsoleReplicaListReflectsIt",
-    "TemporalViewer_RendersReplicaConflictReview_FromLiveServer",
     "LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands",
 })
+
+# The pinned server does not return the content of a published report, and still offers custom roles.
+# The Server trait of these tests keeps them out of its job.
+NIGHTLY_SERVER_COUNTS: dict[str, int] = {
+    "SavingAReportWithoutAChange_KeepsItsContent": 1,
+    "ChangingAReport_ChangesOnlyThatPart": 1,
+    "TheRolesPage_OffersNoCustomRoleAndSaysWhereRolesComeFrom": 1,
+}
 
 SHELL_REQUIRED_COUNTS: dict[str, int] = {
     "OperatePageRendersLiveHonuaServerDataFromTestcontainers": 1,
@@ -131,6 +145,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="With --shell, require source-build live tests to pass with zero skips.",
     )
+    parser.add_argument("--nightly", action="store_true", help="The tests ran against the nightly server image.")
     args = parser.parse_args(argv)
     if args.require_source_build and not args.shell:
         parser.error("--require-source-build requires --shell")
@@ -149,7 +164,7 @@ def main(argv: list[str]) -> int:
             allowed_skips = frozenset(SHELL_SOURCE_BUILD_COUNTS)
         label = "shell"
     else:
-        required = REQUIRED_COUNTS
+        required = REQUIRED_COUNTS | (NIGHTLY_SERVER_COUNTS if args.nightly else {})
         allowed_skips = KNOWN_INTEGRATION_SKIPS
         label = "live-integration"
 

@@ -223,8 +223,8 @@ public sealed class FirstHourJourneyQaTests
 
     private sealed class FakePublishOperation : IServiceLayerPublishOperation
     {
-        public Task<IReadOnlyList<ServiceLayerPublishTable>> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<ServiceLayerPublishTable>>(
+        public Task<ServiceLayerTableList> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ServiceLayerTableList(
             [
                 new ServiceLayerPublishTable
                 {
@@ -236,7 +236,7 @@ public sealed class FirstHourJourneyQaTests
                     Columns = ["id", "name"],
                     EstimatedRows = 25,
                 }
-            ]);
+            ]));
 
         public Task<ServiceLayerPublishResult> PublishAsync(ServiceLayerPublishCommand command, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

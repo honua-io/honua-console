@@ -140,7 +140,6 @@ public sealed class ConnectionUnchangedSaveTests
         page.Find("[data-edit-description]").Change("First");
         var save = page.Find("[data-connection-edit-save]").ClickAsync(new());
 
-        await page.Find("[data-connection-test]").ClickAsync(new());
         page.Find("[data-edit-description]").Change("Parcels");
         page.Find("[data-edit-active]").Change(true);
         pendingUpdate.SetResult();

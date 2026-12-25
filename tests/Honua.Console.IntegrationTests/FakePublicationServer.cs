@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Honua.Console.Contracts;
 
 namespace Honua.Console.IntegrationTests;
 
@@ -37,27 +38,72 @@ internal sealed class FakePublicationServer : HttpMessageHandler
 
     public JsonElement LastBody { get; private set; }
 
+    public List<string> Changes { get; } = [];
+
+    public int LiveRevision { get; private set; } = 2;
+
+    public bool ReadsFail { get; set; }
+
+    public bool ReadsFailAfterAChange { get; init; }
+
+    // Answers a change in place of the server, for a refusal or a lost answer.
+    public Func<HttpResponseMessage>? ChangeAnswer { get; set; }
+
+    public bool ChangesAreNotSent { get; init; }
+
+    public bool StoresTheChangeFirst { get; init; }
+
+    public bool ChangesElsewhereBeforeAChange { get; init; }
+
+    public Task ChangeGate { get; init; } = Task.CompletedTask;
+
     private string Etag => $"etag-{_generation}";
 
     public void ChangeElsewhere() => _generation++;
+
+    public void StoreAnEarlierChange()
+    {
+        LiveRevision++;
+        ChangeElsewhere();
+    }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var path = request.RequestUri!.AbsolutePath;
         if (request.Method == HttpMethod.Get)
         {
-            return path switch
-            {
-                $"/api/v1/console/publications/{PublicationId}/versions/ver-2/document" => StoredDocument(DocumentStatus),
-                "/api/v1/published/public-works" => StoredDocument(ReaderStatus),
-                _ => Json(Detail())
-            };
+            return Read(path);
         }
 
+        if (ChangesAreNotSent)
+        {
+            request.Options.Set(ConsoleWriteOutcome.NotSent, true);
+            throw new HttpRequestException("The Console session changed.");
+        }
+
+        Changes.Add(path);
         LastBody = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        return await ChangeAsync(path);
+    }
+
+    private async Task<HttpResponseMessage> ChangeAsync(string path)
+    {
+        await ChangeGate;
+        ReadsFail |= ReadsFailAfterAChange;
+        if (ChangeAnswer is { } answer)
+        {
+            StoreUnconfirmed();
+            return answer();
+        }
+
+        if (ChangesElsewhereBeforeAChange)
+        {
+            ChangeElsewhere();
+        }
+
         if (LastBody.TryGetProperty("expectedEtag", out var expected) && expected.GetString() != Etag)
         {
-            return Json(new { title = "Conflict", detail = "The publication changed since it was read." }, HttpStatusCode.Conflict);
+            return Json(new { title = "Conflict", detail = "Route was modified concurrently (etag mismatch)." }, HttpStatusCode.Conflict);
         }
 
         _generation++;
@@ -68,29 +114,59 @@ internal sealed class FakePublicationServer : HttpMessageHandler
             return Json(new { route = Route() });
         }
 
-        if (path.EndsWith("/republish", StringComparison.Ordinal))
+        // Without a content the live one stays.
+        if (path.EndsWith("/republish", StringComparison.Ordinal) && LastBody.TryGetProperty("contentPayload", out var content))
         {
-            Document = LastBody.GetProperty("contentPayload").GetString();
+            Document = content.GetString();
         }
 
         return Json(Detail());
     }
 
+    private HttpResponseMessage Read(string path)
+    {
+        if (ReadsFail)
+        {
+            return Json(new { title = "Service Unavailable" }, HttpStatusCode.ServiceUnavailable);
+        }
+
+        var live = $"/versions/ver-{LiveRevision}";
+        return path switch
+        {
+            "/api/v1/published/public-works" => StoredDocument(ReaderStatus),
+            _ when path.EndsWith($"{live}/document", StringComparison.Ordinal) => StoredDocument(DocumentStatus),
+            _ when path.EndsWith(live, StringComparison.Ordinal) => Json(Version(LiveRevision)),
+            _ => Json(Detail(path.Split('/')[5]))
+        };
+    }
+
+    private void StoreUnconfirmed()
+    {
+        if (StoresTheChangeFirst)
+        {
+            StoreAnEarlierChange();
+        }
+    }
+
     private HttpResponseMessage StoredDocument(HttpStatusCode status) =>
         status == HttpStatusCode.OK
-            ? Json(new { publicationId = PublicationId, routeSlug = "public-works", kind = "report", revision = 2, versionId = "ver-2", contentPayload = Document })
+            ? Json(new { publicationId = PublicationId, routeSlug = "public-works", kind = "report", revision = LiveRevision, versionId = $"ver-{LiveRevision}", contentPayload = Document })
             : Json(new { title = "Forbidden", detail = "You do not have access." }, status);
 
-    private object Detail() => new { route = Route(), versions = ListsActiveVersion ? new[] { Version(1), Version(2) } : [Version(1)] };
-
-    private object Route() => new
+    private object Detail(string publicationId = PublicationId) => new
     {
-        publicationId = PublicationId,
+        route = Route(publicationId),
+        versions = Enumerable.Range(1, ListsActiveVersion ? LiveRevision : LiveRevision - 1).Select(Version).ToArray()
+    };
+
+    private object Route(string publicationId = PublicationId) => new
+    {
+        publicationId,
         routeSlug = "public-works",
         routePath = "/published/public-works",
         kind = "report",
-        activeVersionId = "ver-2",
-        activeRevision = 2,
+        activeVersionId = $"ver-{LiveRevision}",
+        activeRevision = LiveRevision,
         lifecycle = "active",
         etag = Etag,
         policy = new { visibility = Visibility, access = new { allowAnonymous = OpenThrough == "access" }, share = new { allowSharing = OpenThrough == "share", allowAnonymous = OpenThrough == "share" }, embed = new { allowEmbedding = Embeddable, futureLimit = 7 } },
@@ -111,6 +187,6 @@ internal sealed class FakePublicationServer : HttpMessageHandler
         defaultViewBbox = new { crs = "EPSG:4326", minX = -158.3, minY = 21.2, maxX = -157.6, maxY = 21.7 },
     };
 
-    private static HttpResponseMessage Json(object body, HttpStatusCode status = HttpStatusCode.OK) =>
+    public static HttpResponseMessage Json(object body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = JsonContent.Create(body) };
 }
