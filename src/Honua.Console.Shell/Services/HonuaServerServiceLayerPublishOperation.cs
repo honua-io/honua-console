@@ -6,6 +6,9 @@ namespace Honua.Console.Shell.Services;
 
 public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPublishOperation
 {
+    // The server refuses a large table with this code before it starts. Every other server error can follow the commit.
+    private const string NoJobRunner = "durable-runner-required";
+
     private readonly IHonuaAdminOperateClient _client;
     private readonly IConsoleAuthorityBindingValidator? _authority;
 
@@ -47,7 +50,9 @@ public sealed class HonuaServerServiceLayerPublishOperation : IServiceLayerPubli
                 LayerName = command.LayerName
             };
         }
-        return Rejected(result.Issue);
+        return result.Issue is { LeavesChangeOpen: true } open && open.Receipt?.Code != NoJobRunner
+            ? new() { State = ConsoleWriteOutcome.UnverifiedState, Detail = $"{ConsoleWriteOutcome.UnverifiedDetail} {open.Detail}" }
+            : Rejected(result.Issue);
     }
 
     private static PublishLayerRequest ToRequest(ServiceLayerPublishCommand command) => new()

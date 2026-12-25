@@ -58,7 +58,7 @@ else
                    CurrentChanged="OnQuickCurrentChanged"
                    Kicker="Quick publish"
                    Title="Publish a layer in three steps"
-                   FinishLabel="Publish + open dataset →"
+                   FinishLabel="Publish"
                    OnFinish="OnFinish" />
 }
 
@@ -86,12 +86,14 @@ else
     private OptionalString _folderId;
     private string _publicName = "";
     private string? _folderAuthority;
+    private string? _unconfirmedFolderId;
+    private string _folderLabel = ConsoleFolderCatalog.LocationLabel(null, null);
     private string? _connectionId;
     private string? _tableKey;
     private string _geometryTypeChoice = string.Empty;
     private string _layerName = string.Empty;
+    private string? _suggestedLayerName;
 
-    private bool _published;
     private readonly CancellationTokenSource _lifetime = new();
     private bool _publishing;
     private bool _requiresCatalogRead;
@@ -132,6 +134,8 @@ else
         _appliedInitialFolderId = requested;
         _createNewService = true;
         _folderId = new OptionalString(requested);
+        _unconfirmedFolderId = requested;
+        _folderLabel = ConsoleFolderCatalog.LocationLabel(requested, null);
     }
 
     protected override Task OnInitializedAsync() => LoadWorkspaceAsync();
@@ -181,7 +185,7 @@ else
     private Task OnConnectionChanged(ChangeEventArgs args)
     {
         _connectionId = args.Value?.ToString();
-        _publishResult = null;
+        ClearPublishResult();
         return LoadTablesAsync();
     }
 
@@ -213,12 +217,12 @@ else
     {
         _tableKey = args.Value?.ToString();
         _geometryTypeChoice = string.Empty;
-        _publishResult = null;
+        ClearPublishResult();
 
-        // Seed the layer name from the table the operator picked, not from a fixture.
-        if (SelectedTable is { } table && string.IsNullOrWhiteSpace(_layerName))
+        if (SelectedTable is { } table)
         {
-            _layerName = table.Table;
+            _layerName = SuggestedName.Follow(_layerName, _suggestedLayerName, table.Table);
+            _suggestedLayerName = table.Table;
         }
     }
 
@@ -258,7 +262,6 @@ else
         var result = _publishResult = await PublishOperation.PublishAsync(command);
         if (result.PendingJob is not null)
             result = _publishResult = await new ServiceLayerPublishFollow(PublishOperation, ShowPublishProgressAsync).RunAsync(result, lifetime);
-        _published = result.Succeeded;
         _requiresCatalogRead = result.State == Honua.Console.Contracts.ConsoleWriteOutcome.UnverifiedState;
         _unverifiedCommand = _requiresCatalogRead ? command : null;
 
@@ -284,7 +287,17 @@ else
         ClearPublishResult();
     }
 
-    private void ClearPublishResult() => _publishResult = null;
+    private void ClearPublishResult()
+    {
+        _publishResult = null;
+        _publishedServiceUrl = null;
+    }
+
+    private void KeepFolderAuthority(string? binding)
+    {
+        _folderAuthority = binding;
+        _unconfirmedFolderId = null;
+    }
 
     private ServiceLayerPublishCommand PublishCommand(ServiceLayerPublishTable table) => new()
     {
@@ -398,10 +411,10 @@ else
                                 <ExistingServiceOffer Service="taken" OnUse="UseExistingService" />
                             </div>
                         }
-                        <FolderPublishSelection @bind-Value="_folderId" AuthorityBindingChanged="binding => _folderAuthority = binding" />
+                        <FolderPublishSelection @bind-Value="_folderId" @bind-Value:after="ClearPublishResult" LinkedFolderId="@_unconfirmedFolderId" AuthorityBindingChanged="KeepFolderAuthority" LabelChanged="label => _folderLabel = label" />
                         <label class="publish-field">
                             <span>Public Service name (optional)</span>
-                            <input class="console-input" @bind="_publicName" data-service-public-name />
+                            <input class="console-input" @bind="_publicName" @bind:after="ClearPublishResult" data-service-public-name />
                             <small>Immutable after assignment. Leave blank to use the Service identity.</small>
                         </label>
                         <p class="console-muted">honua-server creates the service when the layer publishes. Its runtime settings — CRS, capabilities, cache, output formats — are managed in Operate → Services.</p>
@@ -520,7 +533,7 @@ else
                         </label>
                         <label class="publish-field">
                             <span>Layer name</span>
-                            <input class="console-input" data-layer-name @bind="_layerName" @bind:event="oninput" />
+                            <input class="console-input" data-layer-name @bind="_layerName" @bind:event="oninput" @bind:after="ClearPublishResult" />
                         </label>
                         <PublishGeometryTypeChoice Table="SelectedTable" @bind-Value="_geometryTypeChoice" Class="publish-field" />
                     </div>
@@ -593,6 +606,11 @@ else
                         <h3>◈ @(string.IsNullOrWhiteSpace(EffectiveServiceName) ? "—" : EffectiveServiceName)</h3>
                         <dl class="console-definition-list">
                             <dt>Service</dt><dd>@(_createNewService ? NewServiceLabel("created on publish") : Unknown(EffectiveServiceName))</dd>
+                            @if (_createNewService)
+                            {
+                                <dt>Folder</dt><dd data-review-folder>@_folderLabel</dd>
+                                <dt>Public Service name</dt><dd data-review-public-name>@(string.IsNullOrWhiteSpace(_publicName) ? "same as the Service" : _publicName.Trim())</dd>
+                            }
                             <dt>Layer name</dt><dd>@(string.IsNullOrWhiteSpace(_layerName) ? Unknown(SelectedTable?.Table) : _layerName)</dd>
                             <dt>Layer ID</dt><dd>assigned by the server on publish</dd>
                             <dt>URL</dt><dd>@PublishedUrl</dd>
@@ -602,7 +620,7 @@ else
             </div>
 
             <aside class="publish-wizard-rail">
-                @if (_published && _publishedServiceUrl is { } publishedUrl)
+                @if (_publishResult is { Succeeded: true } && _publishedServiceUrl is { } publishedUrl)
                 {
                     @UrlPreviewCard(publishedUrl)
                 }
@@ -614,7 +632,7 @@ else
     // The published route only exists once the server has assigned the slot; before that this is an
     // honest placeholder rather than a guessed path.
     private string PublishedUrl =>
-        _published ? _publishedServiceUrl ?? "Open Service settings to read current endpoints" : "assigned on publish";
+        _publishResult is { Succeeded: true } ? _publishedServiceUrl ?? "Open Service settings to read current endpoints" : "assigned on publish";
 
     private RenderFragment PublishResultCallout => __builder =>
     {
