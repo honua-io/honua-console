@@ -15,17 +15,17 @@ public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
         var layer = await SeedLayerAsync();
         using var console = new LiveConsole(server);
         var page = console.Render<OperateDataSecurityPage>();
-        page.Await("[data-datasec-tab='masks']").Click();
+        page.Press("[data-datasec-tab='masks']");
 
-        page.Await("[data-mask-role]").Change("*");
-        page.Find("[data-mask-service]").Change(layer.ServiceName);
+        page.Use("[data-mask-role]", control => control.Change("*"));
+        page.Use("[data-mask-service]", control => control.Change(layer.ServiceName));
         page.Await($"[data-mask-layer] option[value='{layer.LayerName}']");
-        page.Find("[data-mask-layer]").Change(layer.LayerName);
+        page.Use("[data-mask-layer]", control => control.Change(layer.LayerName));
         page.Await("select[data-mask-attribute] option[value='height']");
-        page.Find("[data-mask-attribute]").Change("height");
-        page.Find("[data-mask-description]").Change("Hidden from the public map");
-        page.Find("[data-mask-form]").Submit();
-        page.Await("[data-console-confirm-accept]").Click();
+        page.Use("[data-mask-attribute]", control => control.Change("height"));
+        page.Use("[data-mask-description]", control => control.Change("Hidden from the public map"));
+        page.Use("[data-mask-form]", control => control.Submit());
+        page.Press("[data-console-confirm-accept]");
 
         await AssertStoredAsync(
             page,
@@ -64,11 +64,11 @@ public sealed class CreatedItemLiveTests(EditorRoundTripFixture server)
         var page = console.Render<OperateExportNewPage>();
 
         page.Await($"[data-export-service-select] option[value='{layer.ServiceName}']");
-        page.Find("[data-export-service-select]").Change(layer.ServiceName);
+        page.Use("[data-export-service-select]", control => control.Change(layer.ServiceName));
         page.Await($"[data-export-layer-select] option[value='{SeededLayer.InspectionsIndexInService}']");
-        page.Find("[data-export-layer-select]").Change($"{SeededLayer.InspectionsIndexInService}");
-        page.Find("[data-export-id]").Input(exportId);
-        page.Find("[data-export-create]").Click();
+        page.Use("[data-export-layer-select]", control => control.Change($"{SeededLayer.InspectionsIndexInService}"));
+        page.Use("[data-export-id]", control => control.Input(exportId));
+        page.Press("[data-export-create]");
 
         const string exports = "/api/v1/admin/exports";
         await AssertStoredAsync(page, (exports, export => (string?)export["id"] == exportId), new JsonObject { ["id"] = exportId });

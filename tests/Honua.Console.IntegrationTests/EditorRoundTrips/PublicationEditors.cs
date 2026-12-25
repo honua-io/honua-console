@@ -72,8 +72,8 @@ internal abstract class PublicationEditor : StoredDocumentEditor
     protected IRenderedComponent<IComponent> OpenReport(LiveConsole console)
     {
         var page = RenderAt<StudioReportBuilderPage>(console, "/studio/report");
-        page.Use(() => page.Await("[data-report-publication]")
-            .QuerySelectorAll("button").Single(button => button.TextContent == "Edit / republish").Click());
+        page.Use("[data-report-publication]", report =>
+            report.QuerySelectorAll("button").Single(button => button.TextContent == "Edit / republish").Click());
         return page;
     }
 
@@ -99,8 +99,8 @@ internal sealed class PublicationRepublishEditor : PublicationEditor
 
     protected override string SaveButton => "input[aria-label='Republish title'] + button";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("input[aria-label='Republish title']").Input("City map 2027");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("input[aria-label='Republish title']", control => control.Input("City map 2027"));
 
     protected override void PressSave(IRenderedComponent<IComponent> page)
     {
@@ -126,8 +126,8 @@ internal sealed class ReportAccessEditor : PublicationEditor
 
     protected override string SaveButton => ".studio-report-breakpoint ~ .console-button-secondary:nth-last-of-type(2)";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Await("[data-report-content-issue] input[type='checkbox']").Change(false);
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-report-content-issue] input[type='checkbox']", control => control.Change(false));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
         OpenReport(console);
@@ -180,8 +180,8 @@ internal sealed class ReportContentEditor : PublicationEditor
         await Server.SendAsync(HttpMethod.Post, $"{PublicationsPath}{PublicationId}/republish", version);
     }
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("textarea[placeholder^='Context shown above']").Change("Assets of this month");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("textarea[placeholder^='Context shown above']", control => control.Change("Assets of this month"));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
         OpenReport(console);

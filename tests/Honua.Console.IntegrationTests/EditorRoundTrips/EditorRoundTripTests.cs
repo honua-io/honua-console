@@ -35,7 +35,7 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         using var console = new LiveConsole(server);
 
         var page = editor.Open(console);
-        editor.Change(page);
+        editor.ChangeOneControl(page);
         var outcome = editor.Save(console, page);
 
         var differences = UnexpectedDifferences(editor, stored, await editor.ReadAsync());
@@ -64,7 +64,7 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         using var console = new LiveConsole(server, "review_year");
 
         var page = editor.Open(console);
-        page.Await("[data-discovery-custom='review_year']").Change(string.Empty);
+        page.Use("[data-discovery-custom='review_year']", control => control.Change(string.Empty));
 
         Assert.Equal(SaveOutcome.Refused, editor.Save(console, page));
         Assert.Empty(JsonDifference.Between(stored, await editor.ReadAsync()));
@@ -92,7 +92,7 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         using var console = new LiveConsole(server);
 
         var page = FormEditor.Open(console, formId);
-        page.Await("[data-palette-tab='layer']").Click();
+        page.Press("[data-palette-tab='layer']");
         page.Await("[data-layer-column]");
 
         var offered = page.FindAll("[data-layer-column]").Select(column => column.GetAttribute("data-layer-column")).ToArray();

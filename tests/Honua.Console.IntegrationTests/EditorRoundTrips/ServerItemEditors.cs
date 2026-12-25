@@ -25,8 +25,8 @@ internal sealed class ConnectionBySecretReferenceEditor : StoredDocumentEditor
 
     public override Task<JsonNode> ReadAsync() => Server.GetAsync(_path);
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-edit-description]").Change("Moved to the new database");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-edit-description]", control => control.Change("Moved to the new database"));
 
     protected override async Task SeedAsync()
     {
@@ -71,8 +71,8 @@ internal sealed class ApiKeyLimitsEditor : StoredDocumentEditor
     public override async Task<JsonNode> ReadAsync() =>
         (await Server.GetAsync(KeysPath)).AsArray().Single(key => (string?)key!["id"] == _id)!.DeepClone();
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-apikey-restrictions-modal] button[aria-label*='https://b.example']").Click();
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Press("[data-apikey-restrictions-modal] button[aria-label*='https://b.example']");
 
     protected override async Task SeedAsync()
     {
@@ -112,8 +112,8 @@ internal class AlertRuleEditor : StoredDocumentEditor
 
     public override Task<JsonNode> ReadAsync() => Server.GetAsync($"{RulesPath}/{_id}");
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-rule-name]").Change("Tall buildings");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-rule-name]", control => control.Change("Tall buildings"));
 
     protected override async Task SeedAsync()
     {

@@ -35,7 +35,7 @@ internal abstract class SharedStylePageEditor : StoredDocumentEditor
 
     protected void Show(IRenderedComponent<IComponent> page, string mode)
     {
-        page.Find("[data-style-mode]").Change(mode);
+        page.Use("[data-style-mode]", control => control.Change(mode));
         page.Await($"{SaveButton}:not([disabled])");
     }
 
@@ -65,19 +65,19 @@ internal abstract class SharedStyleRendererEditor : SharedStylePageEditor
 
     protected override string RefusalMessage => "[data-style-save-losses]";
 
-    protected override void ShowEveryMode(IRenderedComponent<IComponent> page)
+    public override void VisitEveryMode(IRenderedComponent<IComponent> page)
     {
         Show(page, SharedStyleEditor.RendererMode);
         Show(page, SharedStyleEditor.MapLibreMode);
         Show(page, SharedStyleEditor.RendererMode);
     }
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page)
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page)
     {
         Show(page, SharedStyleEditor.RendererMode);
         var document = ShownDocument(page);
         document["transparency"] = 35;
-        page.Find("[data-style-content]").Input(document.ToJsonString());
+        page.Use("[data-style-content]", control => control.Input(document.ToJsonString()));
     }
 }
 
@@ -123,16 +123,16 @@ internal sealed class CatalogStyleInMapLibreModeEditor : SharedStylePageEditor
 
     protected override Task SeedAsync() => CreateCatalogStyleAsync();
 
-    protected override void ShowEveryMode(IRenderedComponent<IComponent> page)
+    public override void VisitEveryMode(IRenderedComponent<IComponent> page)
     {
         Show(page, SharedStyleEditor.RendererMode);
         Show(page, SharedStyleEditor.MapLibreMode);
     }
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page)
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page)
     {
         var document = ShownDocument(page);
         document["layers"]![0]!["paint"]!["circle-radius"] = 9;
-        page.Find("[data-style-content]").Input(document.ToJsonString());
+        page.Use("[data-style-content]", control => control.Input(document.ToJsonString()));
     }
 }

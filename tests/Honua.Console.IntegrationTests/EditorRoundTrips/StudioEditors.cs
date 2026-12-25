@@ -47,10 +47,10 @@ internal sealed class FormEditor : StoredDocumentEditor
         return (string)(await server.SendAsync(HttpMethod.Post, FormsPath, form))["formId"]!;
     }
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page)
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page)
     {
-        page.Find("[data-sfb-section='Building'] .sfb-section-header").Click();
-        page.Await("[data-sfb-logic-value]").Change("Bravo");
+        page.Press("[data-sfb-section='Building'] .sfb-section-header");
+        page.Use("[data-sfb-logic-value]", control => control.Change("Bravo"));
     }
 
     protected override async Task SeedAsync() => _formId = await CreateAsync(Server, SeededLayer.IndexInService);
@@ -83,8 +83,8 @@ internal sealed class WorkflowEditor : StoredDocumentEditor
 
     public override Task<JsonNode> ReadAsync() => Server.GetAsync($"{PackagesPath}/{_packageId}");
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find(".workflow-title-input").Input("Renamed workflow");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use(".workflow-title-input", control => control.Input("Renamed workflow"));
 
     protected override async Task SeedAsync() => _packageId = (string)
         (await Server.SendAsync(HttpMethod.Post, PackagesPath, JsonNode.Parse(SeedFiles.Read("workflow.json"))))["packageId"]!;

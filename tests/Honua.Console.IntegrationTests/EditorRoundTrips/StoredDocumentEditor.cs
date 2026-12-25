@@ -53,15 +53,11 @@ internal abstract class StoredDocumentEditor
         return page;
     }
 
-    public void VisitEveryMode(IRenderedComponent<IComponent> page) => page.Use(() => ShowEveryMode(page));
-
-    protected virtual void ShowEveryMode(IRenderedComponent<IComponent> page)
+    public virtual void VisitEveryMode(IRenderedComponent<IComponent> page)
     {
     }
 
-    protected abstract void ChangeOneControl(IRenderedComponent<IComponent> page);
-
-    public void Change(IRenderedComponent<IComponent> page) => page.Use(() => ChangeOneControl(page));
+    public abstract void ChangeOneControl(IRenderedComponent<IComponent> page);
 
     public SaveOutcome Save(LiveConsole console, IRenderedComponent<IComponent> page)
     {

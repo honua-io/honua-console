@@ -71,19 +71,18 @@ public sealed class FormAndPublishCasesLiveTests(EditorRoundTripFixture server)
 
     private static void NameNewService(IRenderedComponent<PublishWizardWorkspace> wizard, string name)
     {
-        wizard.FindAll("button.publish-segment-option")[1].Click();
-        wizard.Await("[data-new-service-name]");
-        wizard.Use(() => wizard.Find("[data-new-service-name]").Input(name));
+        wizard.Press("button.publish-segment-option + button.publish-segment-option");
+        wizard.Use("[data-new-service-name]", control => control.Input(name));
     }
 
     private static void ChooseTable(IRenderedComponent<PublishWizardWorkspace> wizard, string connectionId, string table)
     {
         wizard.WaitForState(() => wizard.IsEnabled("button.publish-wizard-next"), LivePage.Patience);
-        wizard.Find("button.publish-wizard-next").Click();
+        wizard.Press("button.publish-wizard-next");
         wizard.Await($"[data-connection-picker] option[value='{connectionId}']");
-        wizard.Find("[data-connection-picker]").Change(connectionId);
+        wizard.Use("[data-connection-picker]", control => control.Change(connectionId));
         wizard.Await($"[data-table-picker] option[value='{table}']");
-        wizard.Find("[data-table-picker]").Change(table);
+        wizard.Use("[data-table-picker]", control => control.Change(table));
     }
 
     private static string WhenAgreed(FormCase form) => form.KnownDisagreement is { } known

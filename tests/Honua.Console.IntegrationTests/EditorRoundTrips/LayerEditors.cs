@@ -41,8 +41,8 @@ internal sealed class LayerFilterEditor : LayerEditor
 
     protected override string SaveButton => "[data-filter-save]";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-filter-expression]").Input("floors > 1");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-filter-expression]", control => control.Input("floors > 1"));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
         console.Render<OperateLayerFilterPage>(page => page.Add(component => component.ResourceId, Layer.ConsoleId));
@@ -61,8 +61,8 @@ internal sealed class LayerFieldsEditor : LayerEditor
 
     protected override string SaveButton => "[data-fields-save-all]";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-field-name='category'] [data-field-alias]").Input("Building type");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-field-name='category'] [data-field-alias]", control => control.Input("Building type"));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "fields");
 }
@@ -78,13 +78,13 @@ internal sealed class LayerValueListEditor : LayerEditor
 
     protected override string SaveButton => "[data-domain-save]";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-coded-label]").Change("Public school");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-coded-label]", control => control.Change("Public school"));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console)
     {
         var page = RenderWorkbench(console, "fields");
-        page.Await("[data-field-domain-edit='category']").Click();
+        page.Press("[data-field-domain-edit='category']");
         return page;
     }
 }
@@ -100,8 +100,8 @@ internal sealed class LayerRelationshipsEditor : LayerEditor
 
     protected override string SaveButton => "[data-rel-save]";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-rel-name]").Change("Yearly inspections");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-rel-name]", control => control.Change("Yearly inspections"));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "relationships");
 }
@@ -124,8 +124,8 @@ internal sealed class LayerSettingsEditor : LayerEditor
 
     protected override string SaveButton => "[data-settings-save]";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-settings-min-scale]").Change("90000");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-settings-min-scale]", control => control.Change("90000"));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "settings");
 }
@@ -144,17 +144,17 @@ internal sealed class LayerStyleEditor : LayerEditor
 
     protected override string NothingToSaveMessage => "[data-layer-style-unchanged]";
 
-    protected override void ShowEveryMode(IRenderedComponent<IComponent> page)
+    public override void VisitEveryMode(IRenderedComponent<IComponent> page)
     {
-        page.Find("[data-style-renderer-type='simple']").Click();
-        page.Find("[data-style-renderer-type='classBreaks']").Click();
-        page.Find("[data-style-renderer-type='uniqueValue']").Click();
-        page.Find("[data-style-labels-enabled]").Change(false);
-        page.Find("[data-style-labels-enabled]").Change(true);
+        page.Press("[data-style-renderer-type='simple']");
+        page.Press("[data-style-renderer-type='classBreaks']");
+        page.Press("[data-style-renderer-type='uniqueValue']");
+        page.Use("[data-style-labels-enabled]", control => control.Change(false));
+        page.Use("[data-style-labels-enabled]", control => control.Change(true));
     }
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-style-label-size]").Change("14");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-style-label-size]", control => control.Change("14"));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "style");
 }
@@ -179,8 +179,8 @@ internal sealed class LayerDiscoveryEditor : LayerEditor
 
     protected override string RefusalMessage => "[data-discovery-validation-error]";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-discovery-custom='review_year']").Change("2027");
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-discovery-custom='review_year']", control => control.Change("2027"));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) => RenderWorkbench(console, "overview");
 }
@@ -196,8 +196,8 @@ internal sealed class ServiceAccessEditor : LayerEditor
 
     protected override string SaveButton => "[data-save-access]";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-allow-anonymous]").Change(false);
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-allow-anonymous]", control => control.Change(false));
 
     protected override void PressSave(IRenderedComponent<IComponent> page)
     {
@@ -220,8 +220,8 @@ internal sealed class ServiceProtocolsEditor : LayerEditor
 
     protected override string SaveButton => "[data-save-protocols]";
 
-    protected override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Find("[data-protocol='Wfs20']").Change(false);
+    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
+        page.Use("[data-protocol='Wfs20']", control => control.Change(false));
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
         console.Render<OperateServiceDetailPage>(page => page.Add(component => component.ServiceName, Layer.ServiceName));

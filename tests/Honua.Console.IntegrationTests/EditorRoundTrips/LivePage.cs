@@ -1,7 +1,6 @@
 using AngleSharp.Dom;
 using Bunit;
 using Bunit.Extensions.WaitForHelpers;
-using Bunit.Rendering;
 using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.IntegrationTests.EditorRoundTrips;
@@ -22,26 +21,27 @@ internal static class LivePage
         }
     }
 
-    // A page can still be drawing when it is used; an event sent to an old drawing is tried again.
-    public static void Use(this IRenderedComponent<IComponent> page, Action action)
+    // A page can still be drawing when it is used. The control is found and used in one step of the renderer, so that
+    // no event goes to an old drawing.
+    public static void Use(this IRenderedComponent<IComponent> page, string selector, Action<IElement> use)
     {
         var deadline = DateTimeOffset.UtcNow + Patience;
         while (true)
         {
+            page.Await(selector);
             try
             {
-                action();
+                page.InvokeAsync(() => use(page.Find(selector))).GetAwaiter().GetResult();
                 return;
             }
-            catch (UnknownEventHandlerIdException) when (DateTimeOffset.UtcNow < deadline)
+            catch (ElementNotFoundException) when (DateTimeOffset.UtcNow < deadline)
             {
-                Thread.Sleep(50);
             }
         }
     }
 
     public static void Press(this IRenderedComponent<IComponent> page, string selector) =>
-        page.Use(() => page.Await(selector).Click());
+        page.Use(selector, control => control.Click());
 
     // An event is handled after the call that sends it returns when the page is still loading.
     public static bool Enables(this IRenderedComponent<IComponent> page, string selector)
