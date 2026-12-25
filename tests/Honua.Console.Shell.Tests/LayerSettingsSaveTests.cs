@@ -244,4 +244,29 @@ public sealed class LayerSettingsSaveTests
         Assert.Equal(0, settings.UnsavedCount);
         Assert.True(settings.Panel.Find("[data-settings-reset]").HasAttribute("disabled"));
     }
+
+    [Fact]
+    public void AnEditMadeWhileTheSettingsAreReadIsNotSent()
+    {
+        using var settings = new SettingsPage(SettingsServer.AllSettings);
+        settings.Server.SaveAnswer = null;
+        settings.Server.MetadataStatus = settings.Server.DisplayStatus = HttpStatusCode.NotFound;
+        settings.Panel.Find("[data-settings-min-scale]").Change("75000");
+        settings.Save();
+        settings.Server.SaveAnswer = SettingsServer.Confirmed;
+        settings.Server.AnswersReads();
+        settings.Server.HeldRead = new();
+        settings.Panel.Find("[data-settings-save]").Click();
+
+        settings.Panel.Find("[data-settings-max-scale]").Change("100");
+        settings.Server.HeldRead.SetResult();
+
+        settings.Panel.WaitForAssertion(() => Assert.Equal("Nothing was saved. The entries changed before the save was sent. Save again.", settings.NotSaved));
+        Assert.Single(settings.Server.SentBodies);
+        Assert.Equal("100", settings.Shown("[data-settings-max-scale]"));
+
+        settings.Save();
+
+        Assert.Equal("""{"display":{"minScale":75000,"maxScale":100}}""", settings.Server.SentBodies[^1]);
+    }
 }

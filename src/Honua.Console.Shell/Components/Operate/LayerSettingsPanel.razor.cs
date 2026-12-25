@@ -324,6 +324,7 @@ public sealed partial class LayerSettingsPanel : IAsyncDisposable
     {
         if (_saving || NumberCheck.Running || Layer is null) return;
         var generation = _generation;
+        var submission = new Submission(_form, _form.Clone());
         ClearOutcome();
         if (!await NumberCheck.PassesAsync(_fieldsElement) || generation != _generation) return;
         if (_form.LacksTimeField)
@@ -333,14 +334,20 @@ public sealed partial class LayerSettingsPanel : IAsyncDisposable
         }
 
         await Notifications.RunGuardedAsync(
-            () => SendChangeAsync(generation),
+            () => SendChangeAsync(submission, generation),
             setBusy: busy => { if (generation == _generation) ShowSaving(busy); },
             failureMessage: "Couldn't save layer settings");
 
         if (generation == _generation) await ReportCountsAsync();
     }
 
-    private async Task SendChangeAsync(long generation)
+    // Edits go into Form, also while a read runs. A read afterwards puts a new form in its place.
+    private sealed record Submission(LayerSettingsFormState Form, LayerSettingsFormState Entries)
+    {
+        public bool IsEdited => !Form.HasSameEntriesAs(Entries);
+    }
+
+    private async Task SendChangeAsync(Submission submission, long generation)
     {
         if (_unconfirmed is { } unconfirmed && !await ReadStoredSettingsAgainAsync(unconfirmed, generation))
         {
@@ -352,6 +359,12 @@ public sealed partial class LayerSettingsPanel : IAsyncDisposable
         if (ChangedFields == 0)
         {
             _refusal = new(SaveRefusal.NoChanges, () => ChangedFields == 0);
+            return;
+        }
+
+        if (submission.IsEdited)
+        {
+            _refusal = SaveRefusal.EditedMeanwhile;
             return;
         }
 

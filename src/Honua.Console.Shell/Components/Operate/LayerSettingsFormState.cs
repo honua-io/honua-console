@@ -42,6 +42,13 @@ internal sealed class LayerSettingsFormState
         TrackIdField = snapshot.TrackIdField,
     };
 
+    private object Entries => (
+        (GlobalIdField, SupportsAttachments, AllowCreate, AllowUpdate, AllowDelete),
+        (MinScale, MaxScale, DisplayField),
+        (TimeAware, TimeField, EndTimeField, TrackIdField));
+
+    public bool HasSameEntriesAs(LayerSettingsFormState other) => Entries.Equals(other.Entries);
+
     public LayerSettingsFormState Clone() => (LayerSettingsFormState)MemberwiseClone();
 
     // Follows the newly read values, except where the operator or the unconfirmed save departed from the last read.

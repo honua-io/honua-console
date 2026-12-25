@@ -96,6 +96,9 @@ internal sealed class SettingsServer(string stored) : HttpMessageHandler
     // Null loses the answer.
     public string? SaveAnswer { get; set; } = Confirmed;
 
+    // While set, reads wait for it.
+    public TaskCompletionSource? HeldRead { get; set; }
+
     public List<string> SentBodies { get; } = [];
 
     public bool? LastSentUpdate => (bool?)JsonNode.Parse(SentBodies[^1])!["editing"]!["update"];
@@ -113,6 +116,7 @@ internal sealed class SettingsServer(string stored) : HttpMessageHandler
     {
         if (request.Method == HttpMethod.Get)
         {
+            if (HeldRead is { } held) await held.Task;
             var isDisplay = request.RequestUri!.AbsolutePath.EndsWith("/display", StringComparison.Ordinal);
             return isDisplay ? Json(DisplayStatus, StoredDisplay ?? Stored) : Json(MetadataStatus, Stored);
         }
