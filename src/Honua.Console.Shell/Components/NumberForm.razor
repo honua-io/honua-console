@@ -1,0 +1,11 @@
+<CascadingValue Value="Check.Fields" IsFixed>
+    <CascadingValue Value="Check.Errors">
+        @ChildContent
+    </CascadingValue>
+</CascadingValue>
+
+@code {
+    [Parameter, EditorRequired] public NumberFormCheck Check { get; set; } = default!;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
