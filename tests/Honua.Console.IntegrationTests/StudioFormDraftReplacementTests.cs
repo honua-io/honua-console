@@ -298,6 +298,11 @@ public sealed partial class StudioFormDraftReplacementTests
     private static void SubmitImport(IRenderedComponent<StudioFormBuilderPage> page)
     {
         Button(page, "Import XLSForm").Click();
+        SubmitWorkbook(page);
+    }
+
+    private static void SubmitWorkbook(IRenderedComponent<StudioFormBuilderPage> page)
+    {
         page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromBinary("PK"u8.ToArray(), "hydrants.xlsx"));
         page.Find("[data-xlsform-import] input[placeholder=inspections]").Input("inspections");
         page.Find("[data-xlsform-import] input[type=number]").Input("7");

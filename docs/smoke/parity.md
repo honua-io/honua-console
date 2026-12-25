@@ -174,7 +174,7 @@ Workflow smoke steps:
 | 2     | `console/studio-workflow-draft` | `console` | The editor can materialize a `workflow.package` draft with sources, transforms, sinks, parameters, schedule, worker profile, retry policy, failure edges, output schemas, and publication intent. |
 | 3     | `server/workflow-dry-run`       | `server`  | The in-memory stand-in dry-run evidence includes sample rows, logs, artifacts, and output schemas; live `#1185` returns an inline estimate with no Operate job URLs. |
 | 4     | `server/workflow-version-save`  | `server`  | The package is saved as a versioned workflow content item. |
-| 5     | `server/workflow-publish`       | `server`  | The in-memory stand-in publication uses a saved content version, queues job evidence, and exposes an invocation endpoint when requested and parameter validation passes; live `#1185` uses server `endpointPath` and may return `jobId` or `workflowRunId` depending on target. |
+| 5     | `server/workflow-publish`       | `server`  | The in-memory stand-in publication uses a saved content version, queues job evidence, and exposes an invocation endpoint when requested; live `#1185` uses server `endpointPath` and may return `jobId` or `workflowRunId` depending on target. |
 | 6     | `console/operate-job-monitor`   | `console` | The stand-in dry-run/publish jobs deep-link to same-origin Operate evidence; live `#1185` dry-runs are inline estimates, and only job-backed published runs emit Operate job/event URLs. |
 
 The workflow smoke adds these contract names to evidence:
@@ -219,9 +219,9 @@ Response-contract notes worth keeping in sync with the registry:
   and carry no Operate URLs; live publications carry job/event URLs only when
   the run result contains `jobId` (scheduled `workflowRunId` values are not
   routed as jobs). In-memory blocked publication stand-ins may carry saved
-  content item/version ids from the draft plus validation issues and parameter
-  validation; live `#1185` blocked publish results carry the blocked status,
-  mode, and server validation only. Neither shape carries a publication id,
+  content item/version ids from the draft plus validation issues; live
+  `#1185` blocked publish results carry the blocked status, mode, and server
+  validation only. Neither shape carries a publication id,
   job, Operate evidence URLs, or invocation endpoint.
 
 The `Version` column is the exact string the registry emits into
@@ -255,15 +255,14 @@ real HTTP transport cannot silently accept a drifted payload:
   inline and leaves `OperateJobUrl` / `OperateEventsUrl` empty.
 - **`workflow-publication/v1`** — Successful publication evidence contains
   `publicationId`, `contentItemId`, `versionId`, `mode`, `status`,
-  `jobId`, optional same-origin invocation endpoint, validation issues,
-  and per-parameter validation. An invocation endpoint is requested when
+  `jobId`, optional same-origin invocation endpoint, and validation
+  issues. An invocation endpoint is requested when
   the mode is `process-endpoint` or the draft's explicit endpoint flag is
   set. The stand-in endpoint ends in `/invoke`; live Console surfaces the
   server-owned publication `endpointPath` and only emits Operate URLs when
   the run result contains `jobId`.
   Package validation errors return `status="blocked"` with validation issues
-  and parameter validation in the stand-in; live `#1185` blocked publish
-  results carry the blocked status, mode, and server validation while the
+  in the stand-in; live `#1185` blocked publish results carry the blocked status, mode, and server validation while the
   saved content item/version ids remain on the draft from the preceding save.
   Neither shape returns `publicationId`, `jobId`, job kind, Operate URLs, or
   an invocation endpoint.

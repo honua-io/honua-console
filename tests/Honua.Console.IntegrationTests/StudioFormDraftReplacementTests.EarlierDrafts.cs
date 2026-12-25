@@ -170,6 +170,44 @@ public sealed partial class StudioFormDraftReplacementTests
     }
 
     [Fact]
+    public void AnEarlierDraftThatWasOpenedAndLeft_IsOfferedAgain()
+    {
+        var server = new DraftStoreServer();
+        server.Store("form-1", FormTitle);
+        using var ctx = CreateContext(server);
+        var page = RenderList(ctx);
+        SubmitImport(page);
+        page.WaitForAssertion(() => Button(page, "Open draft version 1"));
+        Button(page, "Open draft version 1").Click();
+        page.WaitForAssertion(() => Assert.Equal(FormTitle, Title(page)));
+        Assert.Empty(EarlierDrafts(page));
+
+        LeaveAndOpen(page, "From the workbook");
+
+        page.WaitForAssertion(() => Assert.Equal([NoLongerCurrent(1)], EarlierDrafts(page)));
+    }
+
+    [Fact]
+    public void TwoEarlierDraftsOfWhichOneWasOpenedAndLeft_AreBothOfferedAgain()
+    {
+        var server = new DraftStoreServer();
+        server.Store("form-1", FormTitle);
+        using var ctx = CreateContext(server);
+        var page = RenderList(ctx);
+        SubmitImport(page);
+        page.WaitForAssertion(() => Button(page, "Open draft version 1"));
+        LeaveAndOpen(page, "Import XLSForm");
+        SubmitWorkbook(page);
+        page.WaitForAssertion(() => Assert.Equal([NoLongerCurrent(1), NoLongerCurrent(2)], EarlierDrafts(page)));
+        Button(page, "Open draft version 1").Click();
+        page.WaitForAssertion(() => Assert.Equal([NoLongerCurrent(2)], EarlierDrafts(page)));
+
+        LeaveAndOpen(page, "From the workbook");
+
+        page.WaitForAssertion(() => Assert.Equal([NoLongerCurrent(1), NoLongerCurrent(2)], EarlierDrafts(page)));
+    }
+
+    [Fact]
     public void Reopen_WhenAnotherDraftIsCurrentAtTheConfirmation_AsksAgain()
     {
         var server = new DraftStoreServer();
@@ -189,6 +227,16 @@ public sealed partial class StudioFormDraftReplacementTests
         Assert.Equal(4, server.VersionCount("form-1"));
         Assert.Empty(page.FindAll("[data-console-confirm]"));
     }
+
+    private static void LeaveAndOpen(IRenderedComponent<StudioFormBuilderPage> page, string button)
+    {
+        Button(page, "Back to forms").Click();
+        page.WaitForAssertion(() => Button(page, button));
+        Button(page, button).Click();
+    }
+
+    private static string NoLongerCurrent(int version) =>
+        $"Draft version {version} is no longer the current draft of this form. It is still stored on the server.";
 
     private static void FailImport(IRenderedComponent<StudioFormBuilderPage> page)
     {

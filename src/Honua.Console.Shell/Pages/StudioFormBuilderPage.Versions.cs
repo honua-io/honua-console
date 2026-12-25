@@ -230,12 +230,11 @@ public partial class StudioFormBuilderPage
         }
 
         await RunLoadAsync(() => Task.FromResult(load));
-        ShowEarlierDraftOpened(formId, version, drafts);
+        ShowEarlierDraftOpened(version, drafts);
     }
 
-    private void ShowEarlierDraftOpened(string formId, int version, StudioFormEarlierDrafts drafts)
+    private void ShowEarlierDraftOpened(int version, StudioFormEarlierDrafts drafts)
     {
-        _draftMemory.Forget(formId, version);
         _earlierDrafts = drafts with { Versions = [.. drafts.Versions.Where(draft => draft != version)] };
         if (_editor is { IsPublished: false })
         {

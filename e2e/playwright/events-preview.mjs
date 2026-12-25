@@ -12,7 +12,10 @@ await runV4PagePresentation({
   controls: name => name === "events-run" ? null : ".console-events-v4 :is(a[href], button, summary):visible",
   inspect: async (page, name) => {
     if (name === "events-run") {
-      assert.equal(await page.locator(".console-event-list li").count(), 3);
+      assert.deepEqual(await page.locator(".console-event-list li strong").allTextContents(), [
+        "Loaded 5 workflow nodes from workflow.package.",
+        "Materialized output schema and sample artifacts without publishing.",
+      ]);
       assert.equal(await page.locator("a[href], button, summary, input, select, textarea").count(), 0);
       await page.getByText("succeeded", { exact: true }).waitFor();
     } else {
