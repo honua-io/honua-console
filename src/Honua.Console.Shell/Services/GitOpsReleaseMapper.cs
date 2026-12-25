@@ -61,7 +61,7 @@ internal static class GitOpsReleaseMapper
             HasBlockingFindings: null)
         {
             EntryCount = summary.EntryCount,
-            PackageStatus = summary.Status.ToString().ToLowerInvariant(),
+            PackageStatus = NullIfBlank(summary.Status),
         };
     }
 
@@ -101,7 +101,7 @@ internal static class GitOpsReleaseMapper
     }
 
     public static GitOpsDataScriptCoverage MapDataScriptCoverage(string? value) =>
-        (value ?? string.Empty).Trim().ToLowerInvariant() switch
+        Word(value) switch
         {
             "covered" or "reversible" => GitOpsDataScriptCoverage.Covered,
             "no-rollback" or "norollback" or "no_rollback" or "uncovered" => GitOpsDataScriptCoverage.NoRollback,
@@ -161,7 +161,7 @@ internal static class GitOpsReleaseMapper
     }
 
     public static GitOpsRollbackClassification MapRollbackClassification(string? value) =>
-        (value ?? string.Empty).Trim().ToLowerInvariant() switch
+        Word(value) switch
         {
             "metadata-only" or "metadataonly" or "metadata" => GitOpsRollbackClassification.MetadataOnly,
             "service-revision" or "servicerevision" => GitOpsRollbackClassification.ServiceRevision,
@@ -173,7 +173,7 @@ internal static class GitOpsReleaseMapper
 
     private static GitOpsChangedResource MapChangedResource(MetadataReleaseEntryResponse entry)
     {
-        var resourceType = FirstNonBlank(entry.ResourceType, ArtifactKindLabel(entry.ArtifactKind));
+        var resourceType = FirstNonBlank(entry.ResourceType, entry.ArtifactKind, "unknown");
         return new GitOpsChangedResource(
             SemanticResourceId: entry.SemanticId,
             ResourceType: resourceType,
@@ -182,30 +182,29 @@ internal static class GitOpsReleaseMapper
     }
 
     private static GitOpsChangeClass MapChangeClass(
-        MetadataReleaseChangeClassWire changeClass,
-        MetadataSemanticArtifactKindWire artifactKind) => changeClass switch
+        string? changeClass,
+        string? artifactKind) => (Word(changeClass), Word(artifactKind)) switch
         {
-            MetadataReleaseChangeClassWire.Policy => GitOpsChangeClass.Rbac,
-            MetadataReleaseChangeClassWire.Binding when artifactKind == MetadataSemanticArtifactKindWire.Service =>
-                GitOpsChangeClass.ServiceConfig,
-            MetadataReleaseChangeClassWire.Content => GitOpsChangeClass.Style,
-            MetadataReleaseChangeClassWire.Metadata when artifactKind == MetadataSemanticArtifactKindWire.Field =>
-                GitOpsChangeClass.FieldContract,
-            _ => GitOpsChangeClass.Metadata
+            ("policy", _) => GitOpsChangeClass.Rbac,
+            ("binding", "service") => GitOpsChangeClass.ServiceConfig,
+            ("content", _) => GitOpsChangeClass.Style,
+            ("metadata", "field") => GitOpsChangeClass.FieldContract,
+            ("metadata" or "binding" or "delete", _) => GitOpsChangeClass.Metadata,
+            _ => GitOpsChangeClass.Unknown
         };
 
-    private static GitOpsTargetBindingState MapBindingState(MetadataEnvironmentBindingStateWire? state) => state switch
+    private static GitOpsTargetBindingState MapBindingState(string? state) => Word(state) switch
     {
-        MetadataEnvironmentBindingStateWire.Bound => GitOpsTargetBindingState.Bound,
-        MetadataEnvironmentBindingStateWire.Missing => GitOpsTargetBindingState.Missing,
-        MetadataEnvironmentBindingStateWire.EnvironmentUnavailable => GitOpsTargetBindingState.EnvironmentUnavailable,
+        "bound" => GitOpsTargetBindingState.Bound,
+        "missing" => GitOpsTargetBindingState.Missing,
+        "environment-unavailable" => GitOpsTargetBindingState.EnvironmentUnavailable,
         _ => GitOpsTargetBindingState.Unknown
     };
 
     // An unavailable target environment is a blocking finding and keeps promotion off.
     private static bool HasBlockingDrift(MetadataReleasePackageResponse package) =>
         (package.Entries ?? []).Any(entry => (entry.TargetStates ?? []).Any(target =>
-            target.BindingState == MetadataEnvironmentBindingStateWire.EnvironmentUnavailable));
+            MapBindingState(target.BindingState) == GitOpsTargetBindingState.EnvironmentUnavailable));
 
     private static IReadOnlyList<GitOpsTimelineStep> BuildTimeline(
         DeployOperationResponse operation,
@@ -214,39 +213,27 @@ internal static class GitOpsReleaseMapper
         var steps = new List<GitOpsTimelineStep>
         {
             new(
-                "Git PR",
+                GitOpsTimelineStep.PullRequest,
                 context?.PrUrl is { Length: > 0 } ? GitOpsTimelineStatus.Succeeded : GitOpsTimelineStatus.Pending,
                 context?.PrUrl)
         };
 
-        var overall = MapTimelineStatus(operation.Status);
+        var overall = GitOpsReleasePresentation.TimelineStatus(DeployOperationPresentation.MapLifecycle(operation.Status));
         steps.Add(new GitOpsTimelineStep(
-            "CI/GitOps",
+            GitOpsTimelineStep.Checks,
             overall,
             FirstNonBlank(context?.CurrentStage, operation.CurrentPhase, operation.Status)));
 
         if (!string.IsNullOrWhiteSpace(context?.DeployOperationId))
         {
             steps.Add(new GitOpsTimelineStep(
-                "Deploy",
+                GitOpsTimelineStep.Deploy,
                 overall,
                 context!.DeployOperationId));
         }
 
         return steps;
     }
-
-    private static GitOpsTimelineStatus MapTimelineStatus(string? status) =>
-        (status ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "succeeded" or "completed" or "complete" or "applied" => GitOpsTimelineStatus.Succeeded,
-            "failed" or "faulted" or "error" or "manualinterventionrequired" => GitOpsTimelineStatus.Failed,
-            "rolledback" or "rolled-back" or "rollbackcompleted" => GitOpsTimelineStatus.RolledBack,
-            "submitted" or "reconciling" or "running" or "inprogress" or "in-progress" or "rollbackrequested" =>
-                GitOpsTimelineStatus.Running,
-            "planned" or "awaitingapproval" => GitOpsTimelineStatus.Pending,
-            _ => GitOpsTimelineStatus.Unknown
-        };
 
     private static string ResolveDesiredRevision(
         MetadataReleasePackageResponse package,
@@ -263,19 +250,6 @@ internal static class GitOpsReleaseMapper
             .Max();
         return $"rev-{maxEntryRevision.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
     }
-
-    private static string ArtifactKindLabel(MetadataSemanticArtifactKindWire kind) => kind switch
-    {
-        MetadataSemanticArtifactKindWire.Resource => "resource",
-        MetadataSemanticArtifactKindWire.Service => "service",
-        MetadataSemanticArtifactKindWire.Publication => "publication",
-        MetadataSemanticArtifactKindWire.Field => "field",
-        MetadataSemanticArtifactKindWire.Catalog => "catalog",
-        MetadataSemanticArtifactKindWire.Policy => "policy",
-        MetadataSemanticArtifactKindWire.Role => "role",
-        MetadataSemanticArtifactKindWire.Workflow => "workflow",
-        _ => "resource"
-    };
 
     public static GitOpsCoordinatedRelease MapCoordinatedRelease(CoordinatedReleaseOperationResponse operation)
     {
@@ -316,7 +290,7 @@ internal static class GitOpsReleaseMapper
     }
 
     private static GitOpsCoordinatedArtifactKind MapCoordinatedArtifactKind(string? value) =>
-        (value ?? string.Empty).Trim().ToLowerInvariant() switch
+        Word(value) switch
         {
             "containerimage" => GitOpsCoordinatedArtifactKind.ContainerImage,
             "databaseschema" => GitOpsCoordinatedArtifactKind.DatabaseSchema,
@@ -325,15 +299,18 @@ internal static class GitOpsReleaseMapper
         };
 
     private static GitOpsCoordinatedStepStatus MapCoordinatedStepStatus(string? value) =>
-        (value ?? string.Empty).Trim().ToLowerInvariant() switch
+        Word(value) switch
         {
+            "pending" => GitOpsCoordinatedStepStatus.Pending,
             "awaitingapproval" => GitOpsCoordinatedStepStatus.AwaitingApproval,
-            "running" => GitOpsCoordinatedStepStatus.Running,
+            "running" or "rollbackrequested" => GitOpsCoordinatedStepStatus.Running,
             "succeeded" => GitOpsCoordinatedStepStatus.Succeeded,
             "failed" => GitOpsCoordinatedStepStatus.Failed,
             "rolledback" => GitOpsCoordinatedStepStatus.RolledBack,
-            _ => GitOpsCoordinatedStepStatus.Pending
+            _ => GitOpsCoordinatedStepStatus.Unknown
         };
+
+    private static string Word(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant();
 
     private static string FirstNonBlank(params string?[] values) =>
         values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim() ?? string.Empty;

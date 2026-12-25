@@ -4,7 +4,7 @@
     <div class="console-panel-heading">
         <div>
             <p class="console-kicker">Post-upgrade verification</p>
-            <h4>Health when the operation was opened and after it succeeded</h4>
+            <h4>Health when operation <span class="console-mono">@OperationId</span> was opened and after it succeeded</h4>
         </div>
     </div>
 
@@ -39,13 +39,16 @@
         </table>
     </ConsoleTableRegion>
     <p class="console-muted" data-verify-period>
-        The error rate and the SLO breaches cover a recent period, so after the upgrade they can include requests that the earlier version served.
+        The error rate and the breaches of the protocols cover a recent period, so after the upgrade they can include requests that the earlier version served.
     </p>
 </div>
 
 @code {
     [Parameter, EditorRequired]
     public required OperateUpgradeVerifySummaryData Summary { get; set; }
+
+    [Parameter, EditorRequired]
+    public required string OperationId { get; set; }
 
     private string UnreadText => (Summary.BeforeAvailable, Summary.AfterAvailable) switch
     {

@@ -46,6 +46,8 @@ public sealed class GitOpsReleaseStateTests
 
     [Theory]
     [InlineData("ManualInterventionRequired", GitOpsTimelineStatus.Failed)]
+    [InlineData("manual-intervention-required", GitOpsTimelineStatus.Failed)]
+    [InlineData("rolled_back", GitOpsTimelineStatus.RolledBack)]
     [InlineData("AwaitingApproval", GitOpsTimelineStatus.Pending)]
     [InlineData("Planned", GitOpsTimelineStatus.Pending)]
     [InlineData("SomethingNew", GitOpsTimelineStatus.Unknown)]
@@ -74,12 +76,36 @@ public sealed class GitOpsReleaseStateTests
     }
 
     [Fact]
+    public void StateThatWasReadLater_IsUsedInTheTimelineTheStageAndTheBlockers()
+    {
+        var release = GitOpsReleaseMapper.MapOperation(new DeployOperationResponse
+        {
+            OperationId = "op-9",
+            Status = "Reconciling",
+            MetadataRelease = new() { CurrentStage = "ci", Blockers = ["gate closed"] },
+        });
+        var read = ReadAs("Failed") with { CurrentPhase = "apply", BlockingReasons = ["quota", "gate closed"] };
+
+        var shown = (Detail with { Operation = release }).WithStateOf(read).Operation!;
+
+        Assert.Equal(("Failed", "apply"), (shown.Status, shown.CurrentStage));
+        Assert.Equal(["gate closed", "quota"], shown.Blockers);
+        Assert.Equal(
+            [new("Git PR", GitOpsTimelineStatus.Pending, null), new("CI/GitOps", GitOpsTimelineStatus.Failed, "apply")],
+            shown.Timeline);
+        Assert.Equal("ci", (Detail with { Operation = release }).WithStateOf(ReadAs("Reconciling")).Operation!.CurrentStage);
+    }
+
+    [Fact]
     public void ManualRollback_IsNotReady()
     {
         var plan = new GitOpsRollbackPlan(GitOpsRollbackClassification.Manual, false, false, ["call the operator"], [], null);
 
         Assert.False(plan.IsRollbackReady);
     }
+
+    private static DeployOperationProposal ReadAs(string status) =>
+        DeployApprovalMapper.MapProposal(new DeployOperationResponse { OperationId = "op-9", Status = status });
 
     private static ReleaseStateLabel AlignmentOf(params GitOpsEnvironmentMatrixCell[] cells) =>
         GitOpsReleasePresentation.Alignment(Detail with { EnvironmentMatrix = cells });

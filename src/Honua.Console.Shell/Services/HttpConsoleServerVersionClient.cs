@@ -83,7 +83,7 @@ public sealed class HttpConsoleServerVersionClient : IConsoleServerVersionClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return OperateSectionResult<ServerVersionInfo>.Denied(
                 OperateSectionStatus.Unavailable,

@@ -62,6 +62,7 @@ public partial class OperateDeploymentApprovalPanel
         var generation = _operationGeneration;
         try
         {
+            await OnRequestSent.InvokeAsync(OperationId);
             var result = OfThisOperation(await TimeLimited.ChangeAsync(send, AnswerLimit));
             if (!IsCurrentOperation(generation)) return;
             if (result is { IsAllowed: true, Value: { } returned })

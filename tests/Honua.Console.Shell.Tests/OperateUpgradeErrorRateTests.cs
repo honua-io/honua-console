@@ -18,6 +18,26 @@ public sealed class OperateUpgradeErrorRateTests
         Assert.Equal(expected, $"{row.Verdict.Label}: {row.Verdict.Description}");
     }
 
+    [Theory]
+    [InlineData(40, 0)]
+    [InlineData(13, 12)]
+    public void ErrorRate_IsJudgedFromTheCountsWhenTheServerSendsNoRate(long tiles, long features)
+    {
+        var reading = new OpsHealthSnapshotResponse
+        {
+            OverallStatus = "Healthy",
+            ServingLatency = new() { Protocols = [WithoutRate("tiles", tiles), WithoutRate("features", features)] },
+            Database = new() { ErrorRate = null },
+        };
+
+        var row = Assert.Single(Summary(reading, reading).Rows, row => row.Label == "Server error rate");
+
+        Assert.Equal("healthy", row.Verdict.Label);
+    }
+
+    private static OpsServingLatencyProtocolResponse WithoutRate(string name, long requests) =>
+        new() { Protocol = name, RequestCount = requests };
+
     [Fact]
     public void BreachesAreNotComparedWhenTheErrorRateWasNotMeasured()
     {

@@ -6,14 +6,14 @@ public sealed record DeployListEmptyText(string Title, string Message)
         "No open release operation", "None of the operations of the releases on this page is open.");
 
     public static DeployListEmptyText NoPromotion { get; } = new(
-        "No open promotion", "None of the operations of the releases, or opened by link or ID, is an open promotion.");
+        "No open promotion", "None of the operations of the releases, or opened on this page, is an open promotion.");
 
     public static DeployListEmptyText NoOpenedOperation { get; } = new(
-        "No open operation among those looked up", "Only the operations opened by link or ID are looked up. None of them is open.");
+        "No open operation among those looked up", "Only the operations opened on this page are looked up. None of them is open.");
 
     public static DeployListEmptyText NoReleaseOrOpenedOperation { get; } = new(
         "No open operation among those looked up",
-        "Only the operations of the releases and the ones opened by link or ID are looked up. None of them is open.");
+        "Only the operations of the releases and the ones opened on this page are looked up. None of them is open.");
 
     public static DeployListEmptyText OfPage(DeployOperationListQuery query, DeployOperationListView page)
     {

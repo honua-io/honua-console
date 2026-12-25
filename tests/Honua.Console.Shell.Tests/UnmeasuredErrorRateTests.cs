@@ -168,18 +168,20 @@ public sealed class UnmeasuredErrorRateTests
     [InlineData(NoErrors, NotMeasured)]
     [InlineData(HalfFailed, NotMeasured)]
     [InlineData(NotMeasured, NotMeasured)]
+    [InlineData(NotReported, NotReported)]
     public async Task TheUpgradeCheckDoesNotJudgeAnUnknownRate(string before, string after) =>
         Assert.Equal(["unknown", "unknown"], await VerdictsAsync(before, after));
 
     [Fact]
-    public async Task TheUpgradeCheckReportsANewBreachAfterAnUnknownRate() =>
+    public async Task TheUpgradeCheckReportsAHighRateWhenTheEarlierOneIsUnknown() =>
         Assert.Equal(["critical", "warning"], await VerdictsAsync(NotMeasured, HalfFailed));
 
     [Fact]
-    public async Task TheUpgradeCheckComparesMeasuredRates() =>
+    public async Task TheUpgradeCheckReportsAHighRateAfterOneWithoutErrors() =>
         Assert.Equal(["critical", "warning"], await VerdictsAsync(NoErrors, HalfFailed));
 
     private const string NotMeasured = "3 requests, no rate";
+    private const string NotReported = "3 requests, rate missing";
     private const string NoErrors = "40 requests, no errors";
     private const string HalfFailed = "40 requests, 20 errors";
 
@@ -187,6 +189,7 @@ public sealed class UnmeasuredErrorRateTests
     {
         NoErrors => new(ErrorRateAnswers.Zero) { Requests = 40 },
         HalfFailed => new("\"errorRate\": 0.5,") { Requests = 40, Errors = 20 },
+        NotReported => new(ErrorRateAnswers.Missing),
         _ => new(ErrorRateAnswers.Null),
     };
 

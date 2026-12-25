@@ -110,26 +110,47 @@ public sealed partial class OperateDeployPageRenderTests
     [Fact]
     public async Task AnswerThatEndsAnUpgrade_StaysOnTheCard()
     {
-        var awaiting = AwaitingUpgrade("upgrade-op");
-        var release = OperateReleasesPageRenderTests.BuildDetail(blocked: false);
-        var approvals = new RecoveringApprovalClient(awaiting, SubmittedUpgrade("newer-op") with { CreatedAt = DateTimeOffset.UtcNow.AddHours(1) }, AwaitingPromotion("promo-op"))
-        {
-            IsReachable = true,
-            SubmitAnswer = awaiting with { Lifecycle = DeployOperationLifecycle.Failed, RawStatus = "Failed" },
-        };
-        using var ctx = NewContext(approvals, releaseClient: new StubReleaseClient([release.Proposal])
-        {
-            Detail = release with { Operation = release.Operation! with { DeployOperationId = "newer-op" } },
-        });
-        var page = RenderLinked(ctx, "upgrade-op");
-        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-upgrade-outcome] textarea")), TimeSpan.FromSeconds(5));
-        await TrackAsync(page, "promo-op");
+        var approvals = ApprovalsWithNewerUpgrade(OperateSectionResult<DeployOperationProposal>.Allowed(
+            AwaitingUpgrade("upgrade-op") with { Lifecycle = DeployOperationLifecycle.Failed, RawStatus = "Failed" }));
+        using var ctx = NewContext(approvals, releaseClient: ReleaseOfNewerUpgrade());
+        var page = await RenderBesidePromotionAsync(ctx);
 
-        await page.Find("[data-upgrade-outcome] .operate-deploy-action-row button").ClickAsync(new());
-        await page.Find("[data-upgrade-outcome] .operate-deploy-action-row button").ClickAsync(new());
+        await ApproveUpgradeAsync(page);
 
         Assert.Equal("upgrade-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim());
         Assert.NotEmpty(page.Find("[data-upgrade-outcome] .operate-deploy-action-message").TextContent.Trim());
+    }
+
+    [Theory]
+    [InlineData("The deployment changed.")]
+    [InlineData("The server gave no usable answer, so it is not known whether the request was carried out.")]
+    public async Task RequestThatWasNotAccepted_StaysOnTheCardWhenTheUpgradeFinishes(string answer)
+    {
+        var approvals = ApprovalsWithNewerUpgrade(OperateSectionResult<DeployOperationProposal>.Denied(OperateSectionStatus.Unavailable, answer));
+        using var ctx = NewContext(approvals, releaseClient: ReleaseOfNewerUpgrade());
+        var page = await RenderBesidePromotionAsync(ctx);
+        await ApproveUpgradeAsync(page);
+
+        approvals.Change(Finished(AwaitingUpgrade("upgrade-op")));
+        await TrackAsync(page, "promo-op");
+
+        Assert.Equal("upgrade-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim());
+        Assert.Contains(answer, page.Find("[data-upgrade-outcome] .operate-deploy-action-message").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OpenedUpgradeThatIsRolledBack_StaysWhenAPromotionIsOpened()
+    {
+        var approvals = ApprovalsWithNewerUpgrade(null);
+        approvals.Change(Finished(SubmittedUpgrade("upgrade-op")));
+        using var ctx = NewContext(approvals, releaseClient: ReleaseOfNewerUpgrade());
+        var page = RenderLinked(ctx, "upgrade-op");
+        page.WaitForAssertion(() => Assert.Contains("newer-op", ListedIds(page)), TimeSpan.FromSeconds(5));
+
+        await approvals.RollbackAsync("upgrade-op", "by a second operator");
+        await TrackAsync(page, "promo-op");
+
+        Assert.Equal("upgrade-op", page.Find("[data-upgrade-outcome] h3").TextContent.Trim());
     }
 
     [Fact]
@@ -201,6 +222,36 @@ public sealed partial class OperateDeployPageRenderTests
         await tracked;
 
         Assert.Equal("typed next", page.Find("[data-track-operation-id]").GetAttribute("value"));
+    }
+
+    private static RecoveringApprovalClient ApprovalsWithNewerUpgrade(OperateSectionResult<DeployOperationProposal>? submitAnswer) =>
+        new(AwaitingUpgrade("upgrade-op"), SubmittedUpgrade("newer-op") with { CreatedAt = DateTimeOffset.UtcNow.AddHours(1) }, AwaitingPromotion("promo-op"))
+        {
+            IsReachable = true,
+            SubmitAnswer = submitAnswer,
+        };
+
+    private static StubReleaseClient ReleaseOfNewerUpgrade()
+    {
+        var release = OperateReleasesPageRenderTests.BuildDetail(blocked: false);
+        return new([release.Proposal])
+        {
+            Detail = release with { Operation = release.Operation! with { DeployOperationId = "newer-op" } },
+        };
+    }
+
+    private static async Task<IRenderedComponent<OperateDeployPage>> RenderBesidePromotionAsync(BunitContext ctx)
+    {
+        var page = RenderLinked(ctx, "upgrade-op");
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-upgrade-outcome] textarea")), TimeSpan.FromSeconds(5));
+        await TrackAsync(page, "promo-op");
+        return page;
+    }
+
+    private static async Task ApproveUpgradeAsync(IRenderedComponent<OperateDeployPage> page)
+    {
+        await page.Find("[data-upgrade-outcome] .operate-deploy-action-row button").ClickAsync(new());
+        await page.Find("[data-upgrade-outcome] .operate-deploy-action-row button").ClickAsync(new());
     }
 
     private static DeployOperationProposal AwaitingUpgrade(string operationId) =>

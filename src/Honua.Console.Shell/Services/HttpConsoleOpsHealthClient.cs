@@ -73,7 +73,7 @@ public sealed class HttpConsoleOpsHealthClient : IConsoleOpsHealthClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return OperateSectionResult<OpsHealthSnapshotResponse>.Denied(
                 OperateSectionStatus.Unavailable,
@@ -137,7 +137,7 @@ public sealed class HttpConsoleOpsHealthClient : IConsoleOpsHealthClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
         {
             return OperateSectionResult<OpsHealthHistoryResponse>.Denied(
                 OperateSectionStatus.Unavailable,

@@ -87,7 +87,8 @@
         RenderFragment ProposalsContent = @<text>
             @if (V4Enabled)
             {
-<ConsoleMetricTile Label="Release proposals" Value="@(_listLoaded && _proposals?.IsAllowed == true ? Proposals.Count : (long?)null)" />
+<ConsoleMetricTile Label="Release proposals" Value="@(_listLoaded && _proposals is { IsAllowed: true, PartialResult: false } ? Proposals.Count : (long?)null)"
+                                UnavailableText="@(_proposals is { IsAllowed: true, PartialResult: true } ? $"{Proposals.Count} or more" : "Not available")" />
             }
             else
             {
@@ -195,7 +196,7 @@
                 </div>
             </div>
         </div>
-        <LastReadNotice IsStale="_detail.IsStale" />
+        <LastReadNotice IsStale="_detail.IsStale" Message="@(_isOperationLost ? OperationLost : LastReadNotice.Text)" />
         <nav class="console-tab-row operate-release-tabs" aria-label="Release sections">
             <a href="#semantic-diff" class="active">Semantic diff <small>@changeCount</small></a>
             <a href="#coordinated">Coordinated upgrade</a>
@@ -284,7 +285,7 @@
 
                         @if (_coordinated is { IsAllowed: true, Value: { } coordinatedBadge })
                         {
-                            <span class="console-status @(coordinatedBadge.RollbackReady ? "console-state-info" : "console-state-neutral")">
+                            <span class="console-status @GitOpsReleasePresentation.StateClass(coordinatedBadge)">
                                 @coordinatedBadge.Status
                             </span>
                         }
@@ -298,7 +299,7 @@
                         </div>
                         @if (_coordinated is { IsAllowed: true, Value: { } coordinatedBadge })
                         {
-                            <span class="console-status @(coordinatedBadge.RollbackReady ? "console-state-info" : "console-state-neutral")">
+                            <span class="console-status @GitOpsReleasePresentation.StateClass(coordinatedBadge)">
                                 @coordinatedBadge.Status
                             </span>
                         }
@@ -702,6 +703,10 @@
                                 <dd class="console-mono">@operation.CommitSha</dd>
                             }
                         </dl>
+                        @if (GitOpsReleasePresentation.DeployAhead(detail, _operationRead) is { } deployAhead)
+                        {
+                            <p class="console-state-warning" role="status" data-deploy-ahead>@deployAhead</p>
+                        }
 
                         <ol class="operate-timeline">
                             @foreach (var step in operation.Timeline)
@@ -983,6 +988,9 @@
     private OperateSectionResult<IReadOnlyList<GitOpsReleaseProposal>>? _proposals;
     private LastRead<GitOpsReleaseDetail>? _detail;
     private DeployOperationProposal? _operationRead;
+    private const string OperationLost =
+        "The release was read again, but without its operation. What is shown is from the read before that.";
+    private bool _isOperationLost;
 
     // The coordinated platform-upgrade release op (Demo C, honua-server#97) is an independent
     // sub-read of the detail surface: its absence surfaces its own state rather than failing the
@@ -991,8 +999,7 @@
 
     private bool _pendingApprovalsLoaded;
     private static readonly OperateSectionResult<IReadOnlyList<DeployOperationProposal>> OperationsNotRead =
-        OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Denied(
-            OperateSectionStatus.Unavailable, "The operations of the releases could not be read.");
+        NotRead<IReadOnlyList<DeployOperationProposal>>("The operations of the releases could not be read.");
 
     private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _pendingApprovals = OperationsNotRead;
     private string? _selectedApprovalOperationId;
@@ -1015,8 +1022,14 @@
     private void OnCapabilitiesChanged() => _ = InvokeAsync(async () =>
     {
         if (_disposed || _isReadRequested) return;
-        await ReadWhenAdvertisedAsync(_viewGeneration);
-        StateHasChanged();
+        try
+        {
+            await ReadWhenAdvertisedAsync(_viewGeneration);
+        }
+        finally
+        {
+            StateHasChanged();
+        }
     });
 
     protected override async Task OnParametersSetAsync()
@@ -1025,6 +1038,7 @@
         _detailLoaded = false;
         _detail = null;
         _operationRead = null;
+        _isOperationLost = false;
         _coordinated = null;
         _listLoaded = false;
         _proposals = null;
@@ -1045,27 +1059,32 @@
         }
 
         _isReadRequested = true;
-        if (HasSelectedReleaseRoute)
-        {
-            var releaseId = SelectedReleaseId!.Trim();
-            var detail = await ReleaseClient.GetReleaseDetailAsync(releaseId);
-            if (generation != _viewGeneration)
-            {
-                return;
-            }
+        await (HasSelectedReleaseRoute ? LoadReleaseAsync(generation) : LoadReleaseListAsync(generation));
+    }
 
-            // Independent sub-read: a missing coordinated op surfaces its own state.
-            var coordinated = await ReleaseClient.GetCoordinatedReleaseAsync(releaseId);
+    private static OperateSectionResult<T> NotRead<T>(string message) =>
+        OperateSectionResult<T>.Denied(OperateSectionStatus.Unavailable, message);
+
+    private async Task LoadReleaseAsync(int generation)
+    {
+        var releaseId = SelectedReleaseId!.Trim();
+        var detail = NotRead<GitOpsReleaseDetail>("The release could not be read.");
+        var coordinated = NotRead<GitOpsCoordinatedRelease>("The coordinated release operation could not be read.");
+        try
+        {
+            detail = await ReleaseClient.GetReleaseDetailAsync(releaseId);
+            if (generation != _viewGeneration) return;
+
+            coordinated = await ReleaseClient.GetCoordinatedReleaseAsync(releaseId);
+        }
+        finally
+        {
             if (generation == _viewGeneration)
             {
                 _detail = new(detail);
                 _coordinated = coordinated;
                 _detailLoaded = true;
             }
-        }
-        else
-        {
-            await LoadReleaseListAsync(generation);
         }
     }
 
@@ -1074,15 +1093,20 @@
 
     private async Task LoadReleaseListAsync(int generation)
     {
-        var proposals = await ReleaseClient.GetReleaseProposalsAsync();
-        if (!IsCurrentList(generation))
+        var proposals = NotRead<IReadOnlyList<GitOpsReleaseProposal>>("The releases could not be read.");
+        try
         {
-            return;
+            proposals = await ReleaseClient.GetReleaseProposalsAsync();
         }
-
-        _proposals = proposals;
-        _listLoaded = true;
-        await LoadPendingApprovalsAsync(generation);
+        finally
+        {
+            if (IsCurrentList(generation))
+            {
+                _proposals = proposals;
+                _listLoaded = true;
+                await LoadPendingApprovalsAsync(generation);
+            }
+        }
     }
 
     private async Task LoadPendingApprovalsAsync(int viewGeneration)
@@ -1144,7 +1168,8 @@
         var before = _operationRead?.RawStatus ?? shown.Operation?.Status;
         var after = _operationRead is null ? shown.WithStateOf(read).Operation?.Status : read.RawStatus;
         _operationRead = read;
-        if (_detail.IsStale || DeployOperationPresentation.MapLifecycle(before) != DeployOperationPresentation.MapLifecycle(after))
+        var isReleaseBehind = GitOpsReleasePresentation.DeployAhead(shown, read) is not null;
+        if (_detail.IsStale || isReleaseBehind || DeployOperationPresentation.MapLifecycle(before) != DeployOperationPresentation.MapLifecycle(after))
         {
             await ReadDetailAgainAsync();
         }
@@ -1160,7 +1185,7 @@
             return;
         }
 
-        var isOperationLost = read is { IsAllowed: true, Value.Operation: null };
-        _detail = isOperationLost ? _detail with { IsStale = true } : LastRead<GitOpsReleaseDetail>.Next(_detail, read);
+        _isOperationLost = read is { IsAllowed: true, Value.Operation: null };
+        _detail = _isOperationLost ? _detail with { IsStale = true } : LastRead<GitOpsReleaseDetail>.Next(_detail, read);
     }
 }
