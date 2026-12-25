@@ -205,7 +205,7 @@ public sealed partial class OperateReleasesPageRenderTests
         var reads = new Queue<Task<OperateSectionResult<GitOpsReleaseDetail>>>(
             [Task.FromResult(Titled(release, "First read")), older.Task, newer.Task]);
         var approvals = new ScriptedApprovalClient(OperateDeployPageRenderTests.OperationOfRelease("Reconciling"));
-        using var rendered = RenderDetail(new StubReleaseClient { AsyncDetail = _ => reads.Dequeue() }, approvals);
+        using var rendered = RenderDetail(new StubReleaseClient { AsyncDetail = _ => reads.Count > 1 ? reads.Dequeue() : reads.Peek() }, approvals);
         var panel = rendered.Page.FindComponent<OperateDeploymentApprovalPanel>().Instance;
         var showOlder = rendered.Page.InvokeAsync(() => panel.OnStatusChanged.InvokeAsync(OperateDeployPageRenderTests.OperationOfRelease("RollbackRequested")));
         var showNewer = rendered.Page.InvokeAsync(() => panel.OnStatusChanged.InvokeAsync(OperateDeployPageRenderTests.OperationOfRelease("RolledBack")));
