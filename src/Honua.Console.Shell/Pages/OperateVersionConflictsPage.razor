@@ -280,10 +280,7 @@
                 var result = await VersionOps.ResolveConflictsAsync(serviceId, versionGuid, resolutions);
                 if (generation != _generation) return;
                 _resolveResult = result;
-                if (result.Operation.Succeeded || result.Resolved > 0)
-                {
-                    await LoadAsync();
-                }
+                await LoadAsync();
             },
             setBusy: busy => { if (generation == _generation) { _busy = busy; StateHasChanged(); } },
             failureMessage: "Couldn't submit conflict resolutions");

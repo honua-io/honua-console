@@ -17,6 +17,10 @@ public sealed class VersionManagementAnswersTests
         { "versions": [ { "versionGuid": "review", "versionName": "Review", "owner": "alex", "access": "private", "status": "active", "description": "Parcels" } ] }
         """;
 
+    private const string PublicVersion = """
+        { "versions": [ { "versionGuid": "review", "versionName": "Review", "owner": "alex", "access": "public", "status": "active", "description": "Parcels" } ] }
+        """;
+
     private const string OneConflict = """
         { "success": true, "hasConflicts": true, "conflicts": [ { "layerId": 3, "objectId": 42, "conflictType": "attribute",
           "fieldDiffs": [ { "name": "owner", "base": "a", "default": "b", "version": "" } ] } ] }
@@ -201,6 +205,60 @@ public sealed class VersionManagementAnswersTests
     }
 
     [Fact]
+    public void RevertingAnAlterThatWasNotAnsweredIsSent()
+    {
+        var server = new VersionServer();
+        using var context = Context(server.Answer, server.Sent);
+        var page = LoadVersions(context);
+        page.Find("[data-alter]").Click();
+        server.Stored = PublicVersion;
+        SaveAccess(page, "public");
+
+        server.AlterAnswer = """{ "success": true, "moment": 1 }""";
+        SaveAccess(page, "private");
+
+        page.WaitForAssertion(() => Assert.Equal(["f=json&accessPermission=public", "f=json&accessPermission=private"], server.Sent));
+        Assert.Contains("Updated", page.Find("[data-version-result]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AfterAnUnansweredAlterNothingIsSentUntilTheVersionsAreRead()
+    {
+        var server = new VersionServer();
+        using var context = Context(server.Answer, server.Sent);
+        var page = LoadVersions(context);
+        page.Find("[data-alter]").Click();
+        server.Stored = Refusal;
+        SaveAccess(page, "public");
+
+        SaveAccess(page, "private");
+
+        Assert.Single(server.Sent);
+        Assert.True(page.Find("[data-alter]").HasAttribute("disabled"));
+        Assert.Contains(ConsoleWriteOutcome.UnverifiedDetail, page.Find("[data-version-result]").TextContent, StringComparison.Ordinal);
+
+        server.Stored = PublicVersion;
+        page.Find("[data-submit-version]").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(["f=json&accessPermission=public", "f=json&accessPermission=private"], server.Sent));
+    }
+
+    [Fact]
+    public void AnAlterThatWasNotAnsweredIsComparedWithTheVersionReadAfterIt()
+    {
+        var server = new VersionServer();
+        using var context = Context(server.Answer, server.Sent);
+        var page = LoadVersions(context);
+        page.Find("[data-alter]").Click();
+        server.Stored = PublicVersion;
+
+        SaveAccess(page, "public");
+
+        page.WaitForAssertion(() => Assert.Contains("have been read again since", page.Find("[data-version-result]").TextContent, StringComparison.Ordinal));
+        Assert.True(page.Find("[data-submit-version]").HasAttribute("disabled"));
+    }
+
+    [Fact]
     public void ARefusedReconcileShowsNoCounts()
     {
         using var context = Context(path => path.EndsWith("/versions", StringComparison.Ordinal) ? OneVersion : Refusal);
@@ -210,6 +268,12 @@ public sealed class VersionManagementAnswersTests
 
         Assert.Contains("You do not own this version.", page.WaitForElement("[data-reconcile-result]").TextContent, StringComparison.Ordinal);
         Assert.Empty(page.FindAll("[data-auto-resolved]"));
+    }
+
+    private static void SaveAccess(IRenderedComponent<OperateVersionsPage> page, string access)
+    {
+        page.Find("[data-version-access]").Change(access);
+        page.Find("[data-submit-version]").Click();
     }
 
     private static string[] Cells(IRenderedComponent<VersionConflictDiff> diff, string row) =>
@@ -243,4 +307,16 @@ public sealed class VersionManagementAnswersTests
 
     private static HonuaServerVersionManagementOperation Operation(HttpMessageHandler handler) =>
         new(new HonuaVersionManagementHttpClient(new HttpClient(handler), new HonuaVersionManagementClientOptions(new Uri("https://honua.example/"))));
+
+    private sealed class VersionServer
+    {
+        public string Stored { get; set; } = OneVersion;
+
+        // An empty answer does not say whether the alter was stored.
+        public string AlterAnswer { get; set; } = string.Empty;
+
+        public List<string> Sent { get; } = [];
+
+        public string Answer(string path) => path.EndsWith("/versions", StringComparison.Ordinal) ? Stored : AlterAnswer;
+    }
 }

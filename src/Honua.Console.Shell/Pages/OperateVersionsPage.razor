@@ -119,7 +119,7 @@
     @if (_failedReread is { } failure)
     {
         <div class="console-state console-state-warning" role="status" data-versions-reread-failed>
-            <p>The versions could not be read again. This list is from the last read that worked.</p>
+            <p>The versions could not be read again. This list is from the last read that worked. Load the versions again before you alter one.</p>
             <p>@failure</p>
         </div>
     }
@@ -177,7 +177,7 @@
                                                 <a class="console-button-link" href="@ConflictsHref(version.VersionGuid)"
                                                    data-conflicts="@version.VersionGuid">Conflicts</a>
                                                 <button class="console-button console-button-secondary" type="button"
-                                                        @onclick="() => BeginAlter(version)" disabled="@_busy"
+                                                        @onclick="() => BeginAlter(version)" disabled="@(_busy || _failedReread is not null)"
                                                         data-alter="@version.VersionGuid">Alter</button>
                                                 <button class="console-button console-button-danger" type="button"
                                                         @onclick="() => ConfirmDelete(version)" disabled="@_busy"
@@ -247,7 +247,7 @@
                 </div>
                 <div class="console-action-row">
                     <button class="console-button" type="button" @onclick="SubmitFormAsync"
-                            disabled="@(_busy || string.IsNullOrWhiteSpace(_formName) || (_alterGuid is not null && ChangedFieldCount == 0))" data-submit-version>
+                            disabled="@(_busy || string.IsNullOrWhiteSpace(_formName) || (_alterGuid is not null && ChangedFieldCount == 0 && _unconfirmedAlter is null))" data-submit-version>
                         @(_alterGuid is null ? "Create version" : "Save changes")
                     </button>
                     @if (_alterGuid is not null)
@@ -291,6 +291,9 @@
     private string _originalAccess = "private";
     private string _originalDescription = string.Empty;
 
+    // The last alter without a confirmation, until the versions have been read again.
+    private AlterVersionCommand? _unconfirmedAlter;
+
     private string _formName = string.Empty;
     private string _formAccess = "private";
     private string _formDescription = string.Empty;
@@ -312,7 +315,7 @@
 
         _serviceGeneration++;
         _loading = true;
-        _lastResult = null;
+        if (_failedReread is null) _lastResult = null;
         _lastReconcile = null;
         try
         {
@@ -331,13 +334,42 @@
         if (_disposed) return;
         var keepsLastRead = !read.Bound && _versions is { Bound: true };
         _failedReread = keepsLastRead ? DescribeBinding(read.Detail) : null;
-        if (!keepsLastRead) _versions = read;
+        if (keepsLastRead) return;
+        _versions = read;
+        if (read.Bound) CompareOpenFormWith(read);
     }
+
+    // Moves the open form to the stored values, except where the operator or an unconfirmed alter departed from the last read.
+    private void CompareOpenFormWith(OperateVersionListView read)
+    {
+        if (read.Versions.FirstOrDefault(version => version.VersionGuid == _alterGuid) is not { } stored)
+        {
+            _unconfirmedAlter = null;
+            return;
+        }
+
+        var (name, access, description) = StoredFormValues(stored);
+        if (_formName == _originalName && _unconfirmedAlter?.VersionName is null) _formName = name;
+        if (_formAccess == _originalAccess && _unconfirmedAlter?.Access is null) _formAccess = access;
+        if (_formDescription == _originalDescription && _unconfirmedAlter?.Description is null) _formDescription = description;
+        (_originalName, _originalAccess, _originalDescription) = (name, access, description);
+        if (_unconfirmedAlter is null) return;
+        _unconfirmedAlter = null;
+        if (_lastResult?.State == ConsoleWriteOutcome.UnverifiedState)
+        {
+            _lastResult = _lastResult with { Detail = "The change was not confirmed. The versions have been read again since. The form keeps your entries, which may differ from them." };
+        }
+    }
+
+    private static (string Name, string Access, string Description) StoredFormValues(OperateVersionView version) => (
+        version.VersionName,
+        string.IsNullOrWhiteSpace(version.Access) ? "private" : version.Access.ToLowerInvariant(),
+        version.Description ?? string.Empty);
 
     private Task ReconcileAsync(OperateVersionView version)
     {
         if (_disposed || _serviceId is null || _loading || _busy) return Task.CompletedTask;
-        _lastResult = null;
+        if (_failedReread is null) _lastResult = null;
         _lastReconcile = null;
         _reconciledVersionGuid = version.VersionGuid;
         return Notifications.RunGuardedAsync(
@@ -374,10 +406,7 @@
             async () =>
             {
                 _lastResult = await VersionOps.DeleteVersionAsync(_serviceId, version.VersionGuid);
-                if (!_disposed && _lastResult.Succeeded)
-                {
-                    await ReadVersionsAsync(_serviceId);
-                }
+                if (!_disposed) await ReadVersionsAsync(_serviceId);
             },
             setBusy: SetBusy,
             failureMessage: $"Couldn't delete version '{version.VersionName}'");
@@ -389,10 +418,9 @@
         _formRevision++;
         _alterGuid = version.VersionGuid;
         _alterName = version.VersionName;
-        _formName = version.VersionName;
         _alterOwner = version.Owner;
-        _formAccess = string.IsNullOrWhiteSpace(version.Access) ? "private" : version.Access.ToLowerInvariant();
-        _formDescription = version.Description ?? string.Empty;
+        (_formName, _formAccess, _formDescription) = StoredFormValues(version);
+        _unconfirmedAlter = null;
         CaptureFormBaseline();
         _lastResult = null;
         _lastReconcile = null;
@@ -411,6 +439,7 @@
         _formRevision++;
         _alterGuid = null;
         _alterName = null;
+        _unconfirmedAlter = null;
         _formName = string.Empty;
         _formAccess = "private";
         _formDescription = string.Empty;
@@ -424,52 +453,57 @@
             return Task.CompletedTask;
         }
 
-        var revision = _formRevision;
-        var session = _formSession;
-        var submitted = (_formName, _formAccess, _formDescription);
-        var altering = _alterGuid is not null;
         _lastReconcile = null;
         return Notifications.RunGuardedAsync(
-            async () =>
-            {
-                if (_alterGuid is { } guid)
-                {
-                    _lastResult = await VersionOps.AlterVersionAsync(new AlterVersionCommand
-                    {
-                        ServiceId = _serviceId,
-                        VersionGuid = guid,
-                        VersionName = _formName == _originalName ? null : _formName.Trim(),
-                        Access = _formAccess == _originalAccess ? null : _formAccess,
-                        Description = _formDescription == _originalDescription ? null : _formDescription
-                    });
-                }
-                else
-                {
-                    _lastResult = await VersionOps.CreateVersionAsync(new CreateVersionCommand
-                    {
-                        ServiceId = _serviceId,
-                        VersionName = _formName.Trim(),
-                        Access = _formAccess,
-                        Description = string.IsNullOrWhiteSpace(_formDescription) ? null : _formDescription.Trim()
-                    });
-                }
-
-                if (!_disposed && _lastResult.Succeeded)
-                {
-                    if (revision == _formRevision)
-                    {
-                        CancelAlter();
-                    }
-                    else if (altering && session == _formSession)
-                    {
-                        // The submitted values are saved; newer input remains a draft against them.
-                        (_originalName, _originalAccess, _originalDescription) = submitted;
-                    }
-                    await ReadVersionsAsync(_serviceId);
-                }
-            },
+            () => _alterGuid is { } guid ? AlterAsync(_serviceId, guid) : CreateAsync(_serviceId),
             setBusy: SetBusy,
             failureMessage: _alterGuid is null ? "Couldn't create the version" : "Couldn't alter the version");
+    }
+
+    private async Task CreateAsync(string serviceId)
+    {
+        var revision = _formRevision;
+        _lastResult = await VersionOps.CreateVersionAsync(new CreateVersionCommand
+        {
+            ServiceId = serviceId,
+            VersionName = _formName.Trim(),
+            Access = _formAccess,
+            Description = string.IsNullOrWhiteSpace(_formDescription) ? null : _formDescription.Trim()
+        });
+        if (_disposed) return;
+        if (_lastResult.Succeeded && revision == _formRevision) CancelAlter();
+        await ReadVersionsAsync(serviceId);
+    }
+
+    private async Task AlterAsync(string serviceId, string versionGuid)
+    {
+        if (_unconfirmedAlter is not null)
+        {
+            await ReadVersionsAsync(serviceId);
+            if (_disposed || _unconfirmedAlter is not null || ChangedFieldCount == 0) return;
+        }
+
+        var (revision, session) = (_formRevision, _formSession);
+        var submitted = (_formName, _formAccess, _formDescription);
+        var command = new AlterVersionCommand
+        {
+            ServiceId = serviceId,
+            VersionGuid = versionGuid,
+            VersionName = _formName == _originalName ? null : _formName.Trim(),
+            Access = _formAccess == _originalAccess ? null : _formAccess,
+            Description = _formDescription == _originalDescription ? null : _formDescription
+        };
+        _unconfirmedAlter = command;
+        _lastResult = await VersionOps.AlterVersionAsync(command);
+        if (_disposed) return;
+        if (_lastResult.Succeeded && session == _formSession)
+        {
+            _unconfirmedAlter = null;
+            if (revision == _formRevision) CancelAlter();
+            else (_originalName, _originalAccess, _originalDescription) = submitted;
+        }
+
+        await ReadVersionsAsync(serviceId);
     }
 
     private void SetBusy(bool busy)
