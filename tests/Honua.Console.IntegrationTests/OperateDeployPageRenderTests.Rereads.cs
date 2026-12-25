@@ -60,7 +60,7 @@ public sealed partial class OperateDeployPageRenderTests
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("#deploy-approvals")), TimeSpan.FromSeconds(5));
         await page.InvokeAsync(capabilities.Complete);
 
-        page.Render();
+        await page.InvokeAsync(capabilities.Complete);
 
         Assert.DoesNotContain("None of them is open.", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
         Assert.Contains(GitOpsReleasePresentation.OperationsMayBeMissing, page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
