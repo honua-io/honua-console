@@ -190,6 +190,41 @@ public sealed class LayerRelationshipsSaveTests
     }
 
     [Fact]
+    public void TheRequestToSaveAgainGoesAwayWithTheLastChange()
+    {
+        using var page = new RelationshipsPage();
+        page.Rename("submitted");
+        page.Server.HeldRead = new();
+        page.Panel.Find("[data-rel-save]").Click();
+        page.Rename("renamed");
+        page.Server.HeldRead.SetResult();
+        page.Panel.WaitForElement("[data-relationships-not-saved]");
+
+        page.Rename("owners");
+
+        page.Panel.WaitForAssertion(() => Assert.Equal(0, page.UnsavedCount));
+        Assert.Empty(page.Panel.FindAll("[data-relationships-not-saved]"));
+    }
+
+    [Fact]
+    public void OnlyTextThatIsNotANumberIsNotSentAsAChange()
+    {
+        using var page = new RelationshipsPage();
+        page.Rename("submitted");
+        page.Server.HeldRead = new();
+        page.Panel.Find("[data-rel-save]").Click();
+        page.Rename("owners");
+        page.Browser.ReportInvalidText(page.Panel.Find("[data-rel-esri]").GetAttribute("data-number-input")!);
+        page.Panel.Find("[data-rel-esri]").Input("");
+        page.Panel.Find("[data-rel-esri]").Blur();
+
+        page.Server.HeldRead.SetResult();
+
+        page.Panel.WaitForAssertion(() => Assert.Equal("There are no changes to save.", page.NotSaved));
+        Assert.Empty(page.Server.Saved);
+    }
+
+    [Fact]
     public void ASaveIsSentWhenThePageIsOnlyDrawnAgainWhileTheListIsRead()
     {
         using var page = new RelationshipsPage(StoredRelationships.Owners, StoredRelationships.Permits);

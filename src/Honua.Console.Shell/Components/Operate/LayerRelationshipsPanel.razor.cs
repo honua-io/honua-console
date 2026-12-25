@@ -397,9 +397,14 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
         _result = result;
         if (result.Succeeded) TakeOverSavedList(submitted, result.Stored);
         await ReadStoredListAsync(layerId, generation);
-        if (generation != _generation || !_isStoredListUnreadable) return;
-        _result = result with { Detail = $"{result.Detail} The stored list could not be read again." };
-        if (result.Stored is { Count: > 0 } answered && !RelationshipListMerge.HasSameRows(answered, submitted)) await FollowStoredListAsync(answered, generation);
+        if (generation != _generation) return;
+        if (_isStoredListUnreadable)
+        {
+            _result = result with { Detail = $"{result.Detail} The stored list could not be read again." };
+            if (result.Stored is { Count: > 0 } answered && !RelationshipListMerge.HasSameRows(answered, submitted)) await FollowStoredListAsync(answered, generation);
+        }
+
+        await LoadRelatedLayerFieldsAsync(generation);
     }
 
     private void TakeOverSavedList(ConsoleLayerRelationship[] submitted, IReadOnlyList<ConsoleLayerRelationship>? answered)
@@ -443,7 +448,7 @@ public sealed partial class LayerRelationshipsPanel : IAsyncDisposable
         _knownLists = [stored];
         _isSentListUnread = false;
         if (_result?.State == ConsoleWriteOutcome.UnverifiedState) _result = _result with { Detail = SaveRefusal.ReadAgainDetail };
-        await LoadRelatedLayerFieldsAsync(generation);
+        if (_listChange is not null) await LoadRelatedLayerFieldsAsync(generation);
     }
 
     private ConsoleLayerRelationship[] CurrentRelationships() => _rows.Select(row => row.ToModel()).ToArray();
