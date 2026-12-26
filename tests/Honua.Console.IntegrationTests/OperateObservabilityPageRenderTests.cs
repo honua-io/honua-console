@@ -429,6 +429,59 @@ public sealed partial class OperateObservabilityPageRenderTests
             TimeSpan.FromSeconds(5));
     }
 
+    [Fact]
+    public void EventHistory_WhenEmptyAndPartial_SurfacesFailedSourceInsteadOfNoEvents()
+    {
+        var stub = new StubOperateClient
+        {
+            Events = OperateSectionResult<IReadOnlyList<OperateEventRow>>.Allowed(
+                [],
+                partialResult: true,
+                message: "One or more event sources failed (audit: timeout).")
+        };
+
+        using var ctx = new Bunit.BunitContext();
+        ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
+        ctx.Services.AddSingleton<IConsoleOperateObservabilityClient>(stub);
+
+        var page = ctx.Render<OperateObservabilityPage>();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("audit: timeout", page.Markup, StringComparison.Ordinal);
+            Assert.DoesNotContain("The server returned no events for the current filters.", page.Markup, StringComparison.Ordinal);
+            var options = page.FindAll("#events select")[1].QuerySelectorAll("option").Select(o => o.GetAttribute("value")).ToArray();
+            Assert.Contains("alert", options);
+            Assert.Contains("release", options);
+        }, TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void JobsListAndLogs_WhenPartialOrTruncated_RenderNotices()
+    {
+        var stub = new StubOperateClient
+        {
+            Jobs = OperateSectionResult<IReadOnlyList<OperateJobRun>>.Allowed(
+                [BuildJob("job-1")],
+                partialResult: true,
+                message: "Showing the most recent 250 jobs; more exist on the server."),
+            JobDetail = id => OperateSectionResult<OperateJobRun>.Allowed(
+                BuildJob(id) with { LogsTruncated = true, LogsNextCursor = "cursor-101" })
+        };
+
+        using var ctx = new Bunit.BunitContext();
+        ctx.Services.AddSingleton(ConsoleCapabilityTestManifest.All);
+        ctx.Services.AddSingleton<IConsoleOperateObservabilityClient>(stub);
+
+        var page = ctx.Render<OperateObservabilityPage>();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("Showing the most recent 250 jobs; more exist on the server.", page.Find("[data-jobs-partial]").TextContent, StringComparison.Ordinal);
+            Assert.Contains("more exist on the server", page.Find("[data-job-logs-truncated]").TextContent, StringComparison.Ordinal);
+        }, TimeSpan.FromSeconds(5));
+    }
+
     private static OperateJobRun BuildJob(string jobRunId) => new(
         JobRunId: jobRunId,
         Source: "Publishing",

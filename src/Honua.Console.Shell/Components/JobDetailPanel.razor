@@ -102,6 +102,10 @@
         <h4>Logs</h4>
         @if (Job.LogsAllowed)
         {
+            @if (Job.LogsTruncated)
+            {
+                <p class="console-muted" data-job-logs-truncated>Showing only the first page of log lines; more exist on the server.</p>
+            }
             <pre class="operate-log-lines">@string.Join(Environment.NewLine, Job.Logs)</pre>
         }
         else

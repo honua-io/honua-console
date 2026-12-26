@@ -227,9 +227,13 @@
             }
             else if (EventRows.Count == 0)
             {
+                @if (_events.PartialResult)
+                {
+                    <p class="console-state-warning" role="status" data-events-partial>@_events.Message</p>
+                }
                 <OperateSectionStatusPanel Heading="Event viewer" Empty="true"
                     EmptyTitle="No matching events"
-                    EmptyMessage="The server returned no events for the current filters." />
+                    EmptyMessage="@(_events.PartialResult && !string.IsNullOrWhiteSpace(_events.Message) ? _events.Message : "The server returned no events for the current filters.")" />
 
                 @* A deep link to a specific event id must still surface the missing-detail
                    state. Without this, an empty event page would swallow the deep link and
@@ -633,6 +637,10 @@
                 else if (JobRows.Count > 0)
                 {
                     <div class="console-panel operate-table-panel">
+                        @if (_jobs.PartialResult)
+                        {
+                            <p class="console-muted" role="status" data-jobs-partial>@_jobs.Message</p>
+                        }
                         <ConsoleTableRegion Class="operate-table-scroll" Label="Jobs">
                             <table class="operate-table">
                                 <thead>
@@ -942,11 +950,7 @@
         _rules = await rulesTask;
         _jobs = await jobsTask;
         _investigations = await investigationsTask;
-        _eventTypeOptions = EventRows
-            .Select(item => item.EventType)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        _eventTypeOptions = BuildEventTypeOptions(EventRows);
         _loaded = true;
         await ResolveSelectedJobAsync();
     }
@@ -1014,8 +1018,34 @@
         if (ReferenceEquals(_activeEventQuery, query))
         {
             _events = events;
+            if (events.IsAllowed)
+            {
+                _eventTypeOptions = BuildEventTypeOptions(events.Value ?? [], _eventTypeOptions);
+            }
         }
     }
+
+    private static readonly string[] KnownEventTypes =
+    [
+        "alert",
+        "audit",
+        "job",
+        "log",
+        "release",
+        "syncConflict",
+        "temporalOp",
+    ];
+
+    private static IReadOnlyList<string> BuildEventTypeOptions(
+        IReadOnlyList<OperateEventRow> rows,
+        IReadOnlyList<string>? existing = null) =>
+        KnownEventTypes
+            .Concat(existing ?? [])
+            .Concat(rows.Select(item => item.EventType))
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
     private void ApplyLogFilter()
     {

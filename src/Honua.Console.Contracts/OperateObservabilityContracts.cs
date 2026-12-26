@@ -194,6 +194,12 @@ public sealed record OperateTelemetryStatusResponse
     public string LogExportState { get; init; } = "notConfigured";
 
     public string? LastExportError { get; init; }
+
+    public string? OtlpProbeState { get; init; }
+
+    public string? OtlpLastProbeError { get; init; }
+
+    public DateTimeOffset? OtlpLastProbedAt { get; init; }
 }
 
 public sealed record OperateRealtimeStatusResponse
