@@ -134,6 +134,45 @@ public sealed class BrowserSignInPageTests
     }
 
     [Fact]
+    public async Task BadRequestCsrfOverPlainHttpExplainsHttpsRequirement()
+    {
+        await using var context = CreateContext();
+        var authentication = new PendingAuthentication();
+        context.Services.AddSingleton<IConsoleBrowserAuthentication>(authentication);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("http://console.example.test/console/auth/signin?returnTo=%2Foperate%2Fconnections");
+        var page = context.Render<AuthSignInPage>();
+        page.Find("input[type=password]").Change("operator-password");
+        var submission = page.Find("form").SubmitAsync();
+        var refused = new HttpRequestException("400", null, System.Net.HttpStatusCode.BadRequest);
+        refused.Data[Honua.Console.Shell.Security.ConsoleAuthConstants.HttpsRequiredDataKey] = true;
+        authentication.Completion.SetException(refused);
+        await submission;
+        var alert = page.Find("[role=alert]").TextContent;
+        Assert.Contains("HTTPS", alert);
+        Assert.Contains("plain HTTP", alert);
+        Assert.DoesNotContain("password was not accepted", alert);
+    }
+
+    [Fact]
+    public async Task BadRequestCsrfBehindProxyExplainsForwardedProtoHeaders()
+    {
+        await using var context = CreateContext();
+        var authentication = new PendingAuthentication();
+        context.Services.AddSingleton<IConsoleBrowserAuthentication>(authentication);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("https://console.example.test/console/auth/signin?returnTo=%2Foperate%2Fconnections");
+        var page = context.Render<AuthSignInPage>();
+        page.Find("input[type=password]").Change("operator-password");
+        var submission = page.Find("form").SubmitAsync();
+        var refused = new HttpRequestException("400", null, System.Net.HttpStatusCode.BadRequest);
+        refused.Data[Honua.Console.Shell.Security.ConsoleAuthConstants.HttpsRequiredDataKey] = true;
+        authentication.Completion.SetException(refused);
+        await submission;
+        var alert = page.Find("[role=alert]").TextContent;
+        Assert.Contains("X-Forwarded-Proto", alert);
+        Assert.DoesNotContain("password was not accepted", alert);
+    }
+
+    [Fact]
     public async Task UnsupportedIdentityProviderDoesNotSendPasswordOrUseTheLegacyHostBridge()
     {
         await using var context = CreateContext();

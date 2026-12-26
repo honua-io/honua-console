@@ -49,6 +49,15 @@ public sealed class ConsoleApiClient(HttpClient http)
     public async Task<string> GetCsrfAsync(CancellationToken cancellationToken = default)
     {
         using var response = await http.GetAsync("api/v1/admin/auth/csrf", cancellationToken);
+        if (response.StatusCode == HttpStatusCode.BadRequest)
+        {
+            var exception = new HttpRequestException(
+                "The Honua API returned HTTP 400.",
+                null,
+                response.StatusCode);
+            exception.Data[ConsoleAuthConstants.HttpsRequiredDataKey] = true;
+            throw exception;
+        }
         EnsureSuccess(response);
         using var document = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken);
         return document?.RootElement.GetProperty("requestToken").GetString()
