@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using Bunit;
 using Honua.Console.Contracts;
 using Honua.Console.Shell;
@@ -79,16 +81,18 @@ public sealed class UploadFileEntryTests
     public void FileImportPageDisplaysFormatDescriptionsAndRasterNote()
     {
         using var context = CreateContext(experimental: false);
-        context.Services.AddSingleton<IConsoleFileImportOperation>(new DescribedFormatsOperation(new HonuaAdminImportFormats
-        {
-            SupportedExtensions = [".csv", ".zip"],
-            FormatDescriptions = new Dictionary<string, string>(StringComparer.Ordinal)
+        using var http = new HttpClient(new FormatsHandler("""
             {
-                [".ZIP"] = "Zipped Shapefile - contains .shp/.dbf/.shx/.prj components",
-                [".csv"] = "Comma-separated values with geometry or coordinate columns",
-                [".gpkg"] = "GeoPackage vector database"
+              "supportedExtensions": [".csv", ".zip"],
+              "formatDescriptions": {
+                ".ZIP": "Zipped Shapefile - contains .shp/.dbf/.shx/.prj components",
+                ".csv": "Comma-separated values with geometry or coordinate columns",
+                ".gpkg": "GeoPackage vector database"
+              }
             }
-        }));
+            """));
+        context.Services.AddSingleton<IConsoleFileImportOperation>(
+            new HonuaServerConsoleFileImportOperation(new HonuaAdminOperateHttpClient(http, new(new Uri("https://honua.example/")))));
 
         var page = context.Render<OperateImportFilePage>();
 
@@ -113,10 +117,9 @@ public sealed class UploadFileEntryTests
     public void FileImportPageHidesFormatDescriptionsListWhenNoneAreProvided()
     {
         using var context = CreateContext(experimental: false);
-        context.Services.AddSingleton<IConsoleFileImportOperation>(new DescribedFormatsOperation(new HonuaAdminImportFormats
-        {
-            SupportedExtensions = [".geojson"]
-        }));
+        using var http = new HttpClient(new FormatsHandler("""{"supportedExtensions":[".geojson"]}"""));
+        context.Services.AddSingleton<IConsoleFileImportOperation>(
+            new HonuaServerConsoleFileImportOperation(new HonuaAdminOperateHttpClient(http, new(new Uri("https://honua.example/")))));
 
         var page = context.Render<OperateImportFilePage>();
 
@@ -128,25 +131,16 @@ public sealed class UploadFileEntryTests
         });
     }
 
-    private sealed class DescribedFormatsOperation(HonuaAdminImportFormats formats) : IConsoleFileImportOperation
+    private sealed class FormatsHandler(string json) : HttpMessageHandler
     {
-        public Task<IReadOnlyList<string>> GetSupportedExtensionsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(formats.SupportedExtensions);
-
-        public Task<HonuaAdminImportFormats> GetImportFormatsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(formats);
-
-        public Task<ConsoleFileImportPreview> PreviewAsync(byte[] bytes, string fileName, CancellationToken cancellationToken = default, string? sourceLayer = null) =>
-            throw new NotSupportedException();
-
-        public Task<OperateSectionResult<HonuaAdminCoordinateSystemSearch>> SearchCoordinateSystemsAsync(string query, string authorityBinding, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<ConsoleFileImportResult> ImportAsync(ConsoleFileImportCommand command, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<ConsoleFileImportResult> ReadImportJobAsync(ConsoleFileImportResult pending, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("/api/v1/admin/import/formats", request.RequestUri?.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            });
+        }
     }
 
     private static BunitContext CreateV4ImportContext(bool experimental)
