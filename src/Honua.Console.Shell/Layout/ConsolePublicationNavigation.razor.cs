@@ -34,7 +34,6 @@ public partial class ConsolePublicationNavigation
     {
         _collapsedAll = true;
         _tree.CollapseAll();
-        StateHasChanged();
     }
 
     private Task<OperateSectionResult<IReadOnlyList<string>>> ConnectionsAsync(CancellationToken token) =>
