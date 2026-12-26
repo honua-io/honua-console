@@ -1,4 +1,5 @@
 using Bunit;
+using Honua.Console.Contracts;
 using Honua.Console.Shell;
 using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
@@ -72,6 +73,80 @@ public sealed class UploadFileEntryTests
         context.Services.AddSingleton<NavigationManager>(new MountedNavigationManager("/console/"));
         var page = context.Render<DatasetImportTaskPage>();
         Assert.Equal("/console/operate/resources/import", page.Find("a").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void FileImportPageDisplaysFormatDescriptionsAndRasterNote()
+    {
+        using var context = CreateContext(experimental: false);
+        context.Services.AddSingleton<IConsoleFileImportOperation>(new DescribedFormatsOperation(new HonuaAdminImportFormats
+        {
+            SupportedExtensions = [".csv", ".zip"],
+            FormatDescriptions = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [".ZIP"] = "Zipped Shapefile - contains .shp/.dbf/.shx/.prj components",
+                [".csv"] = "Comma-separated values with geometry or coordinate columns",
+                [".gpkg"] = "GeoPackage vector database"
+            }
+        }));
+
+        var page = context.Render<OperateImportFilePage>();
+
+        page.WaitForAssertion(() =>
+        {
+            var items = page.FindAll("[data-import-format-descriptions] li").Select(item => item.TextContent).ToArray();
+            Assert.Equal(
+                [
+                    ".csv: Comma-separated values with geometry or coordinate columns",
+                    ".zip: Zipped Shapefile - contains .shp/.dbf/.shx/.prj components",
+                    ".gpkg: GeoPackage vector database"
+                ],
+                items);
+            var note = page.Find("[data-import-raster-note]").TextContent;
+            Assert.Contains(".tif", note, StringComparison.Ordinal);
+            Assert.Contains(".tiff", note, StringComparison.Ordinal);
+            Assert.Contains("/api/v1/admin/import/raster", note, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FileImportPageHidesFormatDescriptionsListWhenNoneAreProvided()
+    {
+        using var context = CreateContext(experimental: false);
+        context.Services.AddSingleton<IConsoleFileImportOperation>(new DescribedFormatsOperation(new HonuaAdminImportFormats
+        {
+            SupportedExtensions = [".geojson"]
+        }));
+
+        var page = context.Render<OperateImportFilePage>();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("Supported: .geojson", page.Markup, StringComparison.Ordinal);
+            Assert.Empty(page.FindAll("[data-import-format-descriptions]"));
+            Assert.Single(page.FindAll("[data-import-raster-note]"));
+        });
+    }
+
+    private sealed class DescribedFormatsOperation(HonuaAdminImportFormats formats) : IConsoleFileImportOperation
+    {
+        public Task<IReadOnlyList<string>> GetSupportedExtensionsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(formats.SupportedExtensions);
+
+        public Task<HonuaAdminImportFormats> GetImportFormatsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(formats);
+
+        public Task<ConsoleFileImportPreview> PreviewAsync(byte[] bytes, string fileName, CancellationToken cancellationToken = default, string? sourceLayer = null) =>
+            throw new NotSupportedException();
+
+        public Task<OperateSectionResult<HonuaAdminCoordinateSystemSearch>> SearchCoordinateSystemsAsync(string query, string authorityBinding, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ConsoleFileImportResult> ImportAsync(ConsoleFileImportCommand command, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ConsoleFileImportResult> ReadImportJobAsync(ConsoleFileImportResult pending, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private static BunitContext CreateV4ImportContext(bool experimental)

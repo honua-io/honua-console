@@ -7,6 +7,9 @@ public interface IConsoleFileImportOperation
 {
     Task<IReadOnlyList<string>> GetSupportedExtensionsAsync(CancellationToken cancellationToken = default);
 
+    async Task<HonuaAdminImportFormats> GetImportFormatsAsync(CancellationToken cancellationToken = default) =>
+        new() { SupportedExtensions = await GetSupportedExtensionsAsync(cancellationToken).ConfigureAwait(false) };
+
     Task<ConsoleFileImportPreview> PreviewAsync(byte[] bytes, string fileName, CancellationToken cancellationToken = default, string? sourceLayer = null);
 
     Task<OperateSectionResult<HonuaAdminCoordinateSystemSearch>> SearchCoordinateSystemsAsync(
