@@ -152,7 +152,10 @@ public sealed record OperateBlastRadius(
     IReadOnlyList<string> Layers,
     IReadOnlyList<string> SavedMaps,
     IReadOnlyList<string> ShareLinks,
-    IReadOnlyList<string> GeneratedApps);
+    IReadOnlyList<string> GeneratedApps)
+{
+    public bool DependentsReported { get; init; } = true;
+}
 
 public sealed record OperateValidationIssue(
     string Severity,

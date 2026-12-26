@@ -28,6 +28,39 @@ public sealed class DatasetDetailPageRenderTests
         CatalogAdminPreview.Capture("data-dataset-missing", page.Markup);
     }
 
+    [Fact]
+    public void Detail_ReportsUnqueriedDependentsAsNotReportedInsteadOfNone()
+    {
+        var (context, _) = CreateContext(new ConsoleV4Options { Enabled = true });
+        using var ctx = context;
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new UnreportedDependentsDataSource());
+        var page = ctx.Render<OperateResourceDetailPage>(p => p.Add(x => x.ResourceId, "parcels"));
+        page.WaitForAssertion(() => Assert.Equal("parcels", page.Find("h1").TextContent));
+
+        var values = page.FindAll("dl dd").Select(dd => dd.TextContent.Trim()).ToArray();
+        Assert.Equal("Not reported", values[3]);
+        Assert.Equal("Not reported", values[4]);
+        Assert.Equal("Not reported", values[5]);
+    }
+
+    private sealed class UnreportedDependentsDataSource : IOperateTransitionDataSource
+    {
+        private readonly OperateTransitionWorkspace _workspace = new(
+            [],
+            [
+                new OperateResourceEditPreview(
+                    "parcels", "parcels", "managed / public.parcels", "Published.", "Published",
+                    new OperateBlastRadius([], ["Public parcels"], ["parcels"], [], [], []) { DependentsReported = false },
+                    [], ["Overview"])
+            ],
+            [], [], []);
+
+        public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) => Task.FromResult(_workspace);
+        public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => Task.FromResult<OperateConnectionSummary?>(null);
+        public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) => Task.FromResult(_workspace.ResourceEdits.FirstOrDefault(x => x.ResourceId == resourceId));
+        public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => Task.FromResult<OperateServiceDetail?>(null);
+    }
+
     private static (BunitContext Context, ConsoleAgentContextRegistry Registry) CreateContext(ConsoleV4Options options)
     {
         var ctx = new BunitContext();

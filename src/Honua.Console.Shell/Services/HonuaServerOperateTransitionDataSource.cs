@@ -542,7 +542,8 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
                         Layers = DistinctOrdered(group.SelectMany(row => row.Resource.BlastRadius.Layers)),
                         SavedMaps = DistinctOrdered(group.SelectMany(row => row.Resource.BlastRadius.SavedMaps)),
                         ShareLinks = DistinctOrdered(group.SelectMany(row => row.Resource.BlastRadius.ShareLinks)),
-                        GeneratedApps = DistinctOrdered(group.SelectMany(row => row.Resource.BlastRadius.GeneratedApps))
+                        GeneratedApps = DistinctOrdered(group.SelectMany(row => row.Resource.BlastRadius.GeneratedApps)),
+                        DependentsReported = group.All(row => row.Resource.BlastRadius.DependentsReported)
                     }
                 };
             })
@@ -716,7 +717,10 @@ public sealed partial class HonuaServerOperateTransitionDataSource : IOperateTra
                 Layers: [layerName],
                 SavedMaps: [],
                 ShareLinks: [],
-                GeneratedApps: []),
+                GeneratedApps: [])
+            {
+                DependentsReported = false
+            },
             [],
             ["Overview", "Source", "Fields", "Validation"])
         {
