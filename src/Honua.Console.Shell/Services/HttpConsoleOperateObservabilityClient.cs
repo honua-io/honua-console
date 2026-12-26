@@ -800,18 +800,9 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
             + (telemetry is not null ? 1 : 0)
             + (migrations is not null ? 1 : 0)
             + (recentErrors is not null ? 1 : 0);
-        const int totalEndpoints = 5;
-        if (respondedCount == totalEndpoints)
-        {
-            return new OperateStatus("healthy", "Server overview endpoints responded with live admin data.");
-        }
-
         if (respondedCount > 0)
         {
-            var state = respondedCount * 2 < totalEndpoints ? "unknown" : "degraded";
-            return new OperateStatus(
-                state,
-                $"Server overview is partial: {respondedCount.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {totalEndpoints.ToString(System.Globalization.CultureInfo.InvariantCulture)} status endpoints responded.");
+            return ResolveReadCoverageHealth(respondedCount, totalEndpoints: 5);
         }
 
         if (versionFetch.Status == OperateSectionStatus.Forbidden
@@ -824,6 +815,19 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
         }
 
         return new OperateStatus("unknown", "The admin overview endpoints are unavailable.");
+    }
+
+    private static OperateStatus ResolveReadCoverageHealth(int respondedCount, int totalEndpoints)
+    {
+        if (respondedCount == totalEndpoints)
+        {
+            return new OperateStatus("healthy", "Server overview endpoints responded with live admin data.");
+        }
+
+        var state = respondedCount * 2 < totalEndpoints ? "unknown" : "degraded";
+        return new OperateStatus(
+            state,
+            $"Server overview is partial: {respondedCount.ToString(System.Globalization.CultureInfo.InvariantCulture)} of {totalEndpoints.ToString(System.Globalization.CultureInfo.InvariantCulture)} status endpoints responded.");
     }
 
     private static string ResolveOverviewLastSeen(

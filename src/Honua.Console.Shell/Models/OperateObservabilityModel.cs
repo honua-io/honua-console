@@ -501,10 +501,12 @@ public sealed record OperateJobRun(
     string LogsMessage = "",
     OperateSectionStatus ArtifactsStatus = OperateSectionStatus.Allowed,
     string ArtifactsMessage = "",
-    OperateJobIdentity? Identity = null,
-    bool LogsTruncated = false,
-    string? LogsNextCursor = null)
+    OperateJobIdentity? Identity = null)
 {
+    public bool LogsTruncated { get; init; }
+
+    public string? LogsNextCursor { get; init; }
+
     public string DetailHref => OperateObservabilityRoutes.JobDetail(JobRunId);
 
     public string ArtifactCountLabel =>
