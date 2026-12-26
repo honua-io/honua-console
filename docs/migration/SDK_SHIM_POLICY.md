@@ -130,7 +130,7 @@ The current active shims are bounded to catalog/viewer/share route parity, Studi
 | Admin live proposal and deployment transition payloads (`AdminLiveEventContracts.cs`; health events reuse the existing health projection) | .NET | admin event transport | honua-sdk-dotnet#231 publishing the admin live event projections | Operate | honua-console#7 replaces the payloads when consumable SDK types ship; replay/reset tests pin the event boundary |
 | Operate observability admin contracts (`OperateObservabilityContracts.cs`: server overview/status, events, logs, audit, alert lifecycle (including suppress/resolve request bodies), alert rules, geofence zones, durable jobs, investigations) | .NET | honua-console#24 | honua-sdk-dotnet#231 plus honua-server#1168/#1169/#1170 | Console | honua-console#7 replaces with the SDK Operate projection |
 
-Console consumes stable `Honua.Sdk.Admin` 2.0.0 from nuget.org. The import
+Console consumes stable `Honua.Sdk.Admin` 6.4.0 from nuget.org. The import
 progress projection uses its `GeoservicesImportStatus` enum for both numeric
 and named wire values; it maintains no local status enum.
 
