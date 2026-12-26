@@ -139,6 +139,87 @@ public sealed class FolderPublishSelectionTests
         Assert.Equal("refreshed", Assert.Single(bindings));
     }
 
+    [Fact]
+    public async Task LinkedFolderShowsLoadingThenRetainsAndConfirmsSelectionAfterAsyncLoad()
+    {
+        using var context = new BunitContext();
+        var pending = new TaskCompletionSource<OperateSectionResult<ConsoleFolderCatalog>>();
+        var source = new FolderSource
+        {
+            Folders =
+            [
+                new() { Metadata = new() { Id = "alpha", Name = "Alpha" } },
+                new() { Metadata = new() { Id = "transport", Name = "Transport" } }
+            ],
+            Pending = pending
+        };
+        context.Services.AddSingleton<IConsoleFolderClient>(source);
+        var bindings = new List<string?>();
+        var labels = new List<string>();
+        var selection = new OptionalString("transport");
+        var picker = context.Render<FolderPublishSelection>(parameters => parameters
+            .Add(component => component.Value, selection)
+            .Add(component => component.ValueChanged, value => selection = value)
+            .Add(component => component.LinkedFolderId, "transport")
+            .Add(component => component.AuthorityBindingChanged, binding => bindings.Add(binding))
+            .Add(component => component.LabelChanged, label => labels.Add(label)));
+
+        var loadingOption = picker.Find("option[value='folder:transport']");
+        Assert.True(loadingOption.HasAttribute("disabled"));
+        Assert.Contains("Loading Folders", loadingOption.TextContent);
+        Assert.DoesNotContain("Selected Folder unavailable", picker.Markup);
+        Assert.Empty(bindings);
+
+        source.Pending = null;
+        pending.SetResult(OperateSectionResult<ConsoleFolderCatalog>.Allowed(new(source.Folders, "etag", "original")));
+
+        picker.WaitForAssertion(() =>
+        {
+            Assert.Equal("folder:transport", picker.Find("select").GetAttribute("value"));
+            var option = picker.Find("option[value='folder:transport']");
+            Assert.False(option.HasAttribute("disabled"));
+            Assert.True(option.HasAttribute("selected"));
+            Assert.Equal("original", Assert.Single(bindings));
+            Assert.Equal("Transport", Assert.Single(labels));
+        });
+    }
+
+    [Fact]
+    public void SwitchingLinkedFolderAfterLoadSelectsAndConfirmsTheNewFolder()
+    {
+        using var context = new BunitContext();
+        var source = new FolderSource
+        {
+            Folders =
+            [
+                new() { Metadata = new() { Id = "alpha", Name = "Alpha" } },
+                new() { Metadata = new() { Id = "transport", Name = "Transport" } }
+            ]
+        };
+        context.Services.AddSingleton<IConsoleFolderClient>(source);
+        var bindings = new List<string?>();
+        var labels = new List<string>();
+        var picker = context.Render<FolderPublishSelection>(parameters => parameters
+            .Add(component => component.Value, new OptionalString("alpha"))
+            .Add(component => component.LinkedFolderId, "alpha")
+            .Add(component => component.AuthorityBindingChanged, binding => bindings.Add(binding))
+            .Add(component => component.LabelChanged, label => labels.Add(label)));
+
+        Assert.Equal("folder:alpha", picker.Find("select").GetAttribute("value"));
+        Assert.Equal(["Alpha"], labels);
+
+        picker.Render(parameters => parameters
+            .Add(component => component.Value, new OptionalString("transport"))
+            .Add(component => component.LinkedFolderId, "transport")
+            .Add(component => component.AuthorityBindingChanged, binding => bindings.Add(binding))
+            .Add(component => component.LabelChanged, label => labels.Add(label)));
+
+        Assert.Equal("folder:transport", picker.Find("select").GetAttribute("value"));
+        Assert.True(picker.Find("option[value='folder:transport']").HasAttribute("selected"));
+        Assert.Equal(["Alpha", "Transport"], labels);
+        Assert.Equal(2, bindings.Count);
+    }
+
     private sealed class FolderSource : IConsoleFolderClient
     {
         public string Binding { get; set; } = "original";
