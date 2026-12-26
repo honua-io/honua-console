@@ -191,9 +191,10 @@ public partial class OperateServiceDetailPage
         Select(SelectedWriteRoles, expected?.AllowedWriteRoles, settings.AllowedWriteRoles);
 
         _settings = settings;
-        _availableProtocols = settings.AvailableProtocols.Count > 0
+        var serverProtocols = settings.AvailableProtocols.Count > 0
             ? settings.AvailableProtocols
             : FallbackProtocols;
+        _availableProtocols = ConsoleServiceKind.FilterProtocolsForService(_service, serverProtocols, settings.EnabledProtocols);
         _reviewCurrentAccess = expected is not null && HasAccessEdits && (_reviewCurrentAccess || !settings.HasSameAccess(expected));
     }
 

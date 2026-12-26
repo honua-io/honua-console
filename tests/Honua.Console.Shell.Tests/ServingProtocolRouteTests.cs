@@ -27,4 +27,43 @@ public sealed class ServingProtocolRouteTests
         Assert.Equal(path, HonuaServedRoutes.PathFor("Parcels", protocol, "Public Folder"));
         Assert.Equal("https://server.example/arcgis" + path, projection.ProtocolUrl("Parcels", protocol, "Public Folder"));
     }
+
+    [Fact]
+    public void ForService_ImageOnlyService_RoutesWmsToOgcServiceEndpoint()
+    {
+        var projection = new OperateServiceEndpointResolver(new Uri("https://server.example"));
+
+        var endpoints = projection.ForService("oahu_imagery", ["ImageServer", "Wms", "Wcs"]);
+
+        Assert.Equal("https://server.example/rest/services/oahu_imagery/ImageServer", endpoints[0].Url);
+        Assert.Equal("https://server.example/ogc/services/oahu_imagery/wms", endpoints[1].Url);
+        Assert.Equal("https://server.example/rest/services/oahu_imagery/ImageServer/WCS", endpoints[2].Url);
+    }
+
+    [Fact]
+    public void FilterProtocolsForService_ImageServer_HidesVectorOnlyButKeepsAlreadyEnabled()
+    {
+        var imageService = new OperateServiceDetail(
+            "oahu_imagery", "Oahu Imagery", "ImageServer, Wms", "Configured", "", [], [], []);
+        string[] available =
+        [
+            "FeatureServer", "MapServer", "ImageServer", "VectorTileServer",
+            "OgcFeatures", "Wfs20", "Wms", "Wcs", "OGC-API-Coverages",
+            "OData", "Grpc", "SensorThings", "Terrain", "Elevation"
+        ];
+
+        var filtered = ConsoleServiceKind.FilterProtocolsForService(imageService, available, ["ImageServer", "Wms", "OData"]);
+
+        Assert.Equal(["ImageServer", "Wms", "Wcs", "OGC-API-Coverages", "OData", "Terrain", "Elevation"], filtered);
+    }
+
+    [Fact]
+    public void FilterProtocolsForService_VectorService_ReturnsAllAvailableProtocols()
+    {
+        var vectorService = new OperateServiceDetail(
+            "parcels", "Parcels", "FeatureServer, MapServer", "Configured", "", [], [], []);
+        string[] available = ["FeatureServer", "MapServer", "OgcFeatures", "Wfs20", "OData"];
+
+        Assert.Equal(available, ConsoleServiceKind.FilterProtocolsForService(vectorService, available, ["FeatureServer"]));
+    }
 }

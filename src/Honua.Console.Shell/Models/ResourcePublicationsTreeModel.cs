@@ -91,18 +91,24 @@ public static class ResourcePublicationsTreeBuilder
             // list of protocol names (FeatureServer, MapServer), or a display name (Feature service) depending
             // on the source — resolve it to its protocol descriptors so existing published resources show as
             // Running with previewable publications instead of falling through to Draft.
-            foreach (var descriptor in PublishProtocolCatalog.ResolveServiceTypeProtocols(serviceType))
+            var resolved = PublishProtocolCatalog.ResolveServiceTypeProtocols(serviceType);
+            var isImageService = ConsoleServiceKind.IsImageOnlyService(resolved.Select(d => d.Id));
+            foreach (var descriptor in resolved)
             {
                 if (!seen.Add(descriptor.Id))
                 {
                     continue;
                 }
 
+                var routeService = serviceName is null ? null : PublishProtocolCatalog.ServiceNameFor(serviceName);
+                var route = isImageService
+                    ? HonuaServedRoutes.PathForImageService(routeService, descriptor.Id, folderName)
+                    : HonuaServedRoutes.PathFor(routeService, descriptor.Id, folderName);
                 nodes.Add(new PublicationTreeNode(
                     descriptor.Id,
                     descriptor.Label,
                     IsLive: true,
-                    Route: HonuaServedRoutes.PathFor(serviceName is null ? null : PublishProtocolCatalog.ServiceNameFor(serviceName), descriptor.Id, folderName))
+                    Route: route)
                 { ServiceName = serviceIdentity });
             }
         }

@@ -10,7 +10,7 @@ public static class HonuaServedRoutes
 {
     public static string? PathFor(string? serviceName, string protocol, string? folderName = null)
     {
-        var service = serviceName is null ? null : (string.IsNullOrEmpty(folderName) ? "" : Uri.EscapeDataString(folderName) + "/") + Uri.EscapeDataString(serviceName);
+        var service = ServicePathSegment(serviceName, folderName);
 
         return protocol switch
         {
@@ -33,6 +33,15 @@ public static class HonuaServedRoutes
             _ => null,
         };
     }
+
+    // honua-server serves WMS at /ogc/services/{serviceId}/wms (and /MapServer/WMS), never /ImageServer/WMS.
+    public static string? PathForImageService(string? serviceName, string protocol, string? folderName = null) =>
+        string.Equals(protocol, "Wms", StringComparison.Ordinal) && ServicePathSegment(serviceName, folderName) is { } service
+            ? $"/ogc/services/{service}/wms"
+            : PathFor(serviceName, protocol, folderName);
+
+    private static string? ServicePathSegment(string? serviceName, string? folderName) =>
+        serviceName is null ? null : (string.IsNullOrEmpty(folderName) ? "" : Uri.EscapeDataString(folderName) + "/") + Uri.EscapeDataString(serviceName);
 
     public const string OgcTilesProtocol = "OGC-API-Tiles";
 
