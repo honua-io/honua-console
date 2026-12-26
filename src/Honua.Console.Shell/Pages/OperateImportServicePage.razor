@@ -351,6 +351,7 @@
     private bool _polling;
     private int _pollFailureCount;
     private long _pollRevision;
+    private int _pollRunId;
     private bool _statusReadsStopped;
 
     [Parameter] public TimeSpan StatusReadInterval { get; set; } = TimeSpan.FromSeconds(2);
@@ -857,11 +858,11 @@
         if (_statusReadsStopped) StartPolling();
     }
 
-    private Task GiveUpPollingAsync() => SafeInvokeAsync(() =>
+    private Task GiveUpPollingAsync(int pollRunId) => SafeInvokeAsync(() =>
     {
         var unread = _jobs.Where(job => job.LastReadFailed).ToArray();
-        // The jobs that were being read may have made way for a new batch.
-        if (unread.Length == 0) return;
+        // The jobs that were being read may have made way for a new batch or a manual retry.
+        if (pollRunId != _pollRunId || unread.Length == 0) return;
         StopPolling();
         foreach (var row in unread) row.Detail = "Status not read.";
         _statusReadsStopped = true;
@@ -876,6 +877,7 @@
             return;
         }
 
+        var pollRunId = _pollRunId;
         _polling = true;
         try
         {
@@ -925,7 +927,7 @@
                     _pollFailureCount++;
                     if (_pollFailureCount >= MaxConsecutivePollFailures)
                     {
-                        await GiveUpPollingAsync();
+                        await GiveUpPollingAsync(pollRunId);
                         return;
                     }
                 }
@@ -943,7 +945,7 @@
                 _pollFailureCount++;
                 if (_pollFailureCount >= MaxConsecutivePollFailures)
                 {
-                    await GiveUpPollingAsync();
+                    await GiveUpPollingAsync(pollRunId);
                 }
 
                 return;
@@ -978,6 +980,7 @@
 
     private void StopPolling()
     {
+        _pollRunId++;
         _pollTimer?.Dispose();
         _pollTimer = null;
         _statusReadsStopped = false;
