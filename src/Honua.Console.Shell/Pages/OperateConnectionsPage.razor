@@ -17,7 +17,7 @@
 
     @if (_actionNotice is { } notice)
     {
-        <div class="console-panel @(notice.Succeeded ? "console-state-success" : "console-state-warning")" role="status" data-connection-action-result>
+        <div class="console-panel @(notice.Succeeded ? "console-state-success" : "console-state-warning")" role="@(notice.Succeeded ? "status" : "alert")" data-connection-action-result>
             <p class="console-kicker">@notice.Title</p>
             <p>@notice.Detail</p>
         </div>
@@ -26,6 +26,14 @@
     @if (_loading)
     {
         <OperateSectionStatusPanel Heading="Data connections" Loading="true" />
+    }
+    else if (_loadError is not null)
+    {
+        <div class="console-panel console-state-warning" role="alert" data-connections-load-error>
+            <p class="console-kicker">Could not read data connections</p>
+            <p>@_loadError</p>
+            <button type="button" class="console-button console-button-secondary" @onclick="LoadAsync">Retry</button>
+        </div>
     }
     else if (_connections.Count == 0 && _states.Count == 0)
     {
@@ -101,13 +109,15 @@
                                                 class="console-button console-button-secondary console-button-small"
                                                 disabled="@(_busyConnectionId is not null)"
                                                 data-connection-row-test="@connId"
+                                                aria-label="@($"Test connection {connection.Name}")"
                                                 @onclick="() => TestRowAsync(connection)">
                                             @(isBusy && _busyAction == "test" ? "Testing…" : "Test")
                                         </button>
                                     }
                                     <a class="console-button-link console-button-secondary console-button-small"
                                        href="@Navigation.ToConsoleHref(ConsoleAgentRoutes.ForEntity(ConsoleAgentEntity.ForConnection(connId)))"
-                                       data-connection-row-manage="@connId">
+                                       data-connection-row-manage="@connId"
+                                       aria-label="@($"Manage connection {connection.Name}")">
                                         Manage
                                     </a>
                                     @if (ConnectionOps is not null)
@@ -118,12 +128,14 @@
                                                     class="console-button console-button-danger console-button-small"
                                                     disabled="@(_busyConnectionId is not null)"
                                                     data-connection-row-delete-confirm="@connId"
+                                                    aria-label="@($"Confirm delete connection {connection.Name}")"
                                                     @onclick="() => DeleteRowAsync(connection)">
                                                 @(isBusy && _busyAction == "delete" ? "Deleting…" : "Confirm delete")
                                             </button>
                                             <button type="button"
                                                     class="console-button console-button-secondary console-button-small"
                                                     disabled="@(_busyConnectionId is not null)"
+                                                    aria-label="@($"Cancel deleting connection {connection.Name}")"
                                                     @onclick="() => _confirmDeleteId = null">
                                                 Cancel
                                             </button>
@@ -134,6 +146,7 @@
                                                     class="console-button console-button-secondary console-button-small"
                                                     disabled="@(_busyConnectionId is not null)"
                                                     data-connection-row-delete="@connId"
+                                                    aria-label="@($"Delete connection {connection.Name}")"
                                                     @onclick="() => _confirmDeleteId = connId">
                                                 Delete
                                             </button>
@@ -150,6 +163,7 @@
     private sealed record ActionNotice(bool Succeeded, string Title, string Detail);
 
     private bool _loading = true;
+    private string? _loadError;
     private string? _busyConnectionId;
     private string? _busyAction;
     private string? _confirmDeleteId;
@@ -162,11 +176,18 @@
     private async Task LoadAsync()
     {
         _loading = true;
+        _loadError = null;
         try
         {
             var view = await OperateData.GetConnectionsViewAsync();
             _connections = view.Connections;
             _states = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Connections");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _connections = Array.Empty<OperateConnectionSummary>();
+            _states = Array.Empty<OperateCapabilityState>();
+            _loadError = ConsoleGuardedRunner.SummarizeFailure(ex);
         }
         finally
         {
@@ -189,6 +210,13 @@
                 $"{connection.Name}: {outcome.State}",
                 outcome.Detail ?? (outcome.IsHealthy ? "Connection is healthy." : "Connection test failed."));
             await LoadAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _actionNotice = new ActionNotice(
+                false,
+                $"{connection.Name}: Test failed",
+                ConsoleGuardedRunner.SummarizeFailure(ex));
         }
         finally
         {
@@ -215,6 +243,14 @@
             {
                 await LoadAsync();
             }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _confirmDeleteId = null;
+            _actionNotice = new ActionNotice(
+                false,
+                $"Could not delete {connection.Name}",
+                ConsoleGuardedRunner.SummarizeFailure(ex));
         }
         finally
         {
