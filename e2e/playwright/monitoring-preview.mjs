@@ -3,7 +3,7 @@ import path from "node:path";
 import { runV4PagePresentation } from "./console-presentation.mjs";
 
 const headings = { "health-snapshot": "Operational health", "metrics-live": "Server metrics", "deploy-overview": "Deploy" };
-const sections = { "health-snapshot": 8, "metrics-live": 6, "deploy-overview": 5 };
+const sections = { "health-snapshot": 8, "metrics-live": 6, "deploy-overview": 4 };
 
 await runV4PagePresentation({
   previews: path.resolve(process.env.HONUA_CATALOG_PREVIEW_DIR ?? "artifacts/catalog-preview"),
