@@ -132,11 +132,6 @@ public interface IHonuaAdminServiceSettingsClient
         HonuaAdminUpdateMapServerSettingsRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<HonuaAdminEndpointResult<HonuaAdminServiceSettingsResponse>> UpdateServiceTimeInfoAsync(
-        string serviceName,
-        HonuaAdminUpdateTimeInfoRequest request,
-        CancellationToken cancellationToken = default);
-
     Task<HonuaAdminEndpointResult<HonuaAdminLayerMetadataResponse>> UpdateServiceLayerMetadataAsync(
         HonuaAdminServiceLayer layer,
         HonuaAdminUpdateLayerMetadataRequest request,
