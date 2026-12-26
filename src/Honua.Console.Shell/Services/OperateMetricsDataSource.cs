@@ -294,15 +294,15 @@ internal static class OperateMetricsMapper
     {
         if (resilience?.ErrorRate is not { } errorRate)
         {
-            return Bar(0, "Not enough data", Neutral("The database query error rate was not measured."), hasData: false);
+            return Bar(0, "Not enough data", Neutral("The HTTP 5xx error rate was not measured."), hasData: false);
         }
 
         var displayValue = resilience.ErrorRatePercentage ?? Percent(errorRate);
         var status = errorRate switch
         {
-            > 0.1 => Danger($"Database query error rate is very high ({displayValue})."),
-            > 0.05 => Warning($"Database query error rate is elevated ({displayValue})."),
-            _ => Success($"Database query error rate is healthy ({displayValue}).")
+            > 0.1 => Danger($"HTTP 5xx error rate is very high ({displayValue})."),
+            > 0.05 => Warning($"HTTP 5xx error rate is elevated ({displayValue})."),
+            _ => Success($"HTTP 5xx error rate is healthy ({displayValue}).")
         };
         return Bar(errorRate * 100.0, displayValue, status, hasData: true);
     }

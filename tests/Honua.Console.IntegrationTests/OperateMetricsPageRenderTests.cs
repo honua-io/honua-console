@@ -32,15 +32,19 @@ public sealed class OperateMetricsPageRenderTests
                 Assert.Contains("Tuning recommendations", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("tune the cache TTL", page.Markup, StringComparison.Ordinal);
 
-                // Memory / GC.
+                // Memory / GC (server reports managed heap, not process working set).
+                Assert.Contains("Managed heap", page.Markup, StringComparison.Ordinal);
+                Assert.DoesNotContain("Memory working set", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("512 MB", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("gen0 12", page.Markup, StringComparison.Ordinal);
 
                 // Upload-queue depth bar.
                 Assert.NotNull(page.Find("#upload-queue .operate-metric-bar"));
 
-                // Database resilience error-rate + server alerts are surfaced.
+                // HTTP 5xx error-rate + server alerts are surfaced.
                 Assert.NotNull(page.Find("#database-resilience .operate-metric-bar"));
+                Assert.Contains("HTTP 5xx error rate", page.Markup, StringComparison.Ordinal);
+                Assert.DoesNotContain("Query error rate", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("Database alerts", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("error rate is very high", page.Markup, StringComparison.Ordinal);
 
