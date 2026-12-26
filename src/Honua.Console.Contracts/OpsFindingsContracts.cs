@@ -39,14 +39,26 @@ public sealed class OpsFindingsEvidenceSource
 
 public sealed class OpsFindingsListResponse
 {
-    private const string WorkflowOperations = "honua_ops_findings.workflow_operations";
+    public const string WorkflowOperationsSourceId = "honua_ops_findings.workflow_operations";
 
     [JsonPropertyName("evidencePosture")]
     public OpsFindingsEvidencePosture? EvidencePosture { get; set; }
 
     [JsonIgnore]
     public bool AreWorkflowOperationsComplete =>
-        EvidencePosture?.Sources?.Any(source => source is { SourceId: WorkflowOperations, Completeness: "complete" }) == true;
+        EvidencePosture?.Sources?.Any(source => source is { SourceId: WorkflowOperationsSourceId, Completeness: "complete" }) == true;
+
+    [JsonIgnore]
+    public IReadOnlyList<string> IncompleteSourceIds =>
+        EvidencePosture?.Sources?
+            .Where(source => source is not null
+                && !string.IsNullOrWhiteSpace(source.SourceId)
+                && !string.Equals(source.Completeness, "complete", StringComparison.OrdinalIgnoreCase))
+            .Select(source => source.SourceId!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray()
+        ?? [];
 
     [JsonPropertyName("generatedAt")]
     public DateTimeOffset GeneratedAt { get; set; }
