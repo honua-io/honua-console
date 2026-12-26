@@ -235,11 +235,36 @@ public partial class StudioFormBuilderPage : IDisposable
     {
         ApplyStates(load.CapabilityStates);
         _editor = load.State;
+        HydrateEmptySections();
         _validation.Clear();
         _dirty.MarkClean();
         RecomputeClientErrors();
         BindServerErrors();
         SelectInitialTarget();
+    }
+
+    private void HydrateEmptySections()
+    {
+        _emptySections.Clear();
+        if (_editor?.OriginalDocument?.Sections is not { Length: > 0 } sections)
+        {
+            return;
+        }
+
+        var populatedLabels = _editor.Fields
+            .Select(f => f.Group?.Trim())
+            .Where(g => !string.IsNullOrEmpty(g))
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var section in sections)
+        {
+            var label = FormBuilderMetadataCodec.ResolveSectionLabel(section);
+            if (!string.IsNullOrEmpty(label)
+                && !populatedLabels.Contains(label)
+                && !_emptySections.Contains(label, StringComparer.Ordinal))
+            {
+                _emptySections.Add(label);
+            }
+        }
     }
 
     private Task BackToList() =>

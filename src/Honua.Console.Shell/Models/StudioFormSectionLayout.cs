@@ -30,10 +30,11 @@ internal sealed class StudioFormSectionLayout
         }
     }
 
-    public static void Rename(StudioFormEditorState state, string oldLabel, string newLabel)
+    public static void Rename(StudioFormEditorState state, string oldLabel, string newLabel, bool targetIsEmptySection = false)
     {
         var savedSections = SavedSections(state);
-        var joinsAnotherSection = state.Fields.Any(field => GroupOf(field) == newLabel)
+        var joinsAnotherSection = targetIsEmptySection
+            || state.Fields.Any(field => GroupOf(field) == newLabel)
             || savedSections.Any(section => LabelOf(section) == newLabel && !HadFieldsWhenLoaded(state, section));
         foreach (var field in state.Fields.Where(field => GroupOf(field) == oldLabel).ToArray())
         {
