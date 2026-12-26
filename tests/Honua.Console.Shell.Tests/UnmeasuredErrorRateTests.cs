@@ -176,6 +176,23 @@ public sealed class UnmeasuredErrorRateTests
         Assert.False(view.ServingLatency.HasBreach);
     }
 
+    [Fact]
+    public void IdleCacheOnServerMetricsSaysNotEnoughTrafficYet()
+    {
+        var section = OperateMetricsMapper.MapCache(OperateSectionResult<CacheMetricsResponse>.Allowed(
+            new CacheMetricsResponse
+            {
+                HitRatio = 0.0,
+                HitRatioPercentage = "0.00%",
+                Lookups = 5,
+                IsHealthy = true,
+            }));
+
+        Assert.Equal("Not enough traffic yet", section.Value!.HitRatio.DisplayValue);
+        Assert.Equal("unknown", section.Value.Health.NormalizedState);
+        Assert.False(section.Value.HitRatio.HasData);
+    }
+
     [Theory]
     [InlineData(NotMeasured, NoErrors)]
     [InlineData(NoErrors, NotMeasured)]

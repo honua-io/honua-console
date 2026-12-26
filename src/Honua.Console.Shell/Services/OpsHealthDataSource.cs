@@ -332,7 +332,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
     };
 
     // A hit ratio over an idle server's first lookups says nothing about the cache; the server's default floor is 200 lookups.
-    private const long MinCacheLookupsForRatio = 200;
+    internal const long MinCacheLookupsForRatio = 200;
 
     private static OperateMetricBar CacheBar(OpsDatabaseResponse database)
     {

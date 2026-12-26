@@ -32,9 +32,8 @@ public sealed class OperateMetricsPageRenderTests
                 Assert.Contains("Tuning recommendations", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("tune the cache TTL", page.Markup, StringComparison.Ordinal);
 
-                // Memory / GC (server reports managed heap, not process working set).
-                Assert.Contains("Managed heap", page.Markup, StringComparison.Ordinal);
-                Assert.DoesNotContain("Memory working set", page.Markup, StringComparison.Ordinal);
+                // Memory / GC (server reports Environment.WorkingSet on trunk).
+                Assert.Contains("Memory working set", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("512 MB", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("gen0 12", page.Markup, StringComparison.Ordinal);
 

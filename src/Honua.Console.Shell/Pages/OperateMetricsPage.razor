@@ -82,7 +82,7 @@
                     <article class="console-panel operate-kpi-card" data-kpi="metrics-memory">
                         <div class="console-panel-heading">
                             <div>
-                                <p class="console-kicker">Managed heap</p>
+                                <p class="console-kicker">Memory working set</p>
                                 <h2>@resKpi.MemoryUsageMB MB</h2>
                             </div>
                             <span class="console-status @resKpi.PressureStatus.CssClass">@resKpi.MemoryPressureLevel</span>
@@ -270,7 +270,7 @@
                         <span class="console-status @resources.PressureStatus.CssClass">@resources.MemoryPressureLevel</span>
                     </div>
                     <dl class="console-definition-list">
-                        <dt>Managed heap</dt>
+                        <dt>Working set</dt>
                         <dd>@resources.MemoryUsageMB MB</dd>
                         <dt>Memory pressure</dt>
                         <dd><span class="console-status @resources.PressureStatus.CssClass">@resources.MemoryPressureLevel</span></dd>

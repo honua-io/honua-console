@@ -101,6 +101,16 @@ internal static class OperateMetricsMapper
         }
 
         var r = result.Value!;
+        if (r.Lookups is { } lookups && lookups < OpsHealthDataSource.MinCacheLookupsForRatio)
+        {
+            var idleStatus = Neutral("The cache has not served enough requests to judge its hit ratio.");
+            return OperateMetricSection<OperateCacheMetric>.Allowed(new OperateCacheMetric(
+                Bar(0, "Not enough traffic yet", idleStatus, hasData: false),
+                idleStatus,
+                r.Recommendations ?? [],
+                FormatTimestamp(r.Timestamp)));
+        }
+
         // Hit ratio is "higher is better": green when healthy, danger when starved.
         var ratioStatus = r.IsHealthy
             ? Success($"Cache hit ratio is healthy ({Percent(r.HitRatio)}).")
