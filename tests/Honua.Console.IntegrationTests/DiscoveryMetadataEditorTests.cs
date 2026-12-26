@@ -130,6 +130,27 @@ public sealed class DiscoveryMetadataEditorTests
         Assert.Equal("revision-3", client.LastWrite!.Etag);
     }
 
+    [Fact]
+    public void ReloadDiscovery_WhenReadFails_PreservesFormEditsAndReloadButton()
+    {
+        using var context = new BunitContext();
+        var client = new MetadataClient();
+        context.Services.AddSingleton<IHonuaDiscoveryMetadataClient>(client);
+        var component = context.Render<DiscoveryMetadataEditor>(parameters => parameters.Add(editor => editor.Address, DiscoveryMetadataAddress.ForLayer(42)));
+        component.WaitForAssertion(() => Assert.Equal("Roads", component.Find("[data-discovery-title]").GetAttribute("value")));
+
+        component.Find("[data-discovery-title]").Change("Unsaved title");
+        client.ReadResult = HonuaAdminEndpointResult<DiscoveryMetadataResponse>.FromIssue(
+            AdminEndpointIssueFactory.CreateIssue("GET discovery", HttpStatusCode.ServiceUnavailable));
+
+        component.Find("[data-discovery-reload]").Click();
+
+        component.WaitForAssertion(() => Assert.NotEmpty(component.FindAll("[data-discovery-issue]")));
+        Assert.Equal("Unsaved title", component.Find("[data-discovery-title]").GetAttribute("value"));
+        Assert.NotEmpty(component.FindAll("[data-discovery-save]"));
+        Assert.NotEmpty(component.FindAll("[data-discovery-reload]"));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.NotImplemented)]

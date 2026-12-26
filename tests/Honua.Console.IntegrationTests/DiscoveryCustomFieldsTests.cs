@@ -109,6 +109,53 @@ public sealed class DiscoveryCustomFieldsTests
         Assert.Null(server.SavedBody);
     }
 
+    [Fact]
+    public void StoredTimestampInDateField_IsShownAsTextAndPreservedWhenUnchanged()
+    {
+        const string timestamp = "2026-01-15T12:30:00Z";
+        const string dateMetadata = """
+            {"success":true,"data":{"etag":"revision-1","entityId":"roads","title":"Roads","keywords":[],
+             "customFields":{"surveyDate":"2026-01-15T12:30:00Z"},
+             "customFieldSchemas":[
+               {"name":"surveyDate","title":"Survey date","type":"date","required":false}]}}
+            """;
+        var server = new MetadataServer(dateMetadata);
+        using var context = Context(server);
+        var editor = context.Render<DiscoveryMetadataEditor>(p => p.Add(c => c.Address, DiscoveryMetadataAddress.ForLayer(7)));
+        editor.WaitForAssertion(() => Assert.NotEmpty(editor.FindAll("[data-discovery-custom='surveyDate']")));
+
+        var input = editor.Find("[data-discovery-custom='surveyDate']");
+        Assert.Equal("text", input.GetAttribute("type"));
+        Assert.Equal(timestamp, input.GetAttribute("value"));
+        Assert.NotEmpty(editor.FindAll("[data-discovery-date-raw-note='surveyDate']"));
+
+        editor.Find("[data-discovery-title]").Change("Roads and bridges");
+        editor.Find("[data-discovery-save]").Click();
+
+        editor.WaitForAssertion(() => Assert.NotNull(server.SavedBody));
+        Assert.False(JsonDocument.Parse(server.SavedBody!).RootElement.TryGetProperty("customFields", out _));
+    }
+
+    [Fact]
+    public void PlainDateInDateField_UsesDateInputWithoutRawNote()
+    {
+        const string dateMetadata = """
+            {"success":true,"data":{"etag":"revision-1","entityId":"roads","title":"Roads","keywords":[],
+             "customFields":{"surveyDate":"2026-01-15"},
+             "customFieldSchemas":[
+               {"name":"surveyDate","title":"Survey date","type":"date","required":false}]}}
+            """;
+        var server = new MetadataServer(dateMetadata);
+        using var context = Context(server);
+        var editor = context.Render<DiscoveryMetadataEditor>(p => p.Add(c => c.Address, DiscoveryMetadataAddress.ForLayer(7)));
+        editor.WaitForAssertion(() => Assert.NotEmpty(editor.FindAll("[data-discovery-custom='surveyDate']")));
+
+        var input = editor.Find("[data-discovery-custom='surveyDate']");
+        Assert.Equal("date", input.GetAttribute("type"));
+        Assert.Equal("2026-01-15", input.GetAttribute("value"));
+        Assert.Empty(editor.FindAll("[data-discovery-date-raw-note='surveyDate']"));
+    }
+
     private static BunitContext Context(MetadataServer server, params string[] fieldsWithInvalidText)
     {
         var context = new BunitContext();
