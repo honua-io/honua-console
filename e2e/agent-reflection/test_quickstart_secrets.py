@@ -34,25 +34,26 @@ class QuickstartSecretsTests(unittest.TestCase):
         self.assertEqual(read_install_secrets(self.install), VALUES)
 
     def test_rc1_env_layout(self):
-        self.write_env(VALUES)
+        (self.install / '.env').write_text(PORTS + ''.join(f'{k}={v}\n' for k, v in VALUES.items()) + '# comment\n')
         self.assertEqual(read_install_secrets(self.install), VALUES)
 
     def test_rc1_env_layout_strips_surrounding_whitespace_and_quotes(self):
-        self.write_env({
-            'HONUA_ADMIN_PASSWORD': f'"  {VALUES["HONUA_ADMIN_PASSWORD"]}  "',
-            'HONUA_MANAGER_ADMIN_PASSWORD': f"'{VALUES['HONUA_MANAGER_ADMIN_PASSWORD']}'",
-            'POSTGRES_PASSWORD': f'  {VALUES["POSTGRES_PASSWORD"]}  ',
-        })
-        self.assertEqual(read_install_secrets(self.install), VALUES)
+        keys = ('DOUBLE_QUOTED', 'SINGLE_QUOTED', 'PADDED')
+        (self.install / '.env').write_text(
+            PORTS
+            + 'DOUBLE_QUOTED="  fixture-a  "\n'
+            + "SINGLE_QUOTED='fixture-b'\n"
+            + 'PADDED=  fixture-c  \n'
+        )
+        self.assertEqual(
+            read_install_secrets(self.install, keys=keys),
+            {'DOUBLE_QUOTED': 'fixture-a', 'SINGLE_QUOTED': 'fixture-b', 'PADDED': 'fixture-c'},
+        )
 
-    def test_rc1_env_layout_refuses_blank_quoted_secret(self):
-        self.write_env({**VALUES, 'POSTGRES_PASSWORD': '"  "'})
-        with self.assertRaisesRegex(RuntimeError, 'did not generate POSTGRES_PASSWORD'):
-            read_install_secrets(self.install)
-
-    def write_env(self, entries):
-        lines = ''.join(f'{key}={value}\n' for key, value in entries.items())
-        (self.install / '.env').write_text(PORTS + lines + '# comment\n')
+    def test_rc1_env_layout_refuses_blank_quoted_value(self):
+        (self.install / '.env').write_text(PORTS + 'BLANK_QUOTED="  "\n')
+        with self.assertRaisesRegex(RuntimeError, 'did not generate BLANK_QUOTED'):
+            read_install_secrets(self.install, keys=('BLANK_QUOTED',))
 
     def test_a_secrets_file_wins_over_a_stale_env_line(self):
         (self.install / '.env').write_text(PORTS + 'HONUA_ADMIN_PASSWORD=stale-value\n')
