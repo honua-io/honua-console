@@ -115,7 +115,7 @@ routes. Path prefixes are frozen for downstream tickets:
 /operate/versions              Branch-version manager (#177): list/create/alter/delete branch versions + reconcile with an auto-resolution policy (none/last-write-wins/version-wins/default-wins) + abort-if-conflicts; surfaces auto-resolved/remaining counts. Bound to honua-server GeoServices VersionManagementServer (#371 / PR #1551), else the missing-binding state.
 /operate/versions/:service/:guid/conflicts  Conflict resolution (#177): per-feature 3-way diff (base vs DEFAULT vs version) for attributes + geometry (WKT) with per-field highlighting; take-version/take-default/take-base per feature → resolveConflicts; Post to DEFAULT disabled while conflicts remain.
 /operate/import/esri           Source-content import wizard (#102): Source → Select content → Map → Run → Scorecard (?step=0..4). REUSES PublishWizard. Map step shows deterministic per-item conversion fidelity; Run + Scorecard bind the honua-devops migration-run API, else the missing-binding state (Console Patterns Charter §11). Content imports — DISTINCT from the data-layer→PostGIS importer.
-/operate/import/esri/web-map   Import source Web Map JSON → honua.map-package.v1 (#100): paste/upload/URL/connected-ArcGIS intake, layer→layer mapping with per-layer fidelity badge, MapPreview target, Create map package CTA → /operate/publishing, inline missing-binding banner when a layer has no resource
+/operate/import/esri/web-map   Import source Web Map JSON → honua.map-package.v1 (#100): paste/upload/URL/connected GeoServices REST intake, layer→layer mapping with per-layer fidelity badge, MapPreview target, Create map package CTA → /operate/publishing, inline missing-binding banner when a layer has no resource
 /operate/import/esri/dashboard Import source dashboard JSON → dashboard package (#101): element→widget mapping grid with supported/unsupported callouts, target layout preview, create CTA
 /operate/import/esri/storymap  Import StoryMap / Hub → report content (#104, P4): section→content-block mapping with fidelity badges, target content preview, create CTA
 /operate/import/esri/instant-app Import source Instant App → honua.app-package.v1 (#158): Sidebar/Basic template + capability→app-element mapping with per-capability fidelity badges, target app-shell preview, create CTA. The app's primary web map imports via the Web Map surface (shown as a binding row).
@@ -658,26 +658,21 @@ until `honua-sdk-dotnet#166` is consumable.
 
 | Route | Gates | Empty | Forbidden | Chunk |
 |---|---|---|---|---|
-| `/studio` | `auth` | Embedded realtime Studio editor; connecting state until mounted; explicit unavailable surface with connection/setup links when the embed is disabled | unauth-redirect | studio |
-| `/studio/processes` | `auth` | Processes workspace; unsupported when the realtime Studio embed is disabled | unauth-redirect | studio |
-| `/studio/query`, `/studio/analysis`, `/studio/map`, `/studio/dashboard`, `/studio/app`, `/studio/workflows/new`, `/studio/form/ai`, `/studio/report/ai` | `auth` | Retirement notice: “This view has moved to Studio”; links to `/studio` and `/studio/processes`; no standalone editor or publication controls | unauth-redirect | studio |
+| `/studio` | `auth` | Static retirement notice pointing operators to Content & Catalog, Publishing, Styles, Forms, Geoprocessing, and Honua SDK Skills (ADR-0003) | unauth-redirect | studio |
+| `/studio/processes` | `auth` | Static retirement notice (same catch-all route as `/studio`, ADR-0003) | unauth-redirect | studio |
+| `/studio/query`, `/studio/analysis`, `/studio/map`, `/studio/dashboard`, `/studio/app`, `/studio/workflows/new`, `/studio/form/ai`, `/studio/report/ai` | `auth` | Static retirement notice via `StudioPage.razor` catch-all (`/studio/{*Path}`, ADR-0003); no standalone editor or publication controls | unauth-redirect | studio |
 | `/studio/report` | `auth` | Retirement notice: “Report builder has been retired”; links to `/catalog`, `/operate/publishing`, `/studio`, `/studio/styles`, and `/studio/form`; no standalone editor or publication controls | unauth-redirect | studio |
 | `/studio/form` | `auth` | missing-binding when no server base address; empty form-package list when bound; publish blocked until the offline/sync policy is reviewed and the submit target validates | unauth-redirect / missing-permission (server RBAC) | studio |
-| `/studio/proof`, `/studio/apps/:itemId/preview` | `auth` | Compatibility retirement notice with links to `/studio` and `/catalog` | unauth-redirect | studio |
-| `/studio/drafts` | `auth` | Same embedded realtime Studio editor and availability states as `/studio` | unauth-redirect | studio |
+| `/studio/proof`, `/studio/apps/:itemId/preview` | `auth` | Static retirement notice via `StudioPage.razor` catch-all (ADR-0003) | unauth-redirect | studio |
+| `/studio/drafts` | `auth` | Static retirement notice via `StudioPage.razor` catch-all (ADR-0003) | unauth-redirect | studio |
 | `/studio/workflows/:draftId` | `auth` (+ workflow draft read/write) | missing-item | forbidden / missing-binding | studio |
 
-`StudioPage.razor` owns `/studio`, `/studio/drafts`, `/studio/proof`, and
-`/studio/apps/:itemId/preview`. The first two mount the embedded realtime
-editor when `Studio:EmbedJsStudio` is enabled; otherwise they show an explicit
-unavailable surface. The latter two retain compatibility URLs but show a
-retirement notice instead of a package editor or generated-app preview.
-
-`RetiredStudioBuilderPage.razor` owns the retired standalone builder URLs
-listed above. These routes remain reachable for existing links and show
-“This view has moved to Studio”, with links to `/studio` and
-`/studio/processes`. They do not expose the former package draft, validation,
-preview, or publish controls. New authoring links target Studio or Processes.
+`StudioPage.razor` owns `/studio` and the catch-all `/studio/{*Path}`, rendering a
+static retirement notice (ADR-0003) for embedded Studio and legacy builder URLs
+with links to `/catalog`, `/operate/publishing`, `/studio/styles`, `/studio/form`,
+and `/operate/geoprocessing`. Native authoring pages (`/studio/styles*`,
+`/studio/form`, `/studio/automations*`, and `/studio/workflows/:draftId`) keep
+their more specific routes.
 
 `/studio/form` is the server-bound form package builder over `honua-server#1184`; `/studio/report`
 and the other generated-package editors are retired.
@@ -1127,7 +1122,7 @@ The primary rail follows Home (`/`), Datasets (`/operate/data`), realtime Maps &
 
 `/setup/local` is the local-evaluation handoff guide. It explains external local-agent Docker inspection/install and copies an authored request; it cannot start Docker from the browser. `/environments/new` connects an existing deployment. `/operate/data/new` uses contextual source controls with the shared conversation, and its connected-table action opens the canonical shared-draft form at `/operate/publishing/quick`.
 
-Legacy Studio standalone builder URLs now show direct guidance to `/studio` or `/studio/processes`. Real operations and automation routes remain available. The active editor dependency stays in `honua-studio` until a separately approved migration.
+Embedded Studio and legacy standalone builder URLs now render a static retirement notice (ADR-0003) linking to Console Content & Catalog, Publishing, Styles, Forms, and Geoprocessing, and directing custom application authoring to Honua SDK Skills. The `honua-studio` repository is archived and no longer a Console dependency. Real operations, styles, forms, automations, and workflow routes remain available.
 
 `/operate/data/new?source=file` opens the direct Admin import form at `/operate/resources/import` by default. The form previews the file, shows the detected coordinate system, keeps that system by default, and accepts an explicit supported target or a required source override when detection is unavailable. Preview, lookup and import retain the reviewed operator and environment binding.
 
