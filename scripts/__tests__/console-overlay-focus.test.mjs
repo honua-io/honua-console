@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activate, deactivate } from '../../src/Honua.Console.Shell/wwwroot/console-overlay-focus.js';
 
-test('deactivating a background overlay does not steal focus from the active top overlay', () => {
+function createFocusFixture() {
     const focused = [];
     const makeTrigger = id => ({
         isConnected: true,
@@ -29,21 +29,33 @@ test('deactivating a background overlay does not steal focus from the active top
         addEventListener() {},
         removeEventListener() {},
     };
+    return {
+        focused,
+        makeContainer,
+        focusSecondTrigger: () => { active = triggerB; },
+        restore: () => {
+            deactivate('overlay-a');
+            deactivate('overlay-b');
+            globalThis.document = prevDoc;
+            globalThis.HTMLElement = prevHTMLElement;
+        },
+    };
+}
+
+test('deactivating a background overlay does not steal focus from the active top overlay', () => {
+    const fixture = createFocusFixture();
     try {
-        activate(makeContainer(), 'overlay-a', null);
-        active = triggerB;
-        activate(makeContainer(), 'overlay-b', null);
-        focused.length = 0;
+        activate(fixture.makeContainer(), 'overlay-a', null);
+        fixture.focusSecondTrigger();
+        activate(fixture.makeContainer(), 'overlay-b', null);
+        fixture.focused.length = 0;
 
         deactivate('overlay-a');
-        assert.deepEqual(focused, []);
+        assert.deepEqual(fixture.focused, []);
 
         deactivate('overlay-b');
-        assert.deepEqual(focused, ['trigger-b']);
+        assert.deepEqual(fixture.focused, ['trigger-b']);
     } finally {
-        deactivate('overlay-a');
-        deactivate('overlay-b');
-        globalThis.document = prevDoc;
-        globalThis.HTMLElement = prevHTMLElement;
+        fixture.restore();
     }
 });
