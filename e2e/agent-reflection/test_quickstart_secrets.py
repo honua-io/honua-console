@@ -34,27 +34,25 @@ class QuickstartSecretsTests(unittest.TestCase):
         self.assertEqual(read_install_secrets(self.install), VALUES)
 
     def test_rc1_env_layout(self):
-        (self.install / '.env').write_text(PORTS + ''.join(f'{k}={v}\n' for k, v in VALUES.items()) + '# comment\n')
+        self.write_env(VALUES)
         self.assertEqual(read_install_secrets(self.install), VALUES)
 
     def test_rc1_env_layout_strips_surrounding_whitespace_and_quotes(self):
-        (self.install / '.env').write_text(
-            PORTS
-            + f'HONUA_ADMIN_PASSWORD="  {VALUES["HONUA_ADMIN_PASSWORD"]}  "\n'
-            + f"HONUA_MANAGER_ADMIN_PASSWORD='{VALUES['HONUA_MANAGER_ADMIN_PASSWORD']}'\n"
-            + f'POSTGRES_PASSWORD=  {VALUES["POSTGRES_PASSWORD"]}  \n'
-        )
+        self.write_env({
+            'HONUA_ADMIN_PASSWORD': f'"  {VALUES["HONUA_ADMIN_PASSWORD"]}  "',
+            'HONUA_MANAGER_ADMIN_PASSWORD': f"'{VALUES['HONUA_MANAGER_ADMIN_PASSWORD']}'",
+            'POSTGRES_PASSWORD': f'  {VALUES["POSTGRES_PASSWORD"]}  ',
+        })
         self.assertEqual(read_install_secrets(self.install), VALUES)
 
     def test_rc1_env_layout_refuses_blank_quoted_secret(self):
-        (self.install / '.env').write_text(
-            PORTS
-            + f'HONUA_ADMIN_PASSWORD={VALUES["HONUA_ADMIN_PASSWORD"]}\n'
-            + f'HONUA_MANAGER_ADMIN_PASSWORD={VALUES["HONUA_MANAGER_ADMIN_PASSWORD"]}\n'
-            + 'POSTGRES_PASSWORD="  "\n'
-        )
+        self.write_env({**VALUES, 'POSTGRES_PASSWORD': '"  "'})
         with self.assertRaisesRegex(RuntimeError, 'did not generate POSTGRES_PASSWORD'):
             read_install_secrets(self.install)
+
+    def write_env(self, entries):
+        lines = ''.join(f'{key}={value}\n' for key, value in entries.items())
+        (self.install / '.env').write_text(PORTS + lines + '# comment\n')
 
     def test_a_secrets_file_wins_over_a_stale_env_line(self):
         (self.install / '.env').write_text(PORTS + 'HONUA_ADMIN_PASSWORD=stale-value\n')
