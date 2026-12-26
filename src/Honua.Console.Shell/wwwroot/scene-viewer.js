@@ -77,57 +77,59 @@ export function getLastError(element) {
     return lastErrors.get(element) ?? null;
 }
 
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_PAYMENT_REQUIRED = 402;
+const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVER_ERROR_MIN = 500;
+const HTTP_SERVER_ERROR_MAX = 599;
+
+const HTTP_STATUS_MESSAGES = new Map([
+    [HTTP_UNAUTHORIZED, 'Access denied (HTTP 401). Check that you are signed in and permitted to view this scene.'],
+    [HTTP_FORBIDDEN, 'Access denied (HTTP 403). Check that you are signed in and permitted to view this scene.'],
+    [HTTP_PAYMENT_REQUIRED, 'Enterprise license required (HTTP 402) to view this scene.'],
+    [HTTP_NOT_FOUND, 'Scene tileset not found (HTTP 404). Verify the scene is still active.'],
+    [HTTP_CONFLICT, 'Active environment changed (HTTP 409). Reload this page to view the scene.'],
+    [HTTP_TOO_MANY_REQUESTS, 'Rate limited (HTTP 429). Wait briefly and retry.'],
+]);
+
+const ERROR_PATTERNS = [
+    [/session changed/i, 'auth', 'The Console session changed. Reopen this view before continuing.'],
+    [/redirect/i, 'redirect', 'The scene request was blocked because it attempted to redirect.'],
+    [/Honua scene route/i, 'invalid-url', 'The tileset URL is not a permitted Honua scene route.'],
+    [/active environment/i, 'environment', 'Select an active environment before opening this scene.'],
+    [/credentials or a fragment/i, 'invalid-url', 'The tileset URL must not contain credentials or a fragment.'],
+    [/abort/i, 'aborted', 'The scene request was cancelled.'],
+];
+
+function extractHttpStatus(error) {
+    if (Number.isInteger(error?.sceneStatus)) return error.sceneStatus;
+    return Number.isInteger(error?.statusCode) ? error.statusCode : null;
+}
+
 export function describeSceneError(error) {
-    const status = Number.isInteger(error?.sceneStatus)
-        ? error.sceneStatus
-        : Number.isInteger(error?.statusCode)
-            ? error.statusCode
-            : null;
-    if (status !== null) {
-        return describeHttpStatus(status);
-    }
+    const status = extractHttpStatus(error);
+    if (status !== null) return describeHttpStatus(status);
     const raw = typeof error?.message === 'string' ? error.message : String(error ?? '');
-    if (/session changed/i.test(raw)) {
-        return { kind: 'auth', status: null, message: 'The Console session changed. Reopen this view before continuing.' };
-    }
-    if (/redirect/i.test(raw)) {
-        return { kind: 'redirect', status: null, message: 'The scene request was blocked because it attempted to redirect.' };
-    }
-    if (/Honua scene route/i.test(raw)) {
-        return { kind: 'invalid-url', status: null, message: 'The tileset URL is not a permitted Honua scene route.' };
-    }
-    if (/active environment/i.test(raw)) {
-        return { kind: 'environment', status: null, message: 'Select an active environment before opening this scene.' };
-    }
-    if (/credentials or a fragment/i.test(raw)) {
-        return { kind: 'invalid-url', status: null, message: 'The tileset URL must not contain credentials or a fragment.' };
-    }
-    if (/abort/i.test(raw)) {
-        return { kind: 'aborted', status: null, message: 'The scene request was cancelled.' };
-    }
-    return { kind: 'failed', status: null, message: 'The scene could not be loaded.' };
+    const match = ERROR_PATTERNS.find(([pattern]) => pattern.test(raw));
+    return match
+        ? { kind: match[1], status: null, message: match[2] }
+        : { kind: 'failed', status: null, message: 'The scene could not be loaded.' };
 }
 
 function describeHttpStatus(status) {
-    if (status === 401 || status === 403) {
-        return { kind: 'http', status, message: `Access denied (HTTP ${status}). Check that you are signed in and permitted to view this scene.` };
-    }
-    if (status === 402) {
-        return { kind: 'http', status, message: 'Enterprise license required (HTTP 402) to view this scene.' };
-    }
-    if (status === 404) {
-        return { kind: 'http', status, message: 'Scene tileset not found (HTTP 404). Verify the scene is still active.' };
-    }
-    if (status === 409) {
-        return { kind: 'http', status, message: 'Active environment changed (HTTP 409). Reload this page to view the scene.' };
-    }
-    if (status === 429) {
-        return { kind: 'http', status, message: 'Rate limited (HTTP 429). Wait briefly and retry.' };
-    }
-    if (status >= 500 && status <= 599) {
+    const known = HTTP_STATUS_MESSAGES.get(status);
+    if (known) return { kind: 'http', status, message: known };
+    if (status >= HTTP_SERVER_ERROR_MIN && status <= HTTP_SERVER_ERROR_MAX) {
         return { kind: 'http', status, message: `Server error (HTTP ${status}) while loading the scene tileset.` };
     }
     return { kind: 'http', status, message: `Scene request failed (HTTP ${status}).` };
+}
+
+function recordLastError(element, instance, info) {
+    if (instances.get(element) === instance) lastErrors.set(element, info);
 }
 
 export async function init(element, tilesetUrl, environmentId) {
@@ -142,9 +144,7 @@ export async function init(element, tilesetUrl, environmentId) {
     try {
         const Cesium = await loadCesium();
         if (!Cesium) {
-            if (instances.get(element) === instance) {
-                lastErrors.set(element, { kind: 'library-missing', status: null, message: 'The 3D viewer library could not be loaded, so this scene cannot be shown here.' });
-            }
+            recordLastError(element, instance, { kind: 'library-missing', status: null, message: 'The 3D viewer library could not be loaded, so this scene cannot be shown here.' });
             return false;
         }
         if (instances.get(element) !== instance) return false;
@@ -153,9 +153,7 @@ export async function init(element, tilesetUrl, environmentId) {
         instance.ready = instances.get(element) === instance;
         return instance.ready;
     } catch (error) {
-        if (instances.get(element) === instance) {
-            lastErrors.set(element, describeSceneError(error));
-        }
+        recordLastError(element, instance, describeSceneError(error));
         return false;
     } finally {
         if (!instance.ready) {

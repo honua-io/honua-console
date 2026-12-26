@@ -95,45 +95,14 @@ public sealed class SceneIngestRequestRenderTests
         }
     }
 
-    private sealed class RecordingSceneClient : IConsoleSceneClient
+    private sealed class RecordingSceneClient() : ForwardingSceneClient(new InMemoryConsoleSceneClient())
     {
-        private readonly InMemoryConsoleSceneClient _inner = new();
         public PointCloudIngestRequest? Request { get; private set; }
-        public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default)
-            => _inner.ListScenesAsync(cancellationToken);
-        public Task<SceneReadResult<IReadOnlyList<SceneDatasetSummary>>> ListDatasetsAsync(CancellationToken cancellationToken = default)
-            => _inner.ListDatasetsAsync(cancellationToken);
-        public Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default)
-            => _inner.ResolveTilesetUrlAsync(sceneId, cancellationToken);
-        public Task<string?> ResolveI3sUrlAsync(string sceneId, CancellationToken cancellationToken = default)
-            => _inner.ResolveI3sUrlAsync(sceneId, cancellationToken);
-        public Task<string?> ResolveGeoVolumesUrlAsync(string sceneId, CancellationToken cancellationToken = default)
-            => _inner.ResolveGeoVolumesUrlAsync(sceneId, cancellationToken);
-        public Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(
+        public override Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(
             PointCloudIngestRequest request, CancellationToken cancellationToken = default)
         {
             Request = request;
-            return _inner.IngestPointCloudAsync(request, cancellationToken);
+            return base.IngestPointCloudAsync(request, cancellationToken);
         }
-        public Task<SceneReadResult<SceneArchiveIngestResult>> IngestArchiveAsync(
-            SceneArchiveIngestRequest request, CancellationToken cancellationToken = default)
-            => _inner.IngestArchiveAsync(request, cancellationToken);
-        public Task<SceneReadResult<SceneModelIngestResult>> IngestModelAsync(
-            SceneModelIngestRequest request, CancellationToken cancellationToken = default)
-            => _inner.IngestModelAsync(request, cancellationToken);
-        public Task<SceneReadResult<CityGmlIngestResult>> IngestCityGmlAsync(
-            CityGmlIngestRequest request, CancellationToken cancellationToken = default)
-            => _inner.IngestCityGmlAsync(request, cancellationToken);
-        public Task<SceneReadResult<GenerateSceneResult>> GenerateSceneAsync(
-            GenerateSceneRequest request, CancellationToken cancellationToken = default)
-            => _inner.GenerateSceneAsync(request, cancellationToken);
-        public Task<SceneReadResult<IReadOnlyList<SceneJobStatusResult>>> ListJobsAsync(CancellationToken cancellationToken = default)
-            => _inner.ListJobsAsync(cancellationToken);
-        public Task<SceneReadResult<SceneJobStatusResult>> GetJobAsync(string jobId, CancellationToken cancellationToken = default)
-            => _inner.GetJobAsync(jobId, cancellationToken);
-        public Task<SceneReadResult<bool>> CancelJobAsync(string jobId, CancellationToken cancellationToken = default)
-            => _inner.CancelJobAsync(jobId, cancellationToken);
-        public Task<SceneReadResult<bool>> DeactivateSceneAsync(Guid datasetId, CancellationToken cancellationToken = default)
-            => _inner.DeactivateSceneAsync(datasetId, cancellationToken);
     }
 }

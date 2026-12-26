@@ -45,18 +45,22 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
     public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(
         CancellationToken cancellationToken = default) =>
         SendReadAsync(
-            DiscoveryPath,
-            SceneJsonContext.Default.SceneListResponse,
-            DiscoveryUnsupportedMessage,
+            new ReadSpec<SceneListResponse>(
+                DiscoveryPath,
+                SceneJsonContext.Default.SceneListResponse,
+                DiscoveryUnsupportedMessage,
+                SceneReadStatus.Unsupported),
             cancellationToken);
 
     public async Task<SceneReadResult<IReadOnlyList<SceneDatasetSummary>>> ListDatasetsAsync(
         CancellationToken cancellationToken = default)
     {
         var result = await SendReadAsync(
-                AdminScenesPath,
-                SceneJsonContext.Default.SceneDatasetSummaryArray,
-                "Admin scene dataset listing is not available on this server.",
+                new ReadSpec<SceneDatasetSummary[]>(
+                    AdminScenesPath,
+                    SceneJsonContext.Default.SceneDatasetSummaryArray,
+                    "Admin scene dataset listing is not available on this server.",
+                    SceneReadStatus.Unsupported),
                 cancellationToken)
             .ConfigureAwait(false);
         return result.IsOk
@@ -84,16 +88,13 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
         fields.Add(("requiresAuth", request.RequiresAuth ? "true" : "false"));
 
-        return SendMultipartIngestAsync(
-            PointCloudIngestPath,
-            request.Content,
-            request.FileName,
-            fields,
+        var upload = new MultipartUpload(PointCloudIngestPath, request.Content, request.FileName, fields);
+        var spec = new WriteSpec<PointCloudIngestResult>(
             SceneJsonContext.Default.PointCloudIngestResult,
             value => !string.IsNullOrWhiteSpace(value.SceneId),
             job => new PointCloudIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-            "point-cloud ingest",
-            cancellationToken);
+            "point-cloud ingest");
+        return SendMultipartIngestAsync(upload, spec, cancellationToken);
     }
 
     public Task<SceneReadResult<SceneArchiveIngestResult>> IngestArchiveAsync(
@@ -108,19 +109,16 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         var fields = new List<(string Name, string Value)>();
-        AddCommonSceneFields(fields, request.SceneId, request.DisplayName, request.Description, request.RequiresAuth);
+        AddCommonFields(fields, new CommonSceneFields(request.SceneId, request.DisplayName, request.Description, request.RequiresAuth));
         AddIfPresent(fields, "tilesetFileName", request.TilesetFileName);
 
-        return SendMultipartIngestAsync(
-            ArchiveIngestPath,
-            request.Content,
-            request.FileName,
-            fields,
+        var upload = new MultipartUpload(ArchiveIngestPath, request.Content, request.FileName, fields);
+        var spec = new WriteSpec<SceneArchiveIngestResult>(
             SceneJsonContext.Default.SceneArchiveIngestResult,
             value => !string.IsNullOrWhiteSpace(value.SceneId),
             job => new SceneArchiveIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-            "archive ingest",
-            cancellationToken);
+            "archive ingest");
+        return SendMultipartIngestAsync(upload, spec, cancellationToken);
     }
 
     public Task<SceneReadResult<SceneModelIngestResult>> IngestModelAsync(
@@ -135,25 +133,16 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         var fields = new List<(string Name, string Value)>();
-        AddCommonSceneFields(fields, request.SceneId, request.DisplayName, request.Description, request.RequiresAuth);
-        fields.Add(("longitude", request.Longitude.ToString(CultureInfo.InvariantCulture)));
-        fields.Add(("latitude", request.Latitude.ToString(CultureInfo.InvariantCulture)));
-        fields.Add(("height", request.Height.ToString(CultureInfo.InvariantCulture)));
-        fields.Add(("headingDegrees", request.HeadingDegrees.ToString(CultureInfo.InvariantCulture)));
-        fields.Add(("pitchDegrees", request.PitchDegrees.ToString(CultureInfo.InvariantCulture)));
-        fields.Add(("rollDegrees", request.RollDegrees.ToString(CultureInfo.InvariantCulture)));
-        fields.Add(("scale", request.Scale.ToString(CultureInfo.InvariantCulture)));
+        AddCommonFields(fields, new CommonSceneFields(request.SceneId, request.DisplayName, request.Description, request.RequiresAuth));
+        AddPlacementFields(fields, request);
 
-        return SendMultipartIngestAsync(
-            ModelIngestPath,
-            request.Content,
-            request.FileName,
-            fields,
+        var upload = new MultipartUpload(ModelIngestPath, request.Content, request.FileName, fields);
+        var spec = new WriteSpec<SceneModelIngestResult>(
             SceneJsonContext.Default.SceneModelIngestResult,
             value => !string.IsNullOrWhiteSpace(value.SceneId),
             job => new SceneModelIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-            "model ingest",
-            cancellationToken);
+            "model ingest");
+        return SendMultipartIngestAsync(upload, spec, cancellationToken);
     }
 
     public Task<SceneReadResult<CityGmlIngestResult>> IngestCityGmlAsync(
@@ -168,18 +157,15 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         var fields = new List<(string Name, string Value)>();
-        AddCommonSceneFields(fields, request.SceneId, request.DisplayName, request.Description, request.RequiresAuth);
+        AddCommonFields(fields, new CommonSceneFields(request.SceneId, request.DisplayName, request.Description, request.RequiresAuth));
 
-        return SendMultipartIngestAsync(
-            CityGmlIngestPath,
-            request.Content,
-            request.FileName,
-            fields,
+        var upload = new MultipartUpload(CityGmlIngestPath, request.Content, request.FileName, fields);
+        var spec = new WriteSpec<CityGmlIngestResult>(
             SceneJsonContext.Default.CityGmlIngestResult,
             value => !string.IsNullOrWhiteSpace(value.SceneId),
             job => new CityGmlIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-            "CityGML ingest",
-            cancellationToken);
+            "CityGML ingest");
+        return SendMultipartIngestAsync(upload, spec, cancellationToken);
     }
 
     public async Task<SceneReadResult<GenerateSceneResult>> GenerateSceneAsync(
@@ -195,14 +181,12 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
 
         var json = JsonSerializer.Serialize(request, SceneJsonContext.Default.GenerateSceneRequest);
         using var body = new StringContent(json, Encoding.UTF8, "application/json");
-        return await SendWriteAsync(
-                GeneratePath,
-                body,
-                SceneJsonContext.Default.GenerateSceneResult,
-                value => !string.IsNullOrWhiteSpace(value.SceneId),
-                job => new GenerateSceneResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-                "scene generation",
-                cancellationToken)
+        var spec = new WriteSpec<GenerateSceneResult>(
+            SceneJsonContext.Default.GenerateSceneResult,
+            value => !string.IsNullOrWhiteSpace(value.SceneId),
+            job => new GenerateSceneResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
+            "scene generation");
+        return await SendWriteAsync(new WriteRequest<GenerateSceneResult>(GeneratePath, body, spec), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -210,9 +194,11 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         CancellationToken cancellationToken = default)
     {
         var result = await SendReadAsync(
-                JobsPath,
-                SceneJsonContext.Default.SceneJobStatusResultArray,
-                JobsUnsupportedMessage,
+                new ReadSpec<SceneJobStatusResult[]>(
+                    JobsPath,
+                    SceneJsonContext.Default.SceneJobStatusResultArray,
+                    JobsUnsupportedMessage,
+                    SceneReadStatus.Unsupported),
                 cancellationToken)
             .ConfigureAwait(false);
         return result.IsOk
@@ -231,11 +217,12 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         return SendReadAsync(
-            $"{JobsPath}/{Uri.EscapeDataString(jobId)}",
-            SceneJsonContext.Default.SceneJobStatusResult,
-            JobsUnsupportedMessage,
-            cancellationToken,
-            notFoundIsUnsupported: false);
+            new ReadSpec<SceneJobStatusResult>(
+                $"{JobsPath}/{Uri.EscapeDataString(jobId)}",
+                SceneJsonContext.Default.SceneJobStatusResult,
+                JobsUnsupportedMessage,
+                SceneReadStatus.Missing),
+            cancellationToken);
     }
 
     public Task<SceneReadResult<bool>> CancelJobAsync(
@@ -249,9 +236,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         return SendDeleteAsync(
-            $"{JobsPath}/{Uri.EscapeDataString(jobId)}",
-            "scene job cancellation",
-            notFoundIsUnsupported: false,
+            new DeleteTarget($"{JobsPath}/{Uri.EscapeDataString(jobId)}", new FailureContext("scene job cancellation", SceneReadStatus.Missing)),
             cancellationToken);
     }
 
@@ -266,9 +251,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         return SendDeleteAsync(
-            $"{AdminScenesPath}/{datasetId:D}",
-            "scene deactivation",
-            notFoundIsUnsupported: false,
+            new DeleteTarget($"{AdminScenesPath}/{datasetId:D}", new FailureContext("scene deactivation", SceneReadStatus.Missing)),
             cancellationToken);
     }
 
@@ -308,11 +291,8 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
     }
 
     private async Task<SceneReadResult<T>> SendReadAsync<T>(
-        string relativePath,
-        JsonTypeInfo<T> jsonType,
-        string unsupportedMessage,
-        CancellationToken cancellationToken,
-        bool notFoundIsUnsupported = true)
+        ReadSpec<T> spec,
+        CancellationToken cancellationToken)
     {
         var profile = await _profileStore.GetActiveProfileAsync(cancellationToken).ConfigureAwait(false);
         if (profile is null)
@@ -320,7 +300,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
             return SceneReadResult<T>.Denied(SceneReadStatus.Unavailable, ScenePresentation.MissingBindingMessage);
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, BuildUri(profile.ServerBaseUri, relativePath));
+        using var request = new HttpRequestMessage(HttpMethod.Get, BuildUri(profile.ServerBaseUri, spec.Path));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         await ApplyAuthAsync(request, profile, cancellationToken).ConfigureAwait(false);
 
@@ -332,19 +312,11 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
 
             if (!response.IsSuccessStatusCode)
             {
-                if (response.StatusCode == HttpStatusCode.NotImplemented
-                    || (notFoundIsUnsupported && response.StatusCode == HttpStatusCode.NotFound))
-                {
-                    return SceneReadResult<T>.Denied(SceneReadStatus.Unsupported, unsupportedMessage);
-                }
-
-                return SceneReadResult<T>.Denied(
-                    MapStatus(response.StatusCode),
-                    $"The honua-server scene API returned {(int)response.StatusCode} {response.ReasonPhrase}.");
+                return DescribeReadFailure(response, spec);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            var value = await JsonSerializer.DeserializeAsync(stream, jsonType, cancellationToken).ConfigureAwait(false);
+            var value = await JsonSerializer.DeserializeAsync(stream, spec.JsonType, cancellationToken).ConfigureAwait(false);
             return value is null
                 ? SceneReadResult<T>.Denied(SceneReadStatus.Unavailable, "The honua-server scene API returned an empty response.")
                 : SceneReadResult<T>.Ok(value);
@@ -361,37 +333,42 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
     }
 
+    private static SceneReadResult<T> DescribeReadFailure<T>(HttpResponseMessage response, ReadSpec<T> spec)
+    {
+        if (response.StatusCode == HttpStatusCode.NotImplemented)
+        {
+            return SceneReadResult<T>.Denied(SceneReadStatus.Unsupported, spec.UnsupportedMessage);
+        }
+        if (response.StatusCode == HttpStatusCode.NotFound && spec.NotFoundStatus == SceneReadStatus.Unsupported)
+        {
+            return SceneReadResult<T>.Denied(SceneReadStatus.Unsupported, spec.UnsupportedMessage);
+        }
+
+        return SceneReadResult<T>.Denied(
+            MapStatus(response.StatusCode),
+            $"The honua-server scene API returned {(int)response.StatusCode} {response.ReasonPhrase}.");
+    }
+
     private async Task<SceneReadResult<T>> SendMultipartIngestAsync<T>(
-        string relativePath,
-        byte[] content,
-        string fileName,
-        IReadOnlyList<(string Name, string Value)> fields,
-        JsonTypeInfo<T> jsonType,
-        Func<T, bool> isValid,
-        Func<SceneJobAcceptedResult, T> fromAcceptedJob,
-        string operationName,
+        MultipartUpload upload,
+        WriteSpec<T> spec,
         CancellationToken cancellationToken)
     {
         using var form = new MultipartFormDataContent();
-        var fileContent = new ByteArrayContent(content);
+        var fileContent = new ByteArrayContent(upload.Content);
         fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        form.Add(fileContent, "file", fileName);
-        foreach (var (name, value) in fields)
+        form.Add(fileContent, "file", upload.FileName);
+        foreach (var (name, value) in upload.Fields)
         {
             form.Add(new StringContent(value), name);
         }
 
-        return await SendWriteAsync(relativePath, form, jsonType, isValid, fromAcceptedJob, operationName, cancellationToken)
+        return await SendWriteAsync(new WriteRequest<T>(upload.Path, form, spec), cancellationToken)
             .ConfigureAwait(false);
     }
 
     private async Task<SceneReadResult<T>> SendWriteAsync<T>(
-        string relativePath,
-        HttpContent body,
-        JsonTypeInfo<T> jsonType,
-        Func<T, bool> isValid,
-        Func<SceneJobAcceptedResult, T> fromAcceptedJob,
-        string operationName,
+        WriteRequest<T> write,
         CancellationToken cancellationToken)
     {
         var profile = await _profileStore.GetActiveProfileAsync(cancellationToken).ConfigureAwait(false);
@@ -400,9 +377,9 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
             return SceneReadResult<T>.Denied(SceneReadStatus.Unavailable, ScenePresentation.MissingBindingMessage);
         }
 
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildUri(profile.ServerBaseUri, relativePath))
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildUri(profile.ServerBaseUri, write.Path))
         {
-            Content = body
+            Content = write.Body
         };
         httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         await ApplyAuthAsync(httpRequest, profile, cancellationToken).ConfigureAwait(false);
@@ -415,25 +392,11 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
 
             if (!response.IsSuccessStatusCode)
             {
-                return await DescribeWriteFailureAsync<T>(response, operationName, notFoundIsUnsupported: false, cancellationToken)
-                    .ConfigureAwait(false);
+                var failure = new FailureContext(write.Spec.OperationName, SceneReadStatus.Missing);
+                return await DescribeWriteFailureAsync<T>(response, failure, cancellationToken).ConfigureAwait(false);
             }
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.Accepted)
-            {
-                var job = await JsonSerializer
-                    .DeserializeAsync(stream, SceneJsonContext.Default.SceneJobAcceptedResult, cancellationToken)
-                    .ConfigureAwait(false);
-                return string.IsNullOrWhiteSpace(job?.JobId)
-                    ? Unverified<T>()
-                    : SceneReadResult<T>.Ok(fromAcceptedJob(job));
-            }
-
-            var value = await JsonSerializer.DeserializeAsync(stream, jsonType, cancellationToken).ConfigureAwait(false);
-            return value is null || !isValid(value)
-                ? Unverified<T>()
-                : SceneReadResult<T>.Ok(value);
+            return await ReadWriteResponseAsync(response, write.Spec, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -449,10 +412,30 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
     }
 
+    private static async Task<SceneReadResult<T>> ReadWriteResponseAsync<T>(
+        HttpResponseMessage response,
+        WriteSpec<T> spec,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.Accepted)
+        {
+            var job = await JsonSerializer
+                .DeserializeAsync(stream, SceneJsonContext.Default.SceneJobAcceptedResult, cancellationToken)
+                .ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(job?.JobId)
+                ? Unverified<T>()
+                : SceneReadResult<T>.Ok(spec.FromAcceptedJob(job));
+        }
+
+        var value = await JsonSerializer.DeserializeAsync(stream, spec.JsonType, cancellationToken).ConfigureAwait(false);
+        return value is null || !spec.IsValid(value)
+            ? Unverified<T>()
+            : SceneReadResult<T>.Ok(value);
+    }
+
     private async Task<SceneReadResult<bool>> SendDeleteAsync(
-        string relativePath,
-        string operationName,
-        bool notFoundIsUnsupported,
+        DeleteTarget target,
         CancellationToken cancellationToken)
     {
         var profile = await _profileStore.GetActiveProfileAsync(cancellationToken).ConfigureAwait(false);
@@ -461,7 +444,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
             return SceneReadResult<bool>.Denied(SceneReadStatus.Unavailable, ScenePresentation.MissingBindingMessage);
         }
 
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Delete, BuildUri(profile.ServerBaseUri, relativePath));
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Delete, BuildUri(profile.ServerBaseUri, target.Path));
         httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         await ApplyAuthAsync(httpRequest, profile, cancellationToken).ConfigureAwait(false);
 
@@ -476,8 +459,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
                 return SceneReadResult<bool>.Ok(true);
             }
 
-            return await DescribeWriteFailureAsync<bool>(response, operationName, notFoundIsUnsupported, cancellationToken)
-                .ConfigureAwait(false);
+            return await DescribeWriteFailureAsync<bool>(response, target.Failure, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -495,8 +477,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
 
     private static async Task<SceneReadResult<T>> DescribeWriteFailureAsync<T>(
         HttpResponseMessage response,
-        string operationName,
-        bool notFoundIsUnsupported,
+        FailureContext failure,
         CancellationToken cancellationToken)
     {
         if (response.StatusCode is HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout)
@@ -504,38 +485,35 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
             return Unverified<T>();
         }
 
-        if (notFoundIsUnsupported && response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented)
-        {
-            var problem404 = await ConsoleServerHttp.ReadProblemAsync(
-                    response,
-                    JobsUnsupportedMessage,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            return SceneReadResult<T>.Denied(SceneReadStatus.Unsupported, problem404.Message);
-        }
-
-        var problem = await ConsoleServerHttp.ReadProblemAsync(
-                response,
-                $"The {operationName} endpoint returned {(int)response.StatusCode} {response.ReasonPhrase}.",
-                cancellationToken)
-            .ConfigureAwait(false);
-        return SceneReadResult<T>.Denied(MapStatus(response.StatusCode), problem.Message);
+        var fallback = response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented
+            && failure.NotFoundStatus == SceneReadStatus.Unsupported
+            ? JobsUnsupportedMessage
+            : $"The {failure.OperationName} endpoint returned {(int)response.StatusCode} {response.ReasonPhrase}.";
+        var problem = await ConsoleServerHttp.ReadProblemAsync(response, fallback, cancellationToken).ConfigureAwait(false);
+        var mapped = response.StatusCode == HttpStatusCode.NotFound ? failure.NotFoundStatus : MapStatus(response.StatusCode);
+        return SceneReadResult<T>.Denied(mapped, problem.Message);
     }
 
     private static SceneReadResult<T> Unverified<T>() =>
         SceneReadResult<T>.Denied(SceneReadStatus.Unverified, ConsoleWriteOutcome.UnverifiedDetail);
 
-    private static void AddCommonSceneFields(
-        List<(string Name, string Value)> fields,
-        string? sceneId,
-        string? displayName,
-        string? description,
-        bool requiresAuth)
+    private static void AddCommonFields(List<(string Name, string Value)> fields, CommonSceneFields common)
     {
-        AddIfPresent(fields, "sceneId", sceneId);
-        AddIfPresent(fields, "displayName", displayName);
-        AddIfPresent(fields, "description", description);
-        fields.Add(("requiresAuth", requiresAuth ? "true" : "false"));
+        AddIfPresent(fields, "sceneId", common.SceneId);
+        AddIfPresent(fields, "displayName", common.DisplayName);
+        AddIfPresent(fields, "description", common.Description);
+        fields.Add(("requiresAuth", common.RequiresAuth ? "true" : "false"));
+    }
+
+    private static void AddPlacementFields(List<(string Name, string Value)> fields, SceneModelIngestRequest request)
+    {
+        fields.Add(("longitude", request.Longitude.ToString(CultureInfo.InvariantCulture)));
+        fields.Add(("latitude", request.Latitude.ToString(CultureInfo.InvariantCulture)));
+        fields.Add(("height", request.Height.ToString(CultureInfo.InvariantCulture)));
+        fields.Add(("headingDegrees", request.HeadingDegrees.ToString(CultureInfo.InvariantCulture)));
+        fields.Add(("pitchDegrees", request.PitchDegrees.ToString(CultureInfo.InvariantCulture)));
+        fields.Add(("rollDegrees", request.RollDegrees.ToString(CultureInfo.InvariantCulture)));
+        fields.Add(("scale", request.Scale.ToString(CultureInfo.InvariantCulture)));
     }
 
     private static void AddIfPresent(List<(string Name, string Value)> fields, string name, string? value)
@@ -580,4 +558,34 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         HttpStatusCode.NotImplemented => SceneReadStatus.Unsupported,
         _ => SceneReadStatus.Unavailable
     };
+
+    private sealed record ReadSpec<T>(
+        string Path,
+        JsonTypeInfo<T> JsonType,
+        string UnsupportedMessage,
+        SceneReadStatus NotFoundStatus);
+
+    private sealed record MultipartUpload(
+        string Path,
+        byte[] Content,
+        string FileName,
+        IReadOnlyList<(string Name, string Value)> Fields);
+
+    private sealed record WriteSpec<T>(
+        JsonTypeInfo<T> JsonType,
+        Func<T, bool> IsValid,
+        Func<SceneJobAcceptedResult, T> FromAcceptedJob,
+        string OperationName);
+
+    private sealed record WriteRequest<T>(string Path, HttpContent Body, WriteSpec<T> Spec);
+
+    private readonly record struct FailureContext(string OperationName, SceneReadStatus NotFoundStatus);
+
+    private sealed record DeleteTarget(string Path, FailureContext Failure);
+
+    private readonly record struct CommonSceneFields(
+        string? SceneId,
+        string? DisplayName,
+        string? Description,
+        bool RequiresAuth);
 }

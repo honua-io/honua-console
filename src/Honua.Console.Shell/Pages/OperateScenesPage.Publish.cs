@@ -120,7 +120,7 @@ public partial class OperateScenesPage
             };
             _generateResult = await Scenes.GenerateSceneAsync(request).ConfigureAwait(false);
             if (_disposed || !_generateResult.IsOk) return;
-            await AfterPublishSuccessAsync(_generateResult.Value?.AcceptedJob is not null).ConfigureAwait(false);
+            await (_generateResult.Value?.AcceptedJob is not null ? RefreshQueuedJobsAsync() : RefreshPublishedCatalogAsync()).ConfigureAwait(false);
         }
         finally
         {
@@ -140,59 +140,73 @@ public partial class OperateScenesPage
         {
             if (await ReadFileAsync(selected).ConfigureAwait(false) is not { } content)
             {
-                const string message = "The selected file could not be read for upload.";
-                if (mode == "model") _modelResult = SceneReadResult<SceneModelIngestResult>.Denied(SceneReadStatus.InvalidInput, message);
-                else _archiveResult = SceneReadResult<SceneArchiveIngestResult>.Denied(SceneReadStatus.InvalidInput, message);
+                SetArchiveReadFailure(mode, "The selected file could not be read for upload.");
                 return;
             }
             if (_disposed) return;
 
-            if (mode == "model")
-            {
-                _modelResult = await Scenes.IngestModelAsync(new SceneModelIngestRequest
-                {
-                    Content = content,
-                    FileName = selected.Name,
-                    Longitude = _modelLongitude,
-                    Latitude = _modelLatitude,
-                    Height = _modelHeight,
-                    Scale = _modelScale > 0 ? _modelScale : 1.0,
-                    SceneId = NullIfBlank(_archiveSceneId),
-                    DisplayName = NullIfBlank(_archiveDisplayName),
-                    Description = NullIfBlank(_archiveDescription),
-                    RequiresAuth = _archiveRequiresAuth
-                }).ConfigureAwait(false);
-                if (!_disposed && _modelResult.IsOk)
-                {
-                    _archiveFile = null;
-                    _archiveFileInputKey++;
-                    await AfterPublishSuccessAsync(_modelResult.Value?.AcceptedJob is not null).ConfigureAwait(false);
-                }
-            }
-            else
-            {
-                _archiveResult = await Scenes.IngestArchiveAsync(new SceneArchiveIngestRequest
-                {
-                    Content = content,
-                    FileName = selected.Name,
-                    SceneId = NullIfBlank(_archiveSceneId),
-                    DisplayName = NullIfBlank(_archiveDisplayName),
-                    Description = NullIfBlank(_archiveDescription),
-                    TilesetFileName = NullIfBlank(_archiveTilesetFileName),
-                    RequiresAuth = _archiveRequiresAuth
-                }).ConfigureAwait(false);
-                if (!_disposed && _archiveResult.IsOk)
-                {
-                    _archiveFile = null;
-                    _archiveFileInputKey++;
-                    await AfterPublishSuccessAsync(_archiveResult.Value?.AcceptedJob is not null).ConfigureAwait(false);
-                }
-            }
+            var task = mode == "model"
+                ? IngestModelFileAsync(selected.Name, content)
+                : IngestArchiveFileAsync(selected.Name, content);
+            await task.ConfigureAwait(false);
         }
         finally
         {
             _archiveIngesting = false;
         }
+    }
+
+    private void SetArchiveReadFailure(string mode, string message)
+    {
+        if (mode == "model")
+        {
+            _modelResult = SceneReadResult<SceneModelIngestResult>.Denied(SceneReadStatus.InvalidInput, message);
+            return;
+        }
+        _archiveResult = SceneReadResult<SceneArchiveIngestResult>.Denied(SceneReadStatus.InvalidInput, message);
+    }
+
+    private async Task IngestModelFileAsync(string fileName, byte[] content)
+    {
+        _modelResult = await Scenes.IngestModelAsync(new SceneModelIngestRequest
+        {
+            Content = content,
+            FileName = fileName,
+            Longitude = _modelLongitude,
+            Latitude = _modelLatitude,
+            Height = _modelHeight,
+            Scale = _modelScale > 0 ? _modelScale : 1.0,
+            SceneId = NullIfBlank(_archiveSceneId),
+            DisplayName = NullIfBlank(_archiveDisplayName),
+            Description = NullIfBlank(_archiveDescription),
+            RequiresAuth = _archiveRequiresAuth
+        }).ConfigureAwait(false);
+        if (_disposed || !_modelResult.IsOk) return;
+        ClearArchiveSelection();
+        await (_modelResult.Value?.AcceptedJob is not null ? RefreshQueuedJobsAsync() : RefreshPublishedCatalogAsync()).ConfigureAwait(false);
+    }
+
+    private async Task IngestArchiveFileAsync(string fileName, byte[] content)
+    {
+        _archiveResult = await Scenes.IngestArchiveAsync(new SceneArchiveIngestRequest
+        {
+            Content = content,
+            FileName = fileName,
+            SceneId = NullIfBlank(_archiveSceneId),
+            DisplayName = NullIfBlank(_archiveDisplayName),
+            Description = NullIfBlank(_archiveDescription),
+            TilesetFileName = NullIfBlank(_archiveTilesetFileName),
+            RequiresAuth = _archiveRequiresAuth
+        }).ConfigureAwait(false);
+        if (_disposed || !_archiveResult.IsOk) return;
+        ClearArchiveSelection();
+        await (_archiveResult.Value?.AcceptedJob is not null ? RefreshQueuedJobsAsync() : RefreshPublishedCatalogAsync()).ConfigureAwait(false);
+    }
+
+    private void ClearArchiveSelection()
+    {
+        _archiveFile = null;
+        _archiveFileInputKey++;
     }
 
     private async Task IngestCityGmlAsync()
@@ -224,7 +238,7 @@ public partial class OperateScenesPage
             {
                 _cityGmlFile = null;
                 _cityGmlFileInputKey++;
-                await AfterPublishSuccessAsync(_cityGmlResult.Value?.AcceptedJob is not null).ConfigureAwait(false);
+                await (_cityGmlResult.Value?.AcceptedJob is not null ? RefreshQueuedJobsAsync() : RefreshPublishedCatalogAsync()).ConfigureAwait(false);
             }
         }
         finally
@@ -233,14 +247,13 @@ public partial class OperateScenesPage
         }
     }
 
-    private async Task AfterPublishSuccessAsync(bool queued)
-    {
-        if (queued)
-        {
-            await LoadJobsAsync().ConfigureAwait(false);
-            return;
-        }
+    private Task RefreshAfterPointCloudIngestAsync() =>
+        _ingestResult?.Value?.AcceptedJob is not null ? RefreshQueuedJobsAsync() : RefreshPublishedCatalogAsync();
 
+    private Task RefreshQueuedJobsAsync() => LoadJobsAsync();
+
+    private async Task RefreshPublishedCatalogAsync()
+    {
         await ReadScenesAsync().ConfigureAwait(false);
         await LoadDatasetsAsync().ConfigureAwait(false);
     }

@@ -67,7 +67,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             HasColor = true,
             BoundingRegionDegrees = [-122.5, 37.7, -122.4, 37.8]
         };
-        AddScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles", "pointcloud"], "point-cloud");
+        AddScene(new SeedScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles", "pointcloud"], "point-cloud"));
         return Task.FromResult(SceneReadResult<PointCloudIngestResult>.Ok(result));
     }
 
@@ -92,7 +92,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             FileCount = 3,
             TotalBytes = request.Content.Length
         };
-        AddScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles"], "hosted-archive");
+        AddScene(new SeedScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles"], "hosted-archive"));
         return Task.FromResult(SceneReadResult<SceneArchiveIngestResult>.Ok(result));
     }
 
@@ -118,7 +118,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             BoundingRegionDegrees = [request.Longitude - 0.001, request.Latitude - 0.001, request.Longitude + 0.001, request.Latitude + 0.001],
             MaxHeightMeters = request.Height + 10
         };
-        AddScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles", "model"], "model");
+        AddScene(new SeedScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles", "model"], "model"));
         return Task.FromResult(SceneReadResult<SceneModelIngestResult>.Ok(result));
     }
 
@@ -144,7 +144,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             Disciplines = ["Architectural"],
             BoundingRegionDegrees = [-122.5, 37.7, -122.4, 37.8]
         };
-        AddScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles", "bim"], "building");
+        AddScene(new SeedScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles", "bim"], "building"));
         return Task.FromResult(SceneReadResult<CityGmlIngestResult>.Ok(result));
     }
 
@@ -162,29 +162,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
         var sceneId = string.IsNullOrWhiteSpace(request.SceneId) ? NextSceneId("gen") : request.SceneId;
         if (request.Async)
         {
-            var job = new SceneJobStatusResult
-            {
-                JobId = $"job-{Guid.NewGuid():N}"[..12],
-                SourceKind = "feature_layer",
-                Status = "queued",
-                SceneId = sceneId,
-                StatusUrl = $"{_baseUrl}/api/v1/admin/scenes/jobs/queued",
-                CreatedAt = DateTimeOffset.UtcNow
-            };
-            _jobs.Insert(0, job);
-            return Task.FromResult(SceneReadResult<GenerateSceneResult>.Ok(new GenerateSceneResult
-            {
-                SceneId = sceneId,
-                AcceptedJob = new SceneJobAcceptedResult
-                {
-                    JobId = job.JobId,
-                    Status = job.Status,
-                    SourceKind = job.SourceKind,
-                    SceneId = sceneId,
-                    StatusUrl = job.StatusUrl,
-                    CreatedAt = job.CreatedAt
-                }
-            }));
+            return Task.FromResult(SceneReadResult<GenerateSceneResult>.Ok(QueueGeneratedScene(sceneId)));
         }
 
         var result = new GenerateSceneResult
@@ -198,7 +176,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             BoundingRegionDegrees = [-122.5, 37.7, -122.4, 37.8],
             GeometricError = 12.5
         };
-        AddScene(sceneId, request.DisplayName ?? $"Layer {request.LayerId} scene", request.Description, ["3dtiles"], "feature-layer");
+        AddScene(new SeedScene(sceneId, request.DisplayName ?? $"Layer {request.LayerId} scene", request.Description, ["3dtiles"], "feature-layer"));
         return Task.FromResult(SceneReadResult<GenerateSceneResult>.Ok(result));
     }
 
@@ -268,6 +246,33 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
 
     public void AddJob(SceneJobStatusResult job) => _jobs.Insert(0, job);
 
+    private GenerateSceneResult QueueGeneratedScene(string sceneId)
+    {
+        var job = new SceneJobStatusResult
+        {
+            JobId = $"job-{Guid.NewGuid():N}"[..12],
+            SourceKind = "feature_layer",
+            Status = "queued",
+            SceneId = sceneId,
+            StatusUrl = $"{_baseUrl}/api/v1/admin/scenes/jobs/queued",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        _jobs.Insert(0, job);
+        return new GenerateSceneResult
+        {
+            SceneId = sceneId,
+            AcceptedJob = new SceneJobAcceptedResult
+            {
+                JobId = job.JobId,
+                Status = job.Status,
+                SourceKind = job.SourceKind,
+                SceneId = sceneId,
+                StatusUrl = job.StatusUrl,
+                CreatedAt = job.CreatedAt
+            }
+        };
+    }
+
     private Guid EnsureDatasetId(string sceneId)
     {
         if (!_datasetIds.TryGetValue(sceneId, out var id))
@@ -278,19 +283,19 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
         return id;
     }
 
-    private void AddScene(string sceneId, string name, string? description, IReadOnlyList<string> capabilities, string contentKind)
+    private void AddScene(SeedScene seed)
     {
-        _datasetIds[sceneId] = Guid.NewGuid();
+        _datasetIds[seed.Id] = Guid.NewGuid();
         _scenes.Add(new SceneSummary
         {
-            Id = sceneId,
-            Name = name,
-            Description = description,
+            Id = seed.Id,
+            Name = seed.Name,
+            Description = seed.Description,
             ServingFormat = "3d-tiles",
-            ContentKind = contentKind,
-            TilesetUrl = $"{_baseUrl}/scenes/{sceneId}/tileset.json",
+            ContentKind = seed.ContentKind,
+            TilesetUrl = $"{_baseUrl}/scenes/{seed.Id}/tileset.json",
             Bounds = new SceneBounds { West = -122.5, South = 37.7, East = -122.4, North = 37.8 },
-            Capabilities = capabilities,
+            Capabilities = seed.Capabilities,
             UpdatedAt = DateTimeOffset.UtcNow
         });
     }
@@ -312,4 +317,11 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             UpdatedAt = DateTimeOffset.UtcNow
         }
     ];
+
+    private readonly record struct SeedScene(
+        string Id,
+        string Name,
+        string? Description,
+        IReadOnlyList<string> Capabilities,
+        string ContentKind);
 }

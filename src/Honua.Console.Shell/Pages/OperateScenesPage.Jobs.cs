@@ -125,37 +125,41 @@ public partial class OperateScenesPage
         {
             var result = await Scenes.CancelJobAsync(jobId).ConfigureAwait(false);
             if (_disposed) return;
-            if (result.Status == SceneReadStatus.Unsupported)
+            if (result.IsOk)
             {
-                _jobsSupported = false;
-                StopJobPolling();
+                await LoadJobsAsync().ConfigureAwait(false);
                 return;
             }
-
-            if (!result.IsOk)
-            {
-                var message = string.IsNullOrWhiteSpace(result.Message)
-                    ? ScenePresentation.FallbackMessage(result.Status)
-                    : result.Message;
-                if (result.Status == SceneReadStatus.Missing)
-                {
-                    await LoadJobsAsync().ConfigureAwait(false);
-                    if (_jobsSupported && string.IsNullOrWhiteSpace(_jobsError))
-                    {
-                        _jobsError = message;
-                    }
-                    return;
-                }
-
-                _jobsError = message;
-                return;
-            }
-
-            await LoadJobsAsync().ConfigureAwait(false);
+            await HandleCancelJobFailureAsync(result).ConfigureAwait(false);
         }
         finally
         {
             _cancellingJobId = null;
+        }
+    }
+
+    private async Task HandleCancelJobFailureAsync(SceneReadResult<bool> result)
+    {
+        if (result.Status == SceneReadStatus.Unsupported)
+        {
+            _jobsSupported = false;
+            StopJobPolling();
+            return;
+        }
+
+        var message = string.IsNullOrWhiteSpace(result.Message)
+            ? ScenePresentation.FallbackMessage(result.Status)
+            : result.Message;
+        if (result.Status != SceneReadStatus.Missing)
+        {
+            _jobsError = message;
+            return;
+        }
+
+        await LoadJobsAsync().ConfigureAwait(false);
+        if (_jobsSupported && string.IsNullOrWhiteSpace(_jobsError))
+        {
+            _jobsError = message;
         }
     }
 

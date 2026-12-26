@@ -696,7 +696,7 @@
             if (_ingestResult.IsOk)
             {
                 if (V4Enabled) ClearIngestForm();
-                await AfterPublishSuccessAsync(_ingestResult.Value?.AcceptedJob is not null).ConfigureAwait(false);
+                await RefreshAfterPointCloudIngestAsync().ConfigureAwait(false);
             }
         }
         finally

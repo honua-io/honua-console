@@ -132,41 +132,14 @@ public sealed class OperateDataRouteNavigationTests
     private static OperateSectionResult<GitOpsCoordinatedRelease> Coordinated(string message) =>
         OperateSectionResult<GitOpsCoordinatedRelease>.Denied(OperateSectionStatus.Missing, message);
 
-    private sealed class DelayedSceneClient : IConsoleSceneClient
+    private sealed class DelayedSceneClient() : ForwardingSceneClient(new InMemoryConsoleSceneClient())
     {
-        private readonly InMemoryConsoleSceneClient _inner = new();
         private int _reads;
         public bool DelaySecond { get; init; }
         public TaskCompletionSource<string?> Second { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<string?> First { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default) =>
-            _inner.ListScenesAsync(cancellationToken);
-        public Task<SceneReadResult<IReadOnlyList<SceneDatasetSummary>>> ListDatasetsAsync(CancellationToken cancellationToken = default) =>
-            _inner.ListDatasetsAsync(cancellationToken);
-        public Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(PointCloudIngestRequest request, CancellationToken cancellationToken = default) =>
-            _inner.IngestPointCloudAsync(request, cancellationToken);
-        public Task<SceneReadResult<SceneArchiveIngestResult>> IngestArchiveAsync(SceneArchiveIngestRequest request, CancellationToken cancellationToken = default) =>
-            _inner.IngestArchiveAsync(request, cancellationToken);
-        public Task<SceneReadResult<SceneModelIngestResult>> IngestModelAsync(SceneModelIngestRequest request, CancellationToken cancellationToken = default) =>
-            _inner.IngestModelAsync(request, cancellationToken);
-        public Task<SceneReadResult<CityGmlIngestResult>> IngestCityGmlAsync(CityGmlIngestRequest request, CancellationToken cancellationToken = default) =>
-            _inner.IngestCityGmlAsync(request, cancellationToken);
-        public Task<SceneReadResult<GenerateSceneResult>> GenerateSceneAsync(GenerateSceneRequest request, CancellationToken cancellationToken = default) =>
-            _inner.GenerateSceneAsync(request, cancellationToken);
-        public Task<SceneReadResult<IReadOnlyList<SceneJobStatusResult>>> ListJobsAsync(CancellationToken cancellationToken = default) =>
-            _inner.ListJobsAsync(cancellationToken);
-        public Task<SceneReadResult<SceneJobStatusResult>> GetJobAsync(string jobId, CancellationToken cancellationToken = default) =>
-            _inner.GetJobAsync(jobId, cancellationToken);
-        public Task<SceneReadResult<bool>> CancelJobAsync(string jobId, CancellationToken cancellationToken = default) =>
-            _inner.CancelJobAsync(jobId, cancellationToken);
-        public Task<SceneReadResult<bool>> DeactivateSceneAsync(Guid datasetId, CancellationToken cancellationToken = default) =>
-            _inner.DeactivateSceneAsync(datasetId, cancellationToken);
-        public Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default) =>
+        public override Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default) =>
             ++_reads == 1 ? First.Task : DelaySecond ? Second.Task : Task.FromResult<string?>($"/{sceneId}/current.json");
-        public Task<string?> ResolveI3sUrlAsync(string sceneId, CancellationToken cancellationToken = default) =>
-            _inner.ResolveI3sUrlAsync(sceneId, cancellationToken);
-        public Task<string?> ResolveGeoVolumesUrlAsync(string sceneId, CancellationToken cancellationToken = default) =>
-            _inner.ResolveGeoVolumesUrlAsync(sceneId, cancellationToken);
     }
 
     private sealed class DelayedSensorClient : IConsoleSensorThingsClient
