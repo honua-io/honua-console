@@ -358,7 +358,7 @@
                                 <td class="console-mono">@table.QualifiedName</td>
                                 <td>@(table.GeometryType ?? "Table")</td>
                                 <td>@(table.Srid?.ToString(CultureInfo.InvariantCulture) ?? "—")</td>
-                                <td>@(table.EstimatedRows?.ToString("N0", CultureInfo.InvariantCulture) ?? "—")</td>
+                                <td>@ServiceLayerPublishTable.FormatEstimatedRows(table.EstimatedRows)</td>
                                 <td>
                                     <a class="console-button-link console-button-secondary console-button-small"
                                        href="@PublishTableHref(table)"

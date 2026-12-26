@@ -23,7 +23,7 @@
     @if (_loaded && (_states.Count == 0 && _loadError is null || _nodes.Count > 0))
     {
         <ConsolePanel Title="Layers" HeadingId="data-publications-heading">
-            <LayerPreviewCatalog Rows="@_catalogRows" SelectedResourceId="@_selectedResource?.ResourceId" SelectedProtocolId="@_preview?.ProtocolId"
+            <LayerPreviewCatalog Rows="@_catalogRows" SelectedResourceId="@_selectedResource?.ResourceId"
                                  OnPublicationSelected="OnPublicationSelected" />
         </ConsolePanel>
         @if (_selectedResource is not null)
@@ -87,7 +87,7 @@
                                 <td>@item.ConnectionName</td>
                                 <td>@(item.Table.GeometryType ?? "—")</td>
                                 <td>@(item.Table.Srid?.ToString() ?? "—")</td>
-                                <td>@(item.Table.EstimatedRows?.ToString("N0") ?? "—")</td>
+                                <td>@ServiceLayerPublishTable.FormatEstimatedRows(item.Table.EstimatedRows)</td>
                                 <td>
                                     <div class="console-action-row">
                                         <a class="console-button-link console-button-secondary" href="@PublishTableHref(item)" data-unpublished-table-publish>Publish</a>

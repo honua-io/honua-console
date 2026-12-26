@@ -79,6 +79,15 @@ public sealed class ServiceDetailV4Tests
     }
 
     [Fact]
+    public void TabQuery_ProtocolsOpensTheProtocolsTabOnLoad()
+    {
+        using var ctx = CreateContext();
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/console/operate/services/{Emergency.Name}/settings?tab=protocols");
+        var page = ctx.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, Emergency.Name));
+        page.WaitForAssertion(() => Assert.Equal("true", page.Find("#service-protocols-tab").GetAttribute("aria-selected")));
+    }
+
+    [Fact]
     public void UnreadSettingsAreNotPresentedAsValues()
     {
         using var ctx = CreateContext(new UnsupportedServiceConfigurationOperation());

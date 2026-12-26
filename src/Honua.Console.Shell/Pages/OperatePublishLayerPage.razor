@@ -149,7 +149,7 @@
                 <dt>Columns</dt>
                 <dd>@(t.Columns.Count > 0 ? string.Join(", ", t.Columns) : "—")</dd>
                 <dt>Rows (estimated)</dt>
-                <dd>@(t.EstimatedRows?.ToString() ?? "—")</dd>
+                <dd>@ServiceLayerPublishTable.FormatEstimatedRows(t.EstimatedRows)</dd>
             </dl>
         }
 

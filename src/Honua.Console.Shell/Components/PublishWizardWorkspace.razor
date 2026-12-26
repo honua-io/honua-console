@@ -348,9 +348,6 @@ else
 
     private static string Unknown(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
 
-    private static string RowCount(long? rows) =>
-        rows is { } value ? value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : "—";
-
     // ===================================================================================
     //  QUICK-PUBLISH STEPS: Service → Layer → Review
     // ===================================================================================
@@ -560,7 +557,7 @@ else
                             <dt>Source</dt><dd>@table.QualifiedName</dd>
                             <dt>Geometry</dt><dd>@Unknown(table.GeometryColumn) · @Unknown(table.GeometryType)</dd>
                             <dt>SRID</dt><dd>@(table.Srid?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—")</dd>
-                            <dt>Estimated rows</dt><dd>@RowCount(table.EstimatedRows)</dd>
+                            <dt>Estimated rows</dt><dd>@ServiceLayerPublishTable.FormatEstimatedRows(table.EstimatedRows)</dd>
                             <dt>Fields</dt><dd>@table.Columns.Count</dd>
                         </dl>
                     }

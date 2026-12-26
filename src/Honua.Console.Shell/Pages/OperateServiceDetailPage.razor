@@ -73,7 +73,11 @@
     [Parameter]
     public string ServiceName { get; set; } = string.Empty;
 
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
     private string _selectedTab = "service-layers-tab";
+    private string? _appliedTabQuery;
     private IReadOnlyList<ConsoleTab> ServiceTabs =>
     [
         new("service-layers-tab", _service is { IsLayerService: false } ? ConsoleServiceKind.TabLabel(_service.ServiceCategory) : "Layers", "service-layers-panel")
