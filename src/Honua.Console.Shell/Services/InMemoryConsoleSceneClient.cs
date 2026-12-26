@@ -67,7 +67,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             HasColor = true,
             BoundingRegionDegrees = [-122.5, 37.7, -122.4, 37.8]
         };
-        AddScene(new SeedScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles", "pointcloud"], "point-cloud"));
+        AddScene(new SeedScene { Id = sceneId, Name = request.DisplayName ?? request.FileName, Description = request.Description, Capabilities = ["3dtiles", "pointcloud"], ContentKind = "point-cloud" });
         return Task.FromResult(SceneReadResult<PointCloudIngestResult>.Ok(result));
     }
 
@@ -92,7 +92,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             FileCount = 3,
             TotalBytes = request.Content.Length
         };
-        AddScene(new SeedScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles"], "hosted-archive"));
+        AddScene(new SeedScene { Id = sceneId, Name = request.DisplayName ?? request.FileName, Description = request.Description, Capabilities = ["3dtiles"], ContentKind = "hosted-archive" });
         return Task.FromResult(SceneReadResult<SceneArchiveIngestResult>.Ok(result));
     }
 
@@ -118,7 +118,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             BoundingRegionDegrees = [request.Longitude - 0.001, request.Latitude - 0.001, request.Longitude + 0.001, request.Latitude + 0.001],
             MaxHeightMeters = request.Height + 10
         };
-        AddScene(new SeedScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles", "model"], "model"));
+        AddScene(new SeedScene { Id = sceneId, Name = request.DisplayName ?? request.FileName, Description = request.Description, Capabilities = ["3dtiles", "model"], ContentKind = "model" });
         return Task.FromResult(SceneReadResult<SceneModelIngestResult>.Ok(result));
     }
 
@@ -144,7 +144,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             Disciplines = ["Architectural"],
             BoundingRegionDegrees = [-122.5, 37.7, -122.4, 37.8]
         };
-        AddScene(new SeedScene(sceneId, request.DisplayName ?? request.FileName, request.Description, ["3dtiles", "bim"], "building"));
+        AddScene(new SeedScene { Id = sceneId, Name = request.DisplayName ?? request.FileName, Description = request.Description, Capabilities = ["3dtiles", "bim"], ContentKind = "building" });
         return Task.FromResult(SceneReadResult<CityGmlIngestResult>.Ok(result));
     }
 
@@ -176,7 +176,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
             BoundingRegionDegrees = [-122.5, 37.7, -122.4, 37.8],
             GeometricError = 12.5
         };
-        AddScene(new SeedScene(sceneId, request.DisplayName ?? $"Layer {request.LayerId} scene", request.Description, ["3dtiles"], "feature-layer"));
+        AddScene(new SeedScene { Id = sceneId, Name = request.DisplayName ?? $"Layer {request.LayerId} scene", Description = request.Description, Capabilities = ["3dtiles"], ContentKind = "feature-layer" });
         return Task.FromResult(SceneReadResult<GenerateSceneResult>.Ok(result));
     }
 
@@ -318,10 +318,12 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
         }
     ];
 
-    private readonly record struct SeedScene(
-        string Id,
-        string Name,
-        string? Description,
-        IReadOnlyList<string> Capabilities,
-        string ContentKind);
+    private sealed class SeedScene
+    {
+        public required string Id { get; init; }
+        public required string Name { get; init; }
+        public string? Description { get; init; }
+        public required IReadOnlyList<string> Capabilities { get; init; }
+        public required string ContentKind { get; init; }
+    }
 }

@@ -45,22 +45,26 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
     public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(
         CancellationToken cancellationToken = default) =>
         SendReadAsync(
-            new ReadSpec<SceneListResponse>(
-                DiscoveryPath,
-                SceneJsonContext.Default.SceneListResponse,
-                DiscoveryUnsupportedMessage,
-                SceneReadStatus.Unsupported),
+            new ReadSpec<SceneListResponse>
+            {
+                Path = DiscoveryPath,
+                JsonType = SceneJsonContext.Default.SceneListResponse,
+                UnsupportedMessage = DiscoveryUnsupportedMessage,
+                NotFoundStatus = SceneReadStatus.Unsupported
+            },
             cancellationToken);
 
     public async Task<SceneReadResult<IReadOnlyList<SceneDatasetSummary>>> ListDatasetsAsync(
         CancellationToken cancellationToken = default)
     {
         var result = await SendReadAsync(
-                new ReadSpec<SceneDatasetSummary[]>(
-                    AdminScenesPath,
-                    SceneJsonContext.Default.SceneDatasetSummaryArray,
-                    "Admin scene dataset listing is not available on this server.",
-                    SceneReadStatus.Unsupported),
+                new ReadSpec<SceneDatasetSummary[]>
+                {
+                    Path = AdminScenesPath,
+                    JsonType = SceneJsonContext.Default.SceneDatasetSummaryArray,
+                    UnsupportedMessage = "Admin scene dataset listing is not available on this server.",
+                    NotFoundStatus = SceneReadStatus.Unsupported
+                },
                 cancellationToken)
             .ConfigureAwait(false);
         return result.IsOk
@@ -88,12 +92,20 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
         fields.Add(("requiresAuth", request.RequiresAuth ? "true" : "false"));
 
-        var upload = new MultipartUpload(PointCloudIngestPath, request.Content, request.FileName, fields);
-        var spec = new WriteSpec<PointCloudIngestResult>(
-            SceneJsonContext.Default.PointCloudIngestResult,
-            value => !string.IsNullOrWhiteSpace(value.SceneId),
-            job => new PointCloudIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-            "point-cloud ingest");
+        var upload = new MultipartUpload
+        {
+            Path = PointCloudIngestPath,
+            Content = request.Content,
+            FileName = request.FileName,
+            Fields = fields
+        };
+        var spec = new WriteSpec<PointCloudIngestResult>
+        {
+            JsonType = SceneJsonContext.Default.PointCloudIngestResult,
+            IsValid = value => !string.IsNullOrWhiteSpace(value.SceneId),
+            FromAcceptedJob = job => new PointCloudIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
+            OperationName = "point-cloud ingest"
+        };
         return SendMultipartIngestAsync(upload, spec, cancellationToken);
     }
 
@@ -109,15 +121,23 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         var fields = new List<(string Name, string Value)>();
-        AddCommonFields(fields, new CommonSceneFields(request.SceneId, request.DisplayName, request.Description, request.RequiresAuth));
+        AddCommonFields(fields, new CommonSceneFields { SceneId = request.SceneId, DisplayName = request.DisplayName, Description = request.Description, RequiresAuth = request.RequiresAuth });
         AddIfPresent(fields, "tilesetFileName", request.TilesetFileName);
 
-        var upload = new MultipartUpload(ArchiveIngestPath, request.Content, request.FileName, fields);
-        var spec = new WriteSpec<SceneArchiveIngestResult>(
-            SceneJsonContext.Default.SceneArchiveIngestResult,
-            value => !string.IsNullOrWhiteSpace(value.SceneId),
-            job => new SceneArchiveIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-            "archive ingest");
+        var upload = new MultipartUpload
+        {
+            Path = ArchiveIngestPath,
+            Content = request.Content,
+            FileName = request.FileName,
+            Fields = fields
+        };
+        var spec = new WriteSpec<SceneArchiveIngestResult>
+        {
+            JsonType = SceneJsonContext.Default.SceneArchiveIngestResult,
+            IsValid = value => !string.IsNullOrWhiteSpace(value.SceneId),
+            FromAcceptedJob = job => new SceneArchiveIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
+            OperationName = "archive ingest"
+        };
         return SendMultipartIngestAsync(upload, spec, cancellationToken);
     }
 
@@ -133,15 +153,23 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         var fields = new List<(string Name, string Value)>();
-        AddCommonFields(fields, new CommonSceneFields(request.SceneId, request.DisplayName, request.Description, request.RequiresAuth));
+        AddCommonFields(fields, new CommonSceneFields { SceneId = request.SceneId, DisplayName = request.DisplayName, Description = request.Description, RequiresAuth = request.RequiresAuth });
         AddPlacementFields(fields, request);
 
-        var upload = new MultipartUpload(ModelIngestPath, request.Content, request.FileName, fields);
-        var spec = new WriteSpec<SceneModelIngestResult>(
-            SceneJsonContext.Default.SceneModelIngestResult,
-            value => !string.IsNullOrWhiteSpace(value.SceneId),
-            job => new SceneModelIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-            "model ingest");
+        var upload = new MultipartUpload
+        {
+            Path = ModelIngestPath,
+            Content = request.Content,
+            FileName = request.FileName,
+            Fields = fields
+        };
+        var spec = new WriteSpec<SceneModelIngestResult>
+        {
+            JsonType = SceneJsonContext.Default.SceneModelIngestResult,
+            IsValid = value => !string.IsNullOrWhiteSpace(value.SceneId),
+            FromAcceptedJob = job => new SceneModelIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
+            OperationName = "model ingest"
+        };
         return SendMultipartIngestAsync(upload, spec, cancellationToken);
     }
 
@@ -157,14 +185,22 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         var fields = new List<(string Name, string Value)>();
-        AddCommonFields(fields, new CommonSceneFields(request.SceneId, request.DisplayName, request.Description, request.RequiresAuth));
+        AddCommonFields(fields, new CommonSceneFields { SceneId = request.SceneId, DisplayName = request.DisplayName, Description = request.Description, RequiresAuth = request.RequiresAuth });
 
-        var upload = new MultipartUpload(CityGmlIngestPath, request.Content, request.FileName, fields);
-        var spec = new WriteSpec<CityGmlIngestResult>(
-            SceneJsonContext.Default.CityGmlIngestResult,
-            value => !string.IsNullOrWhiteSpace(value.SceneId),
-            job => new CityGmlIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-            "CityGML ingest");
+        var upload = new MultipartUpload
+        {
+            Path = CityGmlIngestPath,
+            Content = request.Content,
+            FileName = request.FileName,
+            Fields = fields
+        };
+        var spec = new WriteSpec<CityGmlIngestResult>
+        {
+            JsonType = SceneJsonContext.Default.CityGmlIngestResult,
+            IsValid = value => !string.IsNullOrWhiteSpace(value.SceneId),
+            FromAcceptedJob = job => new CityGmlIngestResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
+            OperationName = "CityGML ingest"
+        };
         return SendMultipartIngestAsync(upload, spec, cancellationToken);
     }
 
@@ -181,11 +217,13 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
 
         var json = JsonSerializer.Serialize(request, SceneJsonContext.Default.GenerateSceneRequest);
         using var body = new StringContent(json, Encoding.UTF8, "application/json");
-        var spec = new WriteSpec<GenerateSceneResult>(
-            SceneJsonContext.Default.GenerateSceneResult,
-            value => !string.IsNullOrWhiteSpace(value.SceneId),
-            job => new GenerateSceneResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
-            "scene generation");
+        var spec = new WriteSpec<GenerateSceneResult>
+        {
+            JsonType = SceneJsonContext.Default.GenerateSceneResult,
+            IsValid = value => !string.IsNullOrWhiteSpace(value.SceneId),
+            FromAcceptedJob = job => new GenerateSceneResult { SceneId = job.SceneId ?? string.Empty, AcceptedJob = job },
+            OperationName = "scene generation"
+        };
         return await SendWriteAsync(new WriteRequest<GenerateSceneResult>(GeneratePath, body, spec), cancellationToken)
             .ConfigureAwait(false);
     }
@@ -194,11 +232,13 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         CancellationToken cancellationToken = default)
     {
         var result = await SendReadAsync(
-                new ReadSpec<SceneJobStatusResult[]>(
-                    JobsPath,
-                    SceneJsonContext.Default.SceneJobStatusResultArray,
-                    JobsUnsupportedMessage,
-                    SceneReadStatus.Unsupported),
+                new ReadSpec<SceneJobStatusResult[]>
+                {
+                    Path = JobsPath,
+                    JsonType = SceneJsonContext.Default.SceneJobStatusResultArray,
+                    UnsupportedMessage = JobsUnsupportedMessage,
+                    NotFoundStatus = SceneReadStatus.Unsupported
+                },
                 cancellationToken)
             .ConfigureAwait(false);
         return result.IsOk
@@ -217,11 +257,13 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         }
 
         return SendReadAsync(
-            new ReadSpec<SceneJobStatusResult>(
-                $"{JobsPath}/{Uri.EscapeDataString(jobId)}",
-                SceneJsonContext.Default.SceneJobStatusResult,
-                JobsUnsupportedMessage,
-                SceneReadStatus.Missing),
+            new ReadSpec<SceneJobStatusResult>
+            {
+                Path = $"{JobsPath}/{Uri.EscapeDataString(jobId)}",
+                JsonType = SceneJsonContext.Default.SceneJobStatusResult,
+                UnsupportedMessage = JobsUnsupportedMessage,
+                NotFoundStatus = SceneReadStatus.Missing
+            },
             cancellationToken);
     }
 
@@ -559,23 +601,29 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         _ => SceneReadStatus.Unavailable
     };
 
-    private sealed record ReadSpec<T>(
-        string Path,
-        JsonTypeInfo<T> JsonType,
-        string UnsupportedMessage,
-        SceneReadStatus NotFoundStatus);
+    private sealed class ReadSpec<T>
+    {
+        public required string Path { get; init; }
+        public required JsonTypeInfo<T> JsonType { get; init; }
+        public required string UnsupportedMessage { get; init; }
+        public required SceneReadStatus NotFoundStatus { get; init; }
+    }
 
-    private sealed record MultipartUpload(
-        string Path,
-        byte[] Content,
-        string FileName,
-        IReadOnlyList<(string Name, string Value)> Fields);
+    private sealed class MultipartUpload
+    {
+        public required string Path { get; init; }
+        public required byte[] Content { get; init; }
+        public required string FileName { get; init; }
+        public required IReadOnlyList<(string Name, string Value)> Fields { get; init; }
+    }
 
-    private sealed record WriteSpec<T>(
-        JsonTypeInfo<T> JsonType,
-        Func<T, bool> IsValid,
-        Func<SceneJobAcceptedResult, T> FromAcceptedJob,
-        string OperationName);
+    private sealed class WriteSpec<T>
+    {
+        public required JsonTypeInfo<T> JsonType { get; init; }
+        public required Func<T, bool> IsValid { get; init; }
+        public required Func<SceneJobAcceptedResult, T> FromAcceptedJob { get; init; }
+        public required string OperationName { get; init; }
+    }
 
     private sealed record WriteRequest<T>(string Path, HttpContent Body, WriteSpec<T> Spec);
 
@@ -583,9 +631,11 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
 
     private sealed record DeleteTarget(string Path, FailureContext Failure);
 
-    private readonly record struct CommonSceneFields(
-        string? SceneId,
-        string? DisplayName,
-        string? Description,
-        bool RequiresAuth);
+    private sealed class CommonSceneFields
+    {
+        public string? SceneId { get; init; }
+        public string? DisplayName { get; init; }
+        public string? Description { get; init; }
+        public bool RequiresAuth { get; init; }
+    }
 }
