@@ -134,9 +134,20 @@ public partial class OperateScenesPage
 
             if (!result.IsOk)
             {
-                _jobsError = string.IsNullOrWhiteSpace(result.Message)
+                var message = string.IsNullOrWhiteSpace(result.Message)
                     ? ScenePresentation.FallbackMessage(result.Status)
                     : result.Message;
+                if (result.Status == SceneReadStatus.Missing)
+                {
+                    await LoadJobsAsync().ConfigureAwait(false);
+                    if (_jobsSupported && string.IsNullOrWhiteSpace(_jobsError))
+                    {
+                        _jobsError = message;
+                    }
+                    return;
+                }
+
+                _jobsError = message;
                 return;
             }
 

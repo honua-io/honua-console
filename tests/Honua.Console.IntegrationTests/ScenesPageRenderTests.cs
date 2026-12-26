@@ -388,6 +388,57 @@ public sealed class ScenesPageRenderTests
         Assert.Empty(page.FindAll("[data-scene-job-cancel='job-active-1']"));
     }
 
+    [Fact]
+    public void JobsPanel_CancelMissingJob_KeepsJobsPanelAndActiveJobsVisible()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
+        var client = new MissingCancelSceneClient();
+        ctx.Services.AddSingleton<IConsoleSceneClient>(client);
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+
+        var page = ctx.Render<OperateScenesPage>();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-scene-job-id='job-active-1']")));
+        page.Find("[data-scene-job-cancel='job-stale-1']").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.NotEmpty(page.FindAll("[data-scene-jobs]"));
+            Assert.NotEmpty(page.FindAll("[data-scene-job-id='job-active-1']"));
+            Assert.Contains("expired", page.Find("[data-scene-jobs-error]").TextContent, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    private sealed class MissingCancelSceneClient : IConsoleSceneClient
+    {
+        private readonly InMemoryConsoleSceneClient _inner = new();
+        private readonly List<SceneJobStatusResult> _jobs =
+        [
+            new() { JobId = "job-stale-1", SourceKind = "feature_layer", Status = "running", SceneId = "stale", CreatedAt = DateTimeOffset.Parse("2026-12-25T10:00:00Z") },
+            new() { JobId = "job-active-1", SourceKind = "feature_layer", Status = "queued", SceneId = "active", CreatedAt = DateTimeOffset.Parse("2026-12-25T10:01:00Z") }
+        ];
+        public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default) => _inner.ListScenesAsync(cancellationToken);
+        public Task<SceneReadResult<IReadOnlyList<SceneDatasetSummary>>> ListDatasetsAsync(CancellationToken cancellationToken = default) => _inner.ListDatasetsAsync(cancellationToken);
+        public Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(PointCloudIngestRequest request, CancellationToken cancellationToken = default) => _inner.IngestPointCloudAsync(request, cancellationToken);
+        public Task<SceneReadResult<SceneArchiveIngestResult>> IngestArchiveAsync(SceneArchiveIngestRequest request, CancellationToken cancellationToken = default) => _inner.IngestArchiveAsync(request, cancellationToken);
+        public Task<SceneReadResult<SceneModelIngestResult>> IngestModelAsync(SceneModelIngestRequest request, CancellationToken cancellationToken = default) => _inner.IngestModelAsync(request, cancellationToken);
+        public Task<SceneReadResult<CityGmlIngestResult>> IngestCityGmlAsync(CityGmlIngestRequest request, CancellationToken cancellationToken = default) => _inner.IngestCityGmlAsync(request, cancellationToken);
+        public Task<SceneReadResult<GenerateSceneResult>> GenerateSceneAsync(GenerateSceneRequest request, CancellationToken cancellationToken = default) => _inner.GenerateSceneAsync(request, cancellationToken);
+        public Task<SceneReadResult<IReadOnlyList<SceneJobStatusResult>>> ListJobsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(SceneReadResult<IReadOnlyList<SceneJobStatusResult>>.Ok(_jobs.ToList()));
+        public Task<SceneReadResult<SceneJobStatusResult>> GetJobAsync(string jobId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SceneReadResult<SceneJobStatusResult>.Denied(SceneReadStatus.Missing, "Job expired."));
+        public Task<SceneReadResult<bool>> CancelJobAsync(string jobId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SceneReadResult<bool>.Denied(SceneReadStatus.Missing, "Job expired."));
+        public Task<SceneReadResult<bool>> DeactivateSceneAsync(Guid datasetId, CancellationToken cancellationToken = default) => _inner.DeactivateSceneAsync(datasetId, cancellationToken);
+        public Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default) => _inner.ResolveTilesetUrlAsync(sceneId, cancellationToken);
+        public Task<string?> ResolveI3sUrlAsync(string sceneId, CancellationToken cancellationToken = default) => _inner.ResolveI3sUrlAsync(sceneId, cancellationToken);
+        public Task<string?> ResolveGeoVolumesUrlAsync(string sceneId, CancellationToken cancellationToken = default) => _inner.ResolveGeoVolumesUrlAsync(sceneId, cancellationToken);
+    }
+
     private sealed class EmptySceneClient : IConsoleSceneClient
     {
         public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default)

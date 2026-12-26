@@ -212,7 +212,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
     {
         var job = _jobs.FirstOrDefault(item => string.Equals(item.JobId, jobId, StringComparison.Ordinal));
         return Task.FromResult(job is null
-            ? SceneReadResult<SceneJobStatusResult>.Denied(SceneReadStatus.Unsupported, "Async scene job was not found.")
+            ? SceneReadResult<SceneJobStatusResult>.Denied(SceneReadStatus.Missing, "Async scene job was not found.")
             : SceneReadResult<SceneJobStatusResult>.Ok(job));
     }
 
@@ -223,7 +223,7 @@ public sealed class InMemoryConsoleSceneClient : IConsoleSceneClient
         var index = _jobs.FindIndex(item => string.Equals(item.JobId, jobId, StringComparison.Ordinal));
         if (index < 0)
         {
-            return Task.FromResult(SceneReadResult<bool>.Denied(SceneReadStatus.Unsupported, "Async scene job was not found."));
+            return Task.FromResult(SceneReadResult<bool>.Denied(SceneReadStatus.Missing, "Async scene job was not found."));
         }
 
         _jobs[index] = _jobs[index] with { Status = "cancelled", CompletedAt = DateTimeOffset.UtcNow };

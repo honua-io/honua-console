@@ -234,7 +234,8 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
             $"{JobsPath}/{Uri.EscapeDataString(jobId)}",
             SceneJsonContext.Default.SceneJobStatusResult,
             JobsUnsupportedMessage,
-            cancellationToken);
+            cancellationToken,
+            notFoundIsUnsupported: false);
     }
 
     public Task<SceneReadResult<bool>> CancelJobAsync(
@@ -250,7 +251,7 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         return SendDeleteAsync(
             $"{JobsPath}/{Uri.EscapeDataString(jobId)}",
             "scene job cancellation",
-            notFoundIsUnsupported: true,
+            notFoundIsUnsupported: false,
             cancellationToken);
     }
 
@@ -310,7 +311,8 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
         string relativePath,
         JsonTypeInfo<T> jsonType,
         string unsupportedMessage,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool notFoundIsUnsupported = true)
     {
         var profile = await _profileStore.GetActiveProfileAsync(cancellationToken).ConfigureAwait(false);
         if (profile is null)
@@ -330,7 +332,8 @@ public sealed class HttpConsoleSceneClient : IConsoleSceneClient
 
             if (!response.IsSuccessStatusCode)
             {
-                if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented)
+                if (response.StatusCode == HttpStatusCode.NotImplemented
+                    || (notFoundIsUnsupported && response.StatusCode == HttpStatusCode.NotFound))
                 {
                     return SceneReadResult<T>.Denied(SceneReadStatus.Unsupported, unsupportedMessage);
                 }

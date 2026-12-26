@@ -264,16 +264,19 @@ public sealed class ConsoleSceneClientTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.NotFound)]
-    [InlineData(HttpStatusCode.NotImplemented)]
-    public async Task SceneJobs_DegradeCleanlyToUnsupported(HttpStatusCode status)
+    [InlineData(HttpStatusCode.NotFound, SceneReadStatus.Unsupported, SceneReadStatus.Missing)]
+    [InlineData(HttpStatusCode.NotImplemented, SceneReadStatus.Unsupported, SceneReadStatus.Unsupported)]
+    public async Task SceneJobs_DistinguishMissingJobFromUnsupportedEndpoint(
+        HttpStatusCode status,
+        SceneReadStatus expectedList,
+        SceneReadStatus expectedSingle)
     {
         var handler = new RecordingHandler(_ => new HttpResponseMessage(status));
         var client = CreateClient(handler);
 
-        Assert.Equal(SceneReadStatus.Unsupported, (await client.ListJobsAsync()).Status);
-        Assert.Equal(SceneReadStatus.Unsupported, (await client.GetJobAsync("job-1")).Status);
-        Assert.Equal(SceneReadStatus.Unsupported, (await client.CancelJobAsync("job-1")).Status);
+        Assert.Equal(expectedList, (await client.ListJobsAsync()).Status);
+        Assert.Equal(expectedSingle, (await client.GetJobAsync("job-1")).Status);
+        Assert.Equal(expectedSingle, (await client.CancelJobAsync("job-1")).Status);
     }
 
     [Fact]
