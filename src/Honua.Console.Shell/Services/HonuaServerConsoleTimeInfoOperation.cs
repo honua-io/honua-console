@@ -35,47 +35,4 @@ public sealed class HonuaServerConsoleTimeInfoOperation : IConsoleTimeInfoOperat
             serviceName,
             result.Issue?.Detail ?? "The Honua server did not return settings for this service.");
     }
-
-    public async Task<ConsoleSetTimeInfoResult> SetTimeInfoAsync(
-        string serviceName,
-        string? startTimeField,
-        string? endTimeField,
-        string? trackIdField,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
-
-        var request = new HonuaAdminUpdateTimeInfoRequest
-        {
-            StartTimeField = Normalize(startTimeField),
-            EndTimeField = Normalize(endTimeField),
-            TrackIdField = Normalize(trackIdField),
-        };
-
-        var result = await _client.UpdateServiceTimeInfoAsync(serviceName, request, cancellationToken).ConfigureAwait(false);
-        if (result.Data is { } settings)
-        {
-            return new ConsoleSetTimeInfoResult
-            {
-                Succeeded = true,
-                State = "Updated",
-                Detail = "The service's time-info was updated on honua-server.",
-                StartTimeField = settings.TimeInfo?.StartTimeField,
-                EndTimeField = settings.TimeInfo?.EndTimeField,
-                TrackIdField = settings.TimeInfo?.TrackIdField,
-            };
-        }
-
-        var issue = result.Issue;
-        return new ConsoleSetTimeInfoResult
-        {
-            Succeeded = false,
-            State = issue?.State ?? "Unavailable",
-            Detail = issue?.Detail ?? "The Honua server did not accept the time-info update.",
-        };
-    }
-
-    // Blank/whitespace inputs clear the field server-side (sent as null).
-    private static string? Normalize(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

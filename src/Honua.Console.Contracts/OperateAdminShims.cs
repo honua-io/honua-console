@@ -312,20 +312,6 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaAdminOperateClie
             cancellationToken);
     }
 
-    public Task<HonuaAdminEndpointResult<HonuaAdminServiceSettingsResponse>> UpdateServiceTimeInfoAsync(
-        string serviceName,
-        HonuaAdminUpdateTimeInfoRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
-        ArgumentNullException.ThrowIfNull(request);
-
-        return SendEnvelopeAsync<HonuaAdminServiceSettingsResponse>(
-            () => JsonRequest(HttpMethod.Put, $"/api/v1/admin/services/{Uri.EscapeDataString(serviceName)}/timeinfo", request),
-            "PUT /api/v1/admin/services/{serviceName}/timeinfo",
-            cancellationToken);
-    }
-
     public Task<HonuaAdminEndpointResult<HonuaAdminLayerMetadataResponse>> UpdateServiceLayerMetadataAsync(
         HonuaAdminServiceLayer layer,
         HonuaAdminUpdateLayerMetadataRequest request,
@@ -772,16 +758,6 @@ public sealed record HonuaAdminLayerMetadataResponse
     public int LayerId { get; init; }
 
     public string? LayerName { get; init; }
-}
-
-// A null member clears that time field on the server.
-public sealed record HonuaAdminUpdateTimeInfoRequest
-{
-    public string? StartTimeField { get; init; }
-
-    public string? EndTimeField { get; init; }
-
-    public string? TrackIdField { get; init; }
 }
 
 public sealed record HonuaAdminGeoservicesImportRequest
