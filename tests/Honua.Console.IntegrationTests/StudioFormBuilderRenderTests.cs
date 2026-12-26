@@ -61,8 +61,9 @@ public sealed class StudioFormBuilderRenderTests
         Assert.Contains("I reviewed the offline/sync policy", page.Markup, StringComparison.Ordinal);
         Assert.False(FindButton(page, "Publish").HasAttribute("disabled"));
 
-        Assert.Single(page.FindAll(".console-page-heading-v4"));
-        Assert.Equal("Form builder", Assert.Single(page.FindAll("h1")).TextContent);
+        // Editor mode suppresses the redundant ConsolePageHeading so the form title owns the top row.
+        Assert.Empty(page.FindAll(".console-page-heading-v4"));
+        Assert.Empty(page.FindAll("h1"));
         CatalogAdminPreview.Capture("form-builder-ready", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
     }
 

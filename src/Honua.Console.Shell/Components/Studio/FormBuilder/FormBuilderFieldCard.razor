@@ -39,31 +39,85 @@
             </span>
         </div>
 
-        <div class="sfb-field-card-badges">
-            @if (!string.IsNullOrEmpty(ruleSummary))
+        <div class="sfb-field-card-header-right">
+            <div class="sfb-field-card-badges">
+                @if (!string.IsNullOrEmpty(ruleSummary))
+                {
+                    <span class="sfb-logic-badge" data-sfb-card-logic title="@ruleSummary">
+                        <FormBuilderIcon Name="branch" Size="11" />
+                        <span>@ruleSummary</span>
+                    </span>
+                }
+                @if (Field.Hidden)
+                {
+                    <span class="sfb-meta-chip">Hidden</span>
+                }
+                @if (Field.ReadOnly)
+                {
+                    <span class="sfb-meta-chip">Read-only</span>
+                }
+                @if (Field.Private)
+                {
+                    <span class="sfb-meta-chip sfb-meta-chip--private">Private</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(Field.DefaultValue))
+                {
+                    <span class="sfb-meta-chip sfb-meta-chip--default" title="Default value">=@Field.DefaultValue</span>
+                }
+                <span class="sfb-type-chip">@FormBuilderDesignerCatalog.DisplayTypeLabel(Field)</span>
+            </div>
+
+            @if (!ReadOnly)
             {
-                <span class="sfb-logic-badge" data-sfb-card-logic title="@ruleSummary">
-                    <FormBuilderIcon Name="branch" Size="11" />
-                    <span>@ruleSummary</span>
-                </span>
+                <div class="sfb-field-actions" @onclick:stopPropagation>
+                    <button type="button"
+                            class="sfb-field-action-btn sfb-field-action-req @(Field.Required ? "is-active" : null)"
+                            title="@(Field.Required ? "Mark optional" : "Mark required")"
+                            aria-label="@(Field.Required ? $"Mark {displayLabel} optional" : $"Mark {displayLabel} required")"
+                            aria-pressed="@(Field.Required ? "true" : "false")"
+                            disabled="@Disabled"
+                            data-sfb-action="toggle-required"
+                            @onclick="() => OnToggleRequired.InvokeAsync(FieldIndex)">
+                        <FormBuilderIcon Name="star" Size="13" />
+                    </button>
+                    <button type="button"
+                            class="sfb-field-action-btn"
+                            title="Move up"
+                            aria-label="@($"Move {displayLabel} up")"
+                            disabled="@(Disabled || FieldIndex == 0)"
+                            data-sfb-action="move-up"
+                            @onclick="() => OnMove.InvokeAsync((FieldIndex, -1))">
+                        <FormBuilderIcon Name="up" Size="13" />
+                    </button>
+                    <button type="button"
+                            class="sfb-field-action-btn"
+                            title="Move down"
+                            aria-label="@($"Move {displayLabel} down")"
+                            disabled="@(Disabled || FieldIndex == TotalFieldCount - 1)"
+                            data-sfb-action="move-down"
+                            @onclick="() => OnMove.InvokeAsync((FieldIndex, 1))">
+                        <FormBuilderIcon Name="down" Size="13" />
+                    </button>
+                    <button type="button"
+                            class="sfb-field-action-btn"
+                            title="Duplicate field"
+                            aria-label="@($"Duplicate {displayLabel}")"
+                            disabled="@Disabled"
+                            data-sfb-action="duplicate"
+                            @onclick="() => OnDuplicate.InvokeAsync(FieldIndex)">
+                        <FormBuilderIcon Name="duplicate" Size="13" />
+                    </button>
+                    <button type="button"
+                            class="sfb-field-action-btn is-danger"
+                            title="Delete field"
+                            aria-label="@($"Delete {displayLabel}")"
+                            disabled="@Disabled"
+                            data-sfb-action="delete"
+                            @onclick="() => OnDelete.InvokeAsync(FieldIndex)">
+                        <FormBuilderIcon Name="trash" Size="13" />
+                    </button>
+                </div>
             }
-            @if (Field.Hidden)
-            {
-                <span class="sfb-meta-chip">Hidden</span>
-            }
-            @if (Field.ReadOnly)
-            {
-                <span class="sfb-meta-chip">Read-only</span>
-            }
-            @if (Field.Private)
-            {
-                <span class="sfb-meta-chip sfb-meta-chip--private">Private</span>
-            }
-            @if (!string.IsNullOrWhiteSpace(Field.DefaultValue))
-            {
-                <span class="sfb-meta-chip sfb-meta-chip--default" title="Default value">=@Field.DefaultValue</span>
-            }
-            <span class="sfb-type-chip">@FormBuilderDesignerCatalog.DisplayTypeLabel(Field)</span>
         </div>
     </div>
 
@@ -225,47 +279,6 @@
         </div>
     }
 
-    @if (!ReadOnly)
-    {
-        <div class="sfb-field-actions" @onclick:stopPropagation>
-            <button type="button"
-                    class="sfb-field-action-btn"
-                    title="Move up"
-                    aria-label="@($"Move {displayLabel} up")"
-                    disabled="@(Disabled || FieldIndex == 0)"
-                    data-sfb-action="move-up"
-                    @onclick="() => OnMove.InvokeAsync((FieldIndex, -1))">
-                <FormBuilderIcon Name="up" Size="13" />
-            </button>
-            <button type="button"
-                    class="sfb-field-action-btn"
-                    title="Move down"
-                    aria-label="@($"Move {displayLabel} down")"
-                    disabled="@(Disabled || FieldIndex == TotalFieldCount - 1)"
-                    data-sfb-action="move-down"
-                    @onclick="() => OnMove.InvokeAsync((FieldIndex, 1))">
-                <FormBuilderIcon Name="down" Size="13" />
-            </button>
-            <button type="button"
-                    class="sfb-field-action-btn"
-                    title="Duplicate field"
-                    aria-label="@($"Duplicate {displayLabel}")"
-                    disabled="@Disabled"
-                    data-sfb-action="duplicate"
-                    @onclick="() => OnDuplicate.InvokeAsync(FieldIndex)">
-                <FormBuilderIcon Name="duplicate" Size="13" />
-            </button>
-            <button type="button"
-                    class="sfb-field-action-btn is-danger"
-                    title="Delete field"
-                    aria-label="@($"Delete {displayLabel}")"
-                    disabled="@Disabled"
-                    data-sfb-action="delete"
-                    @onclick="() => OnDelete.InvokeAsync(FieldIndex)">
-                <FormBuilderIcon Name="trash" Size="13" />
-            </button>
-        </div>
-    }
 </div>
 
 @code {
@@ -304,6 +317,9 @@
 
     [Parameter]
     public EventCallback<int> OnDelete { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnToggleRequired { get; set; }
 
     [Parameter]
     public EventCallback<int> OnDragStart { get; set; }

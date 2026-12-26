@@ -112,7 +112,25 @@ public sealed class StudioFormBuilderSectionTests
 
         var site = StudioFormPackageMapper.ToDocument(editor).Sections.Single(section => section.Label == "Site");
         Assert.Equal("sec-photo", site.SectionId);
-        Assert.Equal(["condition", "photo"], site.FieldIds);
+        Assert.Equal(["photo", "condition"], site.FieldIds);
+    }
+
+    [Fact]
+    public void DraggingAFieldIntoALaterSection_KeepsSectionsContiguousInXlsFormAndCanvas()
+    {
+        var editor = Load(
+            [Section("sec-id", "Identification", "asset_id"), Section("sec-insp", "Inspection", "condition"), Section("sec-ev", "Evidence", "photo")],
+            [Field("asset_id", "sec-id"), Field("condition", "sec-insp"), Field("photo", "sec-ev")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        DragIntoSection(page, "asset_id", "Evidence");
+
+        var (survey, _) = FormBuilderInspectHelper.BuildXlsFormPreview(editor);
+        var beginGroups = survey.Where(r => r.Type == "begin_group").Select(r => r.Label).ToArray();
+        Assert.Equal(["Inspection", "Evidence"], beginGroups);
+        var canvasSections = page.FindAll("[data-sfb-section]").Select(e => e.GetAttribute("data-sfb-section")).ToArray();
+        Assert.Equal(beginGroups, canvasSections);
     }
 
     [Fact]

@@ -189,12 +189,6 @@
                 </div>
             }
         </div>
-
-        <FormBuilderOfflineBar Editor="Editor"
-                               Validation="Validation"
-                               Disabled="Disabled"
-                               OnEdited="OnEdited"
-                               OnOpenFormPolicySettings="OnOpenFormPolicySettings" />
     </div>
 </section>
 
@@ -215,6 +209,7 @@
                                   OnMove="OnMoveField"
                                   OnDuplicate="OnDuplicateField"
                                   OnDelete="OnDeleteField"
+                                  OnToggleRequired="OnToggleRequired"
                                   OnDragStart="OnDragFieldStart"
                                   OnDropBefore="OnDropBeforeField" />
         }
@@ -261,6 +256,9 @@
 
     [Parameter]
     public EventCallback<int> OnDeleteField { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnToggleRequired { get; set; }
 
     [Parameter]
     public EventCallback<int> OnDragFieldStart { get; set; }
@@ -316,48 +314,31 @@
     private IReadOnlyList<CanvasGroup> BuildCanvasGroups()
     {
         var groups = new List<CanvasGroup>();
-        var byName = new Dictionary<string, CanvasGroup>(StringComparer.Ordinal);
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
 
+        // Mirror XLSForm emission strictly: group contiguous runs in Fields order so
+        // the canvas never merges non-adjacent sections that share a name.
         for (var i = 0; i < Editor.Fields.Count; i++)
         {
-            AddFieldToCanvasGroup(groups, byName, new CanvasFieldItem(Editor.Fields[i], i));
+            var sectionName = (Editor.Fields[i].Group ?? string.Empty).Trim();
+            if (groups.Count == 0 || !string.Equals(groups[^1].SectionName, sectionName, StringComparison.Ordinal))
+            {
+                groups.Add(new CanvasGroup(sectionName));
+                if (sectionName.Length > 0)
+                {
+                    seenNames.Add(sectionName);
+                }
+            }
+
+            groups[^1].Items.Add(new CanvasFieldItem(Editor.Fields[i], i));
         }
 
-        foreach (var empty in EmptySections.Select(s => s.Trim()).Where(s => s.Length > 0 && !byName.ContainsKey(s)))
+        foreach (var empty in EmptySections.Select(s => s.Trim()).Where(s => s.Length > 0 && seenNames.Add(s)))
         {
-            var group = new CanvasGroup(empty);
-            byName[empty] = group;
-            groups.Add(group);
+            groups.Add(new CanvasGroup(empty));
         }
 
         return groups;
-    }
-
-    private static void AddFieldToCanvasGroup(
-        List<CanvasGroup> groups,
-        Dictionary<string, CanvasGroup> byName,
-        CanvasFieldItem item)
-    {
-        var sectionName = (item.Field.Group ?? string.Empty).Trim();
-        if (sectionName.Length == 0)
-        {
-            if (groups.Count == 0 || groups[^1].SectionName.Length != 0)
-            {
-                groups.Add(new CanvasGroup(string.Empty));
-            }
-
-            groups[^1].Items.Add(item);
-            return;
-        }
-
-        if (!byName.TryGetValue(sectionName, out var group))
-        {
-            group = new CanvasGroup(sectionName);
-            byName[sectionName] = group;
-            groups.Add(group);
-        }
-
-        group.Items.Add(item);
     }
 
     private sealed class CanvasGroup(string sectionName)

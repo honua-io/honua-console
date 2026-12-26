@@ -19,6 +19,8 @@
 
     <label class="sfb-offline-review-check">
         <input type="checkbox"
+               role="switch"
+               aria-checked="@(Editor.OfflinePolicyReviewed ? "true" : "false")"
                @bind="Editor.OfflinePolicyReviewed"
                @bind:after="NotifyEdited"
                disabled="@Disabled" />
@@ -57,7 +59,7 @@
             }
 
             var transports = new List<string>();
-            if (Editor.ReplicaTransportEnabled) transports.Add("FeatureServer replica");
+            if (Editor.ReplicaTransportEnabled) transports.Add("GeoServices REST replica");
             if (Editor.FieldCollectionTransportEnabled) transports.Add("FieldCollection sync");
             return transports.Count > 0
                 ? $"Offline capture enabled via {string.Join(" + ", transports)} · conflict mode: {Editor.ConflictReviewMode}"

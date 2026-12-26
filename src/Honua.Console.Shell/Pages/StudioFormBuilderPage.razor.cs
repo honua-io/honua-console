@@ -58,6 +58,11 @@ public partial class StudioFormBuilderPage : IDisposable
     private FormBuilderFormSettingsTab _formSettingsTab = FormBuilderFormSettingsTab.General;
     private bool _previewOpen;
     private bool _inspectOpen;
+    private bool _sidebarCollapsed = true;
+    private bool _paletteDrawerOpen;
+    private bool _inspectorDrawerOpen;
+    private bool _readinessOpen;
+    private FormBuilderMobilePane _mobilePane = FormBuilderMobilePane.Canvas;
     private readonly List<string> _emptySections = [];
     private readonly Dictionary<string, FormBuilderSectionMeta> _sectionMeta = new(StringComparer.Ordinal);
 
@@ -120,6 +125,11 @@ public partial class StudioFormBuilderPage : IDisposable
         _formSettingsTab = FormBuilderFormSettingsTab.General;
         _previewOpen = false;
         _inspectOpen = false;
+        _sidebarCollapsed = true;
+        _paletteDrawerOpen = false;
+        _inspectorDrawerOpen = false;
+        _readinessOpen = false;
+        _mobilePane = FormBuilderMobilePane.Canvas;
         _emptySections.Clear();
         _sectionMeta.Clear();
         _layerFields = [];
@@ -323,11 +333,51 @@ public partial class StudioFormBuilderPage : IDisposable
         _states = states.Where(state => !ReferenceEquals(state, _bindingState)).ToArray();
     }
 
-    private bool HasAnyBanner(StudioFormEditorState editor, StudioFormPublishReadiness readiness) =>
+    private bool HasAnyBanner(StudioFormEditorState editor) =>
         !string.IsNullOrEmpty(_status)
         || !_earlierDrafts.IsEmpty
         || _exportDiagnostics.Count > 0
         || _validation.HasBlockingClientErrors
-        || (!editor.IsPublished && !readiness.CanPublish)
         || editor.LastValidation is not null;
+
+    private void ToggleSidebarPreference() => _sidebarCollapsed = !_sidebarCollapsed;
+
+    private void TogglePaletteDrawer()
+    {
+        _paletteDrawerOpen = !_paletteDrawerOpen;
+        if (_paletteDrawerOpen)
+        {
+            _inspectorDrawerOpen = false;
+        }
+    }
+
+    private void ToggleInspectorDrawer()
+    {
+        _inspectorDrawerOpen = !_inspectorDrawerOpen;
+        if (_inspectorDrawerOpen)
+        {
+            _paletteDrawerOpen = false;
+        }
+    }
+
+    private void CloseDrawers()
+    {
+        _paletteDrawerOpen = false;
+        _inspectorDrawerOpen = false;
+    }
+
+    private void SetMobilePane(FormBuilderMobilePane pane) => _mobilePane = pane;
+
+    private void DismissStatus()
+    {
+        _status = null;
+        _statusFailed = false;
+    }
+
+    private enum FormBuilderMobilePane
+    {
+        Fields,
+        Canvas,
+        Inspector
+    }
 }
