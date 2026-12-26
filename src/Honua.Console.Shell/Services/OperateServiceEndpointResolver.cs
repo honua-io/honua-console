@@ -6,9 +6,16 @@ internal sealed class OperateServiceEndpointResolver(Uri serverBaseUri)
 {
     private string BaseUri => serverBaseUri.ToString().TrimEnd('/');
 
-    public IReadOnlyList<OperateServiceEndpoint> ForService(string? serviceName, IReadOnlyList<string> protocols, string? folderName = null) =>
-        protocols.Select(protocol => new OperateServiceEndpoint(
-            protocol, ProtocolUrl(serviceName, protocol, folderName), ProtocolStatus(protocol))).ToArray();
+    public IReadOnlyList<OperateServiceEndpoint> ForService(string? serviceName, IReadOnlyList<string> protocols, string? folderName = null)
+    {
+        var routeFor = ConsoleServiceKind.IsImageOnlyService(protocols)
+            ? (Func<string?, string, string?, string?>)HonuaServedRoutes.PathForImageService
+            : HonuaServedRoutes.PathFor;
+        return protocols.Select(protocol => new OperateServiceEndpoint(
+            protocol,
+            routeFor(serviceName, protocol, folderName) is { } path ? BaseUri + path : null,
+            ProtocolStatus(protocol))).ToArray();
+    }
 
     internal string? ProtocolUrl(string? serviceName, string protocol, string? folderName = null) =>
         HonuaServedRoutes.PathFor(serviceName, protocol, folderName) is { } path

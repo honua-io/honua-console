@@ -45,6 +45,55 @@ public static class ConsoleServiceKind
         "Coverages"
     };
 
+    private static readonly HashSet<string> ImageServiceProtocols = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ImageServer",
+        "Wms",
+        "Wmts",
+        "Wcs",
+        "OGC-API-Coverages",
+        "Coverages",
+        "OGC-API-Maps",
+        "OGC-API-Tiles",
+        "Stac",
+        "Terrain",
+        "Elevation"
+    };
+
+    private static readonly HashSet<string> VectorServiceProtocols = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "FeatureServer",
+        "MapServer",
+        "VectorTileServer"
+    };
+
+    public static bool IsImageOnlyService(IEnumerable<string>? protocols)
+    {
+        var items = Normalize(protocols);
+        return items.Any(p => string.Equals(p, "ImageServer", StringComparison.OrdinalIgnoreCase))
+            && !items.Any(VectorServiceProtocols.Contains);
+    }
+
+    public static bool IsImageOnlyService(OperateServiceDetail? service)
+    {
+        if (service is null) return false;
+        if (IsImageOnlyService(service.Protocols)) return true;
+        return service.Layers.Count > 0
+            && service.Layers.All(layer => layer.Geometry.Contains("raster", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static IReadOnlyList<string> FilterProtocolsForService(
+        OperateServiceDetail? service,
+        IReadOnlyList<string> available,
+        IReadOnlyCollection<string> enabled)
+    {
+        if (!IsImageOnlyService(service)) return available;
+        var enabledSet = new HashSet<string>(enabled, StringComparer.OrdinalIgnoreCase);
+        return available
+            .Where(protocol => ImageServiceProtocols.Contains(protocol) || enabledSet.Contains(protocol))
+            .ToArray();
+    }
+
     public static bool ServesLayer(string protocol, OperateServiceLayer layer) =>
         !GeoprocessingProtocols.Contains(protocol)
         && (!RasterOnlyProtocols.Contains(protocol) || layer.Geometry.Contains("raster", StringComparison.OrdinalIgnoreCase));
