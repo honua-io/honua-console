@@ -35,6 +35,9 @@ internal static class DiscoveryCustomFieldValues
 
     public static bool CanHoldInvalidText(DiscoveryCustomFieldSchema schema) => schema.Type is "number" or "date";
 
+    public static bool IsPlainDate(string value) =>
+        string.IsNullOrEmpty(value) || DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+
     public static string InvalidTextMessage(DiscoveryCustomFieldSchema schema) =>
         schema.Type == "date" ? $"{Label(schema)} must be a complete date." : $"{Label(schema)} must be a number.";
 
