@@ -65,6 +65,7 @@ internal static class OperateAlertRulesTestFixture
         public OperateAlertRuleSaveResult? CreateResult { get; set; }
         public OperateAlertRuleTestResult? TestResult { get; set; }
         public Func<OperateAlertRuleEdit, OperateAlertRuleSaveResult>? SaveHandler { get; set; }
+        public Func<OperateAlertRuleDraft, OperateAlertRuleSaveResult>? CreateHandler { get; set; }
         public Func<string, bool, OperateAlertRuleSaveResult>? EnableHandler { get; set; }
 
         public Task<OperateAlertRulesView> GetRulesAsync(CancellationToken cancellationToken = default) =>
@@ -83,7 +84,7 @@ internal static class OperateAlertRulesTestFixture
             Task.FromResult(TestResult ?? new OperateAlertRuleTestResult(true, [], []));
 
         public Task<OperateAlertRuleSaveResult> CreateRuleAsync(OperateAlertRuleDraft draft, CancellationToken cancellationToken = default) =>
-            Task.FromResult(CreateResult ?? SaveResult ?? OperateAlertRuleSaveResult.Blocked(MissingBinding));
+            Task.FromResult(CreateHandler?.Invoke(draft) ?? CreateResult ?? SaveResult ?? OperateAlertRuleSaveResult.Blocked(MissingBinding));
 
         public Task<OperateAlertRuleSaveResult> SetRuleEnabledAsync(string ruleId, bool enabled, CancellationToken cancellationToken = default) =>
             Task.FromResult(EnableHandler?.Invoke(ruleId, enabled) ?? SaveResult ?? OperateAlertRuleSaveResult.Blocked(MissingBinding));

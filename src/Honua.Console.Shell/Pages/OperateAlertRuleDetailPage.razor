@@ -1,5 +1,6 @@
 @inject NavigationManager ConsoleNavigation
 @page "/operate/alerts/rules/{RuleId}"
+@using System.Globalization
 @using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Services
 @inject IOperateAlertRulesDataSource RulesData
@@ -118,7 +119,11 @@
             </label>
             <label>
                 <span>Dwell minutes (dwell)</span>
-                <input class="console-input" type="number" @bind="_dwellMinutes" data-rule-dwell />
+                <input class="console-input" type="text" inputmode="numeric" @bind="_dwellMinutesText" aria-invalid="@(_dwellError is not null ? "true" : null)" data-rule-dwell />
+                @if (_dwellError is not null)
+                {
+                    <small class="console-state-danger" role="alert" data-rule-dwell-error>@_dwellError</small>
+                }
             </label>
             <label>
                 <span>Delivery channels (comma separated)</span>
@@ -216,7 +221,8 @@
     private string _operator = string.Empty;
     private string _threshold = string.Empty;
     private string _geofenceZoneId = string.Empty;
-    private int? _dwellMinutes;
+    private string _dwellMinutesText = string.Empty;
+    private string? _dwellError;
     private string _deliveryChannels = string.Empty;
 
     protected override Task OnInitializedAsync() => Capabilities.RefreshAsync();
@@ -256,14 +262,36 @@
         _operator = rule.Condition.Operator;
         _threshold = rule.Condition.Threshold;
         _geofenceZoneId = rule.Condition.GeofenceZoneId ?? string.Empty;
-        _dwellMinutes = rule.Condition.DwellMinutes;
+        _dwellMinutesText = rule.Condition.DwellMinutes?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        _dwellError = null;
         _deliveryChannels = string.Join(", ", rule.DeliveryChannels);
+    }
+
+    private bool TryParseDwellMinutes(out int? dwellMinutes)
+    {
+        dwellMinutes = null;
+        if (string.IsNullOrWhiteSpace(_dwellMinutesText))
+        {
+            _dwellError = null;
+            return true;
+        }
+
+        if (int.TryParse(_dwellMinutesText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            _dwellError = null;
+            dwellMinutes = parsed;
+            return true;
+        }
+
+        _dwellError = "Dwell minutes must be a whole number.";
+        return false;
     }
 
     private Task SaveAsync()
     {
+        if (!TryParseDwellMinutes(out var dwellMinutes)) return Task.CompletedTask;
         var generation = _viewGeneration;
-        var edit = CurrentEdit();
+        var edit = CurrentEdit(dwellMinutes);
         _saveResult = null;
         return Notifications.RunGuardedAsync(async () =>
         {
@@ -276,21 +304,36 @@
         }, BusyForView(generation, busy => _saving = busy), "Couldn't save alert rule");
     }
 
-    private OperateAlertRuleEdit CurrentEdit() => new(
+    private OperateAlertRuleEdit CurrentEdit(int? dwellMinutes) => new(
         RuleId, _name, _rule?.Enabled ?? false,
         new OperateAlertRuleCondition(_subject, _operator, _threshold,
-            string.IsNullOrWhiteSpace(_geofenceZoneId) ? null : _geofenceZoneId, _dwellMinutes),
+            string.IsNullOrWhiteSpace(_geofenceZoneId) ? null : _geofenceZoneId, dwellMinutes),
         _deliveryChannels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     private bool CanEnable => _rule is { Enabled: false }
         && _explicitTestPassed
         && _testedEdit is not null
-        && EditsEqual(_testedEdit, CurrentEdit());
+        && TryPeekDwellMinutes(out var dwellMinutes)
+        && EditsEqual(_testedEdit, CurrentEdit(dwellMinutes));
+
+    private bool TryPeekDwellMinutes(out int? dwellMinutes)
+    {
+        dwellMinutes = null;
+        if (string.IsNullOrWhiteSpace(_dwellMinutesText)) return true;
+        if (int.TryParse(_dwellMinutesText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            dwellMinutes = parsed;
+            return true;
+        }
+
+        return false;
+    }
 
     private Task TestAsync()
     {
+        if (!TryParseDwellMinutes(out var dwellMinutes)) return Task.CompletedTask;
         var generation = _viewGeneration;
-        var testedEdit = CurrentEdit();
+        var testedEdit = CurrentEdit(dwellMinutes);
         return Notifications.RunGuardedAsync(async () =>
         {
             var result = await RulesData.TestRuleAsync(testedEdit);
@@ -303,8 +346,9 @@
 
     private Task ToggleEnabledAsync()
     {
+        if (!TryParseDwellMinutes(out var dwellMinutes)) return Task.CompletedTask;
         var generation = _viewGeneration;
-        var edit = CurrentEdit();
+        var edit = CurrentEdit(dwellMinutes);
         var enabling = !edit.Enabled;
         if (enabling && !CanEnable) return Task.CompletedTask;
         return Notifications.RunGuardedAsync(async () =>
@@ -352,5 +396,11 @@
     };
 
     private static string StatusClass(OperateAlertRuleDefinition rule) =>
-        rule.Enabled ? "console-status console-state-success" : "console-status console-state-neutral";
+        (rule.Status.State ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "failing" or "invalid" => "console-state-danger",
+            "degraded" or "warning" => "console-state-warning",
+            "healthy" => "console-state-success",
+            _ => "console-state-neutral"
+        };
 }
