@@ -19,6 +19,7 @@ public sealed class ConsoleOverlayFocusTrap : ComponentBase, IHandleAfterRender,
     private DotNetObjectReference<ConsoleOverlayFocusTrap>? _dotNetRef;
     private bool _importing;
     private bool _activated;
+    private bool _disposed;
 
     [Inject] private IServiceProvider Services { get; set; } = default!;
 
@@ -40,22 +41,33 @@ public sealed class ConsoleOverlayFocusTrap : ComponentBase, IHandleAfterRender,
 
     async Task IHandleAfterRender.OnAfterRenderAsync()
     {
-        if (_activated || _importing) return;
+        if (_disposed || _activated || _importing) return;
         if (Services.GetService<IJSRuntime>() is not { } runtime) return;
 
         await EnsureModuleLoadedAsync(runtime);
-        if (_module is null || _activated) return;
+        if (_disposed || _module is null || _activated) return;
 
         await ActivateOverlayAsync();
     }
 
     private async Task EnsureModuleLoadedAsync(IJSRuntime runtime)
     {
-        if (_module is not null) return;
+        if (_module is not null || _disposed) return;
         _importing = true;
         try
         {
-            _module = await _moduleImport.LoadAsync(runtime, ModulePath, _importLifetime.Token);
+            var module = await _moduleImport.LoadAsync(runtime, ModulePath, _importLifetime.Token);
+            if (_disposed)
+            {
+                if (module is not null)
+                {
+                    await module.DisposeAsync();
+                }
+
+                return;
+            }
+
+            _module = module;
         }
         catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
         {
@@ -68,7 +80,7 @@ public sealed class ConsoleOverlayFocusTrap : ComponentBase, IHandleAfterRender,
 
     private async Task ActivateOverlayAsync()
     {
-        if (_module is null) return;
+        if (_disposed || _module is null) return;
         _activated = true;
         _dotNetRef ??= DotNetObjectReference.Create(this);
         try
@@ -89,6 +101,7 @@ public sealed class ConsoleOverlayFocusTrap : ComponentBase, IHandleAfterRender,
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _importLifetime.Cancel();
         if (_module is not null)
         {
