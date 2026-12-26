@@ -61,7 +61,7 @@ public sealed partial class OperateDeployPageRenderTests
 
         await page.InvokeAsync(capabilities.Complete);
 
-        Assert.DoesNotContain("None of them is open.", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("No tracked operations open", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
         Assert.Contains(GitOpsReleasePresentation.OperationsMayBeMissing, page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
     }
 
@@ -112,6 +112,6 @@ public sealed partial class OperateDeployPageRenderTests
             OperationOfRelease("RolledBack") with { UpdatedAt = listed.UpdatedAt.AddMinutes(2) }));
 
         Assert.Equal("rolled back", page.Find($"#all-operations {rowState}").TextContent.Trim());
-        Assert.Contains("None of them is open.", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
+        Assert.Contains("No tracked operations open", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
     }
 }

@@ -47,7 +47,7 @@ public sealed partial class OperateDeployPageRenderTests
             Assert.NotNull(page.Find(section));
         }
 
-        Assert.Equal(5, page.FindAll(".operate-section-nav a").Count);
+        Assert.Equal(4, page.FindAll(".operate-section-nav a").Count);
         Assert.Equal("/operate/releases", page.Find("[data-open-releases]").GetAttribute("href"));
         CatalogAdminPreview.CaptureV4("deploy-overview", page.Markup);
     }
@@ -343,10 +343,10 @@ public sealed partial class OperateDeployPageRenderTests
         page.WaitForAssertion(() =>
         {
             Assert.Contains(
-                "Only the operations of the releases and the ones opened on this page are looked up. None of them is open.",
+                "Paste an operation ID above to inspect a run on an older server, or review release operations.",
                 page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal);
             Assert.Contains(
-                "None of the operations of the releases, or opened on this page, is an open promotion.",
+                "No release or tracked operations are currently open promotions.",
                 page.Find("#cross-env-promote").TextContent, StringComparison.Ordinal);
         }, TimeSpan.FromSeconds(5));
     }

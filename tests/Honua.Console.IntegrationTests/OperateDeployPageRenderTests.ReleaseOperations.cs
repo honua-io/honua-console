@@ -57,7 +57,7 @@ public sealed partial class OperateDeployPageRenderTests
         var page = ctx.Render<OperateDeployPage>();
 
         page.WaitForAssertion(() => Assert.Contains(
-            "None of them is open.", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+            "No tracked operations open", page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
         Assert.Empty(approvals.LookedUp);
     }
 

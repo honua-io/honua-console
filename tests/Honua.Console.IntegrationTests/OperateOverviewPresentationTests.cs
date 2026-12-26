@@ -50,7 +50,7 @@ public sealed class OperateOverviewPresentationTests
         var page = context.Render<OperatePage>();
 
         page.WaitForAssertion(() => Assert.Contains("Missing binding", page.Markup));
-        Assert.Equal("Operate", Assert.Single(page.FindAll("h1")).TextContent);
+        Assert.Equal("Dashboard", Assert.Single(page.FindAll("h1")).TextContent);
         Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll(".console-operate-overview-v4").Count == 1);
         Assert.Equal(presentation == ConsolePresentationMode.V4, page.FindAll(".console-page-heading-v4").Count == 1);
         Assert.Equal(presentation == ConsolePresentationMode.V4 ? 1 : 0, page.FindAll("section > link[href='_content/Honua.Console.Shell/css/operate-overview-v4.css']").Count);

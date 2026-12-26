@@ -95,7 +95,7 @@ public sealed class OperatePageTests
 
         var healthy = await RenderAsync(workspace with { ResourceEdits = workspace.ResourceEdits.Take(1).ToArray() });
         Assert.Contains("data-operate-attention-empty", healthy, StringComparison.Ordinal);
-        Assert.Contains("Nothing needs attention.", healthy, StringComparison.Ordinal);
+        Assert.Contains("No connection or dataset issues detected.", healthy, StringComparison.Ordinal);
     }
 
     private static async Task<string> RenderAsync(OperateTransitionWorkspace workspace)

@@ -8,16 +8,6 @@
    servers retain the tracked-id fallback; interrupted streams expose manual refresh. *@
 
 <div class="console-panel operate-deploy-operations-list" data-deploy-operations-list>
-    <div class="console-panel-heading">
-        <div>
-            <p class="console-kicker">Deploy operations</p>
-            <h3>All operations</h3>
-        </div>
-        <span class="console-status @RealtimeStateClass" data-realtime-pill title="@RealtimeStateTitle">
-            @RealtimeStateLabel
-        </span>
-    </div>
-
     <div class="console-action-row operate-deploy-operations-filters">
         <label class="console-field">
             <span class="console-field-label">Status</span>
@@ -47,15 +37,18 @@
                 @onclick="RefreshAsync">
             Refresh
         </button>
+        <span class="console-status @RealtimeStateClass" data-realtime-pill title="@RealtimeStateTitle">
+            @RealtimeStateLabel
+        </span>
     </div>
 
     @if (_read is null)
     {
-        <OperateSectionStatusPanel Heading="Deploy operations" Loading="true" />
+        <OperateSectionStatusPanel Heading="Operations" Loading="true" />
     }
     else if (_read.Result is not { IsAllowed: true, Value: { } list })
     {
-        <OperateSectionStatusPanel Heading="Deploy operations" Status="@_read.Result.Status" Message="@_read.Result.Message" Detail="@_read.Result.Detail" />
+        <OperateSectionStatusPanel Heading="Operations" Status="@_read.Result.Status" Message="@_read.Result.Message" Detail="@_read.Result.Detail" />
     }
     else
     {
