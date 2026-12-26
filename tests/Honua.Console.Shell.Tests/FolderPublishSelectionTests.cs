@@ -144,15 +144,7 @@ public sealed class FolderPublishSelectionTests
     {
         using var context = new BunitContext();
         var pending = new TaskCompletionSource<OperateSectionResult<ConsoleFolderCatalog>>();
-        var source = new FolderSource
-        {
-            Folders =
-            [
-                new() { Metadata = new() { Id = "alpha", Name = "Alpha" } },
-                new() { Metadata = new() { Id = "transport", Name = "Transport" } }
-            ],
-            Pending = pending
-        };
+        var source = CreateTwoFolderSource(pending);
         context.Services.AddSingleton<IConsoleFolderClient>(source);
         var bindings = new List<string?>();
         var labels = new List<string>();
@@ -188,14 +180,7 @@ public sealed class FolderPublishSelectionTests
     public void SwitchingLinkedFolderAfterLoadSelectsAndConfirmsTheNewFolder()
     {
         using var context = new BunitContext();
-        var source = new FolderSource
-        {
-            Folders =
-            [
-                new() { Metadata = new() { Id = "alpha", Name = "Alpha" } },
-                new() { Metadata = new() { Id = "transport", Name = "Transport" } }
-            ]
-        };
+        var source = CreateTwoFolderSource();
         context.Services.AddSingleton<IConsoleFolderClient>(source);
         var bindings = new List<string?>();
         var labels = new List<string>();
@@ -219,6 +204,16 @@ public sealed class FolderPublishSelectionTests
         Assert.Equal(["Alpha", "Transport"], labels);
         Assert.Equal(2, bindings.Count);
     }
+
+    private static FolderSource CreateTwoFolderSource(TaskCompletionSource<OperateSectionResult<ConsoleFolderCatalog>>? pending = null) => new()
+    {
+        Folders =
+        [
+            new() { Metadata = new() { Id = "alpha", Name = "Alpha" } },
+            new() { Metadata = new() { Id = "transport", Name = "Transport" } }
+        ],
+        Pending = pending
+    };
 
     private sealed class FolderSource : IConsoleFolderClient
     {
