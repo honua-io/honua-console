@@ -3,6 +3,7 @@ using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.IntegrationTests;
@@ -76,6 +77,15 @@ public sealed class ServiceDetailV4Tests
         page.Find("[data-service-web-services] .console-link-button").Click();
         Assert.Equal("true", page.Find("#service-protocols-tab").GetAttribute("aria-selected"));
         ctx.JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    [Fact]
+    public void TabQuery_ProtocolsOpensTheProtocolsTabOnLoad()
+    {
+        using var ctx = CreateContext();
+        ctx.Services.GetRequiredService<NavigationManager>().NavigateTo($"/console/operate/services/{Emergency.Name}/settings?tab=protocols");
+        var page = ctx.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, Emergency.Name));
+        page.WaitForAssertion(() => Assert.Equal("true", page.Find("#service-protocols-tab").GetAttribute("aria-selected")));
     }
 
     [Fact]

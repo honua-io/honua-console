@@ -3,8 +3,8 @@
 @inject NavigationManager ConsoleNavigation
 
 @*
-    v4 Layer Preview catalog (mockup 08): every dataset as one table row with its type, its served
-    routes and a Map action that opens the existing Layer Preview pane. Filtering and paging stay local.
+    v4 Layer Preview catalog: every dataset as one table row with its type, owning service(s),
+    and a Map preview action. Protocol editing lives in Service Settings (?tab=protocols).
 *@
 <div class="layer-preview-catalog" data-layer-preview-catalog>
     <div class="layer-preview-catalog__toolbar">
@@ -46,9 +46,9 @@
                     <tr>
                         <th scope="col">Type</th>
                         <th scope="col">Title</th>
-                        <th scope="col">Name</th>
-                        <th scope="col">Common formats</th>
-                        <th scope="col">All formats</th>
+                        <th scope="col">Table</th>
+                        <th scope="col">Service</th>
+                        <th scope="col">Preview</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -56,45 +56,44 @@
                     {
                         var node = row.Node;
                         var routed = node.Publications.Where(publication => publication.Route is not null).ToArray();
+                        var services = OwningServices(node);
                         <tr data-resource-node="@node.ResourceId" aria-current="@(IsSelected(node) ? "true" : null)">
                             <td data-catalog-row-type>@TypeLabel(row)</td>
                             <td><a href="@ConsoleNavigation.ToConsoleHref($"/operate/resources/{Uri.EscapeDataString(node.ResourceId)}")">@node.Name</a></td>
                             <td class="console-mono layer-preview-catalog__name" title="@node.ResourceId" data-catalog-row-name>@node.StoredTableName</td>
                             <td>
-                                @if (routed.Length > 0)
+                                @if (services.Count > 0)
                                 {
-                                    <div class="layer-preview-catalog__formats">
-                                        <button type="button" class="layer-preview-catalog__map" data-catalog-map
-                                                aria-label="Map @node.Name" @onclick="() => Select(node, routed[0])">Map</button>
-                                        @foreach (var publication in routed.Take(CommonFormatCount))
+                                    <div class="layer-preview-catalog__services">
+                                        @foreach (var service in services)
                                         {
-                                            <a href="@HonuaServedRoutes.BrowserHrefFor(publication.ProtocolId, publication.Route!)" target="_blank" rel="noopener" data-catalog-route="@publication.ProtocolId"
-                                               aria-label="@publication.ProtocolLabel for @node.Name">@publication.ProtocolLabel</a>
+                                            var settingsHref = $"/operate/services/{Uri.EscapeDataString(service)}/settings";
+                                            <span class="layer-preview-catalog__service" data-catalog-service="@service">
+                                                <a href="@ConsoleNavigation.ToConsoleHref(settingsHref)">@service</a>
+                                                <a href="@ConsoleNavigation.ToConsoleHref(settingsHref + "?tab=protocols")" data-catalog-protocols
+                                                   aria-label="Protocols for @service">Protocols</a>
+                                            </span>
                                         }
                                     </div>
                                 }
+                                else if (routed.Length > 0)
+                                {
+                                    <span class="console-muted">—</span>
+                                }
                                 else
                                 {
-                                    <a class="console-button" href="@ConsoleNavigation.ToConsoleLinkHref(ResourcePublicationsTree.PublishHref(node))" data-publish>Publish</a>
+                                    <span class="console-muted">Not published</span>
                                 }
                             </td>
                             <td>
                                 @if (routed.Length > 0)
                                 {
-                                    <select class="console-input" aria-label="All formats for @node.Name" data-catalog-all-formats
-                                            value="@(IsSelected(node) ? SelectedProtocolId ?? string.Empty : string.Empty)"
-                                            @onchange="args => SelectProtocol(node, args)">
-                                        <option value="">All formats…</option>
-                                        @foreach (var publication in routed)
-                                        {
-                                            <option value="@publication.ProtocolId">@publication.ProtocolLabel</option>
-                                        }
-                                    </select>
-                                    <a class="console-link" href="@ConsoleNavigation.ToConsoleLinkHref(ResourcePublicationsTree.ExposeHref(node))" data-expose>Expose another protocol</a>
+                                    <button type="button" class="layer-preview-catalog__map" data-catalog-map
+                                            aria-label="Map @node.Name" @onclick="() => Select(node, routed[0])">Map</button>
                                 }
                                 else
                                 {
-                                    <span class="console-muted">Not published</span>
+                                    <a class="console-button" href="@ConsoleNavigation.ToConsoleLinkHref(ResourcePublicationsTree.PublishHref(node))" data-publish>Publish</a>
                                 }
                             </td>
                         </tr>
@@ -112,7 +111,6 @@
 
 @code {
     internal const int PageSize = 25;
-    private const int CommonFormatCount = 2;
 
     public sealed record Row(ResourceTreeNode Node, string? Geometry);
 
@@ -120,8 +118,6 @@
 
     // The previewed dataset: its page is revealed whenever the selection changes.
     [Parameter] public string? SelectedResourceId { get; set; }
-
-    [Parameter] public string? SelectedProtocolId { get; set; }
 
     [Parameter] public EventCallback<LayerPreviewPane.PreviewSelection> OnPublicationSelected { get; set; }
 
@@ -192,13 +188,14 @@
         _page = 0;
     }
 
+    private static IReadOnlyList<string> OwningServices(ResourceTreeNode node) =>
+        node.Publications
+            .Select(publication => publication.ServiceName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
     private Task Select(ResourceTreeNode node, PublicationTreeNode publication) =>
         LayerPreviewPane.SelectAsync(OnPublicationSelected, node, publication);
-
-    private Task SelectProtocol(ResourceTreeNode node, ChangeEventArgs args)
-    {
-        var publication = node.Publications.FirstOrDefault(candidate =>
-            candidate.Route is not null && string.Equals(candidate.ProtocolId, args.Value as string, StringComparison.Ordinal));
-        return publication is null ? Task.CompletedTask : Select(node, publication);
-    }
 }

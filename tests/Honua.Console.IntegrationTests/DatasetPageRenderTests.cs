@@ -23,14 +23,22 @@ public sealed class DatasetPageRenderTests
         Assert.Equal("Datasets", page.Find(".console-page-heading-v4 h1").TextContent);
         Assert.Equal("/console/operate/data/new", page.Find(".console-page-heading-v4 a.console-button").GetAttribute("href"));
         Assert.Contains("parcels", page.Find("[data-layer-preview] h2").TextContent);
+        Assert.Equal(["Type", "Title", "Table", "Service", "Preview"],
+            page.FindAll("[data-layer-preview-catalog] thead th").Select(th => th.TextContent));
         var parcels = page.Find("tr[data-resource-node='parcels']");
         Assert.Equal("true", parcels.GetAttribute("aria-current"));
         Assert.Equal("Polygon", parcels.QuerySelector("[data-catalog-row-type]")!.TextContent);
-        Assert.NotEmpty(parcels.QuerySelectorAll("[data-catalog-route]"));
-        Assert.Equal("/console/operate/data/new?source=existingresource&resource=parcels&step=publish",
-            parcels.QuerySelector("[data-expose]")!.GetAttribute("href"));
+        Assert.Equal("/console/operate/services/Public%20parcels/settings",
+            parcels.QuerySelector("[data-catalog-service='Public parcels'] a")!.GetAttribute("href"));
+        Assert.Equal("/console/operate/services/Public%20parcels/settings?tab=protocols",
+            parcels.QuerySelector("[data-catalog-protocols]")!.GetAttribute("href"));
+        Assert.NotNull(parcels.QuerySelector("[data-catalog-map]"));
+        Assert.Empty(parcels.QuerySelectorAll("[data-catalog-route]"));
+        Assert.Empty(parcels.QuerySelectorAll("[data-catalog-all-formats]"));
+        Assert.Empty(parcels.QuerySelectorAll("[data-expose]"));
         var draft = page.Find("tr[data-resource-node='draft']");
         Assert.Equal("Not served", draft.QuerySelector("[data-catalog-row-type]")!.TextContent);
+        Assert.Equal("Not published", draft.QuerySelectorAll("td")[3].TextContent.Trim());
         Assert.Equal("/console/operate/data/new?source=existingresource&resource=draft",
             draft.QuerySelector("[data-publish]")!.GetAttribute("href"));
         Assert.Equal("Results 1 to 2 (out of 2 layers)", page.Find("[data-catalog-results]").TextContent);
@@ -59,18 +67,18 @@ public sealed class DatasetPageRenderTests
     }
 
     [Fact]
-    public void Datasets_V4AllFormatsSelectPreviewsThatProtocolAndShowsTheSelection()
+    public void Datasets_FormatsNegativeEstimatedRowsAsEmDash()
     {
-        var (context, _) = CreateContext(new ConsoleV4Options { Enabled = true });
+        var (context, _) = CreateContext(new ConsoleV4Options { Enabled = true }, new DatasetDataSource(
+            connections: [Connection("conn-a")]));
         using var ctx = context;
+        ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new UnanalyzedRowEstimates());
+
         var page = ctx.Render<OperateDataPage>();
-        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-layer-preview-catalog]")));
-        var protocol = page.FindAll("tr[data-resource-node='parcels'] [data-catalog-all-formats] option")[^1];
 
-        page.Find("tr[data-resource-node='parcels'] [data-catalog-all-formats]").Change(protocol.GetAttribute("value"));
-
-        Assert.EndsWith(protocol.TextContent, page.Find("[data-layer-preview] h2").TextContent);
-        Assert.Equal(protocol.GetAttribute("value"), page.Find("tr[data-resource-node='parcels'] [data-catalog-all-formats]").GetAttribute("value"));
+        page.WaitForAssertion(() => Assert.Equal(
+            ["—", "—", "0", "1,250"],
+            page.FindAll("[data-unpublished-table]").Select(row => row.QuerySelectorAll("td")[4].TextContent)));
     }
 
     [Fact]
@@ -213,6 +221,21 @@ public sealed class DatasetPageRenderTests
     }
 
     private static OperateConnectionSummary Connection(string id) => new(id, id, "postgis", "honua.db", "svc", "Connected", "just now", null);
+
+    private sealed class UnanalyzedRowEstimates : IServiceLayerPublishOperation
+    {
+        public Task<ServiceLayerTableList> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ServiceLayerTableList(
+            [
+                new() { Schema = "public", Table = "unknown_rows", EstimatedRows = null },
+                new() { Schema = "public", Table = "unanalyzed", EstimatedRows = -1 },
+                new() { Schema = "public", Table = "empty_table", EstimatedRows = 0 },
+                new() { Schema = "public", Table = "counted", EstimatedRows = 1250 },
+            ]));
+
+        public Task<ServiceLayerPublishResult> PublishAsync(ServiceLayerPublishCommand command, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
 
     private sealed class RoadsInTwoSchemas : IServiceLayerPublishOperation
     {

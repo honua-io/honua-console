@@ -95,6 +95,7 @@ public partial class OperateServiceDetailPage
     protected override async Task OnParametersSetAsync()
     {
         ResetServiceStateIfChanged();
+        ApplyTabQuery();
 
         var serviceName = ServiceName;
         var generation = _serviceGeneration;
@@ -134,6 +135,23 @@ public partial class OperateServiceDetailPage
         _copiedEndpoint = null;
         _customReadRoleInput = string.Empty;
         _customWriteRoleInput = string.Empty;
+        _appliedTabQuery = null;
+    }
+
+    private void ApplyTabQuery()
+    {
+        if (string.Equals(_appliedTabQuery, Tab, StringComparison.OrdinalIgnoreCase)) return;
+        _appliedTabQuery = Tab;
+        var resolved = Tab?.Trim().ToLowerInvariant() switch
+        {
+            "layers" or "service-layers-tab" => "service-layers-tab",
+            "protocols" or "service-protocols-tab" => "service-protocols-tab",
+            "access" or "service-access-tab" => "service-access-tab",
+            "limits" or "service-limits-tab" => "service-limits-tab",
+            "general" or "metadata" or "service-general-tab" => "service-general-tab",
+            _ => null,
+        };
+        if (resolved is not null) _selectedTab = resolved;
     }
 
     private async Task LoadSettingsAsync(string serviceName, int generation, ServiceSettingsView? expected = null)

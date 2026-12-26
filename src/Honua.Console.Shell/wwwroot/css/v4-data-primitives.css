@@ -245,13 +245,18 @@
     padding: 0 0 var(--space-3);
 }
 
-/* v4 Layer Preview catalog (mockup 08): toolbar, results status and per-row format links. */
+/* v4 Layer Preview catalog: toolbar, results status and owning-service links. */
 .console-shell[data-console-v4="true"] .layer-preview-catalog__toolbar,
-.console-shell[data-console-v4="true"] .layer-preview-catalog__formats {
+.console-shell[data-console-v4="true"] .layer-preview-catalog__services,
+.console-shell[data-console-v4="true"] .layer-preview-catalog__service {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+}
+
+.console-shell[data-console-v4="true"] .layer-preview-catalog__service {
+    column-gap: var(--space-3);
 }
 
 .console-shell[data-console-v4="true"] .layer-preview-catalog__toolbar {
@@ -287,16 +292,11 @@
 }
 
 .console-shell[data-console-v4="true"] .layer-preview-catalog__name {
-    overflow-wrap: anywhere;
+    white-space: nowrap;
 }
 
 .console-shell[data-console-v4="true"] .layer-preview-catalog__table tr[aria-current="true"] {
     background: var(--c-surface-2);
-}
-
-.console-shell[data-console-v4="true"] .layer-preview-catalog__table select {
-    width: 100%;
-    max-width: 14rem;
 }
 
 .console-shell[data-console-v4="true"] .operate-data-page > .layer-preview-pane {

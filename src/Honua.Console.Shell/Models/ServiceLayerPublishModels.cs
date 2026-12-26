@@ -1,3 +1,4 @@
+using System.Globalization;
 using Honua.Console.Contracts;
 using Honua.Sdk.Admin.Models;
 
@@ -92,6 +93,9 @@ public sealed record ServiceLayerPublishTable
     public IReadOnlyList<string> Columns { get; init; } = [];
 
     public string QualifiedName => string.IsNullOrWhiteSpace(Schema) ? Table : $"{Schema}.{Table}";
+
+    public static string FormatEstimatedRows(long? estimatedRows) =>
+        estimatedRows is >= 0 ? estimatedRows.Value.ToString("N0", CultureInfo.InvariantCulture) : "—";
 }
 
 public sealed record ServiceLayerPublishJob(string ConnectionId, string JobId, string ServiceName);
