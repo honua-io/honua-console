@@ -320,6 +320,7 @@ public sealed class LayerFieldsTruthTests
     {
         var context = new BunitContext();
         context.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
+        context.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-overlay-focus.js").Mode = JSRuntimeMode.Loose;
         context.Services.AddSingleton<IConsoleLayerFieldsOperation>(fields);
         return context;
     }
