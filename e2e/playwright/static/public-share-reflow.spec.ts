@@ -34,6 +34,7 @@ for (const width of [320, 390, 1280]) {
       await page.addStyleTag({ content: `html { font-size: ${fontSize}px; }` });
       await expect(page.getByRole('heading', { name: item.title, exact: true })).toBeVisible();
       await expect(page.locator('.share-opendata-intro')).toHaveText(item.description);
+      await expect(page.locator('.share-opendata-intro')).toHaveCSS('font-size', `${0.875 * fontSize}px`);
       await expect(page.locator('.share-opendata-v4 .public-item-tags li')).toHaveCSS('font-size', `${0.75 * fontSize}px`);
       await expect(page.locator('.share-opendata-v4 .public-item-tags li')).toHaveText(`#${item.tags[0]}`);
       await expect(page.locator('.public-item-meta')).toContainText(item.publisherName);

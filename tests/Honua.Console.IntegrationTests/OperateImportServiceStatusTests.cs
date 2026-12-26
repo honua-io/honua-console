@@ -126,7 +126,7 @@ public sealed class OperateImportServiceStatusTests
         var readsBefore = source.StatusReads;
 
         page.Find(CheckAgain).Click();
-        Assert.Empty(page.FindAll(CheckAgain));
+        WaitFor(page, () => Assert.Empty(page.FindAll(CheckAgain)));
         Assert.True(SpinWait.SpinUntil(() => source.StatusReads > readsBefore, TimeSpan.FromSeconds(10)));
         await Task.Delay(100);
 

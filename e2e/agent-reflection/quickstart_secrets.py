@@ -31,7 +31,7 @@ def read_install_secrets(install, keys=REQUIRED_SECRETS):
     found = {}
     for key in keys:
         path = install / 'secrets' / key.lower()
-        value = path.read_text().strip() if path.is_file() else legacy.get(key, '')
+        value = path.read_text().strip() if path.is_file() else legacy.get(key, '').strip().strip('"\'').strip()
         if not value:
             raise RuntimeError(f'The quickstart did not generate {key}')
         found[key] = value
