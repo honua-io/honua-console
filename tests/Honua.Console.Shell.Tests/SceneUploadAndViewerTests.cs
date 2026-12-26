@@ -192,12 +192,35 @@ public sealed class SceneUploadAndViewerTests
         var module = context.JSInterop.SetupModule("./_content/Honua.Console.Shell/scene-viewer.js");
         module.Setup<bool>("init", _ => true).SetResult(outcome == "shown");
         module.Setup<bool>("hasViewerLibrary").SetResult(outcome != "no library");
+        module.Setup<SceneViewer.SceneViewerErrorInfo?>("getLastError", _ => true).SetResult(null);
         module.SetupVoid("dispose", _ => true).SetVoidResult();
 
         var viewer = context.Render<SceneViewer>(parameters => parameters.Add(v => v.TilesetUrl, "https://server.example/scenes/a/tileset.json"));
 
         Assert.Equal(message, viewer.FindAll("[data-scene-viewer-message]").SingleOrDefault()?.TextContent);
         Assert.Empty(viewer.FindAll("circle"));
+    }
+
+    [Fact]
+    public void TheViewerShowsSanitizedHttpErrorDetailWhenReported()
+    {
+        using var context = new BunitContext();
+        var module = context.JSInterop.SetupModule("./_content/Honua.Console.Shell/scene-viewer.js");
+        module.Setup<bool>("init", _ => true).SetResult(false);
+        module.Setup<bool>("hasViewerLibrary").SetResult(true);
+        module.Setup<SceneViewer.SceneViewerErrorInfo?>("getLastError", _ => true)
+            .SetResult(new SceneViewer.SceneViewerErrorInfo(
+                "http",
+                403,
+                "Access denied (HTTP 403). Check that you are signed in and permitted to view this scene."));
+        module.SetupVoid("dispose", _ => true).SetVoidResult();
+
+        var viewer = context.Render<SceneViewer>(parameters => parameters.Add(v => v.TilesetUrl, "https://server.example/scenes/a/tileset.json"));
+
+        Assert.Equal(
+            "Access denied (HTTP 403). Check that you are signed in and permitted to view this scene.",
+            viewer.Find("[data-scene-viewer-message]").TextContent);
+        Assert.Equal("403", viewer.Find("[data-scene-viewer]").GetAttribute("data-scene-viewer-error-status"));
     }
 
     [Fact]

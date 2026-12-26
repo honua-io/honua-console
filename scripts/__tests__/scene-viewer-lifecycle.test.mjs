@@ -242,3 +242,17 @@ for (const failure of ['dispose', 'tileset rejection', 'viewer exception']) {
         assert.equal(f.module.inspect(element), null);
     });
 }
+
+test('getLastError captures HTTP status failure and clears on dispose', async () => {
+    const f = await fixture();
+    const err = new Error('Forbidden');
+    err.statusCode = 403;
+    f.Cesium.Cesium3DTileset.fromUrl = () => Promise.reject(err);
+    const element = {};
+    assert.equal(await f.module.init(element, '/scenes/a/tileset.json', 'env'), false);
+    const info = f.module.getLastError(element);
+    assert.equal(info.status, 403);
+    assert.match(info.message, /Access denied \(HTTP 403\)/);
+    f.module.dispose(element);
+    assert.equal(f.module.getLastError(element), null);
+});

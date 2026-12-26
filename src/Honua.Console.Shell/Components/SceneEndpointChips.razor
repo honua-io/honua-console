@@ -1,0 +1,38 @@
+@namespace Honua.Console.Shell.Components
+
+@if (!string.IsNullOrWhiteSpace(TilesetUrl) || !string.IsNullOrWhiteSpace(I3sUrl) || !string.IsNullOrWhiteSpace(GeoVolumesUrl))
+{
+    <div class="scene-endpoints" data-scene-endpoints aria-label="Scene service endpoints">
+        @if (!string.IsNullOrWhiteSpace(TilesetUrl))
+        {
+            <div class="console-chip scene-endpoint-chip" data-scene-endpoint="3dtiles">
+                <span class="scene-endpoint-label">3D Tiles</span>
+                <code>@TilesetUrl</code>
+                <ConsoleCopyButton Text="@TilesetUrl" Label="Copy" />
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(I3sUrl))
+        {
+            <div class="console-chip scene-endpoint-chip" data-scene-endpoint="i3s">
+                <span class="scene-endpoint-label">I3S SceneServer</span>
+                <code>@I3sUrl</code>
+                <ConsoleCopyButton Text="@I3sUrl" Label="Copy" />
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(GeoVolumesUrl))
+        {
+            <div class="console-chip scene-endpoint-chip" data-scene-endpoint="geovolumes">
+                <span class="scene-endpoint-label">GeoVolumes</span>
+                <span class="scene-endpoint-badge" data-scene-geovolumes-experimental>Experimental / Draft</span>
+                <code>@GeoVolumesUrl</code>
+                <ConsoleCopyButton Text="@GeoVolumesUrl" Label="Copy" />
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string? TilesetUrl { get; set; }
+    [Parameter] public string? I3sUrl { get; set; }
+    [Parameter] public string? GeoVolumesUrl { get; set; }
+}

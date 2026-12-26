@@ -132,18 +132,13 @@ public sealed class OperateDataRouteNavigationTests
     private static OperateSectionResult<GitOpsCoordinatedRelease> Coordinated(string message) =>
         OperateSectionResult<GitOpsCoordinatedRelease>.Denied(OperateSectionStatus.Missing, message);
 
-    private sealed class DelayedSceneClient : IConsoleSceneClient
+    private sealed class DelayedSceneClient() : ForwardingSceneClient(new InMemoryConsoleSceneClient())
     {
-        private readonly InMemoryConsoleSceneClient _inner = new();
         private int _reads;
         public bool DelaySecond { get; init; }
         public TaskCompletionSource<string?> Second { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<string?> First { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default) =>
-            _inner.ListScenesAsync(cancellationToken);
-        public Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(PointCloudIngestRequest request, CancellationToken cancellationToken = default) =>
-            _inner.IngestPointCloudAsync(request, cancellationToken);
-        public Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default) =>
+        public override Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default) =>
             ++_reads == 1 ? First.Task : DelaySecond ? Second.Task : Task.FromResult<string?>($"/{sceneId}/current.json");
     }
 

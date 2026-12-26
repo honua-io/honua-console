@@ -95,19 +95,14 @@ public sealed class SceneIngestRequestRenderTests
         }
     }
 
-    private sealed class RecordingSceneClient : IConsoleSceneClient
+    private sealed class RecordingSceneClient() : ForwardingSceneClient(new InMemoryConsoleSceneClient())
     {
-        private readonly InMemoryConsoleSceneClient _inner = new();
         public PointCloudIngestRequest? Request { get; private set; }
-        public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default)
-            => _inner.ListScenesAsync(cancellationToken);
-        public Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default)
-            => _inner.ResolveTilesetUrlAsync(sceneId, cancellationToken);
-        public Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(
+        public override Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(
             PointCloudIngestRequest request, CancellationToken cancellationToken = default)
         {
             Request = request;
-            return _inner.IngestPointCloudAsync(request, cancellationToken);
+            return base.IngestPointCloudAsync(request, cancellationToken);
         }
     }
 }

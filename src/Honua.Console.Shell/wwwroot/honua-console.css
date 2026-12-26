@@ -8972,6 +8972,51 @@ p {
     opacity: 0.7;
 }
 
+.scene-endpoints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.scene-endpoint-chip {
+    max-width: 100%;
+    font-weight: 500;
+}
+
+.scene-endpoint-chip code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 28rem;
+}
+
+.scene-endpoint-label {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.scene-endpoint-badge {
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--honua-warning, #b5651d);
+    color: var(--honua-warning, #b5651d);
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.scene-table-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.scene-publish-panel {
+    margin-top: 0.75rem;
+}
+
 /* ── Approval inbox (#193) — the GIS-department work queue ───────────────────
    The information + approval landing for agent-proposed operations. Leans on the
    shared console-* primitives (panel, status, chip, field); only the queue list,

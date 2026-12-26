@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { mapRequestParameters } from '../../src/Honua.Console.Shell/wwwroot/map-preview.js';
-import { approveSceneRequest, guardSceneLoad, sameOriginTilesetUrl, sceneViewHeader } from '../../src/Honua.Console.Shell/wwwroot/scene-viewer.js';
+import { approveSceneRequest, describeSceneError, guardSceneLoad, sameOriginTilesetUrl, sceneViewHeader } from '../../src/Honua.Console.Shell/wwwroot/scene-viewer.js';
 
 function adaptSceneLoad(handle) {
     return (...request) => handle({ url: request[0], headers: request[4], result: request[5] });
@@ -193,4 +193,46 @@ test('without an API base, scene paths stay on the environment proxy', () => {
         'https://console.example/scene-proxy/env%20b/scenes/block/tileset.json');
     assert.throws(() => sameOriginTilesetUrl('/scenes/block/tileset.json', ''), /environment/);
     delete globalThis.window;
+});
+
+test('describeSceneError returns actionable sanitized messages without leaking tokens', () => {
+    const authError = describeSceneError({ statusCode: 403, message: 'Bearer secret-token https://api.example?token=abc' });
+    assert.equal(authError.status, 403);
+    assert.match(authError.message, /Access denied \(HTTP 403\)/);
+    assert.doesNotMatch(authError.message, /secret-token|token=abc/);
+
+    const missing = describeSceneError({ sceneStatus: 404 });
+    assert.equal(missing.status, 404);
+    assert.match(missing.message, /not found \(HTTP 404\)/i);
+
+    const conflict = describeSceneError({ statusCode: 409 });
+    assert.equal(conflict.status, 409);
+    assert.match(conflict.message, /environment changed/i);
+
+    const serverErr = describeSceneError({ statusCode: 503 });
+    assert.equal(serverErr.status, 503);
+    assert.match(serverErr.message, /Server error \(HTTP 503\)/);
+
+    const redirectErr = describeSceneError(new TypeError('Failed to fetch: redirect mode error'));
+    assert.match(redirectErr.message, /redirect/i);
+
+    const generic = describeSceneError(new Error('raw server body with X-API-Key=supersecret'));
+    assert.equal(generic.status, null);
+    assert.doesNotMatch(generic.message, /supersecret|X-API-Key/);
+});
+
+test('authorized scene load preserves cache no-store and redirect error and attaches sceneStatus', async () => {
+    const authorize = (url) => ({
+        url, api: true, credentials: 'omit', headers: { Authorization: 'Bearer token' },
+    });
+    const failed = deferred();
+    await withSceneFetch(async (calls) => {
+        guardSceneLoad(() => { throw new Error('xhr'); }, () => authorize)(
+            'https://api.example/base/scenes/missing.json', 'json', 'GET', null, { [sceneViewHeader]: 'view' }, failed);
+        await flushSceneLoads();
+        assert.equal(calls[0].init.cache, 'no-store');
+        assert.equal(calls[0].init.redirect, 'error');
+    }, () => new Response('sensitive body', { status: 401 }));
+    assert.equal(failed.error.sceneStatus, 401);
+    assert.doesNotMatch(String(failed.error), /sensitive body/);
 });
