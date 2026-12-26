@@ -222,7 +222,9 @@ public sealed class SecurityAndApiKeysTests
         }
 
         // Delete registered client.
-        page.Find($"[data-oauth-delete='{clientId}']").Click();
+        var oauthDelete = page.Find($"[data-oauth-delete='{clientId}']");
+        Assert.Contains("Parcel sync", oauthDelete.GetAttribute("aria-label"), StringComparison.Ordinal);
+        oauthDelete.Click();
         page.Find("[data-console-confirm-accept]").Click();
         page.WaitForAssertion(() => Assert.Empty(page.FindAll("[data-oauth-row]")));
     }
@@ -340,7 +342,9 @@ public sealed class SecurityAndApiKeysTests
         Assert.Contains("owner_ssn", page.Find("[data-mask-table]").TextContent, StringComparison.Ordinal);
 
         // Delete mask policy.
-        page.Find($"[data-mask-delete='{policyId}']").Click();
+        var maskDelete = page.Find($"[data-mask-delete='{policyId}']");
+        Assert.Contains("owner_ssn", maskDelete.GetAttribute("aria-label"), StringComparison.Ordinal);
+        maskDelete.Click();
         page.Find("[data-console-confirm-accept]").Click();
         page.WaitForAssertion(() => Assert.Empty(page.FindAll("[data-mask-row]")));
     }

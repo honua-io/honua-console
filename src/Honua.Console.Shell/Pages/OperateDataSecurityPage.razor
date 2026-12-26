@@ -103,7 +103,9 @@
                                             <td>@(policy.Description ?? "—")</td>
                                             <td>
                                                 <button type="button" class="console-button console-button-secondary" disabled="@_busy"
-                                                        data-rls-delete="@policy.PolicyId" @onclick="() => ConfirmDeleteRlsAsync(policy)">
+                                                        data-rls-delete="@policy.PolicyId"
+                                                        aria-label="@($"Delete row-level security policy for {policy.Role} on {policy.Service}/{policy.Layer}")"
+                                                        @onclick="() => ConfirmDeleteRlsAsync(policy)">
                                                     Delete
                                                 </button>
                                             </td>
@@ -276,7 +278,9 @@
                                             <td>@(policy.Description ?? "—")</td>
                                             <td>
                                                 <button type="button" class="console-button console-button-secondary" disabled="@_busy"
-                                                        data-mask-delete="@policy.PolicyId" @onclick="() => ConfirmDeleteMaskAsync(policy)">
+                                                        data-mask-delete="@policy.PolicyId"
+                                                        aria-label="@($"Delete field-mask policy for {policy.Role} on {policy.Service}/{policy.Layer}.{policy.Attribute}")"
+                                                        @onclick="() => ConfirmDeleteMaskAsync(policy)">
                                                     Delete
                                                 </button>
                                             </td>

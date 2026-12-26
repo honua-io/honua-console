@@ -166,6 +166,17 @@ public sealed partial class SecuritySettingsPagesTests
     }
 
     [Fact]
+    public void IdentityProviderRowActionsCarryAccessibleProviderNames()
+    {
+        using var page = new SecurityPage<OperateIdentityProvidersPage>(new(ProviderId) { StoredProviders = [Entra] });
+
+        Assert.Equal("Test identity provider Corporate Entra", page.View.Find($"[data-oidc-test='{ProviderId}']").GetAttribute("aria-label"));
+        Assert.Equal("Edit identity provider Corporate Entra", page.View.Find($"[data-oidc-edit='{ProviderId}']").GetAttribute("aria-label"));
+        Assert.Equal("View history for identity provider Corporate Entra", page.View.Find($"[data-oidc-revisions='{ProviderId}']").GetAttribute("aria-label"));
+        Assert.Equal("Delete identity provider Corporate Entra", page.View.Find($"[data-oidc-delete='{ProviderId}']").GetAttribute("aria-label"));
+    }
+
+    [Fact]
     public void RedirectUriStillInTheTextFieldIsRegistered()
     {
         using var page = SignInClientForm();
