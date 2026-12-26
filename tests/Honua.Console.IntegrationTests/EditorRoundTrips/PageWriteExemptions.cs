@@ -98,7 +98,6 @@ internal static class PageWriteExemptions
             "ShareManagePage -> IShareAccessDataSource.UpdateAccessTierAsync",
             "StudioFormBuilderPage -> IStudioFormPackageDataSource.PublishAsync",
             "StudioFormBuilderPage -> IStudioFormPackageDataSource.ReopenAsync",
-            "StudioReportBuilderPage -> IStudioReportPublicationDataSource.RollbackAsync",
             "StudioWorkflowEditorPage -> IStudioWorkflowPackageClient.ChangePublicationAsync",
             "SupportRemoteSessionBanner -> IConsoleSupportTicketClient.RevokeSessionAsync"
         ],

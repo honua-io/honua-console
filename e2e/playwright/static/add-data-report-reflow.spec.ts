@@ -4,7 +4,6 @@ import { applyTextMode, expectDocumentFits, installTextSpacing, startReflowFixtu
 
 const pages = [
   { route: '/console/operate/data/new', ready: '[data-step-rail]', parts: '[data-step-rail] .data-publish-flow__rail-label' },
-  { route: '/console/studio/report', ready: '.console-toolbar', parts: '.console-toolbar :is(button, input, label)' },
 ];
 
 async function measure(page: Page, parts: string) {

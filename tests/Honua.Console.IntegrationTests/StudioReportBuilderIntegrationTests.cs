@@ -86,22 +86,17 @@ public sealed class StudioReportBuilderIntegrationTests
             Assert.Contains("publications/{publicationId}/policy", policyUpdated.Issue!.Contract, StringComparison.Ordinal);
         }
 
-        // 5. The report builder page renders the live publication (route + immutable version history).
+        // 5. The retired report builder route renders the retirement notice instead of the editor.
         using var ctx = new Bunit.BunitContext();
-        ctx.AddConsoleNotifications();
-        ctx.Services.AddSingleton<IStudioReportPublicationDataSource>(dataSource);
         var navigation = ctx.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo(navigation.GetUriWithQueryParameter("publicationId", publicationId));
 
         var page = ctx.Render<StudioReportBuilderPage>();
 
-        page.WaitForAssertion(
-            () =>
-            {
-                Assert.Contains("data-report-publication", page.Markup, StringComparison.Ordinal);
-                Assert.Contains("Immutable versions", page.Markup, StringComparison.Ordinal);
-            },
-            TimeSpan.FromSeconds(10));
+        Assert.NotNull(page.Find("[data-report-builder-retired]"));
+        Assert.Contains("Report builder has been retired", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-report-builder=", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-report-publication", page.Markup, StringComparison.Ordinal);
     }
 
     private async Task<StudioReportEditorState> ReopenAsync(

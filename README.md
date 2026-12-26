@@ -39,8 +39,9 @@ lands here. Honest signal on maturity:
 - **Embedded Studio is retired (ADR-0003).** `/studio` and retired `/studio/*` routes render a
   static retirement notice pointing operators to Console Content & Publications and Honua SDK
   Skills for custom application authoring. Native Console authoring tools for Styles
-  (`/studio/styles`), Forms (`/studio/form`), Reports (`/studio/report`), Automations
+  (`/studio/styles`), Forms (`/studio/form`), Automations
   (`/studio/automations`), and Workflows (`/studio/workflows/:draftId`) remain available.
+  `/studio/report` renders a static retirement notice.
 - **Realtime alerting is off by default.** Operate jobs and events are always
   on; geofence alerting (`alerts.geofence`) stays out of the navigation until the
   bound server turns it on, and its pages opened by URL say how to turn it on.

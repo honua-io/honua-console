@@ -1067,9 +1067,7 @@
       "status": "covered",
       "tests": [
         "tests/Honua.Console.IntegrationTests/StudioReportBuilderIntegrationTests.cs",
-        "tests/Honua.Console.IntegrationTests/StudioReportBuilderRenderTests.cs",
-        "tests/Honua.Console.IntegrationTests/StudioReportEditPublishedTests.cs",
-        "tests/Honua.Console.IntegrationTests/StudioReportNavigationTests.cs"
+        "tests/Honua.Console.IntegrationTests/StudioReportBuilderRenderTests.cs"
       ]
     },
     {

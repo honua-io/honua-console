@@ -43,7 +43,7 @@ routes. Path prefixes are frozen for downstream tickets:
 /studio, /studio/*             Retired embedded Studio workspace notice (ADR-0003) pointing operators to Console Content & Publications and Honua SDK Skills
 /studio/styles, /studio/styles/:styleId
                                Shared OGC API - Styles catalog editor
-/studio/report                 Report publication editor (/api/v1/console/publications)
+/studio/report                 Retired Report Builder notice linking back to Console Content & Catalog, Publishing, Studio, Styles, and Forms
 /studio/form                   Server-bound form builder (/api/v1/admin/forms)
 /studio/automations*           Collect form automations editor
 /studio/workflows/:draftId     Reopen a workflow draft editor (/api/v1/console/workflow-packages)
@@ -144,8 +144,8 @@ routes. Path prefixes are frozen for downstream tickets:
 > The embedded Studio workspace (`honua-studio`, `/studio`, `/studio/drafts`, `/studio/processes`,
 > and legacy builder URLs) is retired by ADR-0003 and renders a static retirement notice pointing
 > operators to Console Content & Publications and Honua SDK Skills. Native authoring surfaces remain
-> live: `/studio/styles*`, `/studio/form`, `/studio/report`, `/studio/automations*`, and
-> `/studio/workflows/:draftId`.
+> live: `/studio/styles*`, `/studio/form`, `/studio/automations*`, and
+> `/studio/workflows/:draftId`. `/studio/report` is retired and renders a static retirement notice.
 
 
 Top-level placement notes:
@@ -661,7 +661,7 @@ until `honua-sdk-dotnet#166` is consumable.
 | `/studio` | `auth` | Embedded realtime Studio editor; connecting state until mounted; explicit unavailable surface with connection/setup links when the embed is disabled | unauth-redirect | studio |
 | `/studio/processes` | `auth` | Processes workspace; unsupported when the realtime Studio embed is disabled | unauth-redirect | studio |
 | `/studio/query`, `/studio/analysis`, `/studio/map`, `/studio/dashboard`, `/studio/app`, `/studio/workflows/new`, `/studio/form/ai`, `/studio/report/ai` | `auth` | Retirement notice: “This view has moved to Studio”; links to `/studio` and `/studio/processes`; no standalone editor or publication controls | unauth-redirect | studio |
-| `/studio/report` | `auth` | missing-binding when no server base address; server-bound report builder (honua-console#56) on the content publication registry (honua-server#1183) — author a report (outline/sections, narrative, data bindings with version pins, Vega-Lite charts, map/table/filter panels, responsive preview), then publish (claims a route), republish (advances the active version), update visibility/embed policy, and roll back (pin) to an earlier immutable version; publish blocked until the report has a title, at least one panel bound to a declared data binding, and every chart declares a Vega-Lite spec | unauth-redirect / missing-permission (server RBAC) | studio |
+| `/studio/report` | `auth` | Retirement notice: “Report builder has been retired”; links to `/catalog`, `/operate/publishing`, `/studio`, `/studio/styles`, and `/studio/form`; no standalone editor or publication controls | unauth-redirect | studio |
 | `/studio/form` | `auth` | missing-binding when no server base address; empty form-package list when bound; publish blocked until the offline/sync policy is reviewed and the submit target validates | unauth-redirect / missing-permission (server RBAC) | studio |
 | `/studio/proof`, `/studio/apps/:itemId/preview` | `auth` | Compatibility retirement notice with links to `/studio` and `/catalog` | unauth-redirect | studio |
 | `/studio/drafts` | `auth` | Same embedded realtime Studio editor and availability states as `/studio` | unauth-redirect | studio |
@@ -679,8 +679,8 @@ listed above. These routes remain reachable for existing links and show
 `/studio/processes`. They do not expose the former package draft, validation,
 preview, or publish controls. New authoring links target Studio or Processes.
 
-`/studio/form` is the server-bound form package builder over `honua-server#1184`, and `/studio/report`
-the report builder over the content publication registry; the other generated-package editors are retired.
+`/studio/form` is the server-bound form package builder over `honua-server#1184`; `/studio/report`
+and the other generated-package editors are retired.
 
 Workflow routes are builder-owned Studio surfaces. The real-server revisit
 (`honua-console#62`) binds the `workflow.package/v1` editor to honua-server
@@ -931,7 +931,7 @@ read contract.
 | Forbidden | `ConsoleStateView Kind="forbidden"` | authenticated gate denial or authenticated item/package read denial (scope, item-role action, share-tier, edition, entitlement, server read) | failed authenticated gate token from §4.6 or server/SDK unauthorized read result; `entitlement:*` and `edition:*` render with `LicenseEntitlementDecision.UpgradeMessage` (`LicenseModels.cs:147`); anonymous denials on public routes use `Kind="unavailable"` |
 | Missing item | `ConsoleStateView Kind="missing"` | item id resolved to not found, or an anonymous open-data item URL resolves to an item that fails `open-data` eligibility | item-kind hint: map, service, layer, app, dashboard, report; open-data failures use generic public-not-found copy |
 | Unsupported service metadata | `ConsoleStateView Kind="unsupported-service"` | service metadata schema not yet supported by Console (e.g. pre-Metadata v2) | shared between `/catalog/:idOrSlug`, `/maps/new?from=:itemId`, and Studio "open from catalog" |
-| Unsupported content binding | `ConsoleStateView Kind="unsupported-package"` | generated app, generated Studio content, or saved map newer than Console runtime understands | used on `/maps/:mapId` and `/embed/maps/:mapId`; the manual `/studio/form` and `/studio/report` tools render their own missing-binding / capability-state surfaces. Retired Studio routes render retirement notices instead of reading packages |
+| Unsupported content binding | `ConsoleStateView Kind="unsupported-package"` | generated app, generated Studio content, or saved map newer than Console runtime understands | used on `/maps/:mapId` and `/embed/maps/:mapId`; the manual `/studio/form` tool renders its own missing-binding / capability-state surfaces. Retired Studio routes (including `/studio/report`) render retirement notices instead of reading packages |
 | Empty state | `ConsoleStateView Kind="empty"` | list/query returned zero rows | per-area copy + CTA; areas: catalog, studio, share, operate, workspace, groups |
 | Loading | `ConsoleStateView Kind="loading"` | route mounted, content pending | never blocks shell paint |
 | Errored session | `<SessionErrorView retry>` | session is `ErroredSession` | distinct from unauthenticated; renders diagnostic id |
@@ -1096,7 +1096,7 @@ the human review answers land in
 
 | # | Question | Default decision | Status |
 |---|---|---|---|
-| Q1 | Studio root path: `/studio` vs `/studio/proof` | `/studio` is the realtime editor entry and `/studio/drafts` mounts the same editor. `/studio/proof` shows compatibility retirement guidance. Standalone generated-package builder URLs show retirement notices linking to Studio and Processes; the manual `/studio/form` and `/studio/report` tools remain routed. | default |
+| Q1 | Studio root path: `/studio` vs `/studio/proof` | `/studio` is the realtime editor entry and `/studio/drafts` mounts the same editor. `/studio/proof` shows compatibility retirement guidance. Standalone generated-package builder URLs (including `/studio/report`) show retirement notices linking to Console and Studio; the manual `/studio/form` tool remains routed. | default |
 | Q2 | Saved-map list: `/catalog?type=map` vs `/studio/maps` vs `/catalog/maps` | `/catalog?type=map` (Catalog filter). Avoids two list surfaces; preserves existing query-param contract. | default |
 | Q3 | `/share/public` vs `/public` redirect semantics | `honua-console#34` serves `/public` as a compatibility alias for `/share/public` in the Blazor route slice. No 3xx for `/embed/maps/:mapId`; 200-at-both-paths for open-data item detail URLs (`/public/items/:idOrSlug` plus `/share/public/items/:idOrSlug`) because item URLs appear in DCAT-US / data.json / schema.org contexts. | default updated by #34 |
 | Q4 | `/operate` visibility for cross-workspace admins | `canSeeOperatorLinks(session)` evaluated against the active workspace; switching workspaces re-evaluates. | default |

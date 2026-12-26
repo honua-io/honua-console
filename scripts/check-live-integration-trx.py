@@ -43,10 +43,9 @@ REQUIRED_COUNTS: dict[str, int] = {
     "TemporalViewer_RendersTemporalHistory_FromLiveServer": 1,
     "TemporalCapability_ForPublishedLayer_ConsoleReflectionMatchesServerCapability": 1,
     "TemporalCapability_ForUnconfiguredSource_ConsoleReportsCapabilityState_NeverFabricates": 1,
-    "SavingWithoutAChange_KeepsTheWholeDocument": 20,
-    "ChangingOneControl_ChangesOnlyThatPath": 20,
+    "SavingWithoutAChange_KeepsTheWholeDocument": 19,
+    "ChangingOneControl_ChangesOnlyThatPath": 19,
     "AnInvalidCustomFieldEntry_IsRefusedAndTheStoredValueStays": 1,
-    "RepublishingAReport_WhenItsContentCannotBeRead_IsRefused": 1,
     "AForm_OffersTheFieldsOfTheLayerItNames": 1,
     "CreatedFieldMask_IsStoredAsItWasFilledIn": 1,
     "CreatedExport_NamesTheLayerThatWasChosen": 1,
@@ -59,11 +58,9 @@ KNOWN_INTEGRATION_SKIPS: frozenset[str] = frozenset({
     "LayerPublish_WithInvalidConfig_ReturnsFieldErrors_AndNothingLands",
 })
 
-# The pinned server does not return the content of a published report, and still offers custom roles.
-# The Server trait of these tests keeps them out of its job.
+# The pinned server still offers custom roles.
+# The Server trait of this test keeps it out of its job.
 NIGHTLY_SERVER_COUNTS: dict[str, int] = {
-    "SavingAReportWithoutAChange_KeepsItsContent": 1,
-    "ChangingAReport_ChangesOnlyThatPart": 1,
     "TheRolesPage_OffersNoCustomRoleAndSaysWhereRolesComeFrom": 1,
 }
 

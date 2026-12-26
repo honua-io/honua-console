@@ -21,8 +21,6 @@ test('a live test that needs the nightly server runs in the nightly job and only
     .flatMap(path => [...read(`${tests}/${path}`).matchAll(/\[Trait\("Server", "(\w+)"\)\]\s+public (?:async )?(?:Task|void) (\w+)\(/g)])
     .map(([, server, name]) => `${server} ${name}`);
   assert.deepEqual(marked.sort(), [
-    'Nightly ChangingAReport_ChangesOnlyThatPart',
-    'Nightly SavingAReportWithoutAChange_KeepsItsContent',
     'Nightly TheRolesPage_OffersNoCustomRoleAndSaysWhereRolesComeFrom',
   ]);
 
