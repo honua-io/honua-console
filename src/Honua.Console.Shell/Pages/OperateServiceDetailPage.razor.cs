@@ -342,6 +342,7 @@ public partial class OperateServiceDetailPage
                 _configResult = result;
                 if (result.Succeeded)
                 {
+                    await RefreshServiceAsync(serviceName, generation);
                     await LoadSettingsAsync(serviceName, generation, expected);
                 }
             },
@@ -354,5 +355,19 @@ public partial class OperateServiceDetailPage
                 }
             },
             failureMessage: "Couldn't save protocols");
+    }
+
+    private async Task RefreshServiceAsync(string serviceName, int generation)
+    {
+        var view = await OperateData.GetServiceViewAsync(serviceName);
+        if (generation != _serviceGeneration) return;
+
+        var refreshed = view.Services.FirstOrDefault(
+            service => string.Equals(service.Name, serviceName, StringComparison.OrdinalIgnoreCase));
+        if (refreshed is null) return;
+
+        _service = refreshed;
+        _states = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Services", "Layers");
+        _readFailure = null;
     }
 }

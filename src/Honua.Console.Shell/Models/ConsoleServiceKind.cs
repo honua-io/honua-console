@@ -87,10 +87,45 @@ public static class ConsoleServiceKind
         IReadOnlyList<string> available,
         IReadOnlyCollection<string> enabled)
     {
-        if (!IsImageOnlyService(service)) return available;
         var enabledSet = new HashSet<string>(enabled, StringComparer.OrdinalIgnoreCase);
+        var category = Classify(service is not null && Normalize(service.Protocols).Length > 0
+            ? service.Protocols
+            : enabled);
+
+        if (category == ConsoleServiceCategory.Geoprocessing)
+        {
+            return available
+                .Where(protocol => GeoprocessingProtocols.Contains(protocol) || enabledSet.Contains(protocol))
+                .ToArray();
+        }
+
+        if (category == ConsoleServiceCategory.Geocoding)
+        {
+            return available
+                .Where(protocol => GeocodingProtocols.Contains(protocol) || enabledSet.Contains(protocol))
+                .ToArray();
+        }
+
+        if (category == ConsoleServiceCategory.Geometry)
+        {
+            return available
+                .Where(protocol => GeometryProtocols.Contains(protocol) || enabledSet.Contains(protocol))
+                .ToArray();
+        }
+
+        if (IsImageOnlyService(service))
+        {
+            return available
+                .Where(protocol => ImageServiceProtocols.Contains(protocol) || enabledSet.Contains(protocol))
+                .ToArray();
+        }
+
         return available
-            .Where(protocol => ImageServiceProtocols.Contains(protocol) || enabledSet.Contains(protocol))
+            .Where(protocol =>
+                (!GeoprocessingProtocols.Contains(protocol)
+                    && !GeocodingProtocols.Contains(protocol)
+                    && !GeometryProtocols.Contains(protocol))
+                || enabledSet.Contains(protocol))
             .ToArray();
     }
 
