@@ -263,7 +263,7 @@ public sealed class HonuaServerVersionManagementOperation : IVersionManagementOp
 
         return resolve.CanPost
             ? VersionOperationResult.Success("Resolved", $"Resolved {resolve.Resolved} conflict(s); no conflicts remain. The version can be posted.")
-            : VersionOperationResult.Success("Partially resolved", $"Resolved {resolve.Resolved} conflict(s); {resolve.Remaining} conflict(s) still block post.");
+            : VersionOperationResult.Success("Partially resolved", $"Resolved {resolve.Resolved} conflict(s); {resolve.Remaining} conflict(s) still remain and block post. Resolve the remaining conflicts or run a new reconcile.");
     }
 
     // Every caller has sent a change, so an answer that was lost or could not be read leaves its outcome open.
