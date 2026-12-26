@@ -87,35 +87,32 @@ public static class ResourcePublicationsTreeBuilder
         var nodes = new List<PublicationTreeNode>();
         foreach (var (serviceType, serviceName, folderName, serviceIdentity) in publications)
         {
-            // A service's ServiceType can arrive as a metadata-v2 string (esri-feature-service), a joined
-            // list of protocol names (FeatureServer, MapServer), or a display name (Feature service) depending
-            // on the source — resolve it to its protocol descriptors so existing published resources show as
-            // Running with previewable publications instead of falling through to Draft.
-            var resolved = PublishProtocolCatalog.ResolveServiceTypeProtocols(serviceType);
-            var isImageService = ConsoleServiceKind.IsImageOnlyService(resolved.Select(d => d.Id));
-            foreach (var descriptor in resolved)
-            {
-                if (!seen.Add(descriptor.Id))
-                {
-                    continue;
-                }
-
-                var routeService = serviceName is null ? null : PublishProtocolCatalog.ServiceNameFor(serviceName);
-                var route = isImageService
-                    ? HonuaServedRoutes.PathForImageService(routeService, descriptor.Id, folderName)
-                    : HonuaServedRoutes.PathFor(routeService, descriptor.Id, folderName);
-                nodes.Add(new PublicationTreeNode(
-                    descriptor.Id,
-                    descriptor.Label,
-                    IsLive: true,
-                    Route: route)
-                { ServiceName = serviceIdentity });
-            }
+            AppendPublicationNodes(nodes, seen, (serviceType, serviceName, folderName, serviceIdentity));
         }
 
         // Stable protocol order (catalog order) for display.
         return nodes
             .OrderBy(node => PublishProtocolCatalog.All.ToList().FindIndex(d => d.Id == node.ProtocolId))
             .ToArray();
+    }
+
+    private static void AppendPublicationNodes(
+        List<PublicationTreeNode> nodes,
+        HashSet<string> seen,
+        (string ServiceType, string? ServiceName, string? FolderName, string ServiceIdentity) publication)
+    {
+        // ServiceType may be a metadata-v2 string, joined protocol names, or a display name.
+        var resolved = PublishProtocolCatalog.ResolveServiceTypeProtocols(publication.ServiceType);
+        var routeFor = ConsoleServiceKind.IsImageOnlyService(resolved.Select(d => d.Id))
+            ? (Func<string?, string, string?, string?>)HonuaServedRoutes.PathForImageService
+            : HonuaServedRoutes.PathFor;
+        var routeService = publication.ServiceName is null ? null : PublishProtocolCatalog.ServiceNameFor(publication.ServiceName);
+        foreach (var descriptor in resolved)
+        {
+            if (!seen.Add(descriptor.Id)) continue;
+            var route = routeFor(routeService, descriptor.Id, publication.FolderName);
+            nodes.Add(new PublicationTreeNode(descriptor.Id, descriptor.Label, IsLive: true, Route: route)
+            { ServiceName = publication.ServiceIdentity });
+        }
     }
 }
