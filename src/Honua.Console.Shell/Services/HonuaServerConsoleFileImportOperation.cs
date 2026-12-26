@@ -13,11 +13,14 @@ public sealed class HonuaServerConsoleFileImportOperation(
     private const string FeaturePathPrefix = "/features/";
     private const string ReviewFile = "Your user or environment changed. Choose the file again in the intended environment.";
 
-    public async Task<IReadOnlyList<string>> GetSupportedExtensionsAsync(CancellationToken cancellationToken = default)
+    public async Task<HonuaAdminImportFormats> GetImportFormatsAsync(CancellationToken cancellationToken = default)
     {
         var result = await client.GetImportFormatsAsync(cancellationToken).ConfigureAwait(false);
-        return result.Data?.SupportedExtensions ?? [];
+        return result.Data ?? new HonuaAdminImportFormats();
     }
+
+    public async Task<IReadOnlyList<string>> GetSupportedExtensionsAsync(CancellationToken cancellationToken = default) =>
+        (await GetImportFormatsAsync(cancellationToken).ConfigureAwait(false)).SupportedExtensions;
 
     public async Task<ConsoleFileImportPreview> PreviewAsync(
         byte[] bytes, string fileName, CancellationToken cancellationToken = default, string? sourceLayer = null)

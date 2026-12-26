@@ -1,4 +1,7 @@
+using System.Net;
+using System.Text;
 using Bunit;
+using Honua.Console.Contracts;
 using Honua.Console.Shell;
 using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
@@ -72,6 +75,72 @@ public sealed class UploadFileEntryTests
         context.Services.AddSingleton<NavigationManager>(new MountedNavigationManager("/console/"));
         var page = context.Render<DatasetImportTaskPage>();
         Assert.Equal("/console/operate/resources/import", page.Find("a").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void FileImportPageDisplaysFormatDescriptionsAndRasterNote()
+    {
+        using var context = CreateContext(experimental: false);
+        using var http = new HttpClient(new FormatsHandler("""
+            {
+              "supportedExtensions": [".csv", ".zip"],
+              "formatDescriptions": {
+                ".ZIP": "Zipped Shapefile - contains .shp/.dbf/.shx/.prj components",
+                ".csv": "Comma-separated values with geometry or coordinate columns",
+                ".gpkg": "GeoPackage vector database"
+              }
+            }
+            """));
+        context.Services.AddSingleton<IConsoleFileImportOperation>(
+            new HonuaServerConsoleFileImportOperation(new HonuaAdminOperateHttpClient(http, new(new Uri("https://honua.example/")))));
+
+        var page = context.Render<OperateImportFilePage>();
+
+        page.WaitForAssertion(() =>
+        {
+            var items = page.FindAll("[data-import-format-descriptions] li").Select(item => item.TextContent).ToArray();
+            Assert.Equal(
+                [
+                    ".csv: Comma-separated values with geometry or coordinate columns",
+                    ".zip: Zipped Shapefile - contains .shp/.dbf/.shx/.prj components",
+                    ".gpkg: GeoPackage vector database"
+                ],
+                items);
+            var note = page.Find("[data-import-raster-note]").TextContent;
+            Assert.Contains(".tif", note, StringComparison.Ordinal);
+            Assert.Contains(".tiff", note, StringComparison.Ordinal);
+            Assert.Contains("/api/v1/admin/import/raster", note, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FileImportPageHidesFormatDescriptionsListWhenNoneAreProvided()
+    {
+        using var context = CreateContext(experimental: false);
+        using var http = new HttpClient(new FormatsHandler("""{"supportedExtensions":[".geojson"]}"""));
+        context.Services.AddSingleton<IConsoleFileImportOperation>(
+            new HonuaServerConsoleFileImportOperation(new HonuaAdminOperateHttpClient(http, new(new Uri("https://honua.example/")))));
+
+        var page = context.Render<OperateImportFilePage>();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("Supported: .geojson", page.Markup, StringComparison.Ordinal);
+            Assert.Empty(page.FindAll("[data-import-format-descriptions]"));
+            Assert.Single(page.FindAll("[data-import-raster-note]"));
+        });
+    }
+
+    private sealed class FormatsHandler(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("/api/v1/admin/import/formats", request.RequestUri?.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            });
+        }
     }
 
     private static BunitContext CreateV4ImportContext(bool experimental)

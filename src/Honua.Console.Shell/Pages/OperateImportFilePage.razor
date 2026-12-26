@@ -73,6 +73,16 @@
                 {
                     <small class="console-muted">Supported: @string.Join(", ", _supportedExtensions)</small>
                 }
+                @if (FormatDescriptionEntries.Count > 0)
+                {
+                    <ul class="console-muted studio-compact-list" data-import-format-descriptions>
+                        @foreach (var entry in FormatDescriptionEntries)
+                        {
+                            <li><strong>@entry.Key</strong>: @entry.Value</li>
+                        }
+                    </ul>
+                }
+                <small class="console-muted" data-import-raster-note>For raster uploads (<code>.tif</code>, <code>.tiff</code>), use the raster import endpoint (<code>/api/v1/admin/import/raster</code>).</small>
             </label>
             <label>
                 <span>Table name</span>
@@ -259,7 +269,18 @@
     private const long MaxFileBytes = 100L * 1024 * 1024;
 
     private IReadOnlyList<string> _supportedExtensions = Array.Empty<string>();
+    private IReadOnlyDictionary<string, string> _formatDescriptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private string _acceptAttribute = string.Empty;
+
+    private IReadOnlyList<KeyValuePair<string, string>> FormatDescriptionEntries =>
+        _supportedExtensions
+            .Where(ext => _formatDescriptions.TryGetValue(ext, out var desc) && !string.IsNullOrWhiteSpace(desc))
+            .Select(ext => new KeyValuePair<string, string>(ext, _formatDescriptions[ext]))
+            .Concat(_formatDescriptions
+                .Where(pair => !string.IsNullOrWhiteSpace(pair.Value)
+                    && !_supportedExtensions.Any(ext => string.Equals(ext, pair.Key, StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+            .ToArray();
 
     private IBrowserFile? _selectedFile;
     private byte[]? _fileBytes;
@@ -296,9 +317,10 @@
     {
         try
         {
-            var extensions = await FileImport.GetSupportedExtensionsAsync();
+            var formats = await FileImport.GetImportFormatsAsync();
             if (_disposed) return;
-            _supportedExtensions = extensions;
+            _supportedExtensions = formats.SupportedExtensions;
+            _formatDescriptions = new Dictionary<string, string>(formats.FormatDescriptions, StringComparer.OrdinalIgnoreCase);
             _acceptAttribute = string.Join(",", _supportedExtensions);
         }
         finally { _loadingFormats = false; }

@@ -8,6 +8,9 @@ public sealed class UnsupportedConsoleFileImportOperation : IConsoleFileImportOp
     public Task<IReadOnlyList<string>> GetSupportedExtensionsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<string>>([]);
 
+    public Task<HonuaAdminImportFormats> GetImportFormatsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(new HonuaAdminImportFormats());
+
     public Task<ConsoleFileImportPreview> PreviewAsync(byte[] bytes, string fileName, CancellationToken cancellationToken = default, string? sourceLayer = null) =>
         Task.FromResult(ConsoleFileImportPreview.MissingBinding("Connect to a server before checking the file."));
 
