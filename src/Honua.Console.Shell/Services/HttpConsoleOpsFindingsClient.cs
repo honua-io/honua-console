@@ -82,24 +82,11 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
                 OpsFindingsJsonContext.Default.OpsFindingsListResponse,
                 cancellationToken).ConfigureAwait(false);
 
-            if (value is null)
-            {
-                return OperateSectionResult<OpsFindingsListResponse>.Denied(
+            return value is null
+                ? OperateSectionResult<OpsFindingsListResponse>.Denied(
                     OperateSectionStatus.Unavailable,
-                    "The honua-server ops-findings API returned an empty response.");
-            }
-
-            var incomplete = value.IncompleteSourceIds;
-            var otherIncomplete = incomplete
-                .Where(id => !string.Equals(id, OpsFindingsListResponse.WorkflowOperationsSourceId, StringComparison.Ordinal))
-                .ToArray();
-            var partial = !value.AreWorkflowOperationsComplete || otherIncomplete.Length > 0;
-            var message = !partial
-                ? string.Empty
-                : otherIncomplete.Length > 0
-                    ? $"The server could not completely read all monitored signals ({string.Join(", ", incomplete)}), so findings may be missing."
-                    : IncompleteOperationsMessage;
-            return OperateSectionResult<OpsFindingsListResponse>.Allowed(value, partialResult: partial, message);
+                    "The honua-server ops-findings API returned an empty response.")
+                : BuildFindingsListResult(value);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -111,6 +98,21 @@ public sealed partial class HttpConsoleOpsFindingsClient : IConsoleOpsFindingsCl
                 OperateSectionStatus.Unavailable,
                 "The honua-server ops-findings API is unreachable or returned an unreadable response.");
         }
+    }
+
+    private static OperateSectionResult<OpsFindingsListResponse> BuildFindingsListResult(OpsFindingsListResponse value)
+    {
+        var incomplete = value.IncompleteSourceIds;
+        var otherIncomplete = incomplete
+            .Where(id => !string.Equals(id, OpsFindingsListResponse.WorkflowOperationsSourceId, StringComparison.Ordinal))
+            .ToArray();
+        var partial = !value.AreWorkflowOperationsComplete || otherIncomplete.Length > 0;
+        var message = !partial
+            ? string.Empty
+            : otherIncomplete.Length > 0
+                ? $"The server could not completely read all monitored signals ({string.Join(", ", incomplete)}), so findings may be missing."
+                : IncompleteOperationsMessage;
+        return OperateSectionResult<OpsFindingsListResponse>.Allowed(value, partialResult: partial, message);
     }
 
     public Task<OperateSectionResult<OpsFindingProposeResponse>> ProposeAsync(
