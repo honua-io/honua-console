@@ -94,11 +94,11 @@
                     <dt>Layers</dt>
                     <dd>@FormatItems(_resource.BlastRadius.Layers)</dd>
                     <dt>Saved maps</dt>
-                    <dd>@FormatItems(_resource.BlastRadius.SavedMaps)</dd>
+                    <dd>@FormatDependents(_resource.BlastRadius.SavedMaps, _resource.BlastRadius.DependentsReported)</dd>
                     <dt>Share links</dt>
-                    <dd>@FormatItems(_resource.BlastRadius.ShareLinks)</dd>
+                    <dd>@FormatDependents(_resource.BlastRadius.ShareLinks, _resource.BlastRadius.DependentsReported)</dd>
                     <dt>Generated apps</dt>
-                    <dd>@FormatItems(_resource.BlastRadius.GeneratedApps)</dd>
+                    <dd>@FormatDependents(_resource.BlastRadius.GeneratedApps, _resource.BlastRadius.DependentsReported)</dd>
                 </dl>
         }
     </div>;
@@ -148,6 +148,9 @@
 
     private static string FormatItems(IReadOnlyList<string> items) =>
         items.Count == 0 ? "None" : string.Join(", ", items);
+
+    private static string FormatDependents(IReadOnlyList<string> items, bool reported) =>
+        items.Count > 0 ? string.Join(", ", items) : reported ? "None" : "Not reported";
 
     private static string StatusClass(string severity) =>
         string.Equals(severity, "Error", StringComparison.OrdinalIgnoreCase)
