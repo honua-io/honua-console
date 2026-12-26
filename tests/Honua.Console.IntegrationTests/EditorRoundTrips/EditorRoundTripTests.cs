@@ -8,7 +8,7 @@ namespace Honua.Console.IntegrationTests.EditorRoundTrips;
 public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
 {
     public static TheoryData<string> Editors =>
-        [.. StoredDocumentEditors.All.Where(editor => editor is not ReportContentEditor).Select(editor => editor.Name)];
+        [.. StoredDocumentEditors.All.Select(editor => editor.Name)];
 
     [SkippableTheory]
     [MemberData(nameof(Editors))]
@@ -45,17 +45,6 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
         Assert.Equal(editor.OutcomeOfTheChange, outcome);
     }
 
-    // The pinned server does not return the content of a published report.
-    [SkippableFact]
-    [Trait("Server", "Nightly")]
-    public Task SavingAReportWithoutAChange_KeepsItsContent() =>
-        SavingWithoutAChange_KeepsTheWholeDocument(new ReportContentEditor().Name);
-
-    [SkippableFact]
-    [Trait("Server", "Nightly")]
-    public Task ChangingAReport_ChangesOnlyThatPart() =>
-        ChangingOneControl_ChangesOnlyThatPath(new ReportContentEditor().Name);
-
     [SkippableFact]
     public async Task AnInvalidCustomFieldEntry_IsRefusedAndTheStoredValueStays()
     {
@@ -68,20 +57,6 @@ public sealed class EditorRoundTripTests(EditorRoundTripFixture server)
 
         Assert.Equal(SaveOutcome.Refused, editor.Save(console, page));
         Assert.Empty(JsonDifference.Between(stored, await editor.ReadAsync()));
-    }
-
-    [SkippableFact]
-    public async Task RepublishingAReport_WhenItsContentCannotBeRead_IsRefused()
-    {
-        var report = (ReportAccessEditor)await SeedAsync(new ReportAccessEditor().Name);
-        var stored = await report.ReadAsync();
-        using var console = new LiveConsole(server);
-
-        var page = report.Open(console);
-
-        Assert.NotNull(page.Await("[data-report-content-issue]"));
-        Assert.True(page.FindAll("button").Single(button => button.TextContent.StartsWith("Republish", StringComparison.Ordinal)).IsDisabled());
-        Assert.Empty(JsonDifference.Between(stored, await report.ReadAsync()));
     }
 
     [SkippableFact]

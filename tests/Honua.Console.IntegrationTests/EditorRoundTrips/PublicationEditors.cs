@@ -78,14 +78,6 @@ internal abstract class PublicationEditor : StoredDocumentEditor
     protected static IReadOnlyList<AllowedDifference> Stamps(string reason, params string[] paths) =>
         [.. paths.Select(path => new AllowedDifference(path, reason))];
 
-    protected IRenderedComponent<IComponent> OpenReport(LiveConsole console)
-    {
-        var page = RenderAt<StudioReportBuilderPage>(console, "/studio/report");
-        page.Use("[data-report-publication]", report =>
-            report.QuerySelectorAll("button").Single(button => button.TextContent == "Edit / republish").Click());
-        return page;
-    }
-
     protected IRenderedComponent<IComponent> RenderAt<TPage>(LiveConsole console, string route)
         where TPage : class, IComponent
     {
@@ -126,92 +118,4 @@ internal sealed class PublicationRepublishEditor : PublicationEditor
 
     protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
         RenderAt<OperatePublishingPage>(console, "/operate/publishing");
-}
-
-internal sealed class ReportAccessEditor : PublicationEditor
-{
-    public override string Name => "Report: who can see it";
-
-    public override IReadOnlyList<PageWrite> Covers => Writes<StudioReportBuilderPage>("IStudioReportPublicationDataSource.UpdatePolicyAsync");
-
-    protected override void ExpectTheChange(JsonNode document) =>
-        document["route"]!["policy"]!["embed"]!["allowEmbedding"] = false;
-
-    public override IReadOnlyList<AllowedDifference> AllowedDifferences => WrittenForEveryChange;
-
-    protected override string Kind => "report";
-
-    protected override string SaveButton => ".studio-report-breakpoint ~ .console-button-secondary:nth-last-of-type(2)";
-
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Use("[data-report-content-issue] input[type='checkbox']", control => control.Change(false));
-
-    protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
-        OpenReport(console);
-}
-
-// Renamed elsewhere before the editor opens it, so the title and the document's title differ.
-internal sealed class ReportContentEditor : PublicationEditor
-{
-    private const string TitleGivenElsewhere = "Renamed elsewhere";
-
-    public override string Name => "Report: content, renamed elsewhere first";
-
-    public override IReadOnlyList<PageWrite> Covers => Writes<StudioReportBuilderPage>("IStudioReportPublicationDataSource.PublishAsync");
-
-    protected override void ExpectTheChange(JsonNode document) =>
-        document["content"]!["narrative"] = "Assets of this month";
-
-    public override IReadOnlyList<AllowedDifference> AllowedDifferences =>
-    [
-        .. WrittenForEveryVersion,
-        new("$.activeVersion.contentHash", "The server computes it from the content.")
-    ];
-
-    // The document takes the title the report was given elsewhere. The ids belong to the document that it replaces.
-    protected override void ExpectEverySave(JsonNode document)
-    {
-        base.ExpectEverySave(document);
-        ExpectANewVersion(document);
-        document["content"]!["title"] = TitleGivenElsewhere;
-        foreach (var id in new[] { "contentVersionId", "jobId", "operationId" })
-        {
-            document["activeVersion"]!.AsObject().Remove(id);
-        }
-    }
-
-    protected override string Kind => "report";
-
-    protected override string ContentPayload => """
-        {"format":"honua.report-document.v1","title":"City map","description":"Monthly","narrative":"All assets","theme":"plain",
-         "bindings":[{"alias":"assets","contentRef":"content:assets","versionPin":"4","note":"kept"}],
-         "panels":[{"title":"By kind","kind":"chart","bindingAlias":"assets","note":"kept","chartSpec":{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","mark":"bar","encoding":{"x":{"field":"category","type":"nominal"}}}},
-                   {"title":"Where","kind":"map","bindingAlias":"assets"}]}
-        """;
-
-    protected override string SaveButton => ".studio-report-bar .console-button:not(.console-button-secondary)";
-
-    public override async Task<JsonNode> ReadAsync()
-    {
-        var stored = await base.ReadAsync();
-        var version = stored["activeVersion"]!["versionId"];
-        var (status, answer) = await Server.TrySendAsync(HttpMethod.Get, $"{PublicationsPath}{PublicationId}/versions/{version}/document");
-        Assert.True(status == 200, $"The server did not return the content of the published report: HTTP {status}.");
-        stored["content"] = JsonNode.Parse((string)answer!["contentPayload"]!);
-        return stored;
-    }
-
-    protected override async Task SeedAsync()
-    {
-        await base.SeedAsync();
-        var version = (await base.ReadAsync())["activeVersion"]!.DeepClone();
-        version["title"] = TitleGivenElsewhere;
-        await Server.SendAsync(HttpMethod.Post, $"{PublicationsPath}{PublicationId}/republish", version);
-    }
-
-    public override void ChangeOneControl(IRenderedComponent<IComponent> page) =>
-        page.Use("textarea[placeholder^='Context shown above']", control => control.Change("Assets of this month"));
-
-    protected override IRenderedComponent<IComponent> Render(LiveConsole console) =>
-        OpenReport(console);
 }

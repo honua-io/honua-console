@@ -30,8 +30,9 @@ dotnet run --project src/Honua.Console.Web/Honua.Console.Web.csproj -- --urls ht
   a static retirement notice pointing operators to Console Content & Publications and Honua SDK
   Skills. Do not re-introduce `honua-studio`, `Studio:EmbedJsStudio`, or `Honua.Sdk.Studio`.
   Native Console authoring views backed by server domain APIs remain active: Styles
-  (`/studio/styles`), Forms (`/studio/form`), Reports (`/studio/report`), Automations
-  (`/studio/automations`), and Workflows (`/studio/workflows/:draftId`).
+  (`/studio/styles`), Forms (`/studio/form`), Automations
+  (`/studio/automations`), and Workflows (`/studio/workflows/:draftId`). `/studio/report`
+  renders a static retirement notice.
   Delete unrouted components and services; tests cover routed behaviour, not dead code. Keep
   real operations and separate human approval for consequential operations.
 - **Missing-binding is a first-class state.** With no server base URL, live routes render the
