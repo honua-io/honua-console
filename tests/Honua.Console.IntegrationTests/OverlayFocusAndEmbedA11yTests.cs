@@ -1,6 +1,7 @@
 using Bunit;
 using Honua.Console.Contracts;
 using Honua.Console.Shell.Components;
+using Honua.Console.Shell.Components.Operate;
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
@@ -96,6 +97,91 @@ public sealed class OverlayFocusAndEmbedA11yTests
 
         Assert.Contains("It may not be shared for embedding, or the server could not be reached", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("token", page.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ApiKeyRestrictionsDialog_ActivatesFocusTrapAndDismissesOnEscape()
+    {
+        using var ctx = new BunitContext();
+        var overlayModule = ctx.JSInterop.SetupModule(ConsoleOverlayFocusTrap.ModulePath);
+        overlayModule.SetupVoid("activate", _ => true);
+        overlayModule.SetupVoid("deactivate", _ => true);
+        var closed = false;
+        var key = new AdminApiKeyResponse
+        {
+            Id = Guid.NewGuid(),
+            Name = "reporting",
+            KeyPrefix = "hk_1234",
+            Status = "active"
+        };
+
+        var modal = ctx.Render<ApiKeyRestrictionsDialog>(p => p
+            .Add(x => x.Key, key)
+            .Add(x => x.Closed, () => closed = true));
+
+        Assert.Single(overlayModule.Invocations, i => i.Identifier == "activate");
+        modal.Find("[role='dialog']").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Assert.True(closed);
+    }
+
+    [Fact]
+    public void SettingsCorsModal_ActivatesFocusTrapAndDismissesOnEscape()
+    {
+        using var ctx = new BunitContext();
+        var overlayModule = ctx.JSInterop.SetupModule(ConsoleOverlayFocusTrap.ModulePath);
+        overlayModule.SetupVoid("activate", _ => true);
+        overlayModule.SetupVoid("deactivate", _ => true);
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(InMemoryOperateTransitionDataSource.CreateSeeded());
+        ctx.Services.AddSingleton<IConsoleCorsPolicyOperation>(new EmptyCorsPolicyOperation());
+
+        var page = ctx.Render<OperateSettingsPage>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("#settings-cors-tab")));
+        page.Find("#settings-cors-tab").Click();
+        page.Find("[data-cors-add-button]").Click();
+
+        var dialog = page.Find("[data-cors-modal] [role='dialog']");
+        Assert.Single(overlayModule.Invocations, i => i.Identifier == "activate");
+
+        dialog.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.Empty(page.FindAll("[data-cors-modal]"));
+        Assert.Single(overlayModule.Invocations, i => i.Identifier == "deactivate");
+    }
+
+    [Fact]
+    public void LayerDomainEditorModal_ActivatesFocusTrapAndDismissesOnEscape()
+    {
+        using var ctx = new BunitContext();
+        var overlayModule = ctx.JSInterop.SetupModule(ConsoleOverlayFocusTrap.ModulePath);
+        overlayModule.SetupVoid("activate", _ => true);
+        overlayModule.SetupVoid("deactivate", _ => true);
+        var cancelled = false;
+        var field = new ConsoleLayerField { Name = "status", Type = "String" };
+
+        var modal = ctx.Render<LayerDomainEditorModal>(p => p
+            .Add(x => x.Field, field)
+            .Add(x => x.OnCancel, () => cancelled = true));
+
+        Assert.Single(overlayModule.Invocations, i => i.Identifier == "activate");
+        modal.Find("[role='dialog']").KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Assert.True(cancelled);
+    }
+
+    private sealed class EmptyCorsPolicyOperation : IConsoleCorsPolicyOperation
+    {
+        public Task<ConsoleCorsPolicy> GetCorsPolicyAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ConsoleCorsPolicy
+            {
+                Bound = true,
+                Supported = true,
+                AllowedOrigins = [],
+                AllowCredentials = false,
+                PreflightMaxAgeMinutes = 5,
+                Source = "database"
+            });
+
+        public Task<ConsoleCorsPolicySaveResult> SaveCorsPolicyAsync(ConsoleCorsPolicyUpdate update, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private static DeployOperationProposal SubmittedOperation(string operationId) => new(

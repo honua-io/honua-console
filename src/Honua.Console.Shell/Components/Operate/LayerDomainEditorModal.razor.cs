@@ -230,9 +230,6 @@ public partial class LayerDomainEditorModal
         return UnsavedCountChanged.InvokeAsync(count);
     }
 
-    private Task HandleKeyDown(KeyboardEventArgs args) =>
-        args.Key == "Escape" && !Saving ? CancelAsync() : Task.CompletedTask;
-
     private Task CancelAsync() => Saving ? Task.CompletedTask : OnCancel.InvokeAsync();
 
     private async Task SubmitAsync()
