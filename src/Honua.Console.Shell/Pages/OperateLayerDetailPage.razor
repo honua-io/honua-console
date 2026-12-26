@@ -112,6 +112,12 @@
                                         Fields="_sharedFields"
                                         UnsavedCountChanged="@(count => _settingsUnsaved = count)"
                                         PendingCountChanged="@(count => _settingsPending = count)" />
+                    <ConsolePanel Title="Protocols for this layer" HeadingId="layer-protocols-heading">
+                        <LayerProtocolsPanel @key="CanonicalResourceId"
+                                             Exposures="_exposures"
+                                             UnsavedCountChanged="@(count => _protocolsUnsaved = count)"
+                                             PendingCountChanged="@(count => _protocolsPending = count)" />
+                    </ConsolePanel>
                 }
             </section>
 
@@ -179,10 +185,12 @@
     private int _fieldsUnsaved;
     private int _styleUnsaved;
     private int _settingsUnsaved;
+    private int _protocolsUnsaved;
     private int _relationshipsUnsaved;
     private int _fieldsPending;
     private int _stylePending;
     private int _settingsPending;
+    private int _protocolsPending;
     private int _relationshipsPending;
 
     private string _selectedTab = OverviewTabId;
@@ -201,9 +209,9 @@
         Unsaved = new()
         {
             ChangedFieldCount = _exposures.Count == 0 ? 0
-                : _metadataUnsaved.ChangedFieldCount + _fieldsUnsaved + _styleUnsaved + _settingsUnsaved + _relationshipsUnsaved,
+                : _metadataUnsaved.ChangedFieldCount + _fieldsUnsaved + _styleUnsaved + _settingsUnsaved + _protocolsUnsaved + _relationshipsUnsaved,
             PendingOperationCount = _metadataUnsaved.PendingOperationCount + (_loading ? 1 : 0)
-                + _fieldsPending + _stylePending + _settingsPending + _relationshipsPending
+                + _fieldsPending + _stylePending + _settingsPending + _protocolsPending + _relationshipsPending
         }
     };
 
@@ -338,8 +346,8 @@
         _states = [];
         _environmentId = null;
         _metadataUnsaved = new();
-        _fieldsUnsaved = _styleUnsaved = _settingsUnsaved = _relationshipsUnsaved = 0;
-        _fieldsPending = _stylePending = _settingsPending = _relationshipsPending = 0;
+        _fieldsUnsaved = _styleUnsaved = _settingsUnsaved = _protocolsUnsaved = _relationshipsUnsaved = 0;
+        _fieldsPending = _stylePending = _settingsPending = _protocolsPending = _relationshipsPending = 0;
         _mountedTabs.Clear();
         _mountedTabs.Add(_selectedTab);
     }

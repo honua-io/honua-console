@@ -1,0 +1,189 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
+
+<div class="layer-settings-panel" data-layer-protocols-panel>
+    @if (Client is null)
+    {
+        <div class="console-state console-state-neutral" role="status" data-layer-protocols-unbound>
+            <p>Per-layer protocol controls are unavailable for this host.</p>
+        </div>
+    }
+    else if (_serviceExposures.Count == 0)
+    {
+        <div class="console-state console-state-neutral" role="status" data-layer-protocols-no-exposure>
+            <p>honua-server did not report a service layer index for this layer, so per-layer protocol overrides cannot be edited.</p>
+        </div>
+    }
+    else
+    {
+        @if (_serviceExposures.Count > 1)
+        {
+            <label class="console-field">
+                <span>Service</span>
+                <select class="console-input"
+                        aria-label="Service for protocol overrides"
+                        value="@_selectedServiceName"
+                        disabled="@(_loading || _saving)"
+                        @onchange="OnServiceChangedAsync"
+                        data-layer-protocols-service>
+                    @foreach (var exposure in _serviceExposures)
+                    {
+                        <option value="@exposure.Service.Name">@exposure.Service.DisplayName</option>
+                    }
+                </select>
+            </label>
+        }
+        else
+        {
+            <p class="layer-settings-service-meta console-muted" data-layer-protocols-service-readonly>
+                Service: <strong>@_serviceExposures[0].Service.DisplayName</strong>
+                (layer <code>@_serviceExposures[0].Layer.ServiceLayerIndex</code>)
+            </p>
+        }
+
+        @if (_loading)
+        {
+            <p class="console-muted" role="status" data-layer-protocols-loading>Loading protocols for this layer…</p>
+        }
+        else if (_loadError is { } loadError)
+        {
+            <div class="console-state console-state-danger" role="alert" data-layer-protocols-load-error>
+                <p>@loadError</p>
+                <button class="console-button console-button-secondary console-button-small"
+                        type="button"
+                        data-layer-protocols-retry
+                        @onclick="ReloadAsync">
+                    Retry
+                </button>
+            </div>
+        }
+        else
+        {
+            <p class="console-muted" data-layer-protocols-summary>
+                @EffectiveDraftCount of @_serviceProtocols.Count service protocol@(_serviceProtocols.Count == 1 ? string.Empty : "s") enabled on this layer.
+                Disabling a protocol here turns it off only for this layer without changing the service default.
+            </p>
+
+            @if (_serviceProtocols.Count == 0)
+            {
+                <div class="console-state console-state-neutral" role="status" data-layer-protocols-empty>
+                    <p>No protocols are currently enabled on this service.</p>
+                </div>
+            }
+            else
+            {
+                <div class="layer-settings-checkbox-group" role="group" aria-label="Protocols enabled for this layer">
+                    @foreach (var protocol in _serviceProtocols)
+                    {
+                        var descriptor = PublishProtocolCatalog.Find(protocol);
+                        var label = descriptor?.Label ?? protocol;
+                        var isDisabledOnLayer = _disabledDraft.Contains(protocol);
+                        var wasDisabled = _disabledBaseline.Contains(protocol);
+                        var statusText = isDisabledOnLayer
+                            ? (wasDisabled ? "Disabled on this layer" : "Will disable")
+                            : (wasDisabled ? "Will enable" : "Enabled");
+                        <label class="layer-settings-checkbox" data-layer-protocol-row="@protocol">
+                            <input type="checkbox"
+                                   checked="@(!isDisabledOnLayer)"
+                                   disabled="@_saving"
+                                   aria-label="@($"Enable {label} for this layer")"
+                                   data-layer-protocol-toggle="@protocol"
+                                   @onchange="e => ToggleProtocolAsync(protocol, e)" />
+                            <span>
+                                <strong>@label</strong>
+                                @if (!string.Equals(label, protocol, StringComparison.Ordinal))
+                                {
+                                    <code class="console-mono">@protocol</code>
+                                }
+                                @if (descriptor is not null)
+                                {
+                                    <span class="console-muted"> · @descriptor.Hint</span>
+                                }
+                            </span>
+                            <span class="console-status @(isDisabledOnLayer ? "console-status-warning" : "console-status-ok")"
+                                  data-layer-protocol-status="@protocol">
+                                @statusText
+                            </span>
+                        </label>
+                    }
+                </div>
+            }
+
+            @if (_inactiveDisabled.Count > 0)
+            {
+                <div class="console-state console-state-neutral" role="status" data-layer-protocols-inactive>
+                    <p>
+                        Also disabled on this layer while turned off at the service level:
+                        @string.Join(", ", _inactiveDisabled).
+                        These overrides are preserved unless removed below.
+                    </p>
+                    <div class="layer-settings-checkbox-group" role="group" aria-label="Inactive layer protocol overrides">
+                        @foreach (var protocol in _inactiveDisabled)
+                        {
+                            var label = PublishProtocolCatalog.Find(protocol)?.Label ?? protocol;
+                            var keepDisabled = _disabledDraft.Contains(protocol);
+                            <label class="layer-settings-checkbox" data-layer-protocol-inactive-row="@protocol">
+                                <input type="checkbox"
+                                       checked="@keepDisabled"
+                                       disabled="@_saving"
+                                       aria-label="@($"Keep {label} disabled if re-enabled on the service")"
+                                       data-layer-protocol-inactive-toggle="@protocol"
+                                       @onchange="e => ToggleInactiveOverrideAsync(protocol, e)" />
+                                <span>Keep <code>@protocol</code> disabled if re-enabled on the service</span>
+                            </label>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (WillDisableAllProtocols)
+            {
+                <div class="console-state console-state-warning" role="status" data-layer-protocols-all-off>
+                    <p>All service protocols will be disabled on this layer. Clients will not be able to read it until at least one protocol is enabled.</p>
+                </div>
+            }
+
+            <div class="layer-settings-actions console-action-row">
+                <button class="console-button"
+                        type="button"
+                        disabled="@(!CanSave)"
+                        data-layer-protocols-save
+                        @onclick="SaveAsync">
+                    @(_saving ? "Saving…" : "Save protocols")
+                </button>
+                <button class="console-button console-button-secondary"
+                        type="button"
+                        disabled="@(_saving || ChangedCount == 0)"
+                        data-layer-protocols-reset
+                        @onclick="ResetAsync">
+                    Reset
+                </button>
+                @if (_needsReload)
+                {
+                    <button class="console-button console-button-secondary"
+                            type="button"
+                            disabled="@_saving"
+                            data-layer-protocols-reload
+                            @onclick="ReloadAsync">
+                        Reload protocols
+                    </button>
+                }
+            </div>
+
+            @if (_errorMessage is { } errorMessage)
+            {
+                <div class="console-state console-state-danger" role="alert" data-layer-protocols-error>
+                    <p class="console-kicker">@(_errorState ?? "Not saved")</p>
+                    <p>@errorMessage</p>
+                </div>
+            }
+
+            @if (_successMessage is { } successMessage)
+            {
+                <div class="console-state console-state-success" role="status" data-layer-protocols-success>
+                    <p>@successMessage</p>
+                </div>
+            }
+        }
+    }
+</div>
