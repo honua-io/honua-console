@@ -59,6 +59,11 @@
         </form>
     }
 
+    @if (!_showCreate && !string.IsNullOrEmpty(_mutationError))
+    {
+        <div class="console-validation-summary" role="alert" data-rbac-mutation-error><ul><li>@_mutationError</li></ul></div>
+    }
+
     @if (_showAudit)
     {
         <div class="console-panel rbac-audit-panel" data-rbac-audit-panel>
@@ -173,6 +178,7 @@
                                     <span class="console-status console-state-info rbac-role-tag" data-rbac-role-kind="custom">custom</span>
                                     <button class="console-button console-button-secondary console-button-small rbac-role-delete"
                                             type="button" data-rbac-delete-role="@role.Id"
+                                            aria-label="@($"Delete custom role {role.Name}")"
                                             disabled="@(_saving || !overview.CanManageRoles)"
                                             title="Delete this custom role"
                                             @onclick="() => ConfirmDeleteRole(role.Id, role.Name)">Delete</button>
@@ -196,12 +202,12 @@
         </ConsoleTableRegion>
 
         <div class="rbac-legend" data-rbac-legend>
-            <span class="rbac-legend-item"><span class="rbac-dot rbac-dot-granted"></span> granted</span>
-            <span class="rbac-legend-item"><span class="rbac-dot rbac-dot-custom"></span> custom · conditional</span>
+            <span class="rbac-legend-item"><span class="rbac-dot rbac-dot-granted" aria-hidden="true"></span> granted</span>
+            <span class="rbac-legend-item"><span class="rbac-dot rbac-dot-custom" aria-hidden="true"></span> custom · conditional</span>
             <span class="rbac-legend-item"><span class="console-status console-state-info rbac-badge-scoped">scoped</span> per-content scope only</span>
             <span class="rbac-legend-item"><span class="console-status console-state-neutral rbac-badge-env">env-scoped</span> grants only in chosen envs</span>
-            <span class="rbac-legend-item"><span class="rbac-dash">—</span> not granted</span>
-            <span class="console-muted rbac-legend-note">Built-in roles can't be modified. Clone to create a custom variant.</span>
+            <span class="rbac-legend-item"><span class="rbac-dash" aria-hidden="true">—</span> not granted</span>
+            <span class="console-muted rbac-legend-note">Built-in roles can't be modified. Use + Custom role to create a separate role.</span>
         </div>
     }
     else

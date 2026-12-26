@@ -245,7 +245,12 @@ public partial class OperateAccessRolesPage
         {
             builder.OpenElement(0, "span");
             builder.AddAttribute(1, "class", "rbac-dash");
-            builder.AddContent(2, "—");
+            builder.AddAttribute(2, "aria-hidden", "true");
+            builder.AddContent(3, "—");
+            builder.CloseElement();
+            builder.OpenElement(4, "span");
+            builder.AddAttribute(5, "class", "console-visually-hidden");
+            builder.AddContent(6, "Not granted");
             builder.CloseElement();
             return;
         }
@@ -267,13 +272,41 @@ public partial class OperateAccessRolesPage
             case HonuaConsolePermissionGrants.Custom:
                 builder.OpenElement(0, "span");
                 builder.AddAttribute(1, "class", "console-status console-state-info rbac-badge-custom");
-                builder.AddContent(2, string.IsNullOrWhiteSpace(grant.Qualifier) ? "●" : grant.Qualifier);
+                if (string.IsNullOrWhiteSpace(grant.Qualifier))
+                {
+                    builder.OpenElement(2, "span");
+                    builder.AddAttribute(3, "aria-hidden", "true");
+                    builder.AddContent(4, "●");
+                    builder.CloseElement();
+                    builder.OpenElement(5, "span");
+                    builder.AddAttribute(6, "class", "console-visually-hidden");
+                    builder.AddContent(7, "Custom");
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.AddContent(2, grant.Qualifier);
+                }
                 builder.CloseElement();
                 break;
             default:
                 builder.OpenElement(0, "span");
                 builder.AddAttribute(1, "class", "console-status console-state-success rbac-dot-granted-badge");
-                builder.AddContent(2, string.IsNullOrWhiteSpace(grant.Qualifier) ? "●" : grant.Qualifier);
+                if (string.IsNullOrWhiteSpace(grant.Qualifier))
+                {
+                    builder.OpenElement(2, "span");
+                    builder.AddAttribute(3, "aria-hidden", "true");
+                    builder.AddContent(4, "●");
+                    builder.CloseElement();
+                    builder.OpenElement(5, "span");
+                    builder.AddAttribute(6, "class", "console-visually-hidden");
+                    builder.AddContent(7, "Granted");
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.AddContent(2, grant.Qualifier);
+                }
                 builder.CloseElement();
                 break;
         }
