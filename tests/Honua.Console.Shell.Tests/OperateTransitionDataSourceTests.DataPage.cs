@@ -33,7 +33,8 @@ public sealed partial class OperateTransitionDataSourceTests
         var html = await RenderPageAsync<OperateDataPage>(CreateServerDataSource(handler), ParameterView.Empty);
 
         Assert.Contains("Target parcels", html);
-        Assert.Contains("FeatureServer", html);
+        Assert.Contains("/operate/services/planning/settings?tab=protocols", html);
+        Assert.DoesNotContain("data-catalog-all-formats", html);
         Assert.All(layerPaths, path => Assert.Single(handler.RequestedPaths, requested => requested == path));
         Assert.DoesNotContain(handler.RequestedPaths, path => path.Contains("/settings", StringComparison.Ordinal));
     }
