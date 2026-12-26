@@ -23,6 +23,7 @@ const ZOOM_TO_PITCH = -0.5;
 const CESIUM_CSS = `${CESIUM_BASE_URL}Widgets/widgets.css`;
 
 const instances = new Map();
+const lastErrors = new WeakMap();
 let cesiumPromise = null;
 
 function loadCesium() {
@@ -69,22 +70,92 @@ export function hasViewerLibrary() {
     return Boolean(globalThis.window?.Cesium);
 }
 
+export function getLastError(element) {
+    if (!element || (typeof element !== 'object' && typeof element !== 'function')) {
+        return null;
+    }
+    return lastErrors.get(element) ?? null;
+}
+
+export function describeSceneError(error) {
+    const status = Number.isInteger(error?.sceneStatus)
+        ? error.sceneStatus
+        : Number.isInteger(error?.statusCode)
+            ? error.statusCode
+            : null;
+    if (status !== null) {
+        return describeHttpStatus(status);
+    }
+    const raw = typeof error?.message === 'string' ? error.message : String(error ?? '');
+    if (/session changed/i.test(raw)) {
+        return { kind: 'auth', status: null, message: 'The Console session changed. Reopen this view before continuing.' };
+    }
+    if (/redirect/i.test(raw)) {
+        return { kind: 'redirect', status: null, message: 'The scene request was blocked because it attempted to redirect.' };
+    }
+    if (/Honua scene route/i.test(raw)) {
+        return { kind: 'invalid-url', status: null, message: 'The tileset URL is not a permitted Honua scene route.' };
+    }
+    if (/active environment/i.test(raw)) {
+        return { kind: 'environment', status: null, message: 'Select an active environment before opening this scene.' };
+    }
+    if (/credentials or a fragment/i.test(raw)) {
+        return { kind: 'invalid-url', status: null, message: 'The tileset URL must not contain credentials or a fragment.' };
+    }
+    if (/abort/i.test(raw)) {
+        return { kind: 'aborted', status: null, message: 'The scene request was cancelled.' };
+    }
+    return { kind: 'failed', status: null, message: 'The scene could not be loaded.' };
+}
+
+function describeHttpStatus(status) {
+    if (status === 401 || status === 403) {
+        return { kind: 'http', status, message: `Access denied (HTTP ${status}). Check that you are signed in and permitted to view this scene.` };
+    }
+    if (status === 402) {
+        return { kind: 'http', status, message: 'Enterprise license required (HTTP 402) to view this scene.' };
+    }
+    if (status === 404) {
+        return { kind: 'http', status, message: 'Scene tileset not found (HTTP 404). Verify the scene is still active.' };
+    }
+    if (status === 409) {
+        return { kind: 'http', status, message: 'Active environment changed (HTTP 409). Reload this page to view the scene.' };
+    }
+    if (status === 429) {
+        return { kind: 'http', status, message: 'Rate limited (HTTP 429). Wait briefly and retry.' };
+    }
+    if (status >= 500 && status <= 599) {
+        return { kind: 'http', status, message: `Server error (HTTP ${status}) while loading the scene tileset.` };
+    }
+    return { kind: 'http', status, message: `Scene request failed (HTTP ${status}).` };
+}
+
 export async function init(element, tilesetUrl, environmentId) {
     if (!element || !tilesetUrl) {
         return false;
     }
 
     dispose(element);
+    lastErrors.delete(element);
     const instance = { element, viewer: null, tileset: null, ready: false, releaseSceneGate: null };
     instances.set(element, instance);
     try {
         const Cesium = await loadCesium();
-        if (!Cesium || instances.get(element) !== instance) return false;
+        if (!Cesium) {
+            if (instances.get(element) === instance) {
+                lastErrors.set(element, { kind: 'library-missing', status: null, message: 'The 3D viewer library could not be loaded, so this scene cannot be shown here.' });
+            }
+            return false;
+        }
+        if (instances.get(element) !== instance) return false;
         instance.tilesetUrl = sameOriginTilesetUrl(tilesetUrl, environmentId);
         await initializeScene(Cesium, instance);
         instance.ready = instances.get(element) === instance;
         return instance.ready;
-    } catch {
+    } catch (error) {
+        if (instances.get(element) === instance) {
+            lastErrors.set(element, describeSceneError(error));
+        }
         return false;
     } finally {
         if (!instance.ready) {
@@ -145,6 +216,9 @@ export function inspect(element) {
 }
 
 export function dispose(element) {
+    if (element && (typeof element === 'object' || typeof element === 'function')) {
+        lastErrors.delete(element);
+    }
     const instance = instances.get(element);
     if (instance) {
         instances.delete(element);
@@ -292,7 +366,9 @@ function loadAuthorizedScene(request) {
 
 function finishAuthorizedScene(response, request) {
     if (!response.ok) {
-        request.deferred.reject(new Error(`Scene request failed (${response.status})`));
+        const error = new Error(`Scene request failed (${response.status})`);
+        error.sceneStatus = response.status;
+        request.deferred.reject(error);
         return;
     }
     readSceneBody(response, request.responseType).then(

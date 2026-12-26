@@ -14,6 +14,10 @@ public sealed class ManifestBackedConsoleCapabilityManifestTests
         { ConsoleCapabilityKeys.SiemInvestigations, "ops.findings" },
         { ConsoleCapabilityKeys.SceneCatalog, "scene.catalog" },
         { ConsoleCapabilityKeys.ScenePointCloudIngest, "scene.pointcloud-ingest" },
+        { ConsoleCapabilityKeys.Serve3dTilesScene, "serve.3d-tiles-scene" },
+        { ConsoleCapabilityKeys.SceneBimIngest, "scene.bim-ingest" },
+        { ConsoleCapabilityKeys.ServeI3sScene, "serve.i3s-scene" },
+        { ConsoleCapabilityKeys.Serve3dGeoVolumes, "serve.3d-geovolumes" },
     };
 
     [Theory]
