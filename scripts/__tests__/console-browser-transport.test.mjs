@@ -234,3 +234,18 @@ test('401 notifies session invalidation for matching revision and ignores stale 
     await assert.rejects(() => pending, /session changed/i);
     assert.deepEqual(staleInvalidated, []);
 });
+
+test('cross-origin bearer without expiry stays attached on captured fetch', async () => {
+    const options = { apiBaseUrl: 'https://api.example/base/' };
+    const { transport, calls } = fixture({ options, accessToken: 'token', expiresAt: null });
+    await (await transport.capture()).fetch('api/v1/admin/auth/session');
+    assert.equal(calls[0][1].credentials, 'omit');
+    assert.equal(calls[0][1].headers.get('Authorization'), 'Bearer token');
+});
+
+test('malformed percent-encoding in route rejects with route validation error', async () => {
+    const { transport, calls } = fixture({ options: { apiBaseUrl: 'https://console.example/base/' } });
+    const captured = await transport.capture();
+    await assert.rejects(() => captured.fetch('api/%E0%A4%A/items'), /route|API/);
+    assert.equal(calls.length, 0);
+});
