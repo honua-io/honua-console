@@ -14,21 +14,20 @@
 
 <section class="console-page console-operate-page console-monitoring-v4 console-health-v4">
     <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
-    <ConsolePageHeading Title="Operational health">
-        <p>Service availability, protocol response times, job queues, and database vitals.</p>
+    <ConsolePageHeading Title="Health">
+        <p>Live availability, failing checks, response times, and trends.</p>
     </ConsolePageHeading>
 
-    <nav class="console-chip-row operate-monitoring-tabs" aria-label="Monitoring views" data-monitoring-tabs>
-        <a class="console-chip is-selected" href="@ConsoleNavigation.ToConsoleHref("/operate/health")" aria-current="page" data-monitoring-tab="health">Operational health</a>
-        <a class="console-chip" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")" aria-current="false" data-monitoring-tab="metrics">Server metrics</a>
-    </nav>
-
-    <div class="approval-inbox-toolbar" role="group" aria-label="Ops health controls">
+    <div class="approval-inbox-toolbar" role="group" aria-label="Health controls">
         @if (_loaded && _view is not null)
         {
             var overall = OpsFindingsMapper.WithOpenFindings(_view.Overall, _openFindings);
             <span class="console-status @overall.CssClass">Overall: @overall.Label</span>
-            <span class="console-muted">Generated @_view.GeneratedAt</span>
+            @if (_view.Health.Entries.Count > 0)
+            {
+                <span class="console-muted">@HealthyCheckCount of @_view.Health.Entries.Count checks passing</span>
+            }
+            <span class="console-muted">Updated @_view.GeneratedAt</span>
         }
         <button type="button" class="console-button console-button-secondary"
                 disabled="@_busy" data-refresh-health @onclick="RefreshAsync">
@@ -46,37 +45,76 @@
     }
     else
     {
+        var overallStatus = OpsFindingsMapper.WithOpenFindings(_view.Overall, _openFindings);
+        var failingChecks = FailingChecks;
+        <div id="health-breaches" class="operate-breach-banner @BreachBannerCssClass(overallStatus)" role="status" data-health-breaches="@_view.BreachCount">
+            <p>@BreachesSummaryText</p>
+            @if (failingChecks.Count > 0 || _openFindings is > 0)
+            {
+                <div class="operate-breach-actions">
+                    @if (failingChecks.Count > 0)
+                    {
+                        <a class="console-button-link" href="#health-checks">See failing checks ↓</a>
+                    }
+                    @if (_openFindings is > 0)
+                    {
+                        <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")">Findings</a>
+                    }
+                </div>
+            }
+        </div>
+
         <OperateHealthKpiStrip View="_view" OpenFindings="_openFindings" SetupTasks="_setupTasks" />
 
-        <p id="health-breaches" class="console-muted" role="status" data-health-breaches="@_view.BreachCount">
-            @(_view switch
-            {
-                { BreachCount: > 0 } => $"What is breaching: {string.Join(", ", _view.Breaches)}.",
-                _ when _view.Overall.IsFailure || _view.Overall.NormalizedState == "warning"
-                    => $"No metric breaches listed, but overall health is {_view.Overall.Label}.",
-                _ when _view.Health.Status.IsFailure || _view.Health.Status.NormalizedState == "warning"
-                    => $"No metric breaches listed, but health checks report {_view.Health.Status.Label}.",
-                { HasUnmeasuredErrorRate: true } => "No known breach. Not every error rate was measured.",
-                _ => "Nothing is breaching.",
-            })
-        </p>
+        @if (failingChecks.Count > 0)
+        {
+            <section id="failing-checks" class="operate-section" aria-labelledby="failing-checks-heading" data-failing-checks>
+                <div class="operate-section-heading">
+                    <div>
+                        <h2 id="failing-checks-heading">Failing &amp; degraded checks (@failingChecks.Count)</h2>
+                    </div>
+                </div>
+                <div class="console-panel operate-table-panel">
+                    <ConsoleTableRegion Class="operate-table-scroll" Label="Failing health checks">
+                        <table class="operate-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Check</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Duration</th>
+                                    <th scope="col">Detail</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entry in failingChecks)
+                                {
+                                    <tr>
+                                        <td>@entry.Name</td>
+                                        <td><span class="console-status @entry.Status.CssClass">@entry.Status.Label</span></td>
+                                        <td>@entry.DurationLabel</td>
+                                        <td>@(string.IsNullOrWhiteSpace(entry.Description) ? "—" : entry.Description)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </ConsoleTableRegion>
+                </div>
+            </section>
+        }
 
-        <nav class="operate-section-nav" aria-label="Ops health sections">
-            <a href="#serving-latency">Serving latency</a>
-            <a href="#geoprocessing">Geoprocessing</a>
-            <a href="#alert-dispatch">Alert dispatch</a>
-            <a href="#deploy">Deploy readiness</a>
-            <a href="#database">Database</a>
-            <a href="#managed-targets">Managed services</a>
-            <a href="#health-checks">Health checks</a>
+        <nav class="operate-section-nav" aria-label="Health sections">
+            <a href="#health-checks">Checks</a>
+            <a href="#serving-latency">Latency</a>
             <a href="#trends">Trends</a>
+            <a href="#queues">Queues</a>
+            <a href="#database">Database</a>
+            <a href="#more">More</a>
         </nav>
 
         <section id="serving-latency" class="operate-section" aria-labelledby="serving-latency-heading">
             <div class="operate-section-heading">
                 <div>
-                    <p class="console-kicker">Serving latency · @_view.ServingLatency.WindowLabel</p>
-                    <h2 id="serving-latency-heading">Latency and error rate by protocol</h2>
+                    <h2 id="serving-latency-heading">Latency and error rate by protocol · @_view.ServingLatency.WindowLabel</h2>
                 </div>
                 @if (_view.ServingLatency.HasBreach)
                 {
@@ -131,233 +169,10 @@
             }
         </section>
 
-        <section id="geoprocessing" class="operate-section" aria-labelledby="geoprocessing-heading">
-            <div class="operate-section-heading">
-                <div>
-                    <p class="console-kicker">Geoprocessing queue</p>
-                    <h2 id="geoprocessing-heading">Active jobs by status and backend</h2>
-                </div>
-                <span class="console-status @_view.Geoprocessing.Status.CssClass">@_view.Geoprocessing.Status.Label</span>
-                @if (_view.Geoprocessing.Status.IsBreach)
-                {
-                    <a class="console-button-link" href="@ConsoleNavigation.ToConsoleLinkHref(OperateObservabilityRoutes.Geoprocessing)" data-health-drilldown="geoprocessing">
-                        Open geoprocessing queue
-                    </a>
-                }
-            </div>
-
-            <article class="console-panel operate-metric-card">
-                <div class="console-panel-heading">
-                    <div>
-                        <h3>@_view.Geoprocessing.TotalActive active job(s)</h3>
-                        <p class="console-muted">@_view.Geoprocessing.Status.Description</p>
-                    </div>
-                </div>
-
-                @if (!_view.Geoprocessing.Available)
-                {
-                    <ConsoleDiagnostics Detail="No execution-job store is registered on the connected server, so geoprocessing queue depth cannot be reported." />
-                }
-                else if (_view.Geoprocessing.Buckets.Count > 0)
-                {
-                    <ConsoleTableRegion Class="operate-table-scroll" Label="Geoprocessing queues">
-                        <table class="operate-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Backend</th>
-                                    <th scope="col">Count</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var bucket in _view.Geoprocessing.Buckets)
-                                {
-                                    <tr>
-                                        <td>@bucket.Status</td>
-                                        <td>@bucket.Backend</td>
-                                        <td>@bucket.Count</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </ConsoleTableRegion>
-                }
-            </article>
-        </section>
-
-        <section id="alert-dispatch" class="operate-section" aria-labelledby="alert-dispatch-heading">
-            <div class="operate-section-heading">
-                <div>
-                    <p class="console-kicker">Alert dispatch</p>
-                    <h2 id="alert-dispatch-heading">Backlog and dead letters</h2>
-                </div>
-                <span class="console-status @_view.AlertDispatch.Status.CssClass">@_view.AlertDispatch.Status.Label</span>
-                @if (_view.AlertDispatch.Status.IsBreach)
-                {
-                    <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")" data-health-drilldown="alert-dispatch">
-                        Investigate in Findings
-                    </a>
-                }
-            </div>
-
-            <article class="console-panel operate-metric-card @(_view.AlertDispatch.HasDeadLetters ? "operate-metric-alerts" : null)">
-                <p class="console-muted">@_view.AlertDispatch.Status.Description</p>
-                <dl class="console-definition-list">
-                    <dt>Dispatcher</dt>
-                    <dd>@(_view.AlertDispatch.DispatcherEnabled ? "enabled" : "disabled"), @(_view.AlertDispatch.DispatcherRunning ? "running" : "stopped")</dd>
-                    <dt>Storage poll</dt>
-                    <dd>@(_view.AlertDispatch.StoragePollFailing ? "failing" : "healthy")</dd>
-                    <dt>Last successful poll</dt>
-                    <dd>@_view.AlertDispatch.LastPollLabel</dd>
-                    <dt>Pending</dt>
-                    <dd>@_view.AlertDispatch.PendingLabel</dd>
-                    <dt>Dead-lettered</dt>
-                    <dd>@_view.AlertDispatch.DeadLetteredLabel</dd>
-                </dl>
-            </article>
-        </section>
-
-        <section id="deploy" class="operate-section" aria-labelledby="deploy-heading">
-            <div class="operate-section-heading">
-                <div>
-                    <p class="console-kicker">Coordinated deploy</p>
-                    <h2 id="deploy-heading">Deploy readiness and platform release</h2>
-                </div>
-                <span class="console-status @_view.Deploy.Status.CssClass">@_view.Deploy.Status.Label</span>
-                @if (_view.Deploy.Status.IsBreach)
-                {
-                    <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/deploy#deploy-approvals")" data-health-drilldown="deploy">
-                        Open deploy approvals
-                    </a>
-                }
-            </div>
-
-            <div class="console-panel-grid">
-                <article class="console-panel operate-metric-card">
-                    <div class="console-panel-heading">
-                        <div>
-                            <h3>Readiness</h3>
-                            <p class="console-muted">@_view.Deploy.Status.Description</p>
-                        </div>
-                    </div>
-                    <dl class="console-definition-list">
-                        <dt>Ready for coordinated deploy</dt>
-                        <dd>@(_view.Deploy.ReadyForCoordinatedDeploy ? "yes" : "no")</dd>
-                        <dt>Pending migrations</dt>
-                        <dd>@_view.Deploy.PendingMigrationsCount</dd>
-                        <dt>Pending contract scripts</dt>
-                        <dd>@_view.Deploy.PendingContractScriptsCount</dd>
-                    </dl>
-                </article>
-
-                <article class="console-panel operate-metric-card">
-                    <div class="console-panel-heading">
-                        <div>
-                            <h3>Platform release</h3>
-                            <p class="console-muted">@_view.Deploy.PlatformRelease.ReleaseLabel</p>
-                        </div>
-                        <span class="console-status @_view.Deploy.PlatformRelease.CoVersionStatus.CssClass">
-                            @(_view.Deploy.PlatformRelease.ReleaseDeclared
-                                ? (_view.Deploy.PlatformRelease.IsCoVersioned ? "co-versioned" : "skewed")
-                                : "not declared")
-                        </span>
-                    </div>
-                    <p class="console-muted">@_view.Deploy.PlatformRelease.CoVersionStatus.Description</p>
-                    @if (_view.Deploy.PlatformRelease.SkewedIds.Count > 0)
-                    {
-                        <dl class="console-definition-list">
-                            <dt>Skewed planes</dt>
-                            <dd>@string.Join(", ", _view.Deploy.PlatformRelease.SkewedIds)</dd>
-                        </dl>
-                    }
-                </article>
-            </div>
-        </section>
-
-        <section id="database" class="operate-section" aria-labelledby="database-heading">
-            <div class="operate-section-heading">
-                <div>
-                    <p class="console-kicker">Database vitals</p>
-                    <h2 id="database-heading">Connection pool, cache and errors</h2>
-                </div>
-            </div>
-
-            <div class="console-panel-grid">
-                <article class="console-panel operate-metric-card">
-                    <div class="console-panel-heading">
-                        <div><h3>Connection pool</h3></div>
-                        <span class="console-status @_view.Database.PoolUtilization.Status.CssClass">@_view.Database.PoolUtilization.Status.Label</span>
-                        @if (_view.Database.PoolUtilization.Status.IsBreach)
-                        {
-                            <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")" data-health-drilldown="database-pool">
-                                Open performance metrics
-                            </a>
-                        }
-                    </div>
-                    <MetricBar Bar="_view.Database.PoolUtilization" Label="Pool utilization" />
-                    <dl class="console-definition-list">
-                        <dt>Active connections</dt>
-                        <dd>@_view.Database.ActiveConnections</dd>
-                        <dt>Acquisition timeouts</dt>
-                        <dd>@_view.Database.ConnectionAcquisitionTimeouts</dd>
-                        <dt>Acquisition failures</dt>
-                        <dd>@_view.Database.ConnectionAcquisitionFailures</dd>
-                    </dl>
-                </article>
-
-                <article class="console-panel operate-metric-card">
-                    <div class="console-panel-heading">
-                        <div><h3>Cache hit ratio</h3></div>
-                        <span class="console-status @_view.Database.CacheHitRatio.Status.CssClass">@_view.Database.CacheHitRatio.Status.Label</span>
-                        @if (_view.Database.CacheHitRatio.Status.IsBreach)
-                        {
-                            <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")" data-health-drilldown="database-cache">
-                                Open performance metrics
-                            </a>
-                        }
-                    </div>
-                    <MetricBar Bar="_view.Database.CacheHitRatio" Label="Hit ratio" />
-                    <MetricBar Bar="_view.Database.ErrorRate" Label="Server error rate" />
-                </article>
-            </div>
-        </section>
-
-        <section id="managed-targets" class="operate-section" aria-labelledby="managed-targets-heading">
-            <h2 id="managed-targets-heading">Managed service health</h2>
-            @if (_view.ManagedTargets.Count == 0)
-            {
-                <p class="console-muted">Managed service observations are unavailable.</p>
-            }
-            @foreach (var target in _view.ManagedTargets)
-            {
-                <article class="console-panel" data-managed-target="@target.TargetId">
-                    <h3>@target.TargetId</h3>
-                    @if (!target.Available)
-                    {
-                        <p>Observation unavailable.</p>
-                    }
-                    else if (target.Services.Count == 0)
-                    {
-                        <p>No managed services were reported.</p>
-                    }
-                    else
-                    {
-                        <ul>
-                            @foreach (var service in target.Services)
-                            {
-                                <li data-managed-service="@service.Name">@service.Name: <span class="console-status @service.Status.CssClass">@service.ObservedStatus</span></li>
-                            }
-                        </ul>
-                    }
-                </article>
-            }
-        </section>
-
         <section id="health-checks" class="operate-section" aria-labelledby="health-checks-heading">
             <div class="operate-section-heading">
                 <div>
-                    <p class="console-kicker">Dependency health</p>
-                    <h2 id="health-checks-heading">Comprehensive health checks</h2>
+                    <h2 id="health-checks-heading">Health checks</h2>
                 </div>
                 <span class="console-status @_view.Health.Status.CssClass">@_view.Health.Status.Label</span>
             </div>
@@ -365,7 +180,7 @@
             <div class="console-panel operate-table-panel">
                 <div class="console-panel-heading">
                     <div>
-                        <h3>Overall: <span class="console-status @_view.Health.Status.CssClass">@_view.Health.Status.Label</span></h3>
+                        <h3>@(_view.Health.Entries.Count > 0 ? $"{HealthyCheckCount} of {_view.Health.Entries.Count} checks passing" : $"Overall: {_view.Health.Status.Label}")</h3>
                         <p class="console-muted">Total duration @_view.Health.DurationLabel</p>
                     </div>
                 </div>
@@ -383,11 +198,11 @@
                                     <th scope="col">Check</th>
                                     <th scope="col">Status</th>
                                     <th scope="col">Duration</th>
-                                    <th scope="col">Description</th>
+                                    <th scope="col">Detail</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach (var entry in _view.Health.Entries)
+                                @foreach (var entry in SortedHealthEntries)
                                 {
                                     <tr>
                                         <td>@entry.Name</td>
@@ -406,8 +221,7 @@
         <section id="trends" class="operate-section" aria-labelledby="trends-heading">
             <div class="operate-section-heading">
                 <div>
-                    <p class="console-kicker">Trend charts &middot; @CurrentRangeSelection.Label</p>
-                    <h2 id="trends-heading">Latency, errors, queue and backlog trends</h2>
+                    <h2 id="trends-heading">Trends · @CurrentRangeSelection.Label</h2>
                 </div>
                 <span class="console-status @TrendRealtimeStateClass" data-realtime-pill title="@TrendRealtimeStateTitle">
                     @TrendRealtimeStateLabel
@@ -455,7 +269,7 @@
             {
                 <OperateSectionStatusPanel Heading="Trend charts" Empty="true"
                     EmptyTitle="Collecting baseline"
-                    EmptyMessage="Collecting baseline — first signal in ~60s; history fills over 24h." />
+                    EmptyMessage="Collecting baseline — first chart points appear in about 1 minute." />
             }
             else
             {
@@ -518,6 +332,228 @@
                 </div>
             }
         </section>
+
+        <section id="queues" class="operate-section" aria-labelledby="queues-heading">
+            <div class="operate-section-heading">
+                <div>
+                    <h2 id="queues-heading">Jobs &amp; alert dispatch</h2>
+                </div>
+            </div>
+
+            <div class="console-panel-grid">
+                <article id="geoprocessing" class="console-panel operate-metric-card" aria-labelledby="geoprocessing-heading">
+                    <div class="console-panel-heading">
+                        <div>
+                            <h3 id="geoprocessing-heading">Geoprocessing queue</h3>
+                            <p class="console-muted">@_view.Geoprocessing.TotalActive active @(_view.Geoprocessing.TotalActive == 1 ? "job" : "jobs") · @_view.Geoprocessing.Status.Description</p>
+                        </div>
+                        <span class="console-status @_view.Geoprocessing.Status.CssClass">@_view.Geoprocessing.Status.Label</span>
+                        @if (_view.Geoprocessing.Status.IsBreach)
+                        {
+                            <a class="console-button-link" href="@ConsoleNavigation.ToConsoleLinkHref(OperateObservabilityRoutes.Geoprocessing)" data-health-drilldown="geoprocessing">
+                                Open geoprocessing queue
+                            </a>
+                        }
+                    </div>
+
+                    @if (!_view.Geoprocessing.Available)
+                    {
+                        <ConsoleDiagnostics Detail="No execution-job store is registered on the connected server, so geoprocessing queue depth cannot be reported." />
+                    }
+                    else if (_view.Geoprocessing.Buckets.Count > 0)
+                    {
+                        <ConsoleTableRegion Class="operate-table-scroll" Label="Geoprocessing queues">
+                            <table class="operate-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Backend</th>
+                                        <th scope="col">Count</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var bucket in _view.Geoprocessing.Buckets)
+                                    {
+                                        <tr>
+                                            <td>@bucket.Status</td>
+                                            <td>@bucket.Backend</td>
+                                            <td>@bucket.Count</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </ConsoleTableRegion>
+                    }
+                </article>
+
+                <article id="alert-dispatch" class="console-panel operate-metric-card @(_view.AlertDispatch.HasDeadLetters ? "operate-metric-alerts" : null)" aria-labelledby="alert-dispatch-heading">
+                    <div class="console-panel-heading">
+                        <div>
+                            <h3 id="alert-dispatch-heading">Alert dispatch</h3>
+                            <p class="console-muted">@_view.AlertDispatch.Status.Description</p>
+                        </div>
+                        <span class="console-status @_view.AlertDispatch.Status.CssClass">@(_view.AlertDispatch.Status.NormalizedState == "unknown" ? "—" : _view.AlertDispatch.Status.Label)</span>
+                        @if (_view.AlertDispatch.Status.IsBreach)
+                        {
+                            <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")" data-health-drilldown="alert-dispatch">
+                                Investigate in Findings
+                            </a>
+                        }
+                    </div>
+                    <dl class="console-definition-list">
+                        <dt>Dispatcher</dt>
+                        <dd>@(_view.AlertDispatch.DispatcherEnabled ? "enabled" : "disabled"), @(_view.AlertDispatch.DispatcherRunning ? "running" : "stopped")</dd>
+                        <dt>Storage poll</dt>
+                        <dd>@(_view.AlertDispatch.StoragePollFailing ? "failing" : "healthy")</dd>
+                        <dt>Last successful poll</dt>
+                        <dd>@_view.AlertDispatch.LastPollLabel</dd>
+                        <dt>Pending</dt>
+                        <dd>@_view.AlertDispatch.PendingLabel</dd>
+                        <dt>Dead-lettered</dt>
+                        <dd>@_view.AlertDispatch.DeadLetteredLabel</dd>
+                    </dl>
+                </article>
+            </div>
+        </section>
+
+        <section id="database" class="operate-section" aria-labelledby="database-heading">
+            <div class="operate-section-heading">
+                <div>
+                    <h2 id="database-heading">Database vitals</h2>
+                </div>
+                <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")">View detailed metrics →</a>
+            </div>
+
+            <div class="console-panel-grid">
+                <article class="console-panel operate-metric-card">
+                    <div class="console-panel-heading">
+                        <div><h3>Connection pool</h3></div>
+                        <span class="console-status @_view.Database.PoolUtilization.Status.CssClass">@_view.Database.PoolUtilization.Status.Label</span>
+                        @if (_view.Database.PoolUtilization.Status.IsBreach)
+                        {
+                            <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")" data-health-drilldown="database-pool">
+                                Open performance metrics
+                            </a>
+                        }
+                    </div>
+                    <MetricBar Bar="_view.Database.PoolUtilization" Label="Pool utilization" />
+                    <dl class="console-definition-list">
+                        <dt>Active connections</dt>
+                        <dd>@_view.Database.ActiveConnections</dd>
+                        <dt>Acquisition timeouts</dt>
+                        <dd>@_view.Database.ConnectionAcquisitionTimeouts</dd>
+                        <dt>Acquisition failures</dt>
+                        <dd>@_view.Database.ConnectionAcquisitionFailures</dd>
+                    </dl>
+                </article>
+
+                <article class="console-panel operate-metric-card">
+                    <div class="console-panel-heading">
+                        <div><h3>Cache hit ratio</h3></div>
+                        <span class="console-status @_view.Database.CacheHitRatio.Status.CssClass">@_view.Database.CacheHitRatio.Status.Label</span>
+                        @if (_view.Database.CacheHitRatio.Status.IsBreach)
+                        {
+                            <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")" data-health-drilldown="database-cache">
+                                Open performance metrics
+                            </a>
+                        }
+                    </div>
+                    <MetricBar Bar="_view.Database.CacheHitRatio" Label="Hit ratio" />
+                    <MetricBar Bar="_view.Database.ErrorRate" Label="Server error rate" />
+                </article>
+            </div>
+        </section>
+
+        <details id="more" class="support-advanced-diagnostics operate-more-disclosure" open="@ShouldExpandMoreDetails">
+            <summary>Deploy readiness &amp; managed services</summary>
+
+            <section id="deploy" class="operate-section" aria-labelledby="deploy-heading">
+                <div class="operate-section-heading">
+                    <div>
+                        <h2 id="deploy-heading">Deploy readiness and platform release</h2>
+                    </div>
+                    <span class="console-status @_view.Deploy.Status.CssClass">@_view.Deploy.Status.Label</span>
+                    @if (_view.Deploy.Status.IsBreach)
+                    {
+                        <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/deploy#operations")" data-health-drilldown="deploy">
+                            Open deploy operations
+                        </a>
+                    }
+                </div>
+
+                <div class="console-panel-grid">
+                    <article class="console-panel operate-metric-card">
+                        <div class="console-panel-heading">
+                            <div>
+                                <h3>Readiness</h3>
+                                <p class="console-muted">@_view.Deploy.Status.Description</p>
+                            </div>
+                        </div>
+                        <dl class="console-definition-list">
+                            <dt>Ready for coordinated deploy</dt>
+                            <dd>@(_view.Deploy.ReadyForCoordinatedDeploy ? "yes" : "no")</dd>
+                            <dt>Pending migrations</dt>
+                            <dd>@_view.Deploy.PendingMigrationsCount</dd>
+                            <dt>Pending contract scripts</dt>
+                            <dd>@_view.Deploy.PendingContractScriptsCount</dd>
+                        </dl>
+                    </article>
+
+                    <article class="console-panel operate-metric-card">
+                        <div class="console-panel-heading">
+                            <div>
+                                <h3>Platform release</h3>
+                                <p class="console-muted">@_view.Deploy.PlatformRelease.ReleaseLabel</p>
+                            </div>
+                            <span class="console-status @_view.Deploy.PlatformRelease.CoVersionStatus.CssClass">
+                                @(_view.Deploy.PlatformRelease.ReleaseDeclared
+                                    ? (_view.Deploy.PlatformRelease.IsCoVersioned ? "In sync" : "Version mismatch")
+                                    : "Not declared")
+                            </span>
+                        </div>
+                        <p class="console-muted">@_view.Deploy.PlatformRelease.CoVersionStatus.Description</p>
+                        @if (_view.Deploy.PlatformRelease.SkewedIds.Count > 0)
+                        {
+                            <dl class="console-definition-list">
+                                <dt>Mismatched components</dt>
+                                <dd>@string.Join(", ", _view.Deploy.PlatformRelease.SkewedIds)</dd>
+                            </dl>
+                        }
+                    </article>
+                </div>
+            </section>
+
+            <section id="managed-targets" class="operate-section" aria-labelledby="managed-targets-heading">
+                <h2 id="managed-targets-heading">Managed service health</h2>
+                @if (_view.ManagedTargets.Count == 0)
+                {
+                    <p class="console-muted">Managed service observations are unavailable.</p>
+                }
+                @foreach (var target in _view.ManagedTargets)
+                {
+                    <article class="console-panel" data-managed-target="@target.TargetId">
+                        <h3>@target.TargetId</h3>
+                        @if (!target.Available)
+                        {
+                            <p>Observation unavailable.</p>
+                        }
+                        else if (target.Services.Count == 0)
+                        {
+                            <p>No managed services were reported.</p>
+                        }
+                        else
+                        {
+                            <ul>
+                                @foreach (var service in target.Services)
+                                {
+                                    <li data-managed-service="@service.Name">@service.Name: <span class="console-status @service.Status.CssClass">@service.ObservedStatus</span></li>
+                                }
+                            </ul>
+                        }
+                    </article>
+                }
+            </section>
+        </details>
     }
 </section>
 
@@ -614,6 +650,95 @@
     }
 
     private sealed record FindingsSummary(int OpenCount, int SetupTaskCount);
+
+    private int HealthyCheckCount =>
+        _view?.Health.Entries.Count(e => !e.Status.IsFailure && e.Status.NormalizedState != "warning") ?? 0;
+
+    private IReadOnlyList<OpsHealthCheckEntryView> FailingChecks =>
+        _view?.Health.Entries
+            .Where(e => e.Status.IsFailure || e.Status.NormalizedState == "warning")
+            .OrderByDescending(e => e.Status.IsFailure)
+            .ToArray()
+        ?? [];
+
+    private IReadOnlyList<OpsHealthCheckEntryView> SortedHealthEntries =>
+        _view?.Health.Entries
+            .OrderBy(e => e.Status.IsFailure ? 0 : e.Status.NormalizedState == "warning" ? 1 : e.Status.IsNeutral ? 2 : 3)
+            .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray()
+        ?? [];
+
+    private bool ShouldExpandMoreDetails =>
+        _view is not null && (
+            _view.Deploy.Status.IsBreach
+            || (_view.Deploy.PlatformRelease.ReleaseDeclared && !_view.Deploy.PlatformRelease.IsCoVersioned)
+            || _view.ManagedTargets.Any(t => t.Services.Any(s => s.Status.IsBreach)));
+
+    private string BreachesSummaryText
+    {
+        get
+        {
+            if (_view is null) return string.Empty;
+            var totalChecks = _view.Health.Entries.Count;
+            var failingChecks = FailingChecks.Count;
+            var parts = new List<string>();
+            if (failingChecks > 0)
+            {
+                parts.Add(failingChecks == 1
+                    ? $"1 of {totalChecks} health check is failing"
+                    : $"{failingChecks} of {totalChecks} health checks are failing");
+            }
+
+            if (_view.BreachCount > 0)
+            {
+                parts.Add($"Breaching: {string.Join(", ", _view.Breaches)}");
+            }
+
+            if (_openFindings is > 0 and var open)
+            {
+                parts.Add(OpsFindingsMapper.OpenFindingsText(open));
+            }
+
+            if (parts.Count > 0)
+            {
+                var summary = string.Join(" · ", parts) + ".";
+                if (failingChecks > 0 && (_view.Overall.IsFailure || _view.Overall.NormalizedState == "warning"))
+                {
+                    return $"{summary} Overall health is {_view.Overall.Label}.";
+                }
+                return summary;
+            }
+
+            if (_view.Overall.IsFailure || _view.Overall.NormalizedState == "warning")
+            {
+                return $"No metric breaches listed, but overall health is {_view.Overall.Label}.";
+            }
+
+            if (_view.Health.Status.IsFailure || _view.Health.Status.NormalizedState == "warning")
+            {
+                return $"No metric breaches listed, but health checks report {_view.Health.Status.Label}.";
+            }
+
+            if (_view.HasUnmeasuredErrorRate)
+            {
+                return "No known breach. Not every error rate was measured.";
+            }
+
+            return totalChecks switch
+            {
+                0 => "All checks passing and no SLO breaches.",
+                1 => "All 1 check passing and no SLO breaches.",
+                _ => $"All {totalChecks} checks passing and no SLO breaches.",
+            };
+        }
+    }
+
+    private static string BreachBannerCssClass(OperateStatus overall) => overall.CssClass switch
+    {
+        "console-state-danger" => "console-state-danger",
+        "console-state-warning" => "console-state-warning",
+        _ => string.Empty,
+    };
 
     private async Task<FindingsSummary?> ReadFindingsSummaryAsync()
     {
