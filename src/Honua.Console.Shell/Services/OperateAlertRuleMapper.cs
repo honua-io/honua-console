@@ -263,7 +263,7 @@ public static class OperateAlertRuleMapper
             messages.AddRange((validation.Warnings ?? []).Where(message => !string.IsNullOrWhiteSpace(message)));
             foreach (var channel in validation.DeliveryChannels ?? [])
             {
-                if (!channel.IsAllowed || !channel.IsConfigured || IsFailureStatus(channel.Status, rule.IsActive))
+                if (!channel.IsAllowed || !channel.IsConfigured || IsFailureStatusForRule(channel.Status, rule))
                 {
                     messages.Add($"Channel {channel.Channel}: {ChannelDetail(channel)}");
                 }
@@ -278,7 +278,7 @@ public static class OperateAlertRuleMapper
         if (health is not null)
         {
             foreach (var channel in (health.DeliveryChannels ?? [])
-                .Where(channel => IsFailureStatus(channel.Status, rule.IsActive)
+                .Where(channel => IsFailureStatusForRule(channel.Status, rule)
                     || string.Equals(NormalizeToken(channel.Status), "unconfigured", StringComparison.Ordinal)))
             {
                 var detail = string.IsNullOrWhiteSpace(channel.LastError) ? channel.Status : channel.LastError;
@@ -303,7 +303,7 @@ public static class OperateAlertRuleMapper
             return new OperateStatus("invalid", "Rule has validation errors and cannot be enabled.");
         }
 
-        var channelFailing = (health?.DeliveryChannels ?? []).Any(channel => IsFailureStatus(channel.Status, rule.IsActive));
+        var channelFailing = (health?.DeliveryChannels ?? []).Any(channel => IsFailureStatusForRule(channel.Status, rule));
         if (channelFailing)
         {
             return new OperateStatus("failing", "One or more delivery channels are failing.");
@@ -378,13 +378,15 @@ public static class OperateAlertRuleMapper
         }
     }
 
-    private static bool IsFailureStatus(string status, bool ruleIsActive) =>
-        NormalizeToken(status) switch
-        {
-            "failing" or "unauthorized" or "rate limited" => true,
-            "disabled" => ruleIsActive,
-            _ => false
-        };
+    private static bool IsFailureStatusForRule(string status, AlertRuleResponse rule) =>
+        rule.IsActive ? IsActiveRuleFailureStatus(status) : IsInactiveRuleFailureStatus(status);
+
+    private static bool IsActiveRuleFailureStatus(string status) =>
+        IsInactiveRuleFailureStatus(status)
+        || string.Equals(NormalizeToken(status), "disabled", StringComparison.Ordinal);
+
+    private static bool IsInactiveRuleFailureStatus(string status) =>
+        NormalizeToken(status) is "failing" or "unauthorized" or "rate limited";
 
     private static string FormatTimestamp(DateTimeOffset? value) =>
         value is { } resolved
