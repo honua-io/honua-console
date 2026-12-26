@@ -131,6 +131,7 @@ public sealed class OverlayFocusAndEmbedA11yTests
         var overlayModule = ctx.JSInterop.SetupModule(ConsoleOverlayFocusTrap.ModulePath);
         overlayModule.SetupVoid("activate", _ => true);
         overlayModule.SetupVoid("deactivate", _ => true);
+        ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-tabs.js").SetupVoid("attach", _ => true);
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(InMemoryOperateTransitionDataSource.CreateSeeded());
         ctx.Services.AddSingleton<IConsoleCorsPolicyOperation>(new EmptyCorsPolicyOperation());
 
