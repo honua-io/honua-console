@@ -11,11 +11,26 @@
         <p>Run evidence connected to its job and workflow version.</p>
     </ConsolePageHeading>
 
-    @if (_evidence is null)
+    @if (_evidenceRead.Error is { } readError)
     {
+        <article class="console-panel console-state-warning" role="alert" data-events-dead-end data-events-read-error>
+            <h2>Could not load event evidence for @JobId</h2>
+            <p>@readError</p>
+            <ConsoleDiagnostics Summary="Reading event evidence for the requested workflow job failed."
+                                Detail="Workflow event evidence is owned by honua-server's Operate job/event APIs."
+                                Contract="GET /api/v1/admin/jobs/{jobId}"
+                                IssueRef="honua-server#1185" />
+            <div class="console-toolbar">
+                <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/observability")" data-events-exit-jobs>View workflow jobs</a>
+            </div>
+        </article>
+    }
+    else if (_evidence is null)
+    {
+        var hasJobId = !string.IsNullOrWhiteSpace(JobId);
         <article class="console-panel" data-events-dead-end>
-            <h2>Open this from a workflow run</h2>
-            <ConsoleDiagnostics Summary="Workflow event evidence stays tied to the job that produced it. Open this route from a workflow's publish or dry-run result so its job id comes along — a direct visit has no run to show yet."
+            <h2>@(hasJobId ? $"No event evidence found for {JobId}" : "Open this from a workflow run")</h2>
+            <ConsoleDiagnostics Summary="@(hasJobId ? "No event evidence was returned for the requested job id. Check that the job id is valid or inspect recent workflow jobs." : "Workflow event evidence stays tied to the job that produced it. Open this route from a workflow's publish or dry-run result so its job id comes along — a direct visit has no run to show yet.")"
                                 Detail="Workflow event evidence is owned by honua-server's Operate job/event APIs; projecting it into this route without a supplied job id is a pending follow-on. The in-memory demo adapter renders evidence inline."
                                 Contract="GET /api/v1/admin/jobs/{jobId}"
                                 IssueRef="honua-server#1185" />

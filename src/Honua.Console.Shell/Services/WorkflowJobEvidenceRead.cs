@@ -10,6 +10,7 @@ internal sealed class WorkflowJobEvidenceRead
     private Task _load = Task.CompletedTask;
 
     public StudioWorkflowJobEvidence? Evidence { get; private set; }
+    public string? Error { get; private set; }
 
     public Task LoadAsync(IStudioWorkflowPackageClient workflows, string? jobId)
     {
@@ -18,6 +19,7 @@ internal sealed class WorkflowJobEvidenceRead
         _jobId = jobId;
         var generation = ++_generation;
         Evidence = null;
+        Error = null;
         _load = string.IsNullOrWhiteSpace(jobId)
             ? Task.CompletedTask
             : ReadAsync(workflows, jobId, generation);
@@ -26,7 +28,14 @@ internal sealed class WorkflowJobEvidenceRead
 
     private async Task ReadAsync(IStudioWorkflowPackageClient workflows, string jobId, long generation)
     {
-        var evidence = await workflows.GetJobEvidenceAsync(jobId);
-        if (generation == _generation) Evidence = evidence;
+        try
+        {
+            var evidence = await workflows.GetJobEvidenceAsync(jobId);
+            if (generation == _generation) Evidence = evidence;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (generation == _generation) Error = ConsoleGuardedRunner.SummarizeFailure(ex);
+        }
     }
 }
