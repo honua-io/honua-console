@@ -26,7 +26,7 @@
         }
         else if (View.BreachCount == 0)
         {
-            <p class="console-muted">@(View.HasUnmeasuredErrorRate ? "Not every error rate was measured." : "All monitored signals within target.")</p>
+            <p class="console-muted">@QuietHealthSummary</p>
         }
         @if (SetupTasks is > 0 and var setupTasks)
         {
@@ -101,6 +101,14 @@
         : $"Error rate: {View.Database.ErrorRate.DisplayValue}";
 
     private OperateStatus Overall => OpsFindingsMapper.WithOpenFindings(View.Overall, OpenFindings);
+
+    private string QuietHealthSummary => Overall.IsFailure || Overall.NormalizedState == "warning"
+        ? $"Overall health is {Overall.Label}."
+        : View.Health.Status.IsFailure || View.Health.Status.NormalizedState == "warning"
+            ? $"Health checks report {View.Health.Status.Label}."
+            : View.HasUnmeasuredErrorRate
+                ? "Not every error rate was measured."
+                : "All monitored signals within target.";
 
     private sealed record KpiSparkBar
     {

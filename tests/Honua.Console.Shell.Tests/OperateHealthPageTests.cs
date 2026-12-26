@@ -65,6 +65,55 @@ public sealed class OperateHealthPageTests
         Assert.DoesNotContain("data-health-drilldown=\"alert-dispatch\"", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task UnhealthyOverallWithoutMetricBreachesDoesNotSayNothingIsBreaching()
+    {
+        var snapshot = new OpsHealthSnapshotResponse
+        {
+            GeneratedAt = DateTimeOffset.Parse("2026-06-06T10:00:00Z"),
+            OverallStatus = "Unhealthy",
+            Health = new OpsHealthChecksResponse
+            {
+                Status = "Unhealthy",
+                TotalDurationMs = 10,
+                Entries = [new OpsHealthCheckEntryResponse { Name = "storage", Status = "Unhealthy", DurationMs = 10 }]
+            },
+            ServingLatency = new OpsServingLatencyResponse { WindowSeconds = 300, Protocols = [] },
+            Database = new OpsDatabaseResponse { CacheHitRatio = 0.9, CacheLookups = 500, ErrorRate = 0.0 }
+        };
+
+        var view = OpsHealthDataSource.Map(snapshot);
+        var html = await RenderAsync(new StubOpsHealthDataSource
+        {
+            Result = OperateSectionResult<OpsHealthView>.Allowed(view)
+        });
+
+        Assert.Equal(0, view.BreachCount);
+        Assert.DoesNotContain("Nothing is breaching.", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("All monitored signals within target.", html, StringComparison.Ordinal);
+        Assert.Contains("overall health is critical.", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(0, 0, "A coordinated deploy is blocked.")]
+    [InlineData(2, 0, "A coordinated deploy is blocked by pending migrations.")]
+    [InlineData(1, 1, "A coordinated deploy is blocked by pending contract scripts.")]
+    public void BlockedDeployNamesItsActualCause(int pendingMigrations, int pendingContractScripts, string expected)
+    {
+        var snapshot = BuildSnapshot();
+        snapshot.Deploy = new OpsDeployReadinessResponse
+        {
+            Status = "blocked",
+            ReadyForCoordinatedDeploy = false,
+            PendingMigrationsCount = pendingMigrations,
+            PendingContractScriptsCount = pendingContractScripts,
+        };
+
+        var view = OpsHealthDataSource.Map(snapshot);
+
+        Assert.Equal(expected, view.Deploy.Status.Description);
+    }
+
     [Theory]
     [InlineData(ConsolePresentationMode.Legacy)]
     [InlineData(ConsolePresentationMode.V4)]

@@ -52,6 +52,10 @@
             @(_view switch
             {
                 { BreachCount: > 0 } => $"What is breaching: {string.Join(", ", _view.Breaches)}.",
+                _ when _view.Overall.IsFailure || _view.Overall.NormalizedState == "warning"
+                    => $"No metric breaches listed, but overall health is {_view.Overall.Label}.",
+                _ when _view.Health.Status.IsFailure || _view.Health.Status.NormalizedState == "warning"
+                    => $"No metric breaches listed, but health checks report {_view.Health.Status.Label}.",
                 { HasUnmeasuredErrorRate: true } => "No known breach. Not every error rate was measured.",
                 _ => "Nothing is breaching.",
             })

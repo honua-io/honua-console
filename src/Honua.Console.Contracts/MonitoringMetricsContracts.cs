@@ -94,6 +94,9 @@ public sealed class CacheMetricsResponse
     [JsonPropertyName("hitRatioPercentage")]
     public string? HitRatioPercentage { get; set; }
 
+    [JsonPropertyName("lookups")]
+    public long? Lookups { get; set; }
+
     [JsonPropertyName("isHealthy")]
     public bool IsHealthy { get; set; }
 

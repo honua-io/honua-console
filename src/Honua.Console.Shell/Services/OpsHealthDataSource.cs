@@ -27,9 +27,10 @@ public sealed record OpsHealthTrendRangeSelection(string Label, string Window, s
 
 public sealed class OpsHealthDataSource : IOpsHealthDataSource
 {
-    // Serving-latency SLO thresholds used to flag a protocol row. Display-only heuristics
-    // (the server does not label rows); kept conservative to surface genuine breaches.
+    // Serving-latency SLO thresholds aligned with honua-server OpsFindingsOptions so a quiet server
+    // with only a handful of requests is not flagged as an SLO breach.
     private const double P95BreachMs = 1000.0;
+    private const long MinServingSamplesForSlo = 20;
     internal const double ErrorRateWarn = 0.01;
     internal const double ErrorRateCritical = 0.05;
 
@@ -124,7 +125,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
                 FormatMs(p.P95Ms),
                 FormatMs(p.P99Ms),
                 FormatMs(p.MaxMs),
-                LatencyRowStatus(p.P95Ms, p.ErrorRate)))
+                LatencyRowStatus(p.RequestCount, p.P95Ms, p.ErrorRate)))
             .ToArray();
 
         var windowLabel = latency.WindowSeconds > 0
@@ -134,8 +135,13 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
         return new OpsServingLatencyView(windowLabel, rows);
     }
 
-    private static OperateStatus LatencyRowStatus(double p95Ms, double? measuredErrorRate)
+    private static OperateStatus LatencyRowStatus(long requestCount, double p95Ms, double? measuredErrorRate)
     {
+        if (requestCount < MinServingSamplesForSlo)
+        {
+            return Neutral($"Not enough requests yet ({requestCount.ToString(CultureInfo.InvariantCulture)} sampled; SLO checks require at least {MinServingSamplesForSlo.ToString(CultureInfo.InvariantCulture)}).");
+        }
+
         if (measuredErrorRate is not { } errorRate)
         {
             return p95Ms >= P95BreachMs
@@ -239,7 +245,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
 
         var status = deploy.ReadyForCoordinatedDeploy
             ? Success("Ready for a coordinated deploy.")
-            : Warning("A coordinated deploy is blocked by pending contract scripts.");
+            : Warning(BlockedDeployReason(deploy));
 
         var release = deploy.PlatformRelease;
         var skewed = release?.SkewedIds ?? [];
@@ -299,6 +305,13 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
     }
 
 
+    private static string BlockedDeployReason(OpsDeployReadinessResponse deploy) =>
+        deploy.PendingContractScriptsCount > 0
+            ? "A coordinated deploy is blocked by pending contract scripts."
+            : deploy.PendingMigrationsCount > 0
+                ? "A coordinated deploy is blocked by pending migrations."
+                : "A coordinated deploy is blocked.";
+
     private static OperateStatus ReportStatus(string? status) =>
         (status?.Trim().ToLowerInvariant()) switch
         {
@@ -319,7 +332,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
     };
 
     // A hit ratio over an idle server's first lookups says nothing about the cache; the server's default floor is 200 lookups.
-    private const long MinCacheLookupsForRatio = 200;
+    internal const long MinCacheLookupsForRatio = 200;
 
     private static OperateMetricBar CacheBar(OpsDatabaseResponse database)
     {
