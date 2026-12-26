@@ -136,10 +136,11 @@ public sealed class BrowserSignInPageTests
     [Fact]
     public async Task BadRequestCsrfOverPlainHttpExplainsHttpsRequirement()
     {
-        await using var context = CreateContext();
+        await using var context = CreateContext(new MountedNavigation(
+            "http://console.example.test/console/",
+            "http://console.example.test/console/auth/signin?returnTo=%2Foperate%2Fconnections"));
         var authentication = new PendingAuthentication();
         context.Services.AddSingleton<IConsoleBrowserAuthentication>(authentication);
-        context.Services.GetRequiredService<NavigationManager>().NavigateTo("http://console.example.test/console/auth/signin?returnTo=%2Foperate%2Fconnections");
         var page = context.Render<AuthSignInPage>();
         page.Find("input[type=password]").Change("operator-password");
         var submission = page.Find("form").SubmitAsync();
@@ -156,10 +157,11 @@ public sealed class BrowserSignInPageTests
     [Fact]
     public async Task BadRequestCsrfBehindProxyExplainsForwardedProtoHeaders()
     {
-        await using var context = CreateContext();
+        await using var context = CreateContext(new MountedNavigation(
+            "https://console.example.test/console/",
+            "https://console.example.test/console/auth/signin?returnTo=%2Foperate%2Fconnections"));
         var authentication = new PendingAuthentication();
         context.Services.AddSingleton<IConsoleBrowserAuthentication>(authentication);
-        context.Services.GetRequiredService<NavigationManager>().NavigateTo("https://console.example.test/console/auth/signin?returnTo=%2Foperate%2Fconnections");
         var page = context.Render<AuthSignInPage>();
         page.Find("input[type=password]").Change("operator-password");
         var submission = page.Find("form").SubmitAsync();
@@ -310,7 +312,10 @@ public sealed class BrowserSignInPageTests
 
     private sealed class MountedNavigation : NavigationManager
     {
-        public MountedNavigation() => Initialize("http://localhost/console/", "http://localhost/console/auth/signin?returnTo=%2Foperate%2Fconnections");
+        public MountedNavigation(
+            string baseUri = "http://localhost/console/",
+            string uri = "http://localhost/console/auth/signin?returnTo=%2Foperate%2Fconnections") =>
+            Initialize(baseUri, uri);
         public string? ExternalDestination { get; private set; }
         protected override void NavigateToCore(string uri, bool forceLoad)
         {
