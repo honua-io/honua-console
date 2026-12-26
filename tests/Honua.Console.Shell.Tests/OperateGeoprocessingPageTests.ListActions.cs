@@ -57,6 +57,27 @@ public sealed partial class OperateGeoprocessingPageTests
     }
 
     [Fact]
+    public void ListRowsHideRetryWhenServerDisallowsRetry()
+    {
+        var client = new StubGeoprocessingClient
+        {
+            Jobs = OperateSectionResult<IReadOnlyList<OperateJobRun>>.Allowed(
+            [
+                Job("gp-failed-no-retry", "Failed", "Max attempts reached", 100, "analyst.live"),
+                Job("gp-failed-retry", "Failed", "Transient error", 100, "analyst.live"),
+            ]),
+            ReadActions = id => OperateSectionResult<IReadOnlyList<OperateJobAction>>.Allowed(
+                [new("Retry", id == "gp-failed-retry", id == "gp-failed-retry" ? string.Empty : "Max attempts reached") { Name = OperateJobAction.RetryName }])
+        };
+
+        using var ctx = NavigationContext(ConsolePresentationMode.Legacy, client);
+        var page = ctx.Render<OperateGeoprocessingPage>();
+
+        Assert.Empty(RetryButtons(page, "gp-failed-no-retry"));
+        Assert.Single(RetryButtons(page, "gp-failed-retry"));
+    }
+
+    [Fact]
     public void ListPollDropsCancelOnceAnotherClientRequestedIt()
     {
         var stopping = 0;
@@ -100,10 +121,16 @@ public sealed partial class OperateGeoprocessingPageTests
         new("Cancel", false, CancelPendingReason) { Name = OperateJobAction.CancelName };
 
     private static IEnumerable<AngleSharp.Dom.IElement> CancelButtons(IRenderedComponent<OperateGeoprocessingPage> page, string jobRunId) =>
+        RowButtons(page, jobRunId, "Cancel");
+
+    private static IEnumerable<AngleSharp.Dom.IElement> RetryButtons(IRenderedComponent<OperateGeoprocessingPage> page, string jobRunId) =>
+        RowButtons(page, jobRunId, "Retry");
+
+    private static IEnumerable<AngleSharp.Dom.IElement> RowButtons(IRenderedComponent<OperateGeoprocessingPage> page, string jobRunId, string label) =>
         page.FindAll("tbody tr")
             .Where(row => row.QuerySelector("a")?.TextContent.Trim() == jobRunId)
             .SelectMany(row => row.QuerySelectorAll("button"))
-            .Where(button => button.TextContent.Trim() == "Cancel");
+            .Where(button => button.TextContent.Trim() == label);
 
     private sealed partial class StubGeoprocessingClient
     {

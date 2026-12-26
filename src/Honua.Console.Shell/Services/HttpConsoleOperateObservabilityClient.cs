@@ -1313,9 +1313,10 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
 
             if (!response.IsSuccessStatusCode)
             {
+                var fallback = MapControlErrorMessage(response.StatusCode, action, string.Empty);
                 var problem = await ConsoleServerHttp.ReadProblemAsync(
                     response,
-                    MapControlErrorMessage(response.StatusCode, action, string.Empty),
+                    fallback,
                     cancellationToken).ConfigureAwait(false);
                 var body = $"{problem.Message} {problem.Detail}";
                 _logger.LogWarning(
@@ -1324,9 +1325,13 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
                     relativePath,
                     (int)response.StatusCode,
                     response.ReasonPhrase);
+                var serverProvidedMessage = response.StatusCode == HttpStatusCode.Conflict
+                    && !string.Equals(problem.Message, fallback, StringComparison.Ordinal)
+                    ? problem.Message
+                    : null;
                 return FetchResult<T>.Failed(
                     MapStatus(response.StatusCode),
-                    MapControlErrorMessage(response.StatusCode, action, body),
+                    serverProvidedMessage ?? MapControlErrorMessage(response.StatusCode, action, body),
                     profile,
                     problem.Detail);
             }

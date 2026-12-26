@@ -295,14 +295,21 @@
     {
         <OperateSectionStatusPanel Heading="Findings"
             Empty="true"
-            EmptyTitle="No findings"
-            EmptyMessage="No findings — all monitored conditions are healthy." />
+            EmptyTitle="@(_findingsPartial ? "No findings reported (partial signals)" : "No findings")"
+            EmptyMessage="@(_findingsPartial ? _findingsPartialMessage : "No findings — all monitored conditions are healthy.")" />
     }
     else
     {
         if (OpenFindings.Count == 0)
         {
-            <p class="console-muted" data-no-open-findings>No open findings. Everything the server watches is healthy.</p>
+            @if (_findingsPartial)
+            {
+                <p class="console-state-warning" role="status" data-no-open-findings data-findings-partial>@_findingsPartialMessage</p>
+            }
+            else
+            {
+                <p class="console-muted" data-no-open-findings>No open findings. Everything the server watches is healthy.</p>
+            }
         }
         else
         {
@@ -369,6 +376,8 @@
 
     private bool _loaded;
     private bool _busy;
+    private bool _findingsPartial;
+    private string _findingsPartialMessage = string.Empty;
     private IReadOnlyList<OpsFindingView>? _findings;
     private IReadOnlyList<ConsoleProposalSummary> _pendingProposals = [];
     private OpsAutonomySnapshot? _autonomy;
@@ -452,11 +461,17 @@
             if (findingsResult.IsAllowed)
             {
                 _findings = OpsFindingsMapper.Map(findingsResult.Value!);
+                _findingsPartial = findingsResult.PartialResult;
+                _findingsPartialMessage = string.IsNullOrWhiteSpace(findingsResult.Message)
+                    ? "The server could not read all of its monitored signals, so findings may be missing."
+                    : findingsResult.Message;
                 _outcomes.Clear();
             }
             else
             {
                 _findings = null;
+                _findingsPartial = false;
+                _findingsPartialMessage = string.Empty;
                 _status = findingsResult.Status;
                 _message = findingsResult.Message;
                 _messageDetail = findingsResult.Detail;

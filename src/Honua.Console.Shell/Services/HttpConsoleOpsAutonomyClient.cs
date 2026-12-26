@@ -268,12 +268,17 @@ public sealed class HttpConsoleOpsAutonomyClient : IConsoleOpsAutonomyClient
                             ?? "The connected honua-server does not expose graduated ops autonomy; findings remain propose-only.");
                 }
 
-                // Human first line; the raw transport detail is relocated to the diagnostics disclosure
-                // (honua-console#311) so operators are not priced as contributors on the first read.
+                var problem = await ConsoleServerHttp.ReadProblemAsync(
+                        response,
+                        "The connected server rejected the ops-autonomy request. Retry, or check the server logs.",
+                        cancellationToken)
+                    .ConfigureAwait(false);
                 return OperateSectionResult<T>.Denied(
                     status,
-                    "The connected server rejected the ops-autonomy request. Retry, or check the server logs.",
-                    detail: $"The honua-server ops-autonomy API returned {(int)response.StatusCode} {response.ReasonPhrase}.");
+                    problem.Message,
+                    detail: string.IsNullOrWhiteSpace(problem.Detail)
+                        ? $"The honua-server ops-autonomy API returned {(int)response.StatusCode} {response.ReasonPhrase}."
+                        : problem.Detail);
             }
 
             await using var stream = await response.Content

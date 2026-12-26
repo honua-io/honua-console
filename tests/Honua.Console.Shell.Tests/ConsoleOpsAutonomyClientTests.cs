@@ -274,6 +274,25 @@ public sealed class ConsoleOpsAutonomyClientTests
         Assert.True(supportRevoke.ChainVerified);
     }
 
+    [Fact]
+    public async Task SetKillSwitchRejectionSurfacesServerProblemExplanation()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            ReasonPhrase = "Conflict",
+            Content = new StringContent(
+                """{"title":"Kill switch locked","detail":"Policy freeze is active during maintenance."}""",
+                Encoding.UTF8,
+                "application/problem+json")
+        });
+        var client = CreateClient(handler, sessions: BearerSessions());
+
+        var result = await client.SetKillSwitchAsync(true, "emergency");
+
+        Assert.Equal(OperateSectionStatus.Unavailable, result.Status);
+        Assert.Contains("Policy freeze is active during maintenance.", result.Message, StringComparison.Ordinal);
+    }
+
     private static HttpConsoleOpsAutonomyClient CreateClient(
         HttpMessageHandler handler,
         string? adminApiKey = null,
