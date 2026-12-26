@@ -1,0 +1,182 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Components
+@using Honua.Console.Shell.Models
+
+<section class="layer-filter-card" aria-labelledby="layer-publication-filter-heading" data-publication-filter-panel>
+    <div class="console-panel-heading">
+        <div>
+            <h2 id="layer-publication-filter-heading">Per-layer definition query</h2>
+            <p class="console-muted">
+                Applies only to this published layer inside its service. Combined with <code>AND</code> alongside any dataset permanent filter and row-level security.
+            </p>
+        </div>
+        @if (_loadedFilter)
+        {
+            <div class="console-panel-actions" data-publication-filter-current>
+                @if (_hasFilter)
+                {
+                    <span class="console-status console-status-ok">Active · <code>@_baselineLanguage</code></span>
+                }
+                else
+                {
+                    <span class="console-muted" data-publication-filter-none>No definition query</span>
+                }
+            </div>
+        }
+    </div>
+
+    @if (FilterClient is null || DiscoveryClient is null)
+    {
+        <div class="console-state console-state-neutral" role="status" data-publication-filter-unbound>
+            <p>Per-layer definition query controls are unavailable for this host.</p>
+        </div>
+    }
+    else if (_resolving)
+    {
+        <p class="console-muted" role="status" data-publication-filter-loading>Loading published layer definition query…</p>
+    }
+    else if (_loadError is { } loadError)
+    {
+        <div class="console-state console-state-danger" role="alert" data-publication-filter-load-error>
+            <p>@loadError</p>
+            <button class="console-button console-button-secondary console-button-small"
+                    type="button"
+                    data-publication-filter-retry
+                    @onclick="ReloadAsync">
+                Retry
+            </button>
+        </div>
+    }
+    else if (_targets.Count == 0)
+    {
+        <div class="console-state console-state-neutral" role="status" data-publication-filter-no-target>
+            <p>No published layer identifier matched this layer, so a per-layer definition query cannot be edited here.</p>
+        </div>
+    }
+    else
+    {
+        @if (_datasetFilterContext is { } datasetContext)
+        {
+            <div class="console-state @(datasetContext.IsError ? "console-state-warning" : "console-state-neutral")"
+                 role="@(datasetContext.IsError ? "alert" : "status")"
+                 data-publication-filter-dataset-context>
+                <p>@datasetContext.Text</p>
+            </div>
+        }
+
+        @if (_targets.Count > 1)
+        {
+            <label class="console-field">
+                <span>Published layer</span>
+                <select class="console-input"
+                        aria-label="Published layer for definition query"
+                        value="@_selectedPublicationId"
+                        disabled="@(_loadingFilter || _saving)"
+                        @onchange="OnTargetChangedAsync"
+                        data-publication-filter-target>
+                    @foreach (var target in _targets)
+                    {
+                        <option value="@target.PublicationId">@target.ServiceDisplayName (layer @target.ServiceLayerIndex)</option>
+                    }
+                </select>
+            </label>
+        }
+        else
+        {
+            <p class="layer-settings-service-meta console-muted" data-publication-filter-target-readonly>
+                Service: <strong>@_targets[0].ServiceDisplayName</strong> (layer <code>@_targets[0].ServiceLayerIndex</code>)
+            </p>
+        }
+
+        @if (_loadingFilter)
+        {
+            <p class="console-muted" role="status" data-publication-filter-loading>Loading definition query…</p>
+        }
+        else
+        {
+            <div class="layer-filter-grid">
+                <div class="console-field">
+                    <label class="console-label" for="publication-filter-language">Language</label>
+                    <select id="publication-filter-language"
+                            class="console-input"
+                            value="@_editLanguage"
+                            disabled="@_saving"
+                            aria-label="Definition query language"
+                            data-publication-filter-language
+                            @onchange="OnLanguageChangedAsync">
+                        <option value="arcgis-sql">arcgis-sql</option>
+                        <option value="cql2-text">cql2-text</option>
+                        <option value="cql2-json">cql2-json</option>
+                    </select>
+                </div>
+
+                <div class="console-field">
+                    <label class="console-label" for="publication-filter-expression">Definition query expression</label>
+                    <textarea id="publication-filter-expression"
+                              class="console-input console-textarea console-mono"
+                              rows="3"
+                              maxlength="@MaxExpressionLength"
+                              value="@_editExpression"
+                              disabled="@_saving"
+                              aria-label="Definition query expression"
+                              data-publication-filter-expression
+                              placeholder="status = 'active'"
+                              @oninput="OnExpressionChangedAsync"
+                              @onchange="OnExpressionChangedAsync"></textarea>
+                    <p class="console-muted">@_editExpression.Length / @MaxExpressionLength characters.</p>
+                </div>
+            </div>
+
+            <div class="console-action-row">
+                <button class="console-button"
+                        type="button"
+                        disabled="@(_saving || !_loadedFilter)"
+                        data-publication-filter-save
+                        @onclick="SaveAsync">
+                    @(_saving ? "Saving…" : "Save definition query")
+                </button>
+                <button class="console-button console-button-secondary"
+                        type="button"
+                        disabled="@(!CanClear)"
+                        data-publication-filter-clear
+                        @onclick="ConfirmClear">
+                    Clear definition query
+                </button>
+                <button class="console-button console-button-secondary"
+                        type="button"
+                        disabled="@(_saving || ChangedCount == 0)"
+                        data-publication-filter-reset
+                        @onclick="ResetAsync">
+                    Reset
+                </button>
+                @if (_needsReload)
+                {
+                    <button class="console-button console-button-secondary"
+                            type="button"
+                            disabled="@_saving"
+                            data-publication-filter-reload
+                            @onclick="ReloadAsync">
+                        Reload definition query
+                    </button>
+                }
+            </div>
+
+            @if (_errorMessage is { } errorMessage)
+            {
+                <div class="console-state console-state-danger" role="alert" data-publication-filter-error>
+                    <p class="console-kicker">@(_errorState ?? "Not saved")</p>
+                    <p>@errorMessage</p>
+                </div>
+            }
+
+            @if (_successMessage is { } successMessage)
+            {
+                <div class="console-state console-state-success" role="status" data-publication-filter-success>
+                    <p>@successMessage</p>
+                </div>
+            }
+        }
+    }
+
+    <ConsoleConfirmDialog @ref="_confirmDialog" />
+</section>

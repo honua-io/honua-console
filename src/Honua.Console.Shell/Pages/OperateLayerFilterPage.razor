@@ -31,6 +31,11 @@
                                        ShowFields="false"
                                        UnsavedCountChanged="OnPanelUnsavedChanged"
                                        PendingCountChanged="OnPanelPendingChanged" />
+            <LayerPublicationFilterPanel @key="@($"pub-{_layer.LayerId}")"
+                                         StorageLayerId="_layer.LayerId"
+                                         Exposures="_exposures"
+                                         UnsavedCountChanged="OnPublicationUnsavedChanged"
+                                         PendingCountChanged="OnPublicationPendingChanged" />
         </section>
     }
 </section>
@@ -42,14 +47,17 @@
     private bool _loading;
     private int _panelUnsavedCount;
     private int _panelPendingCount;
+    private int _publicationUnsavedCount;
+    private int _publicationPendingCount;
+    private IReadOnlyList<OperateLayerExposure> _exposures = [];
     private OperateServiceLayer? _layer;
 
     private ConsoleAgentPageContext AgentContext =>
         ConsoleAgentLayerTool.Context(_layer, ConsoleAgentLayerTool.ToolRoute(ResourceId, ConsoleAgentLayerTool.Filter),
             new()
             {
-                ChangedFieldCount = _panelUnsavedCount,
-                PendingOperationCount = (_loading ? 1 : 0) + _panelPendingCount,
+                ChangedFieldCount = _panelUnsavedCount + _publicationUnsavedCount,
+                PendingOperationCount = (_loading ? 1 : 0) + _panelPendingCount + _publicationPendingCount,
             });
 
     [CascadingParameter] public ConsolePublicationLayerContext? PublicationContext { get; set; }
@@ -64,9 +72,12 @@
         var generation = ++_generation;
         var resourceId = ResourceId;
         _layer = null;
+        _exposures = [];
         _readFailure = null;
         _panelUnsavedCount = 0;
         _panelPendingCount = 0;
+        _publicationUnsavedCount = 0;
+        _publicationPendingCount = 0;
         _loading = true;
         var attempt = PublicationContext?.BeginRead(resourceId);
         try
@@ -75,6 +86,7 @@
             if (generation != _generation) return;
             var exposures = view.FindExposures(resourceId);
             if (attempt is { } read) PublicationContext!.CompleteRead(read, exposures);
+            _exposures = exposures;
             _layer = exposures.FirstOrDefault()?.Layer;
             if (_layer is null)
             {
@@ -96,4 +108,8 @@
     private void OnPanelUnsavedChanged(int count) => _panelUnsavedCount = count;
 
     private void OnPanelPendingChanged(int count) => _panelPendingCount = count;
+
+    private void OnPublicationUnsavedChanged(int count) => _publicationUnsavedCount = count;
+
+    private void OnPublicationPendingChanged(int count) => _publicationPendingCount = count;
 }

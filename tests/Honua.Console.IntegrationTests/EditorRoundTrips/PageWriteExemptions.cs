@@ -124,6 +124,7 @@ internal static class PageWriteExemptions
             "FolderManagement -> IConsoleFolderClient.UpdateAsync",
             "GoLiveStep -> IServiceConfigurationOperation.UpdateAccessPolicyAsync",
             "GoLiveStep -> IServiceConfigurationOperation.UpdateProtocolsAsync",
+            "LayerPublicationFilterPanel -> IHonuaPublicationFilterClient.UpdatePublicationFilterAsync",
             "OperateIdentityProvidersPage -> IHonuaAdminOperateClient.UpdateOidcProviderAsync",
             "OperateSettingsPage -> IConsoleCorsPolicyOperation.SaveCorsPolicyAsync",
             "OperateVersionsPage -> IVersionManagementOperation.AlterVersionAsync",
