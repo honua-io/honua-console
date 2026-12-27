@@ -147,7 +147,7 @@ public sealed class UnsavedChangesGuardTests
 
         await cut.Instance.DisposeAsync();
         import.SetResult(module);
-        await Task.Yield();
+        await module.DisposedTask.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Empty(module.Calls);
         Assert.True(module.Disposed);
@@ -192,8 +192,10 @@ public sealed class UnsavedChangesGuardTests
 
     private sealed class TrackingJsObjectReference : Microsoft.JSInterop.IJSObjectReference
     {
+        private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<string> Calls { get; } = [];
-        public bool Disposed { get; private set; }
+        public bool Disposed => _disposed.Task.IsCompleted;
+        public Task DisposedTask => _disposed.Task;
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {
@@ -209,7 +211,7 @@ public sealed class UnsavedChangesGuardTests
 
         public ValueTask DisposeAsync()
         {
-            Disposed = true;
+            _disposed.TrySetResult();
             return ValueTask.CompletedTask;
         }
     }

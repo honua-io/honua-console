@@ -19,7 +19,7 @@ public sealed class ConsoleOverlayFocusLifecycleTests
             .AddChildContent("<button type=\"button\">Close</button>"));
         await cut.Instance.DisposeAsync();
         import.SetResult(module);
-        await Task.Yield();
+        await module.DisposedTask.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Empty(module.Calls);
         Assert.True(module.Disposed);
@@ -31,13 +31,15 @@ public sealed class ConsoleOverlayFocusLifecycleTests
             (TValue)(object)await importTask;
 
         public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            (TValue)(object)await importTask.WaitAsync(cancellationToken);
+            (TValue)(object)await importTask;
     }
 
     private sealed class TrackingJsObjectReference : IJSObjectReference
     {
+        private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<string> Calls { get; } = [];
-        public bool Disposed { get; private set; }
+        public bool Disposed => _disposed.Task.IsCompleted;
+        public Task DisposedTask => _disposed.Task;
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {
@@ -53,7 +55,7 @@ public sealed class ConsoleOverlayFocusLifecycleTests
 
         public ValueTask DisposeAsync()
         {
-            Disposed = true;
+            _disposed.TrySetResult();
             return ValueTask.CompletedTask;
         }
     }
