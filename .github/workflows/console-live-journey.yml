@@ -85,7 +85,7 @@ jobs:
           global-json-file: src/Honua.Console.Web/global.json
       - name: Select the pinned SDK
         run: cp src/Honua.Console.Web/global.json global.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20.x
       - name: Default to the newest certified server image
