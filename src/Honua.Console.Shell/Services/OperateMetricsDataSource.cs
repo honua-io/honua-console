@@ -54,42 +54,53 @@ internal static class OperateMetricsMapper
 
         var r = result.Value!;
         var utilization = RatioBar(r.Utilization, r.UtilizationPercentage, r.HasUtilizationData);
-        var health = HealthStatusToOperate(r.HealthStatus, r.IsHealthy);
+        var isIdle = r.HasUtilizationData
+            && r.Utilization <= 0
+            && r.TotalFailures == 0
+            && r.TotalTimeouts == 0
+            && (r.QueryAdmission?.InFlight is null or 0);
+        var health = isIdle
+            ? Neutral("Connection pool is idle.")
+            : HealthStatusToOperate(r.HealthStatus, r.IsHealthy);
+        var healthLabel = isIdle
+            ? "Idle"
+            : string.IsNullOrWhiteSpace(r.HealthStatus) ? health.Label : r.HealthStatus!;
 
-        OperateQueryAdmissionMetric? admission = null;
-        if (r.QueryAdmission is { } qa)
-        {
-            var slotBar = qa.CurrentLimit > 0
-                ? Bar((double)qa.InFlight / qa.CurrentLimit * 100.0,
-                    $"{qa.InFlight} / {qa.CurrentLimit}",
-                    SaturationStatus((double)qa.InFlight / qa.CurrentLimit),
-                    hasData: true)
-                : Bar(0, "no slots", Neutral("Query admission reports no logical limit."), hasData: false);
-
-            admission = new OperateQueryAdmissionMetric(
-                qa.AdaptiveEnabled,
-                qa.CurrentLimit,
-                qa.MinLimit,
-                qa.MaxLimit,
-                qa.InFlight,
-                qa.AvailableSlots,
-                qa.QueuedWaiters,
-                qa.TargetDurationMs,
-                qa.DurationEwmaMs,
-                qa.QueueWaitEwmaMs,
-                qa.AdjustmentCount,
-                string.IsNullOrWhiteSpace(qa.LastAdjustmentDirection) ? "none" : qa.LastAdjustmentDirection!,
-                slotBar);
-        }
+        var admission = r.QueryAdmission is { } qa ? MapQueryAdmission(qa) : null;
 
         return OperateMetricSection<OperateConnectionPoolMetric>.Allowed(new OperateConnectionPoolMetric(
             utilization,
             health,
-            string.IsNullOrWhiteSpace(r.HealthStatus) ? health.Label : r.HealthStatus!,
+            healthLabel,
             r.TotalFailures,
             r.TotalTimeouts,
             admission,
             FormatTimestamp(r.Timestamp)));
+    }
+
+    private static OperateQueryAdmissionMetric MapQueryAdmission(QueryAdmissionMetricsResponse qa)
+    {
+        var slotBar = qa.CurrentLimit > 0
+            ? Bar((double)qa.InFlight / qa.CurrentLimit * 100.0,
+                $"{qa.InFlight} / {qa.CurrentLimit}",
+                SaturationStatus((double)qa.InFlight / qa.CurrentLimit),
+                hasData: true)
+            : Bar(0, "no slots", Neutral("Query admission reports no logical limit."), hasData: false);
+
+        return new OperateQueryAdmissionMetric(
+            qa.AdaptiveEnabled,
+            qa.CurrentLimit,
+            qa.MinLimit,
+            qa.MaxLimit,
+            qa.InFlight,
+            qa.AvailableSlots,
+            qa.QueuedWaiters,
+            qa.TargetDurationMs,
+            qa.DurationEwmaMs,
+            qa.QueueWaitEwmaMs,
+            qa.AdjustmentCount,
+            string.IsNullOrWhiteSpace(qa.LastAdjustmentDirection) ? "none" : qa.LastAdjustmentDirection!,
+            slotBar);
     }
 
     public static OperateMetricSection<OperateCacheMetric> MapCache(
@@ -101,7 +112,8 @@ internal static class OperateMetricsMapper
         }
 
         var r = result.Value!;
-        if (r.Lookups is { } lookups && lookups < OpsHealthDataSource.MinCacheLookupsForRatio)
+        if ((r.Lookups is { } lookups && lookups < OpsHealthDataSource.MinCacheLookupsForRatio)
+            || (r.Lookups is null && r.HitRatio <= 0 && r.IsHealthy))
         {
             var idleStatus = Neutral("The cache has not served enough requests to judge its hit ratio.");
             return OperateMetricSection<OperateCacheMetric>.Allowed(new OperateCacheMetric(
@@ -294,7 +306,7 @@ internal static class OperateMetricsMapper
     {
         if (!hasData)
         {
-            return Bar(0, "unavailable", Neutral("Utilization telemetry is unavailable for the active provider."), hasData: false);
+            return Bar(0, "—", Neutral("Utilization telemetry is unavailable for the active provider."), hasData: false);
         }
 
         return Bar(ratio * 100.0, displayPercentage ?? Percent(ratio), SaturationStatus(ratio), hasData: true);

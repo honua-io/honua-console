@@ -64,6 +64,90 @@
     white-space: nowrap;
 }
 
+.console-monitoring-v4 .operate-table td,
+.console-monitoring-v4 .operate-kpi-card h2,
+.console-monitoring-v4 .operate-metric-bar-value {
+    font-variant-numeric: tabular-nums;
+}
+
+.console-monitoring-v4 .operate-kpi-label {
+    margin: 0;
+    color: var(--c-text-2);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.console-monitoring-v4 .operate-breach-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-4);
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-lg);
+    background: var(--c-surface);
+    font-size: var(--text-sm);
+}
+
+.console-monitoring-v4 .operate-breach-banner p {
+    margin: 0;
+}
+
+.console-monitoring-v4 .operate-breach-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+
+.console-monitoring-v4 .operate-breach-banner.console-state-danger {
+    border-color: var(--c-danger, #b3261e);
+    background: color-mix(in srgb, var(--c-danger, #b3261e) 7%, var(--c-surface));
+    color: var(--c-text);
+}
+
+.console-monitoring-v4 .operate-breach-banner.console-state-warning {
+    border-color: var(--c-warn, #b45f06);
+    background: color-mix(in srgb, var(--c-warn, #b45f06) 8%, var(--c-surface));
+    color: var(--c-text);
+}
+
+.console-monitoring-v4 .operate-health-crosslink {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4);
+}
+
+.console-monitoring-v4 .operate-health-crosslink h2 {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+}
+
+.console-monitoring-v4 .operate-health-crosslink p {
+    margin: 0;
+}
+
+.console-monitoring-v4 .operate-more-disclosure {
+    margin-top: var(--space-6);
+}
+
+.console-monitoring-v4 .operate-more-disclosure > summary {
+    cursor: pointer;
+}
+
+.console-monitoring-v4 .operate-more-disclosure[open] > summary {
+    margin-bottom: var(--space-4);
+}
+
+.console-monitoring-v4 .operate-more-disclosure .operate-section {
+    margin-top: var(--space-4);
+}
+
 .console-monitoring-v4 .console-panel h3 {
     font-size: var(--text-md);
     font-weight: var(--weight-semibold);

@@ -32,10 +32,19 @@ public sealed class OperateMetricsPageRenderTests
                 Assert.Contains("Tuning recommendations", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("tune the cache TTL", page.Markup, StringComparison.Ordinal);
 
-                // Memory / GC (server reports Environment.WorkingSet on trunk).
+                // Memory / GC (server reports Environment.WorkingSet on trunk; counts tucked in Runtime diagnostics).
                 Assert.Contains("Memory working set", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("512 MB", page.Markup, StringComparison.Ordinal);
-                Assert.Contains("gen0 12", page.Markup, StringComparison.Ordinal);
+                var gcDetails = page.Find("[data-gc-diagnostics]");
+                Assert.Equal("DETAILS", gcDetails.TagName);
+                Assert.False(gcDetails.HasAttribute("open"));
+                Assert.Contains("gen0 12", gcDetails.TextContent, StringComparison.Ordinal);
+
+                // Query admission tuning details tucked inside collapsed disclosure.
+                var tuningDetails = page.Find("[data-admission-tuning]");
+                Assert.Equal("DETAILS", tuningDetails.TagName);
+                Assert.False(tuningDetails.HasAttribute("open"));
+                Assert.Contains("Lease duration EWMA", tuningDetails.TextContent, StringComparison.Ordinal);
 
                 // Upload-queue depth bar.
                 Assert.NotNull(page.Find("#upload-queue .operate-metric-bar"));
@@ -47,10 +56,10 @@ public sealed class OperateMetricsPageRenderTests
                 Assert.Contains("Database alerts", page.Markup, StringComparison.Ordinal);
                 Assert.Contains("error rate is very high", page.Markup, StringComparison.Ordinal);
 
-                // Comprehensive health entries (name/status/duration).
-                var healthRows = page.FindAll("#health table.operate-table tbody tr");
-                Assert.Equal(2, healthRows.Count);
-                Assert.Contains("database", page.Markup, StringComparison.Ordinal);
+                // Comprehensive health links cleanly to /operate/health instead of duplicating the table.
+                Assert.Empty(page.FindAll("#health table.operate-table"));
+                Assert.Contains("1 of 2 checks passing", page.Find("[data-metrics-health-link]").TextContent, StringComparison.Ordinal);
+                Assert.Equal("/operate/health#health-checks", page.Find("[data-metrics-health-link] a").GetAttribute("href"));
 
                 // Color-coded for fast triage.
                 Assert.Contains("console-state-success", page.Markup, StringComparison.Ordinal);
@@ -63,9 +72,9 @@ public sealed class OperateMetricsPageRenderTests
     [
         ("connection-pool-heading", "Connection pool and query admission", "Connection Pool And Query Admission"),
         ("cache-heading", "Cache hit ratio", "Cache Hit Ratio"),
-        ("resources-heading", "Memory and garbage collection", "Memory And Garbage Collection"),
-        ("upload-queue-heading", "Upload queue depth", "Upload Queue Depth"),
-        ("database-resilience-heading", "Circuit breaker and error rate", "Circuit Breaker And Error Rate"),
+        ("resources-heading", "Memory", "Memory"),
+        ("upload-queue-heading", "Upload queue", "Upload Queue"),
+        ("database-resilience-heading", "Database resilience", "Database Resilience"),
         ("health-heading", "Dependency health checks", "Dependency Health Checks"),
     ];
 
@@ -78,8 +87,8 @@ public sealed class OperateMetricsPageRenderTests
 
         var page = ctx.Render<OperateMetricsPage>();
 
-        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("#health table.operate-table tbody tr").Count), TimeSpan.FromSeconds(5));
-        Assert.Equal("Server metrics", Assert.Single(page.FindAll("h1")).TextContent);
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-metrics-health-link]")), TimeSpan.FromSeconds(5));
+        Assert.Equal("Metrics", Assert.Single(page.FindAll("h1")).TextContent);
         Assert.Single(page.FindAll(".console-page-heading-v4"));
         Assert.Single(page.FindAll(".console-monitoring-v4.console-metrics-v4"));
         Assert.Contains("operate-monitoring-v4.css", page.Markup, StringComparison.Ordinal);
@@ -87,7 +96,8 @@ public sealed class OperateMetricsPageRenderTests
         {
             Assert.Equal(v4Text, page.Find($"#{id}").TextContent);
         }
-        Assert.Equal(6, page.FindAll(".operate-section-nav a").Count);
+        Assert.Equal(5, page.FindAll(".operate-section-nav a").Count);
+        Assert.Empty(page.FindAll("[data-monitoring-tabs]"));
         foreach (var section in new[] { "#connection-pool", "#cache", "#upload-queue", "#database-resilience" })
         {
             Assert.NotEmpty(page.FindAll($"{section} .operate-metric-bar"));

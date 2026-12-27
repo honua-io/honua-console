@@ -128,11 +128,25 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
                 LatencyRowStatus(p.RequestCount, p.P95Ms, p.ErrorRate)))
             .ToArray();
 
-        var windowLabel = latency.WindowSeconds > 0
-            ? $"last {latency.WindowSeconds.ToString("0", CultureInfo.InvariantCulture)}s"
-            : "rolling window";
+        var windowLabel = FormatWindowLabel(latency.WindowSeconds);
 
         return new OpsServingLatencyView(windowLabel, rows);
+    }
+
+    private static string FormatWindowLabel(double windowSeconds)
+    {
+        if (windowSeconds <= 0)
+        {
+            return "Rolling window";
+        }
+
+        if (windowSeconds >= 60 && Math.Abs(windowSeconds % 60) < 0.001)
+        {
+            var minutes = (long)Math.Round(windowSeconds / 60);
+            return minutes == 1 ? "Last 1 min" : $"Last {minutes} min";
+        }
+
+        return $"Last {windowSeconds.ToString("0", CultureInfo.InvariantCulture)}s";
     }
 
     private static OperateStatus LatencyRowStatus(long requestCount, double p95Ms, double? measuredErrorRate)
@@ -182,7 +196,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
 
         var status = gp.TotalActive == 0
             ? Success("No active geoprocessing jobs.")
-            : Info($"{gp.TotalActive} active geoprocessing job(s).");
+            : Info(gp.TotalActive == 1 ? "1 active geoprocessing job." : $"{gp.TotalActive} active geoprocessing jobs.");
 
         return new OpsGpQueueView(gp.TotalActive, true, status, buckets);
     }
@@ -193,7 +207,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
         {
             return new OpsAlertDispatchView(
                 Neutral("Alert-dispatch telemetry was not reported."),
-                false, false, false, "unknown", "unknown", "unknown", false);
+                false, false, false, "—", "—", "—", false);
         }
 
         var deadLettered = dispatch.DeadLetteredCount ?? 0;
@@ -211,11 +225,11 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
         }
         else if (hasDeadLetters)
         {
-            status = Warning($"{deadLettered} alert(s) dead-lettered.");
+            status = Warning(deadLettered == 1 ? "1 alert dead-lettered." : $"{deadLettered} alerts dead-lettered.");
         }
         else if (pending > 0)
         {
-            status = Info($"{pending} alert(s) pending dispatch.");
+            status = Info(pending == 1 ? "1 alert pending dispatch." : $"{pending} alerts pending dispatch.");
         }
         else
         {
@@ -227,9 +241,9 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
             dispatch.DispatcherRunning,
             dispatch.DispatcherEnabled,
             dispatch.StoragePollFailing,
-            dispatch.LastPollAt is { } at ? FormatTimestamp(at) : "never",
-            dispatch.PendingCount is { } p ? p.ToString(CultureInfo.InvariantCulture) : "unavailable",
-            dispatch.DeadLetteredCount is { } d ? d.ToString(CultureInfo.InvariantCulture) : "unavailable",
+            dispatch.LastPollAt is { } at ? FormatTimestamp(at) : "Never",
+            dispatch.PendingCount is { } p ? p.ToString(CultureInfo.InvariantCulture) : "—",
+            dispatch.DeadLetteredCount is { } d ? d.ToString(CultureInfo.InvariantCulture) : "—",
             hasDeadLetters);
     }
 
@@ -256,11 +270,13 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
         }
         else if (release.IsCoVersioned)
         {
-            coVersionStatus = Success("All planes are co-versioned with the declared release.");
+            coVersionStatus = Success("All components match the declared release.");
         }
         else
         {
-            coVersionStatus = Warning($"{skewed.Count} plane(s) skewed from the declared release.");
+            coVersionStatus = Warning(skewed.Count == 1
+                ? "1 component does not match the declared release."
+                : $"{skewed.Count} components do not match the declared release.");
         }
 
         var platformRelease = new OpsPlatformReleaseView(
@@ -317,7 +333,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
         {
             "healthy" => Success("Healthy."),
             "degraded" => Warning("Degraded."),
-            "unhealthy" => Danger("Unhealthy."),
+            "unhealthy" or "critical" => Danger("Unhealthy."),
             "ready" => Success("Ready."),
             "blocked" => Warning("Blocked."),
             null or "" => Neutral("Status not reported."),
@@ -358,7 +374,7 @@ public sealed class OpsHealthDataSource : IOpsHealthDataSource
     }
 
     private static OperateMetricBar NoDataBar() =>
-        new(0, "unavailable", Neutral("Telemetry is unavailable for the active provider."), HasData: false);
+        new(0, "—", Neutral("Telemetry is unavailable for the active provider."), HasData: false);
 
     private static OperateMetricBar Bar(double percent, string displayValue, OperateStatus status, bool hasData) =>
         new(percent, displayValue, status, hasData);
