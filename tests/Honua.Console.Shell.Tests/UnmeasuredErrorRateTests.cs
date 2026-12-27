@@ -107,7 +107,7 @@ public sealed class UnmeasuredErrorRateTests
         Assert.Contains("console-state-success", page.Find("[aria-label='Server error rate: 0.0%']").ClassList);
         Assert.Contains("0.0% errors", page.Markup, StringComparison.Ordinal);
         Assert.Contains("All monitored signals within target.", page.Markup, StringComparison.Ordinal);
-        Assert.Equal("Nothing is breaching.", page.Find("[data-health-breaches]").TextContent.Trim());
+        Assert.Equal("All checks passing and no SLO breaches.", page.Find("[data-health-breaches]").TextContent.Trim());
         Assert.DoesNotContain("Not enough data", page.Markup, StringComparison.Ordinal);
     }
 

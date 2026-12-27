@@ -28,10 +28,12 @@
     [Parameter]
     public string Message { get; set; } = "You have unsaved changes. Leave this page and discard them?";
 
+    private readonly string _guardId = Guid.NewGuid().ToString("N");
     private IDisposable? _locationChangingRegistration;
     private IJSObjectReference? _module;
     private bool _beforeUnloadArmed;
     private bool _lastIsDirty;
+    private bool _disposed;
 
     protected override void OnInitialized() =>
         _locationChangingRegistration = Navigation.RegisterLocationChangingHandler(OnLocationChangingAsync);
@@ -88,19 +90,35 @@
 
     private async Task SyncBeforeUnloadAsync()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         try
         {
-            _module ??= await JS.InvokeAsync<IJSObjectReference>(
+            var module = _module ?? await JS.InvokeAsync<IJSObjectReference>(
                 "import", "./_content/Honua.Console.Shell/unsaved-changes-guard.js");
+            if (_disposed)
+            {
+                if (_module is null)
+                {
+                    await module.DisposeAsync();
+                }
+
+                return;
+            }
+
+            _module = module;
 
             if (IsDirty && !_beforeUnloadArmed)
             {
-                await _module.InvokeVoidAsync("enable");
+                await _module.InvokeVoidAsync("enable", _guardId);
                 _beforeUnloadArmed = true;
             }
             else if (!IsDirty && _beforeUnloadArmed)
             {
-                await _module.InvokeVoidAsync("disable");
+                await _module.InvokeVoidAsync("disable", _guardId);
                 _beforeUnloadArmed = false;
             }
         }
@@ -113,6 +131,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _locationChangingRegistration?.Dispose();
         _locationChangingRegistration = null;
 
@@ -122,7 +141,7 @@
             {
                 if (_beforeUnloadArmed)
                 {
-                    await _module.InvokeVoidAsync("disable");
+                    await _module.InvokeVoidAsync("disable", _guardId);
                     _beforeUnloadArmed = false;
                 }
 

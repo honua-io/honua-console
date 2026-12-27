@@ -5,15 +5,20 @@
     <label class="console-field">
         <span>Folder</span>
         <select class="console-input" aria-label="Publishing Folder" value="@Selection" @onchange="ChangedAsync" disabled="@(!_interactive || _loading)" data-publish-folder>
-            <option value="preserve:">Preserve existing membership (new Services use Root)</option>
-            <option value="root:" disabled="@(_read?.IsAllowed != true)">Root</option>
-            @if (Value.IsSpecified && Value.Value is not null && _read?.Value?.ActiveFolders.Any(folder => folder.Metadata.Id == Value.Value) != true)
+            <option value="preserve:" selected="@(!Value.IsSpecified)">Preserve existing membership (new Services use Root)</option>
+            <option value="root:" selected="@(Value.IsSpecified && Value.Value is null)" disabled="@(_read?.IsAllowed != true)">Root</option>
+            @if (_loading && Value.IsSpecified && Value.Value is not null)
             {
-                <option value="@Selection" disabled>Selected Folder unavailable; refresh and review</option>
+                <option value="@Selection" selected disabled>Loading Folders…</option>
+            }
+            else if (Value.IsSpecified && Value.Value is not null && _read?.Value?.ActiveFolders.Any(folder => folder.Metadata.Id == Value.Value) != true)
+            {
+                <option value="@Selection" selected disabled>Selected Folder unavailable; refresh and review</option>
             }
             @foreach (var folder in _read?.Value?.ActiveFolders ?? [])
             {
-                <option value="@("folder:" + folder.Metadata.Id)">@ConsoleFolderCatalog.Label(folder)</option>
+                var optionValue = "folder:" + folder.Metadata.Id;
+                <option @key="folder.Metadata.Id" value="@optionValue" selected="@(Selection == optionValue)">@ConsoleFolderCatalog.Label(folder)</option>
             }
         </select>
     </label>
@@ -45,6 +50,8 @@
     private OperateSectionResult<ConsoleFolderCatalog>? _read;
     private bool _loading = true;
     private bool _interactive;
+    private string? _confirmedLinkedFolderId;
+    private string? _confirmedBinding;
     private string Selection => !Value.IsSpecified ? "preserve:" : Value.Value is null ? "root:" : "folder:" + Value.Value;
     private bool CanReviewSelection => !_loading && _read is { IsAllowed: true, Value: { } catalog } &&
         !string.IsNullOrWhiteSpace(catalog.AuthorityBinding) &&
@@ -62,14 +69,25 @@
     private async Task ReadAsync()
     {
         _loading = true;
+        _confirmedLinkedFolderId = null;
+        _confirmedBinding = null;
         var client = Services.GetService<IConsoleFolderClient>() ?? new UnsupportedConsoleFolderClient();
         _read = await ConsoleReadBudget.RunAsync(client.ReadAsync, ConsoleReadBudget.Default, "Folders could not be read. Refresh before choosing a Folder.");
         _loading = false;
         await ConfirmLinkedFolderAsync();
     }
-    private Task ConfirmLinkedFolderAsync() => LinkedFolderId is not null && Value.IsSpecified && Value.Value == LinkedFolderId
-        ? ReviewSelectionAsync()
-        : Task.CompletedTask;
+    private async Task ConfirmLinkedFolderAsync()
+    {
+        if (LinkedFolderId is not { } linked || !Value.IsSpecified || Value.Value != linked || !CanReviewSelection)
+            return;
+        var binding = _read?.Value?.AuthorityBinding;
+        if (string.Equals(_confirmedLinkedFolderId, linked, StringComparison.Ordinal)
+            && string.Equals(_confirmedBinding, binding, StringComparison.Ordinal))
+            return;
+        _confirmedLinkedFolderId = linked;
+        _confirmedBinding = binding;
+        await ReviewSelectionAsync();
+    }
     private async Task ChangedAsync(ChangeEventArgs args)
     {
         if (_loading) return;

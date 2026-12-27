@@ -44,6 +44,57 @@ public sealed class ConsolePublicationScaleV4Tests
     }
 
     [Fact]
+    public void V4CollapseAllCollapsesExpandedFolderAndServiceAndStaysCollapsedAfterFilterClear()
+    {
+        var source = new PublicationNavigationSource { ServiceSummaries = FolderedServices() };
+        using var context = V4Context(source);
+        var tree = context.Render<ConsolePublicationNavigation>();
+        tree.WaitForAssertion(() => Assert.Equal(41, tree.FindAll("[role='treeitem']").Count));
+
+        tree.Find("[data-publication-key='folder:signals'] [data-tree-expand]").Click();
+        tree.Find("[data-publication-key='service:signals-00'] [data-tree-expand]").Click();
+        tree.WaitForAssertion(() => Assert.Equal("true",
+            tree.Find("[data-publication-key='service:signals-00']").GetAttribute("aria-expanded")));
+
+        tree.Find("[data-tree-collapse-all]").Click();
+
+        Assert.Equal(41, tree.FindAll("[role='treeitem']").Count);
+        Assert.Equal("false", tree.Find("[data-publication-key='folder:signals']").GetAttribute("aria-expanded"));
+
+        tree.Find("[data-publication-key='folder:signals'] [data-tree-expand]").Click();
+        Assert.Equal(54, tree.FindAll("[role='treeitem']").Count);
+        tree.Find("[data-tree-filter]").Input("signals");
+        tree.WaitForAssertion(() => Assert.NotEmpty(tree.FindAll("[data-publication-search]")));
+        tree.Find("[data-tree-collapse-all]").Click();
+        tree.Find("[data-tree-filter]").Input("");
+
+        tree.WaitForAssertion(() => Assert.Equal(41, tree.FindAll("[role='treeitem']").Count));
+        Assert.Equal("false", tree.Find("[data-publication-key='folder:signals']").GetAttribute("aria-expanded"));
+    }
+
+    [Fact]
+    public void V4CollapseAllIsNotUndoneWhenBackgroundCatalogPagingFinishes()
+    {
+        var source = ConsolePublicationSearchV4Tests.HoldingSecondPage(new PublicationNavigationSource
+        {
+            ServiceSummaries = FolderedServices()
+        });
+        using var context = V4Context(source);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/services/folder-00-00/settings");
+        var tree = context.Render<ConsolePublicationNavigation>();
+        tree.WaitForAssertion(() => Assert.Equal(2, source.ServiceReads));
+
+        tree.WaitForAssertion(() => Assert.Equal("true", tree.Find("[data-publication-key='folder:folder-00']").GetAttribute("aria-expanded")));
+        tree.Find("[data-tree-collapse-all]").Click();
+        Assert.Equal("false", tree.Find("[data-publication-key='folder:folder-00']").GetAttribute("aria-expanded"));
+
+        source.ReleaseNext();
+
+        tree.WaitForAssertion(() => Assert.Equal("520", tree.Find("[data-publication-key='environment'] .console-tree-count").TextContent));
+        Assert.Equal("false", tree.Find("[data-publication-key='folder:folder-00']").GetAttribute("aria-expanded"));
+    }
+
+    [Fact]
     public void V4SearchGroupsFoldersServicesAndLayersAndOpensALayerInTheTree()
     {
         var source = new PublicationNavigationSource

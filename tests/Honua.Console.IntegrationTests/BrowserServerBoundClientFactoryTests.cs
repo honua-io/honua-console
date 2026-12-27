@@ -160,6 +160,24 @@ public sealed class BrowserServerBoundClientFactoryTests
         Assert.Equal("The API has not issued a CSRF token. Sign in again before making changes.", error.Message);
     }
 
+    [Fact]
+    public async Task CrossOriginServerBoundClientAllowsBearerWithoutExpiry()
+    {
+        var crossOriginApp = new Uri("https://console.other.example/console/");
+        var session = new ConsoleBrowserSession();
+        session.Set(Principal(), new ConsoleSessionCredentials(AccessToken: "operator-token", ExpiresAt: null));
+        var recorder = new BrowserApiTransportTests.RecordingHandler();
+        using var serverClient = BrowserApiTransportTests.Client(
+            session,
+            recorder,
+            new BrowserApiOrigins(Api, crossOriginApp));
+
+        using var response = await serverClient.GetAsync("layers");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("operator-token", recorder.Authorization);
+    }
+
     private static ClaimsPrincipal Principal() => new(new ClaimsIdentity(
         [new Claim(ClaimTypes.NameIdentifier, "operator-1")],
         authenticationType: "console-test"));

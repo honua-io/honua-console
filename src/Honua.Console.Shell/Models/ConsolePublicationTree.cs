@@ -214,6 +214,13 @@ public sealed class ConsolePublicationTree
         _unfilteredExpansion = null;
     }
 
+    public void CollapseAll()
+    {
+        foreach (var node in Descendants(Root)) node.Expanded = false;
+        Root.Expanded = true;
+        _unfilteredExpansion = null;
+    }
+
     public void ShowFirstPage(ConsolePublicationNode parent)
     {
         parent.VisibleOffset = 0;

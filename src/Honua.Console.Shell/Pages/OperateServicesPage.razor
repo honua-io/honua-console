@@ -1,5 +1,6 @@
 @page "/operate/services"
 @inject IOperateTransitionDataSource OperateData
+@inject NavigationManager Navigation
 
 <ConsoleAgentContext Context="@AgentContext" />
 
@@ -68,7 +69,7 @@
     }
     else if (!_loading && _states.Count == 0 && _loadError is null)
     {
-        <EmptyState Area="operate" Subject="services" />
+        <EmptyState Area="operate" Subject="services" ActionHref="@Navigation.ToConsoleHref("/operate/data/new")" ActionText="Add data" />
     }
     </text>;
 

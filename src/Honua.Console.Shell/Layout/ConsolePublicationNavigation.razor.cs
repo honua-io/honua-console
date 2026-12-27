@@ -21,17 +21,19 @@ public partial class ConsolePublicationNavigation
             if (!string.IsNullOrWhiteSpace(_tree.Filter) || !await NextServicePageReadyAsync()) return;
             await InvokeAsync(StateHasChanged);
         }
-        if (_disposed || !string.IsNullOrWhiteSpace(_tree.Filter)) return;
+        if (_disposed || _collapsedAll || !string.IsNullOrWhiteSpace(_tree.Filter)) return;
         _tree.RevealPath(CurrentPath);
         await InvokeAsync(StateHasChanged);
     }
 
     private void RevealCurrentLocationIfMatching() => _tree.RevealMatchingPath(CurrentPath);
 
+    private bool _collapsedAll;
+
     private void CollapseAll()
     {
-        foreach (var node in ConsolePublicationTree.Descendants(_tree.Root)) node.Expanded = false;
-        _tree.Root.Expanded = true;
+        _collapsedAll = true;
+        _tree.CollapseAll();
     }
 
     private Task<OperateSectionResult<IReadOnlyList<string>>> ConnectionsAsync(CancellationToken token) =>
@@ -57,6 +59,7 @@ public partial class ConsolePublicationNavigation
 
     private async Task OpenSearchResultAsync(ConsoleSearchTarget target)
     {
+        _collapsedAll = false;
         var clearing = FilterChanged(new ChangeEventArgs { Value = "" });
         var searchRevision = _searchRevision;
         bool Stale() => _disposed || searchRevision != _searchRevision;

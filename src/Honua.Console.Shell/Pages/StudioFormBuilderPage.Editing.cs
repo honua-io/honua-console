@@ -226,10 +226,40 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        StudioFormSectionLayout.Rename(_editor, change.OldName, trimmedNew);
-        TransferSectionMetadata(change.OldName, trimmedNew);
+        var targetIsEmptySection = _emptySections.Any(s => string.Equals(s, trimmedNew, StringComparison.Ordinal));
+        bool joinsExisting;
+        if (targetIsEmptySection)
+        {
+            StudioFormSectionLayout.MergeInto(_editor, change.OldName, trimmedNew);
+            joinsExisting = true;
+        }
+        else
+        {
+            joinsExisting = StudioFormSectionLayout.Rename(_editor, change.OldName, trimmedNew);
+        }
+
+        if (joinsExisting)
+        {
+            DropSectionMetadata(change.OldName);
+            if (_editor.Fields.Any(field => string.Equals(field.Group?.Trim(), trimmedNew, StringComparison.Ordinal)))
+            {
+                CleanupEmptySection(trimmedNew);
+            }
+        }
+        else
+        {
+            TransferSectionMetadata(change.OldName, trimmedNew);
+        }
+
         _selection = FormBuilderSelection.ForSection(trimmedNew);
         OnEdit();
+    }
+
+    private void DropSectionMetadata(string sectionName)
+    {
+        _emptySections.RemoveAll(s => string.Equals(s, sectionName, StringComparison.Ordinal));
+        _editor!.SectionDescriptions.Remove(sectionName);
+        _sectionMeta.Remove(sectionName);
     }
 
     private void TransferSectionMetadata(string oldName, string newName)
@@ -258,14 +288,9 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(change.Description))
-        {
-            _editor.SectionDescriptions.Remove(change.SectionName);
-        }
-        else
-        {
-            _editor.SectionDescriptions[change.SectionName] = change.Description;
-        }
+        _editor.SectionDescriptions[change.SectionName] = string.IsNullOrWhiteSpace(change.Description)
+            ? string.Empty
+            : change.Description;
 
         OnEdit();
     }

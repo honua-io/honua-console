@@ -258,4 +258,45 @@ public sealed class StudioFormValidatorTests
     [Fact]
     public void NullState_Throws() =>
         Assert.Throws<ArgumentNullException>(() => StudioFormValidator.Instance.Evaluate(null!));
+
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("-Infinity")]
+    public void PreviewMinValidation_RejectsNonFiniteNumbers(string value)
+    {
+        var field = new StudioFormFieldEditor
+        {
+            FieldId = "score",
+            Label = "Score",
+            Type = "text",
+            ValidationType = "min",
+            ValidationValue = "0",
+        };
+
+        var issues = FormBuilderLogicEvaluator.ValidatePreviewSubmission(
+            [field],
+            new Dictionary<string, string> { ["score"] = value });
+
+        Assert.Single(issues);
+    }
+
+    [Fact]
+    public void PreviewRegexValidation_TimeoutFailsClosedWithoutThrowing()
+    {
+        var field = new StudioFormFieldEditor
+        {
+            FieldId = "code",
+            Label = "Code",
+            Type = "text",
+            ValidationType = "regex",
+            ValidationValue = "^(a+)+$",
+        };
+
+        var issues = FormBuilderLogicEvaluator.ValidatePreviewSubmission(
+            [field],
+            new Dictionary<string, string> { ["code"] = new string('a', 32) + "!" });
+
+        Assert.Single(issues);
+    }
 }

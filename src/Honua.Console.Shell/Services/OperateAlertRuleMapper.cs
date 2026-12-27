@@ -263,7 +263,7 @@ public static class OperateAlertRuleMapper
             messages.AddRange((validation.Warnings ?? []).Where(message => !string.IsNullOrWhiteSpace(message)));
             foreach (var channel in validation.DeliveryChannels ?? [])
             {
-                if (!channel.IsAllowed || !channel.IsConfigured || IsFailureStatus(channel.Status))
+                if (!channel.IsAllowed || !channel.IsConfigured || IsFailureStatusForRule(channel.Status, rule))
                 {
                     messages.Add($"Channel {channel.Channel}: {ChannelDetail(channel)}");
                 }
@@ -278,7 +278,7 @@ public static class OperateAlertRuleMapper
         if (health is not null)
         {
             foreach (var channel in (health.DeliveryChannels ?? [])
-                .Where(channel => IsFailureStatus(channel.Status)
+                .Where(channel => IsFailureStatusForRule(channel.Status, rule)
                     || string.Equals(NormalizeToken(channel.Status), "unconfigured", StringComparison.Ordinal)))
             {
                 var detail = string.IsNullOrWhiteSpace(channel.LastError) ? channel.Status : channel.LastError;
@@ -303,7 +303,7 @@ public static class OperateAlertRuleMapper
             return new OperateStatus("invalid", "Rule has validation errors and cannot be enabled.");
         }
 
-        var channelFailing = (health?.DeliveryChannels ?? []).Any(channel => IsFailureStatus(channel.Status));
+        var channelFailing = (health?.DeliveryChannels ?? []).Any(channel => IsFailureStatusForRule(channel.Status, rule));
         if (channelFailing)
         {
             return new OperateStatus("failing", "One or more delivery channels are failing.");
@@ -319,9 +319,14 @@ public static class OperateAlertRuleMapper
             return new OperateStatus("warning", "Rule has open validation notes.");
         }
 
-        return rule.IsActive
-            ? new OperateStatus("healthy", "Rule is enabled and delivery channels are healthy.")
-            : new OperateStatus("disabled", "Rule is valid but disabled by operator choice.");
+        if (!rule.IsActive)
+        {
+            return new OperateStatus("disabled", "Rule is valid but disabled by operator choice.");
+        }
+
+        return health is null
+            ? new OperateStatus("unknown", "Rule is enabled; delivery health could not be read.")
+            : new OperateStatus("healthy", "Rule is enabled and delivery channels are healthy.");
     }
 
     private static string BuildDescription(AlertRuleResponse rule) =>
@@ -373,8 +378,15 @@ public static class OperateAlertRuleMapper
         }
     }
 
-    private static bool IsFailureStatus(string status) =>
-        NormalizeToken(status) is "failing" or "unauthorized" or "rate limited" or "disabled";
+    private static bool IsFailureStatusForRule(string status, AlertRuleResponse rule) =>
+        rule.IsActive ? IsActiveRuleFailureStatus(status) : IsInactiveRuleFailureStatus(status);
+
+    private static bool IsActiveRuleFailureStatus(string status) =>
+        IsInactiveRuleFailureStatus(status)
+        || string.Equals(NormalizeToken(status), "disabled", StringComparison.Ordinal);
+
+    private static bool IsInactiveRuleFailureStatus(string status) =>
+        NormalizeToken(status) is "failing" or "unauthorized" or "rate limited";
 
     private static string FormatTimestamp(DateTimeOffset? value) =>
         value is { } resolved

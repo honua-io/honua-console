@@ -504,6 +504,10 @@ public sealed record OperateJobRun(
     string ArtifactsMessage = "",
     OperateJobIdentity? Identity = null)
 {
+    public bool LogsTruncated { get; init; }
+
+    public string? LogsNextCursor { get; init; }
+
     public string DetailHref => OperateObservabilityRoutes.JobDetail(JobRunId);
 
     public string ArtifactCountLabel =>

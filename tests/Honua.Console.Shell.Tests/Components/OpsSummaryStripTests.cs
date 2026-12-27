@@ -160,7 +160,7 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         var link = cut.Find("[data-health-open-findings] a");
         Assert.Equal("2 open findings", link.TextContent.Trim());
         Assert.Equal("/operate/copilot", link.GetAttribute("href"));
-        Assert.Equal("degraded", cut.Find("[data-kpi='overall-health'] h2").TextContent.Trim());
+        Assert.Equal("degraded", cut.Find("[data-kpi='overall-health'] .console-status").TextContent.Trim());
     }
 
     [Fact]

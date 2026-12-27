@@ -62,6 +62,8 @@
         PublicationPath.FirstOrDefault() is { Kind: ConsolePublicationNodeKind.Environment } root ? root.Label : _profileLabel;
     private string? _profileLabel;
     private ConsoleEnvironmentSubscription? _environment;
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _disposed;
     private ConsolePublicationNode? Folder => HasPublicationPath && SelectedNode?.Kind != ConsolePublicationNodeKind.Folder
         ? PublicationPath.FirstOrDefault(node => node.Kind == ConsolePublicationNodeKind.Folder) : null;
     private ConsolePublicationNode? ParentService => SelectedNode?.Kind == ConsolePublicationNodeKind.Layer
@@ -76,16 +78,16 @@
     {
         ConsoleNavigationContextKind.Folder => [new(Context.Path, "Folder home"), new("/operate/services#folders", "Manage Folders")],
         ConsoleNavigationContextKind.Service => [new(Context.Path, "Edit service"),
-            ConsoleNavigation.Data with { Label = "Layer Preview" }, ConsoleNavigation.AddData],
+            new("/operate/layers", "Layers"), ConsoleNavigation.Data, ConsoleNavigation.AddData],
         ConsoleNavigationContextKind.Layer => [new(Context.Path, "Layer home"),
-            new(Context.Path + "/style", "Edit style"), ConsoleNavigation.Data with { Label = "Layer Preview" }],
+            new(Context.Path + "/style", "Edit style"), new("/operate/layers", "Layers"), ConsoleNavigation.Data],
         _ => PageActions()
     };
 
     private IEnumerable<ConsoleNavigationDestination> PageActions()
     {
         if (RelativePath.Length == 0)
-            return [ConsoleNavigation.Data with { Label = "Layer Preview" }, ConsoleNavigation.AddData, ConsoleNavigation.Health];
+            return [ConsoleNavigation.Data, new("/operate/layers", "Layers"), ConsoleNavigation.AddData, ConsoleNavigation.Health];
         var group = Groups.FirstOrDefault(group => group.Destinations.Any(entry => entry.Path == Context.Path));
         if (group is null) return [new("/", "Welcome")];
         var actions = group.Destinations.Where(entry => entry.Path != Context.Path).ToArray();
@@ -96,24 +98,31 @@
     {
         Navigation.LocationChanged += OnLocationChanged;
         _environment = new ConsoleEnvironmentSubscription(Services.GetService<IConsoleEnvironmentProfileStore>(),
-            Services.GetService<AuthenticationStateProvider>(), () => _ = InvokeAsync(ReadProfileAsync));
+            Services.GetService<AuthenticationStateProvider>(), () => { if (!_disposed) _ = InvokeAsync(ReadProfileAsync); });
         await ReadProfileAsync();
     }
 
     private async Task ReadProfileAsync()
     {
-        if (Services.GetService<IConsoleEnvironmentProfileStore>() is not { } profiles) return;
+        if (_disposed || Services.GetService<IConsoleEnvironmentProfileStore>() is not { } profiles) return;
         var read = await ConsoleReadBudget.RunAsync(async token => OperateSectionResult<ConsoleEnvironmentProfile?>.Allowed(await profiles.GetActiveProfileAsync(token)),
-            ConsoleReadBudget.Default, "The active environment could not be read.", CancellationToken.None);
+            ConsoleReadBudget.Default, "The active environment could not be read.", _lifetime.Token);
+        if (_disposed) return;
         _profileLabel = read is { IsAllowed: true, Value.DisplayName: { } name } && !string.IsNullOrWhiteSpace(name) ? name : null;
         StateHasChanged();
     }
 
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(StateHasChanged);
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (!_disposed) _ = InvokeAsync(StateHasChanged);
+    }
 
     public void Dispose()
     {
+        _disposed = true;
         Navigation.LocationChanged -= OnLocationChanged;
         _environment?.Dispose();
+        _lifetime.Cancel();
+        _lifetime.Dispose();
     }
 }

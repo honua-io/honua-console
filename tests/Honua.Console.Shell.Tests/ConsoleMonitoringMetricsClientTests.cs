@@ -179,6 +179,25 @@ public sealed class ConsoleMonitoringMetricsClientTests
         Assert.Empty(handler.Requests);
     }
 
+    [Fact]
+    public void MapCache_IdleCacheReportedHealthy_RendersNotEnoughTrafficInsteadOfZeroHealthy()
+    {
+        var result = OperateMetricsMapper.MapCache(OperateSectionResult<CacheMetricsResponse>.Allowed(
+            new CacheMetricsResponse
+            {
+                HitRatio = 0,
+                HitRatioPercentage = "0.00%",
+                IsHealthy = true,
+                Recommendations = [],
+                Timestamp = DateTimeOffset.Parse("2026-06-06T10:00:00Z")
+            }));
+
+        Assert.True(result.IsAllowed);
+        Assert.False(result.Value!.HitRatio.HasData);
+        Assert.Equal("Not enough traffic yet", result.Value.HitRatio.DisplayValue);
+        Assert.True(result.Value.Health.IsNeutral);
+    }
+
     private static HttpConsoleMonitoringMetricsClient CreateClient(HttpMessageHandler handler, string? adminApiKey = null)
     {
         var profile = new ConsoleEnvironmentProfile

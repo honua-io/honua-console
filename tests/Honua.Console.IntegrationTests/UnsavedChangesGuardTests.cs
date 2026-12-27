@@ -132,4 +132,87 @@ public sealed class UnsavedChangesGuardTests
 
         Assert.Equal(NavigationState.Succeeded, nav.History.Last().State);
     }
+
+    [Fact]
+    public async Task DisposeDuringImport_NeverArmsBeforeUnload()
+    {
+        using var ctx = new Bunit.BunitContext();
+        var import = new TaskCompletionSource<Microsoft.JSInterop.IJSObjectReference>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var module = new TrackingJsObjectReference();
+        var js = new DeferredImportJsRuntime(import.Task);
+        ctx.Services.AddSingleton<Microsoft.JSInterop.IJSRuntime>(js);
+
+        var cut = ctx.Render<UnsavedChangesGuard>(parameters => parameters
+            .Add(p => p.IsDirty, true));
+
+        await cut.Instance.DisposeAsync();
+        import.SetResult(module);
+        await module.DisposedTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Empty(module.Calls);
+        Assert.True(module.Disposed);
+    }
+
+    [Fact]
+    public void EnableAndDisable_PassDistinctInstanceToken()
+    {
+        using var ctx = CreateContext();
+
+        var first = ctx.Render<UnsavedChangesGuard>(parameters => parameters.Add(p => p.IsDirty, true));
+        var second = ctx.Render<UnsavedChangesGuard>(parameters => parameters.Add(p => p.IsDirty, true));
+
+        var tokens = ctx.JSInterop.Invocations
+            .Where(i => i.Identifier == "enable")
+            .Select(i => i.Arguments[0]?.ToString())
+            .ToArray();
+
+        Assert.Equal(2, tokens.Length);
+        Assert.NotEqual(tokens[0], tokens[1]);
+
+        first.Render(parameters => parameters.Add(p => p.IsDirty, false));
+        var disabled = Assert.Single(ctx.JSInterop.Invocations, i => i.Identifier == "disable");
+        Assert.Equal(tokens[0], disabled.Arguments[0]?.ToString());
+        Assert.NotNull(second);
+    }
+
+    private sealed class DeferredImportJsRuntime(Task<Microsoft.JSInterop.IJSObjectReference> importTask) : Microsoft.JSInterop.IJSRuntime
+    {
+        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            var module = await importTask;
+            return (TValue)(object)module;
+        }
+
+        public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            var module = await importTask.WaitAsync(cancellationToken);
+            return (TValue)(object)module;
+        }
+    }
+
+    private sealed class TrackingJsObjectReference : Microsoft.JSInterop.IJSObjectReference
+    {
+        private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public List<string> Calls { get; } = [];
+        public bool Disposed => _disposed.Task.IsCompleted;
+        public Task DisposedTask => _disposed.Task;
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            Calls.Add(identifier);
+            return ValueTask.FromResult<TValue>(default!);
+        }
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            Calls.Add(identifier);
+            return ValueTask.FromResult<TValue>(default!);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            _disposed.TrySetResult();
+            return ValueTask.CompletedTask;
+        }
+    }
 }

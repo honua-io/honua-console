@@ -179,4 +179,84 @@ public sealed class OperateAlertRulesPageRenderTests
         Assert.False(savedEdit.Enabled);
         Assert.Contains("speed", savedEdit.Condition.Subject, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("failing", "console-state-danger")]
+    [InlineData("invalid", "console-state-danger")]
+    [InlineData("degraded", "console-state-warning")]
+    [InlineData("warning", "console-state-warning")]
+    [InlineData("unknown", "console-state-neutral")]
+    [InlineData("healthy", "console-state-success")]
+    public void RuleDetail_StatusBadgeReflectsRuleHealthRatherThanEnabledFlag(string state, string expectedClass)
+    {
+        var page = RenderDetail(
+            new FakeRulesDataSource
+            {
+                DetailView = new OperateAlertRuleDetailView(
+                    SampleDefinition with { Enabled = true, Status = new OperateStatus(state, "detail") })
+            },
+            "rule-1");
+
+        page.WaitForAssertion(() => Assert.Contains("data-alert-rule-editor", page.Markup, StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+        var badge = page.Find(".console-status");
+        Assert.Equal(state, badge.TextContent.Trim());
+        Assert.Contains(expectedClass, badge.ClassList);
+        if (expectedClass != "console-state-success")
+        {
+            Assert.DoesNotContain("console-state-success", badge.ClassList);
+        }
+    }
+
+    [Fact]
+    public void RuleDetail_InvalidDwellMinutesShowsErrorAndBlocksSave()
+    {
+        var saveCalls = 0;
+        var page = RenderDetail(
+            new FakeRulesDataSource
+            {
+                DetailView = new OperateAlertRuleDetailView(
+                    SampleDefinition with
+                    {
+                        Condition = SampleDefinition.Condition with { DwellMinutes = 5 }
+                    }),
+                SaveHandler = _ =>
+                {
+                    saveCalls++;
+                    return new OperateAlertRuleSaveResult(SampleDefinition);
+                }
+            },
+            "rule-1");
+
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-rule-dwell]")), TimeSpan.FromSeconds(5));
+        page.Find("[data-rule-dwell]").Change("abc");
+        page.Find("[data-rule-save]").Click();
+
+        var error = page.Find("[data-rule-dwell-error]");
+        Assert.Contains("whole number", error.TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("true", page.Find("[data-rule-dwell]").GetAttribute("aria-invalid"));
+        Assert.Equal(0, saveCalls);
+    }
+
+    [Fact]
+    public void RuleCreate_InvalidDwellMinutesShowsErrorAndBlocksCreate()
+    {
+        var createCalls = 0;
+        var page = RenderCreate(new FakeRulesDataSource
+        {
+            CreateHandler = _ =>
+            {
+                createCalls++;
+                return new OperateAlertRuleSaveResult(SampleDefinition);
+            }
+        });
+
+        page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-rule-dwell]")), TimeSpan.FromSeconds(5));
+        page.Find("[data-rule-dwell]").Change("2.5");
+        page.Find("[data-rule-create-submit]").Click();
+
+        var error = page.Find("[data-rule-dwell-error]");
+        Assert.Contains("whole number", error.TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("true", page.Find("[data-rule-dwell]").GetAttribute("aria-invalid"));
+        Assert.Equal(0, createCalls);
+    }
 }

@@ -123,6 +123,24 @@ public sealed partial class PublishWizardWorkspaceRenderTests
         Assert.Equal(expected, cut.Find("[data-workspace-field='layerName']").GetAttribute("value"));
     }
 
+    [Fact]
+    public async Task QuickPublish_PublishesInTheLinkedFolderFromQueryWithoutAnotherConfirmation()
+    {
+        var publish = new RecordingPublishOperation();
+        using var ctx = FolderContext(publish, new PublishingAuthority());
+        var nav = ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        nav.NavigateTo("/operate/publishing/quick?folder=transport");
+        var cut = ctx.Render<OperatePublishLayerPage>();
+
+        Assert.Equal("folder:transport", cut.Find("[data-publish-folder]").GetAttribute("value"));
+        cut.Find("[data-workspace-field='connectionId']").Change("conn-a");
+        cut.Find("[data-workspace-field='table']").Change("hydro.streams");
+        cut.Find("[data-workspace-publish]").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(publish.Commands));
+        Assert.Equal(new OptionalString("transport"), Assert.Single(publish.Commands).FolderId);
+    }
+
     private static BunitContext FolderContext(RecordingPublishOperation publish, PublishingAuthority authority)
     {
         var ctx = NewContext(StubOperateData.WithFixtures(), publish);

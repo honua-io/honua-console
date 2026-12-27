@@ -27,7 +27,8 @@ public sealed class ServerConsoleFolderClient(HttpClient http, IConsoleAuthority
         {
             return OperateSectionResult<ConsoleFolderCatalog>.Denied(ReadStatus(exception.StatusCode), Reason(exception));
         }
-        catch (Exception exception) when (exception is HttpRequestException or HonuaAdminOperationException)
+        catch (Exception exception) when (exception is HttpRequestException or HonuaAdminOperationException or JsonException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             return OperateSectionResult<ConsoleFolderCatalog>.Denied(OperateSectionStatus.Unavailable, "Folders could not be read. Check the environment and refresh.");
         }

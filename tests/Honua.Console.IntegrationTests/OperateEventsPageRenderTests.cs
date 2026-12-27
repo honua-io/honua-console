@@ -57,7 +57,48 @@ public sealed class OperateEventsPageRenderTests
         Assert.Equal("/operate/observability", page.Find("[data-events-exit-jobs]").GetAttribute("href"));
         Assert.Empty(page.FindAll(".console-event-list"));
         Assert.Contains("GET /api/v1/admin/jobs/{jobId}", page.Markup, StringComparison.Ordinal);
+        if (path.Contains("jobId=missing-job", StringComparison.Ordinal))
+        {
+            Assert.Contains("No event evidence found for missing-job", page.Find("h2").TextContent, StringComparison.Ordinal);
+            Assert.DoesNotContain("Open this from a workflow run", page.Markup, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("Open this from a workflow run", page.Find("h2").TextContent, StringComparison.Ordinal);
+        }
         if (presentation == ConsolePresentationMode.V4) CatalogAdminPreview.CaptureV4("events-missing", page.Markup);
+    }
+
+    [Fact]
+    public void FailedEvidenceReadShowsErrorAlertInsteadOfDirectVisitPrompt()
+    {
+        using var context = CreateContext(ConsolePresentationMode.V4);
+        context.Services.AddSingleton<IStudioWorkflowPackageClient>(new ThrowingJobEvidenceClient());
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("/operate/events?jobId=broken-job");
+
+        var page = context.Render<OperateEventsPage>();
+
+        var alert = page.Find("[data-events-read-error]");
+        Assert.Equal("alert", alert.GetAttribute("role"));
+        Assert.Contains("Could not load event evidence for broken-job", alert.QuerySelector("h2")!.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Open this from a workflow run", page.Markup, StringComparison.Ordinal);
+        Assert.Equal("/operate/observability", page.Find("[data-events-exit-jobs]").GetAttribute("href"));
+    }
+
+    private sealed class ThrowingJobEvidenceClient : IStudioWorkflowPackageClient
+    {
+        public Task<StudioWorkflowJobEvidence?> GetJobEvidenceAsync(string jobId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Evidence read failed");
+        public Task<StudioWorkflowEditorContext> OpenEditorAsync(string? draftId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudioWorkflowDraftSummary>> ListDraftsAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudioWorkflowNodeDefinition>> ListNodeDefinitionsAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<StudioWorkflowPackageDraft> CreateDraftAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<StudioWorkflowPackageDraft?> GetDraftAsync(string draftId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<StudioWorkflowSaveResult> SaveVersionAsync(StudioWorkflowPackageDraft draft, string changeNote, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<StudioWorkflowDryRunResult> DryRunAsync(StudioWorkflowPackageDraft draft, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<StudioWorkflowPublishResult> PublishAsync(StudioWorkflowPackageDraft draft, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<StudioWorkflowRunHistory> ListRunHistoryAsync(string contentItemId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<StudioWorkflowBindingState?> ChangePublicationAsync(StudioWorkflowPublicationChange change, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 
     private static BunitContext CreateContext(ConsolePresentationMode presentation)

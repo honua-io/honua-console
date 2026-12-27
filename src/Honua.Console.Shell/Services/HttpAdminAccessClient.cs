@@ -120,7 +120,18 @@ public sealed partial class HttpAdminAccessClient : IAdminAccessClient, IDisposa
                 ExtractErrorMessage(body) ?? $"{spec.ErrorPrefix} (HTTP {(int)statusCode}).");
         }
 
-        var parsed = spec.ParseSuccess(body);
+        T? parsed;
+        try
+        {
+            parsed = spec.ParseSuccess(body);
+        }
+        catch (JsonException)
+        {
+            return AdminAccessOperationResult<T>.Fail(
+                "Unreadable response",
+                "The Honua server returned an unreadable response. Refresh to verify the change before trying again.");
+        }
+
         return new AdminAccessOperationResult<T>
         {
             Succeeded = true,

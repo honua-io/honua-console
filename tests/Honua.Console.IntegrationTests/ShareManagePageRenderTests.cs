@@ -240,10 +240,11 @@ public sealed partial class ShareManagePageRenderTests
         Assert.Contains("data-share-opendata-format=\"kml\"", page.Markup, StringComparison.Ordinal);
         Assert.Contains("CC-BY 4.0", page.Markup, StringComparison.Ordinal);
         Assert.Contains("data@assessor.ca.gov", page.Markup, StringComparison.Ordinal);
-        // Discoverability: DCAT, JSON-LD schema.org, and STAC publication controls.
+        // Discoverability: DCAT and JSON-LD schema.org metadata are published; STAC is not claimed automatically.
         Assert.Contains("data-share-opendata-dcat", page.Markup, StringComparison.Ordinal);
         Assert.Contains("data-share-opendata-jsonld", page.Markup, StringComparison.Ordinal);
-        Assert.Contains("data-share-opendata-stac", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-share-opendata-stac", page.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("STAC metadata are automatically published", page.Markup, StringComparison.Ordinal);
         // Right pane: live public-page preview.
         Assert.Contains("data-share-opendata-preview", page.Markup, StringComparison.Ordinal);
         Assert.Contains("powered by Honua", page.Markup, StringComparison.Ordinal);

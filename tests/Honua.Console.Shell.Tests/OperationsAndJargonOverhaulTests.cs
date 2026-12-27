@@ -21,8 +21,7 @@ public sealed class OperationsAndJargonOverhaulTests
         var page = ctx.Render<OperateHealthPage>();
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-monitoring-kpi-strip]")));
 
-        Assert.Equal("/operate/health", page.Find("[data-monitoring-tab='health']").GetAttribute("href"));
-        Assert.Equal("/operate/metrics", page.Find("[data-monitoring-tab='metrics']").GetAttribute("href"));
+        Assert.Empty(page.FindAll("[data-monitoring-tabs]"));
         Assert.True(page.FindAll("[data-monitoring-kpi-strip] svg.operate-kpi-spark").Count >= 4);
         Assert.Contains("not declared", page.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(">skewed<", page.Markup, StringComparison.OrdinalIgnoreCase);
@@ -30,7 +29,7 @@ public sealed class OperationsAndJargonOverhaulTests
     }
 
     [Fact]
-    public void OperateMetricsPage_RendersMonitoringTabsAndSvgKpiSummary()
+    public void OperateMetricsPage_RendersSvgKpiSummaryAndHealthCrosslinkWithoutDuplicateTabs()
     {
         using var ctx = new BunitContext();
         ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
@@ -39,10 +38,10 @@ public sealed class OperationsAndJargonOverhaulTests
         var page = ctx.Render<OperateMetricsPage>();
         page.WaitForAssertion(() => Assert.NotNull(page.Find("[data-monitoring-kpi-strip]")));
 
-        Assert.Equal("/operate/health", page.Find("[data-monitoring-tab='health']").GetAttribute("href"));
-        Assert.Equal("/operate/metrics", page.Find("[data-monitoring-tab='metrics']").GetAttribute("href"));
-        Assert.Equal(4, page.FindAll("[data-monitoring-kpi-strip] svg.operate-kpi-spark").Count);
-        Assert.Equal(6, page.FindAll(".operate-section-nav a").Count);
+        Assert.Empty(page.FindAll("[data-monitoring-tabs]"));
+        Assert.Equal(3, page.FindAll("[data-monitoring-kpi-strip] svg.operate-kpi-spark").Count);
+        Assert.Equal(5, page.FindAll(".operate-section-nav a").Count);
+        Assert.NotNull(page.Find("[data-metrics-health-link]"));
     }
 
     [Fact]
