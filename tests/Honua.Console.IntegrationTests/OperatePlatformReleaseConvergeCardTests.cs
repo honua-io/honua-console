@@ -36,7 +36,7 @@ public sealed class OperatePlatformReleaseConvergeCardTests
         card.WaitForAssertion(
             () =>
             {
-                Assert.Equal("skewed", card.Find("[data-coversion-badge]").TextContent.Trim());
+                Assert.Equal("Version mismatch", card.Find("[data-coversion-badge]").TextContent.Trim());
                 Assert.Contains("worker-2", card.Markup, StringComparison.Ordinal);
             },
             TimeSpan.FromSeconds(5));

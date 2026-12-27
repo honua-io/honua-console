@@ -6,7 +6,7 @@ import { test, expect, type Page } from '@playwright/test';
 const areas = [
   { path: '/studio', heading: 'Studio has been retired' },
   { path: '/catalog', heading: 'Catalog and sharing are not available yet' },
-  { path: '/operate', heading: 'Operate' },
+  { path: '/operate', heading: 'Dashboard' },
   { path: '/share', heading: 'Catalog and sharing are not available yet' },
 ] as const;
 
@@ -149,5 +149,5 @@ test('hydrated navigation retains user focus when initial heading focus arrives 
   await expect(page.getByRole('heading', {level:1, name:'Services', exact:true})).toBeFocused();
   await page.goBack();
   await expect(page).toHaveURL(/\/operate$/);
-  await expect(page.getByRole('heading', {level:1, name:'Operate', exact:true})).toBeFocused();
+  await expect(page.getByRole('heading', {level:1, name:'Dashboard', exact:true})).toBeFocused();
 });

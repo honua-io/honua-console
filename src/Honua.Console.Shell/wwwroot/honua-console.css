@@ -8672,6 +8672,8 @@ button.console-link:focus-visible {
 
 .operate-upgrade-details > summary {
     cursor: pointer;
+    min-height: 24px;
+    line-height: 24px;
     font-size: 0.85rem;
     color: var(--honua-muted, #64748b);
 }
