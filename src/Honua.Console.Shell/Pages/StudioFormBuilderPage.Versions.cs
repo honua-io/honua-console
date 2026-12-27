@@ -152,7 +152,7 @@ public partial class StudioFormBuilderPage
             await download.InvokeVoidAsync("save", workbook.FileName, workbook.ContentType, workbook.Content);
             return true;
         }
-        catch (JSException)
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
         {
             return false;
         }
@@ -214,14 +214,26 @@ public partial class StudioFormBuilderPage
 
         var visit = _viewGeneration;
         _busy = true;
-        var load = await FormData.LoadVersionAsync(formId, version);
-        var drafts = load.State is null ? _earlierDrafts : await _draftMemory.CheckAsync(FormData, formId);
+        StudioFormEditorLoad load;
+        StudioFormEarlierDrafts drafts;
+        try
+        {
+            load = await FormData.LoadVersionAsync(formId, version);
+            drafts = load.State is null ? _earlierDrafts : await _draftMemory.CheckAsync(FormData, formId);
+        }
+        finally
+        {
+            if (visit == _viewGeneration)
+            {
+                _busy = false;
+            }
+        }
+
         if (visit != _viewGeneration)
         {
             return;
         }
 
-        _busy = false;
         if (load.State is null)
         {
             _status = $"Draft version {version} could not be opened. {load.CapabilityStates.FirstOrDefault()?.Detail}";
