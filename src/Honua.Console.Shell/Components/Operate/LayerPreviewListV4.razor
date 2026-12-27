@@ -17,7 +17,13 @@
 </div>
 @if (Matches.Count == 0)
 {
-    <p data-layer-list-empty>No layers match this search.</p>
+    <div class="console-action-row">
+        <p data-layer-list-empty>No layers match this search.</p>
+        @if (HasActiveFilters)
+        {
+            <button type="button" class="console-button console-button-secondary console-button-small" data-layer-clear-filters @onclick="ClearFilters">Clear filters</button>
+        }
+    </div>
 }
 else
 {
@@ -49,18 +55,26 @@ else
     private readonly ConsoleListSearchState _search = new();
     private string _type = string.Empty;
 
+    private bool HasActiveFilters => _type.Length > 0 || _search.Query.Length > 0;
+
     private IReadOnlyList<(OperateServiceDetail Service, OperateServiceLayer Layer)> Matches => Rows
         .Where(row => _type.Length == 0 || ConsoleTreeIcon.ForGeometry(row.Layer.Geometry) == _type)
         .Where(row => _search.Query.Length == 0
             || row.Layer.Name.Contains(_search.Query, StringComparison.OrdinalIgnoreCase)
+            || row.Layer.CanonicalResourceName.Contains(_search.Query, StringComparison.OrdinalIgnoreCase)
             || row.Service.DisplayPath.Contains(_search.Query, StringComparison.OrdinalIgnoreCase)
             || row.Service.DisplayName.Contains(_search.Query, StringComparison.OrdinalIgnoreCase))
         .ToArray();
-
 
     private void ChangeType(ChangeEventArgs args)
     {
         _type = args.Value?.ToString() ?? string.Empty;
         _search.Page = 1;
+    }
+
+    private void ClearFilters()
+    {
+        _type = string.Empty;
+        _search.Clear();
     }
 }

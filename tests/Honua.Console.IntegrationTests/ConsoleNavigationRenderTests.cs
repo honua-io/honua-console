@@ -271,6 +271,8 @@ public sealed class ConsoleNavigationRenderTests
         Assert.Equal("public roads", breadcrumbs.Find("summary").TextContent);
         Assert.Equal("/operate/services/public%20roads/settings",
             breadcrumbs.Find("a[href*='/services/']").GetAttribute("href"));
+        Assert.Equal("Layers", breadcrumbs.Find("a[href='/operate/layers']").TextContent);
+        Assert.Equal("Datasets", breadcrumbs.Find("a[href='/operate/data']").TextContent);
         Assert.Equal("/operate/data/new", breadcrumbs.Find("a[href='/operate/data/new']").GetAttribute("href"));
         Assert.Empty(breadcrumbs.FindAll("a[href='/studio']"));
         manager.NavigateTo("/operate/data");

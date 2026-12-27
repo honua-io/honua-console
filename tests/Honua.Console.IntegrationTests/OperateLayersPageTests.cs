@@ -44,5 +44,56 @@ public sealed class OperateLayersPageTests
         }
         else Assert.Empty(registry.Current.Entities);
     }
+
+    [Fact]
+    public void LayersPage_EmptyListOffersAddDataActionAndAccurateSummary()
+    {
+        using var context = new BunitContext();
+        context.Services.AddSingleton<Microsoft.AspNetCore.Components.NavigationManager>(new MountedNavigationManager("/console/"));
+        context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        context.Services.AddSingleton<ConsoleAgentContextRegistry>();
+        context.Services.AddSingleton<IOperateTransitionDataSource>(new FixedServicesDataSource());
+
+        var page = context.Render<OperateLayersPage>();
+
+        Assert.Contains("0 layers across 0 services.", page.Find("[data-layers-summary]").TextContent);
+        Assert.DoesNotContain("Open a layer as a map", page.Find("[data-layers-summary]").TextContent);
+        var cta = page.Find(".console-state-empty a.console-button-link");
+        Assert.Equal("/console/operate/data/new", cta.GetAttribute("href"));
+        Assert.Equal("Add data", cta.TextContent);
+    }
+
+    [Fact]
+    public void LayersPage_AfterReadFailure_ShowsConnectionNoticeAndRetries()
+    {
+        using var context = new BunitContext();
+        context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        context.Services.AddSingleton<ConsoleAgentContextRegistry>();
+        var attempts = 0;
+        context.Services.AddSingleton<IOperateTransitionDataSource>(new FlakyLayersDataSource(() =>
+            ++attempts == 1
+                ? Task.FromException<OperateServicesView>(new HttpRequestException("private backend trace"))
+                : Task.FromResult(new OperateServicesView([], []))));
+
+        var page = context.Render<OperateLayersPage>();
+
+        Assert.Contains("Could not read layers", page.Find("[data-connection-notice]").TextContent);
+        Assert.DoesNotContain("private backend trace", page.Markup);
+        Assert.Empty(page.FindAll(".console-state-empty"));
+        page.Find("[data-connection-notice] button").Click();
+
+        Assert.Equal(2, attempts);
+        Assert.Empty(page.FindAll("[data-connection-notice]"));
+        Assert.Single(page.FindAll(".console-state-empty"));
+    }
+
+    private sealed class FlakyLayersDataSource(Func<Task<OperateServicesView>> load) : IOperateTransitionDataSource
+    {
+        public Task<OperateServicesView> GetLayersViewAsync(CancellationToken cancellationToken = default) => load();
+        public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<OperateResourceEditPreview?> FindResourceEditAsync(string datasetId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
 }
 
