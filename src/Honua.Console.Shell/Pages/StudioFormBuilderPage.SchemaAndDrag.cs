@@ -221,22 +221,57 @@ public partial class StudioFormBuilderPage
 
         if (_dragFieldIndex is { } sourceIndex && sourceIndex >= 0 && sourceIndex < _editor.Fields.Count)
         {
-            StudioFormSectionRule.Move(_editor.Fields, _editor.Fields[sourceIndex], sectionName);
-            CleanupEmptySection(sectionName);
-            _selection = FormBuilderSelection.ForField(sourceIndex);
-            OnEdit();
+            MoveDraggedFieldIntoSection(sourceIndex, sectionName);
         }
         else if (_dragPreset is { } preset && !preset.IsSectionPreset)
         {
-            AppendField(preset.CreateField(sectionName, _editor.Fields));
+            AppendFieldToSection(preset.CreateField(sectionName, _editor.Fields));
         }
         else if (_dragLayerColumn is { } column
             && FormBuilderLayerMapper.FromLayerField(column, sectionName, _editor.Fields) is { } field)
         {
-            AppendField(field);
+            AppendFieldToSection(field);
         }
 
         ClearDragState();
+    }
+
+    private void MoveDraggedFieldIntoSection(int sourceIndex, string sectionName)
+    {
+        var moved = _editor!.Fields[sourceIndex];
+        var targetGroup = sectionName.Trim();
+        StudioFormSectionRule.Move(_editor.Fields, moved, sectionName);
+        _editor.Fields.RemoveAt(sourceIndex);
+
+        var insertAt = FindSectionDropIndex(targetGroup, sourceIndex);
+        _editor.Fields.Insert(insertAt, moved);
+        CleanupEmptySection(sectionName);
+        _selection = FormBuilderSelection.ForField(insertAt);
+        OnEdit();
+    }
+
+    private int FindSectionDropIndex(string targetGroup, int sourceIndex)
+    {
+        var firstInSection = -1;
+        var lastInSection = -1;
+        for (var i = 0; i < _editor!.Fields.Count; i++)
+        {
+            if (string.Equals((_editor.Fields[i].Group ?? string.Empty).Trim(), targetGroup, StringComparison.Ordinal))
+            {
+                if (firstInSection < 0)
+                {
+                    firstInSection = i;
+                }
+
+                lastInSection = i;
+            }
+        }
+
+        return firstInSection < 0
+            ? Math.Min(sourceIndex, _editor.Fields.Count)
+            : sourceIndex <= firstInSection
+                ? firstInSection
+                : lastInSection + 1;
     }
 
     private void DropAtEnd()
@@ -247,7 +282,16 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        if (_dragPreset is { } preset)
+        if (_dragFieldIndex is { } sourceIndex && sourceIndex >= 0 && sourceIndex < _editor.Fields.Count)
+        {
+            var moved = _editor.Fields[sourceIndex];
+            StudioFormSectionRule.Move(_editor.Fields, moved, sectionName: null);
+            _editor.Fields.RemoveAt(sourceIndex);
+            _editor.Fields.Add(moved);
+            _selection = FormBuilderSelection.ForField(_editor.Fields.Count - 1);
+            OnEdit();
+        }
+        else if (_dragPreset is { } preset)
         {
             AddPreset(preset);
         }

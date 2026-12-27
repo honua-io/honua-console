@@ -4,6 +4,7 @@ using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Honua.Console.Shell.Validation;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Pages;
@@ -58,6 +59,12 @@ public partial class StudioFormBuilderPage : IDisposable
     private FormBuilderFormSettingsTab _formSettingsTab = FormBuilderFormSettingsTab.General;
     private bool _previewOpen;
     private bool _inspectOpen;
+    private bool _sidebarCollapsed = true;
+    private bool _paletteDrawerOpen;
+    private bool _inspectorDrawerOpen;
+    private bool _readinessOpen;
+    private bool _moreMenuOpen;
+    private FormBuilderMobilePane _mobilePane = FormBuilderMobilePane.Canvas;
     private readonly List<string> _emptySections = [];
     private readonly Dictionary<string, FormBuilderSectionMeta> _sectionMeta = new(StringComparer.Ordinal);
 
@@ -120,6 +127,12 @@ public partial class StudioFormBuilderPage : IDisposable
         _formSettingsTab = FormBuilderFormSettingsTab.General;
         _previewOpen = false;
         _inspectOpen = false;
+        _sidebarCollapsed = true;
+        _paletteDrawerOpen = false;
+        _inspectorDrawerOpen = false;
+        _readinessOpen = false;
+        _moreMenuOpen = false;
+        _mobilePane = FormBuilderMobilePane.Canvas;
         _emptySections.Clear();
         _sectionMeta.Clear();
         _layerFields = [];
@@ -133,6 +146,69 @@ public partial class StudioFormBuilderPage : IDisposable
         _dirty.MarkDirty();
         RecomputeClientErrors();
         _validation.SetServerErrors(Array.Empty<ConsoleFieldError>());
+    }
+
+    private void OnOfflinePolicyReviewedChanged()
+    {
+        // Reviewing offline policy updates publish readiness without dirtying the saved draft or wiping server errors.
+    }
+
+    private Task RetryLoadWorkspaceAsync() => LoadWorkspaceAsync();
+
+    private void ToggleReadinessPopover()
+    {
+        _readinessOpen = !_readinessOpen;
+        if (_readinessOpen)
+        {
+            _moreMenuOpen = false;
+        }
+    }
+
+    private void ToggleMoreMenu()
+    {
+        _moreMenuOpen = !_moreMenuOpen;
+        if (_moreMenuOpen)
+        {
+            _readinessOpen = false;
+        }
+    }
+
+    private void CloseTopbarPopovers()
+    {
+        _readinessOpen = false;
+        _moreMenuOpen = false;
+    }
+
+    private void OnEditorKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && (_readinessOpen || _moreMenuOpen))
+        {
+            CloseTopbarPopovers();
+        }
+    }
+
+    private void OpenPreviewFromMenu()
+    {
+        _moreMenuOpen = false;
+        OpenPreview();
+    }
+
+    private void OpenInspectFromMenu()
+    {
+        _moreMenuOpen = false;
+        OpenInspect();
+    }
+
+    private Task ValidateFromMenu()
+    {
+        _moreMenuOpen = false;
+        return Validate();
+    }
+
+    private Task ExportXlsFormFromMenu()
+    {
+        _moreMenuOpen = false;
+        return ExportXlsForm();
     }
 
     private void RecomputeClientErrors() =>
@@ -349,11 +425,51 @@ public partial class StudioFormBuilderPage : IDisposable
         _states = states.Where(state => !ReferenceEquals(state, _bindingState)).ToArray();
     }
 
-    private bool HasAnyBanner(StudioFormEditorState editor, StudioFormPublishReadiness readiness) =>
+    private bool HasAnyBanner(StudioFormEditorState editor) =>
         !string.IsNullOrEmpty(_status)
         || !_earlierDrafts.IsEmpty
         || _exportDiagnostics.Count > 0
         || _validation.HasBlockingClientErrors
-        || (!editor.IsPublished && !readiness.CanPublish)
         || editor.LastValidation is not null;
+
+    private void ToggleSidebarPreference() => _sidebarCollapsed = !_sidebarCollapsed;
+
+    private void TogglePaletteDrawer()
+    {
+        _paletteDrawerOpen = !_paletteDrawerOpen;
+        if (_paletteDrawerOpen)
+        {
+            _inspectorDrawerOpen = false;
+        }
+    }
+
+    private void ToggleInspectorDrawer()
+    {
+        _inspectorDrawerOpen = !_inspectorDrawerOpen;
+        if (_inspectorDrawerOpen)
+        {
+            _paletteDrawerOpen = false;
+        }
+    }
+
+    private void CloseDrawers()
+    {
+        _paletteDrawerOpen = false;
+        _inspectorDrawerOpen = false;
+    }
+
+    private void SetMobilePane(FormBuilderMobilePane pane) => _mobilePane = pane;
+
+    private void DismissStatus()
+    {
+        _status = null;
+        _statusFailed = false;
+    }
+
+    private enum FormBuilderMobilePane
+    {
+        Fields,
+        Canvas,
+        Inspector
+    }
 }

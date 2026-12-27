@@ -19,9 +19,11 @@
 
     <label class="sfb-offline-review-check">
         <input type="checkbox"
+               role="switch"
+               aria-checked="@(Editor.OfflinePolicyReviewed ? "true" : "false")"
                @bind="Editor.OfflinePolicyReviewed"
-               @bind:after="NotifyEdited"
-               disabled="@Disabled" />
+               @bind:after="NotifyReviewedChanged"
+               disabled="@(Disabled || ReadOnly)" />
         <span>I reviewed the offline/sync policy for this form (required before publish).</span>
     </label>
 
@@ -40,12 +42,19 @@
     public bool Disabled { get; set; }
 
     [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
     public EventCallback OnEdited { get; set; }
+
+    [Parameter]
+    public EventCallback OnReviewedChanged { get; set; }
 
     [Parameter]
     public EventCallback OnOpenFormPolicySettings { get; set; }
 
-    private Task NotifyEdited() => OnEdited.InvokeAsync();
+    private Task NotifyReviewedChanged() =>
+        OnReviewedChanged.HasDelegate ? OnReviewedChanged.InvokeAsync() : OnEdited.InvokeAsync();
 
     private string OfflinePolicySummary
     {
@@ -57,7 +66,7 @@
             }
 
             var transports = new List<string>();
-            if (Editor.ReplicaTransportEnabled) transports.Add("FeatureServer replica");
+            if (Editor.ReplicaTransportEnabled) transports.Add("GeoServices REST replica");
             if (Editor.FieldCollectionTransportEnabled) transports.Add("FieldCollection sync");
             return transports.Count > 0
                 ? $"Offline capture enabled via {string.Join(" + ", transports)} · conflict mode: {Editor.ConflictReviewMode}"

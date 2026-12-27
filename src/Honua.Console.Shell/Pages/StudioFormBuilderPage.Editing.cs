@@ -8,15 +8,28 @@ public partial class StudioFormBuilderPage
     {
         _selection = FormBuilderSelection.ForForm();
         _formSettingsTab = FormBuilderFormSettingsTab.General;
+        _inspectorDrawerOpen = true;
+        _paletteDrawerOpen = false;
+        _mobilePane = FormBuilderMobilePane.Inspector;
     }
 
     private void OpenFormOfflineSettings()
     {
         _selection = FormBuilderSelection.ForForm();
         _formSettingsTab = FormBuilderFormSettingsTab.Offline;
+        _readinessOpen = false;
+        _inspectorDrawerOpen = true;
+        _paletteDrawerOpen = false;
+        _mobilePane = FormBuilderMobilePane.Inspector;
     }
 
-    private void OpenLayerFieldsTab() => _paletteTab = FormBuilderPaletteTab.LayerFields;
+    private void OpenLayerFieldsTab()
+    {
+        _paletteTab = FormBuilderPaletteTab.LayerFields;
+        _paletteDrawerOpen = true;
+        _inspectorDrawerOpen = false;
+        _mobilePane = FormBuilderMobilePane.Fields;
+    }
 
     private void OpenPreview() => _previewOpen = true;
 
@@ -54,7 +67,9 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        AppendField(preset.CreateField(CurrentTargetSection(), _editor.Fields));
+        InsertFieldAfterSelection(preset.CreateField(CurrentTargetSection(), _editor.Fields));
+        _mobilePane = FormBuilderMobilePane.Canvas;
+        _paletteDrawerOpen = false;
     }
 
     private void AddFirstField() => AddPreset(FormBuilderDesignerCatalog.Presets[0]);
@@ -66,16 +81,55 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        AppendField(FormBuilderDesignerCatalog.Presets[0].CreateField(sectionName, _editor.Fields));
+        AppendFieldToSection(FormBuilderDesignerCatalog.Presets[0].CreateField(sectionName, _editor.Fields));
     }
 
-    private void AppendField(StudioFormFieldEditor field)
+    private void AppendField(StudioFormFieldEditor field) => InsertFieldAfterSelection(field);
+
+    private void InsertFieldAfterSelection(StudioFormFieldEditor field) =>
+        InsertFieldAt(field, FindInsertIndexAfterSelection(field.Group));
+
+    private void AppendFieldToSection(StudioFormFieldEditor field) =>
+        InsertFieldAt(field, FindSectionEndIndex(field.Group));
+
+    private void InsertFieldAt(StudioFormFieldEditor field, int insertIndex)
     {
-        InsertNewField(_editor!.Fields.Count, field);
+        InsertNewField(insertIndex, field);
         CleanupEmptySection(field.Group);
-        _selection = FormBuilderSelection.ForField(_editor.Fields.Count - 1);
+        _selection = FormBuilderSelection.ForField(insertIndex);
         _inspectorTab = FormBuilderInspectorTab.Basics;
         OnEdit();
+    }
+
+    private int FindInsertIndexAfterSelection(string? sectionName)
+    {
+        var normalized = (sectionName ?? string.Empty).Trim();
+        if (_selection.Kind == FormBuilderSelectionKind.Field
+            && _selection.FieldIndex >= 0
+            && _selection.FieldIndex < _editor!.Fields.Count
+            && string.Equals((_editor.Fields[_selection.FieldIndex].Group ?? string.Empty).Trim(), normalized, StringComparison.Ordinal))
+        {
+            return _selection.FieldIndex + 1;
+        }
+
+        return FindSectionEndIndex(normalized);
+    }
+
+    private int FindSectionEndIndex(string? sectionName)
+    {
+        var normalized = (sectionName ?? string.Empty).Trim();
+        if (normalized.Length > 0)
+        {
+            for (var i = _editor!.Fields.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals((_editor.Fields[i].Group ?? string.Empty).Trim(), normalized, StringComparison.Ordinal))
+                {
+                    return i + 1;
+                }
+            }
+        }
+
+        return _editor!.Fields.Count;
     }
 
     private void InsertNewField(int index, StudioFormFieldEditor field)
@@ -96,6 +150,8 @@ public partial class StudioFormBuilderPage
         _emptySections.Add(name);
         _sectionMeta[name] = new FormBuilderSectionMeta { Name = name };
         _selection = FormBuilderSelection.ForSection(name);
+        _paletteDrawerOpen = false;
+        _mobilePane = FormBuilderMobilePane.Canvas;
     }
 
     private void ApplyInspectionTemplate()
@@ -134,6 +190,8 @@ public partial class StudioFormBuilderPage
         if (FormBuilderLayerMapper.FromLayerField(column, CurrentTargetSection(), _editor.Fields) is { } field)
         {
             AppendField(field);
+            _mobilePane = FormBuilderMobilePane.Canvas;
+            _paletteDrawerOpen = false;
         }
     }
 
@@ -145,12 +203,20 @@ public partial class StudioFormBuilderPage
         }
 
         var added = 0;
+        var firstAddedIndex = -1;
         var section = CurrentTargetSection();
+        var insertIndex = FindSectionEndIndex(section);
         foreach (var col in _layerFields.Where(c => !c.Removed && FindFieldIndexByColumn(c.Name) < 0))
         {
             if (FormBuilderLayerMapper.FromLayerField(col, section, _editor.Fields) is { } field)
             {
-                InsertNewField(_editor.Fields.Count, field);
+                InsertNewField(insertIndex, field);
+                if (firstAddedIndex < 0)
+                {
+                    firstAddedIndex = insertIndex;
+                }
+
+                insertIndex++;
                 added++;
             }
         }
@@ -158,8 +224,10 @@ public partial class StudioFormBuilderPage
         if (added > 0)
         {
             CleanupEmptySection(section);
-            _selection = FormBuilderSelection.ForField(_editor.Fields.Count - added);
+            _selection = FormBuilderSelection.ForField(firstAddedIndex);
             _inspectorTab = FormBuilderInspectorTab.Basics;
+            _mobilePane = FormBuilderMobilePane.Canvas;
+            _paletteDrawerOpen = false;
             OnEdit();
         }
     }
@@ -183,6 +251,12 @@ public partial class StudioFormBuilderPage
         }
 
         var item = _editor.Fields[move.FromIndex];
+        var targetGroup = _editor.Fields[toIndex].Group;
+        if (!string.Equals((item.Group ?? string.Empty).Trim(), (targetGroup ?? string.Empty).Trim(), StringComparison.Ordinal))
+        {
+            StudioFormSectionRule.Move(_editor.Fields, item, targetGroup);
+        }
+
         _editor.Fields.RemoveAt(move.FromIndex);
         _editor.Fields.Insert(toIndex, item);
         _selection = FormBuilderSelection.ForField(toIndex);
@@ -200,6 +274,19 @@ public partial class StudioFormBuilderPage
         _editor.Fields.Insert(index + 1, clone);
         _editor.AcceptAttachmentsOf(clone);
         _selection = FormBuilderSelection.ForField(index + 1);
+        OnEdit();
+    }
+
+    private void ToggleFieldRequired(int index)
+    {
+        if (_editor is null || _editor.IsPublished || index < 0 || index >= _editor.Fields.Count)
+        {
+            return;
+        }
+
+        var field = _editor.Fields[index];
+        field.Required = !field.Required;
+        _selection = FormBuilderSelection.ForField(index);
         OnEdit();
     }
 

@@ -7,12 +7,21 @@
 <DiscardChangesPrompt @key="_viewGeneration" @ref="_discardPrompt" IsDirty="_dirty.IsDirty" Subject="form" />
 <ConsoleConfirmDialog @key="@($"replace-draft-{_viewGeneration}")" @ref="_replaceDraftDialog" />
 
-<section class="console-page studio-form-builder @(_editor is not null ? "sfb-editor-mode" : "sfb-list-mode")">
+<section class="console-page studio-form-builder @(_editor is not null ? "sfb-editor-mode" : "sfb-list-mode")"
+         data-sfb-auto-collapse-sidebar="@(_editor is not null ? "true" : null)"
+         data-sfb-sidebar-collapsed="@(_editor is not null ? (_sidebarCollapsed ? "true" : "false") : null)">
     <ConsoleAgentContext Context="@AgentContext" />
     <link rel="stylesheet" href="_content/Honua.Console.Shell/css/studio-builders-v4.css" />
-    <ConsolePageHeading Title="Form builder">
-        <p>Design field collection forms visually, bind layer schema domains, test live conditional logic, and publish to honua-server.</p>
-    </ConsolePageHeading>
+    @if (_editor is null)
+    {
+        <ConsolePageHeading Title="Form builder">
+            <p>Design field collection forms visually, bind layer schema domains, test live conditional logic, and publish to honua-server.</p>
+        </ConsolePageHeading>
+    }
+    else
+    {
+        <h1 class="console-visually-hidden">Form builder</h1>
+    }
 
     @if (_loading)
     {
@@ -79,7 +88,17 @@
 
                 @if (_workspace.Packages.Count == 0)
                 {
-                    <EmptyState Area="studio" Subject="forms" />
+                    @if (_states.Count > 0)
+                    {
+                        <div class="sfb-list-error-retry" data-sfb-list-error>
+                            <p class="console-warning" role="alert">Forms could not be loaded cleanly. Review the status above and retry.</p>
+                            <button class="console-button console-button-secondary" type="button" disabled="@(_busy || IsImporting)" @onclick="RetryLoadWorkspaceAsync">Retry</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <EmptyState Area="studio" Subject="forms" />
+                    }
                 }
                 else
                 {
@@ -142,57 +161,167 @@
             var hasUnsavedEdits = StudioFormPackageMapper.HasUnsavedEdits(editor);
             var readiness = StudioFormPublishEvaluator.Evaluate(editor);
 
-            <div class="studio-form-editor sfb-studio" data-form-builder="form.package" data-form-status="@editor.Status">
+            <div class="studio-form-editor sfb-studio" data-form-builder="form.package" data-form-status="@editor.Status" @onkeydown="OnEditorKeyDown">
+                @if (_readinessOpen || _moreMenuOpen)
+                {
+                    <div class="sfb-popover-backdrop" aria-hidden="true" @onclick="CloseTopbarPopovers"></div>
+                }
                 <header class="sfb-topbar" data-sfb-topbar>
                     <div class="sfb-topbar-left">
-                        <button class="sfb-btn sfb-btn-ghost sfb-btn-sm" type="button" disabled="@_busy" @onclick="BackToList">Back to forms</button>
-                        <span class="sfb-topbar-sep" aria-hidden="true"></span>
+                        <button class="sfb-icon-btn sfb-sidebar-toggle"
+                                type="button"
+                                title="@(_sidebarCollapsed ? "Expand navigation sidebar" : "Collapse navigation sidebar")"
+                                aria-label="@(_sidebarCollapsed ? "Expand navigation sidebar" : "Collapse navigation sidebar")"
+                                aria-pressed="@(_sidebarCollapsed ? "true" : "false")"
+                                data-sfb-sidebar-toggle
+                                @onclick="ToggleSidebarPreference">
+                            <FormBuilderIcon Name="panel-left" Size="15" />
+                        </button>
 
-                        <div class="sfb-topbar-identity">
-                            <input class="sfb-title-input"
-                                   @bind="editor.Title"
-                                   @bind:after="OnEdit"
-                                   disabled="@_busy"
-                                   placeholder="Field inspection form"
-                                   aria-label="Form title" />
+                        <button class="sfb-btn sfb-btn-ghost sfb-btn-sm sfb-back-btn"
+                                type="button"
+                                disabled="@_busy"
+                                title="Back to forms"
+                                aria-label="Back to forms"
+                                @onclick="BackToList"><FormBuilderIcon Name="back" Size="14" /><span class="sfb-label-desktop">Back to forms</span></button>
 
-                            <div class="sfb-topbar-meta">
-                                <button type="button"
-                                        class="sfb-meta-btn"
-                                        disabled="@_busy"
-                                        title="Configure target layer"
-                                        @onclick="OpenFormTargetSettings">
-                                    <FormBuilderIcon Name="layers" Size="12" />
-                                    <span>@(string.IsNullOrWhiteSpace(editor.ServiceId) ? "Unbound layer" : $"{editor.ServiceId} / layer {editor.LayerId}")</span>
-                                </button>
+                        <span class="sfb-topbar-sep sfb-label-desktop" aria-hidden="true"></span>
 
-                                <span class="sfb-status-pill @(editor.IsPublished ? "sfb-status-pill--ok" : "sfb-status-pill--draft")">
-                                    @editor.Status@(editor.IsExistingPackage ? $" · v{editor.Version}" : string.Empty)
-                                </span>
+                        <input class="sfb-title-input"
+                               @bind="editor.Title"
+                               @bind:after="OnEdit"
+                               disabled="@(_busy || editor.IsPublished)"
+                               placeholder="Field inspection form"
+                               aria-label="Form title"
+                               aria-invalid="@(_validation.Errors(StudioFormFieldKeys.Title).Count > 0 ? "true" : null)"
+                               title="@editor.Title" />
 
-                                @if (hasUnsavedEdits)
-                                {
-                                    <span class="sfb-dirty-pill" data-sfb-dirty="true">Unsaved</span>
-                                }
-                            </div>
+                        <div class="sfb-topbar-meta">
+                            <button type="button"
+                                    class="sfb-meta-btn"
+                                    disabled="@_busy"
+                                    title="Configure target layer"
+                                    @onclick="OpenFormTargetSettings">
+                                <FormBuilderIcon Name="layers" Size="12" />
+                                <span>@(string.IsNullOrWhiteSpace(editor.ServiceId) ? "Unbound" : $"{editor.ServiceId}/L{editor.LayerId}")</span>
+                            </button>
+
+                            <span class="sfb-status-pill @(editor.IsPublished ? "sfb-status-pill--ok" : "sfb-status-pill--draft")">
+                                @editor.Status@(editor.IsExistingPackage ? $" v{editor.Version}" : string.Empty)
+                            </span>
+
+                            @if (hasUnsavedEdits)
+                            {
+                                <span class="sfb-dirty-pill" data-sfb-dirty="true">Unsaved</span>
+                            }
                         </div>
                     </div>
 
                     <div class="sfb-topbar-actions">
-                        <button class="sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" data-sfb-open-preview @onclick="OpenPreview">
+                        <details class="sfb-readiness-popover"
+                                 open="@_readinessOpen"
+                                 data-sfb-readiness-popover>
+                            <summary class="sfb-readiness-pill @(editor.IsPublished || readiness.CanPublish ? "is-ready" : "is-pending")"
+                                     @onclick:preventDefault
+                                     @onclick="ToggleReadinessPopover">
+                                @if (editor.IsPublished)
+                                {
+                                    <FormBuilderIcon Name="check" Size="12" />
+                                    <span class="sfb-readiness-label">Policy</span>
+                                }
+                                else if (readiness.CanPublish)
+                                {
+                                    <FormBuilderIcon Name="check" Size="12" />
+                                    <span class="sfb-readiness-label">Ready</span>
+                                }
+                                else
+                                {
+                                    <span class="sfb-readiness-dot" aria-hidden="true"></span>
+                                    <span class="sfb-readiness-label">@readiness.UnmetRequirements.Count<span class="sfb-label-desktop"> to publish</span></span>
+                                }
+                                <FormBuilderIcon Name="down" Size="12" />
+                            </summary>
+
+                            <div class="sfb-readiness-panel" role="region" aria-label="Publish readiness and offline policy">
+                                @if (!editor.IsPublished && !readiness.CanPublish)
+                                {
+                                    <div class="sfb-readiness-section">
+                                        <div class="sfb-readiness-head">
+                                            <strong id="form-publish-readiness-heading">Resolve before publish</strong>
+                                            <span class="sfb-banner-count">@readiness.UnmetRequirements.Count remaining</span>
+                                        </div>
+                                        <ul class="sfb-banner-list">
+                                            @foreach (var requirement in readiness.UnmetRequirements)
+                                            {
+                                                <li>@requirement</li>
+                                            }
+                                        </ul>
+                                    </div>
+                                }
+                                else if (!editor.IsPublished)
+                                {
+                                    <div class="sfb-readiness-section sfb-readiness-ok">
+                                        <FormBuilderIcon Name="check" Size="14" />
+                                        <span>Ready to publish to honua-server.</span>
+                                    </div>
+                                }
+
+                                <FormBuilderOfflineBar Editor="editor"
+                                                       Validation="_validation"
+                                                       Disabled="_busy"
+                                                       ReadOnly="@editor.IsPublished"
+                                                       OnReviewedChanged="OnOfflinePolicyReviewedChanged"
+                                                       OnOpenFormPolicySettings="OpenFormOfflineSettings" />
+                            </div>
+                        </details>
+
+                        <details class="sfb-more-menu"
+                                 open="@_moreMenuOpen"
+                                 data-sfb-more-menu>
+                            <summary class="sfb-btn sfb-btn-secondary sfb-btn-sm sfb-more-trigger"
+                                     aria-label="More form actions"
+                                     @onclick:preventDefault
+                                     @onclick="ToggleMoreMenu">
+                                <span>More</span>
+                                <FormBuilderIcon Name="down" Size="12" />
+                            </summary>
+                            <div class="sfb-more-panel" role="menu" aria-label="More form actions">
+                                <button type="button" role="menuitem" class="sfb-more-item" disabled="@_busy" @onclick="OpenPreviewFromMenu">
+                                    <FormBuilderIcon Name="eye" Size="14" />
+                                    <span>Preview</span>
+                                </button>
+                                <button type="button" role="menuitem" class="sfb-more-item" disabled="@_busy" @onclick="OpenInspectFromMenu">
+                                    <FormBuilderIcon Name="code" Size="14" />
+                                    <span>Inspect JSON</span>
+                                </button>
+                                <button type="button" role="menuitem" class="sfb-more-item" disabled="@(_busy || !editor.IsExistingPackage || editor.IsPublished || hasUnsavedEdits)" @onclick="ValidateFromMenu">
+                                    <FormBuilderIcon Name="check" Size="14" />
+                                    <span>Validate</span>
+                                </button>
+                                @if (editor.IsPublished && XlsForm is not null)
+                                {
+                                    <button type="button" role="menuitem" class="sfb-more-item" disabled="@_busy" @onclick="ExportXlsFormFromMenu">
+                                        <FormBuilderIcon Name="download" Size="14" />
+                                        <span>Export XLSForm</span>
+                                    </button>
+                                }
+                            </div>
+                        </details>
+
+                        <button class="sfb-btn sfb-btn-secondary sfb-btn-sm sfb-action-desktop" type="button" disabled="@_busy" data-sfb-open-preview @onclick="OpenPreview" title="Preview">
                             <FormBuilderIcon Name="eye" Size="14" />
-                            <span>Preview</span>
+                            <span class="sfb-label-wide">Preview</span>
                         </button>
 
-                        <button class="sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" data-sfb-open-inspect @onclick="OpenInspect">
+                        <button class="sfb-btn sfb-btn-secondary sfb-btn-sm sfb-action-desktop" type="button" disabled="@_busy" data-sfb-open-inspect @onclick="OpenInspect" title="Inspect JSON">
                             <FormBuilderIcon Name="code" Size="14" />
-                            <span>Inspect JSON</span>
+                            <span class="sfb-label-wide">JSON</span>
                         </button>
 
-                        <span class="sfb-topbar-sep" aria-hidden="true"></span>
+                        <span class="sfb-topbar-sep sfb-action-desktop" aria-hidden="true"></span>
 
                         <button class="console-button sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@(_busy || editor.IsPublished || _validation.HasBlockingClientErrors)" @onclick="Save">Save draft</button>
-                        <button class="console-button console-button-secondary sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@(_busy || !editor.IsExistingPackage || editor.IsPublished || hasUnsavedEdits)" @onclick="Validate">Validate</button>
+                        <button class="console-button console-button-secondary sfb-btn sfb-btn-secondary sfb-btn-sm sfb-action-tablet" type="button" disabled="@(_busy || !editor.IsExistingPackage || editor.IsPublished || hasUnsavedEdits)" @onclick="Validate">Validate</button>
                         <button class="console-button sfb-btn sfb-btn-primary sfb-btn-sm" type="button" disabled="@(_busy || editor.IsPublished || !readiness.CanPublish)" @onclick="Publish">Publish</button>
 
                         @if (editor.IsPublished)
@@ -200,18 +329,71 @@
                             <button class="console-button console-button-secondary sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" @onclick="Reopen">Reopen as draft</button>
                             @if (XlsForm is not null)
                             {
-                                <button class="console-button console-button-secondary sfb-btn sfb-btn-secondary sfb-btn-sm" type="button" disabled="@_busy" @onclick="ExportXlsForm">Export XLSForm</button>
+                                <button class="console-button console-button-secondary sfb-btn sfb-btn-secondary sfb-btn-sm sfb-action-tablet" type="button" disabled="@_busy" @onclick="ExportXlsForm">Export XLSForm</button>
                             }
                         }
                     </div>
                 </header>
 
-                @if (HasAnyBanner(editor, readiness))
+                <div class="sfb-pane-switcher" data-sfb-pane-switcher>
+                    <div class="sfb-drawer-triggers">
+                        <button type="button"
+                                class="sfb-btn sfb-btn-secondary sfb-btn-sm @(_paletteDrawerOpen ? "is-active" : null)"
+                                data-sfb-toggle-palette
+                                aria-expanded="@(_paletteDrawerOpen ? "true" : "false")"
+                                @onclick="TogglePaletteDrawer">
+                            <FormBuilderIcon Name="plus" Size="13" />
+                            <span>Fields</span>
+                        </button>
+                        <button type="button"
+                                class="sfb-btn sfb-btn-secondary sfb-btn-sm sfb-inspector-drawer-btn @(_inspectorDrawerOpen ? "is-active" : null)"
+                                data-sfb-toggle-inspector
+                                aria-expanded="@(_inspectorDrawerOpen ? "true" : "false")"
+                                @onclick="ToggleInspectorDrawer">
+                            <FormBuilderIcon Name="sliders" Size="13" />
+                            <span>Inspector</span>
+                        </button>
+                    </div>
+
+                    <div class="sfb-mobile-segmented" role="tablist" aria-label="Editor panes" data-sfb-mobile-tabs>
+                        <button type="button"
+                                role="tab"
+                                class="sfb-seg-btn @(_mobilePane == FormBuilderMobilePane.Fields ? "is-active" : null)"
+                                aria-selected="@(_mobilePane == FormBuilderMobilePane.Fields ? "true" : "false")"
+                                data-sfb-mobile-tab="fields"
+                                @onclick="() => SetMobilePane(FormBuilderMobilePane.Fields)">
+                            Fields
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                class="sfb-seg-btn @(_mobilePane == FormBuilderMobilePane.Canvas ? "is-active" : null)"
+                                aria-selected="@(_mobilePane == FormBuilderMobilePane.Canvas ? "true" : "false")"
+                                data-sfb-mobile-tab="canvas"
+                                @onclick="() => SetMobilePane(FormBuilderMobilePane.Canvas)">
+                            Canvas
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                class="sfb-seg-btn @(_mobilePane == FormBuilderMobilePane.Inspector ? "is-active" : null)"
+                                aria-selected="@(_mobilePane == FormBuilderMobilePane.Inspector ? "true" : "false")"
+                                data-sfb-mobile-tab="inspector"
+                                @onclick="() => SetMobilePane(FormBuilderMobilePane.Inspector)">
+                            Inspector
+                        </button>
+                    </div>
+                </div>
+
+                @if (HasAnyBanner(editor))
                 {
                     <div class="sfb-banners">
                         @if (!string.IsNullOrEmpty(_status))
                         {
-                            <p class="sfb-banner @(_statusFailed ? "sfb-banner--danger console-warning" : "sfb-banner--ok console-status")" role="status" aria-live="polite">@_status</p>
+                            <div class="sfb-banner sfb-banner-dismissible @(_statusFailed ? "sfb-banner--danger" : "sfb-banner--ok")">
+                                <span class="@(_statusFailed ? "console-warning" : "console-status")" role="status" aria-live="polite">@_status</span>
+                                <button type="button" class="sfb-banner-close" aria-label="Dismiss status message" @onclick="DismissStatus">
+                                    <FormBuilderIcon Name="close" Size="12" />
+                                </button>
+                            </div>
                         }
 
                         @foreach (var earlier in _earlierDrafts.Versions)
@@ -231,28 +413,15 @@
 
                         @if (_validation.HasBlockingClientErrors)
                         {
-                            <div class="sfb-banner sfb-banner--danger" role="region" aria-labelledby="form-validation-blocking-heading" data-validation-summary="blocking">
-                                <strong id="form-validation-blocking-heading">Resolve before saving:</strong>
+                            <details class="sfb-banner sfb-banner--danger" open role="region" aria-labelledby="form-validation-blocking-heading" data-validation-summary="blocking">
+                                <summary>
+                                    <strong id="form-validation-blocking-heading">Resolve before saving</strong>
+                                    <span class="sfb-banner-count">@_validation.Summary.Count(e => e.IsBlocking) error(s)</span>
+                                </summary>
                                 <ul class="sfb-banner-list">
                                     @foreach (var error in _validation.Summary.Where(e => e.IsBlocking))
                                     {
                                         <li>@error.Message</li>
-                                    }
-                                </ul>
-                            </div>
-                        }
-
-                        @if (!editor.IsPublished && !readiness.CanPublish)
-                        {
-                            <details class="sfb-banner sfb-banner--warn" open="@(_validation.HasBlockingClientErrors || editor.Fields.Count == 0)">
-                                <summary id="form-publish-readiness-heading">
-                                    <strong>Resolve before publish</strong>
-                                    <span class="sfb-banner-count">@readiness.UnmetRequirements.Count remaining</span>
-                                </summary>
-                                <ul class="sfb-banner-list">
-                                    @foreach (var requirement in readiness.UnmetRequirements)
-                                    {
-                                        <li>@requirement</li>
                                     }
                                 </ul>
                             </details>
@@ -264,10 +433,10 @@
                         }
                         else if (editor.LastValidation is { } validation)
                         {
-                            <div class="sfb-banner @(validation.IsValid ? "sfb-banner--ok" : "sfb-banner--danger")" aria-labelledby="form-validation-heading">
-                                <div class="sfb-banner-row">
+                            <details class="sfb-banner @(validation.IsValid ? "sfb-banner--ok" : "sfb-banner--danger")" open="@(!validation.IsValid)" aria-labelledby="form-validation-heading">
+                                <summary>
                                     <strong id="form-validation-heading">Server validation: @(validation.IsValid ? "Valid" : $"{validation.Issues.Count} issue(s) reported")</strong>
-                                </div>
+                                </summary>
                                 @if (validation.Issues.Count > 0)
                                 {
                                     <ul class="sfb-banner-list">
@@ -277,12 +446,20 @@
                                         }
                                     </ul>
                                 }
-                            </div>
+                            </details>
                         }
                     </div>
                 }
 
-                <div class="sfb-workspace" data-sfb-workspace>
+                <div class="sfb-workspace"
+                     data-sfb-workspace
+                     data-sfb-mobile-pane="@_mobilePane.ToString().ToLowerInvariant()"
+                     data-sfb-palette-open="@(_paletteDrawerOpen ? "true" : "false")"
+                     data-sfb-inspector-open="@(_inspectorDrawerOpen ? "true" : "false")">
+                    @if (_paletteDrawerOpen || _inspectorDrawerOpen)
+                    {
+                        <div class="sfb-drawer-backdrop" aria-hidden="true" @onclick="CloseDrawers"></div>
+                    }
                     <FormBuilderPalette ActiveTab="_paletteTab"
                                         ActiveTabChanged="tab => _paletteTab = tab"
                                         ServiceId="@editor.ServiceId"
@@ -302,7 +479,8 @@
                                         OnRefreshLayerFields="RefreshLayerSchemaAsync"
                                         OnConfigureTarget="OpenFormTargetSettings" />
 
-                    <FormBuilderCanvas Editor="editor"
+                    <FormBuilderCanvas @key="_viewGeneration"
+                                       Editor="editor"
                                        Selection="_selection"
                                        Validation="_validation"
                                        EmptySections="_emptySections"
@@ -315,7 +493,9 @@
                                        OnMoveField="MoveField"
                                        OnDuplicateField="DuplicateField"
                                        OnDeleteField="DeleteFieldAt"
+                                       OnToggleRequired="ToggleFieldRequired"
                                        OnDragFieldStart="StartDragField"
+                                       OnDragFieldEnd="ClearDragState"
                                        OnDropBeforeField="DropBeforeField"
                                        OnDropIntoSection="DropIntoSection"
                                        OnDropAtEnd="DropAtEnd"

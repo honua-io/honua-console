@@ -313,5 +313,7 @@ public sealed partial class StudioFormDraftReplacementTests
         page.Find("input[aria-label='Form title']").GetAttribute("value");
 
     private static IElement Button(IRenderedComponent<StudioFormBuilderPage> page, string label) =>
-        page.FindAll("button").Single(button => button.TextContent.Trim() == label);
+        page.FindAll("button").Single(button =>
+            button.Closest("[data-sfb-more-menu]") is null &&
+            button.TextContent.Trim() == label);
 }
