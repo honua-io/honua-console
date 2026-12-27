@@ -69,6 +69,33 @@ async function protocolSettings(admin: AdminApi, serviceName: string): Promise<{
   return { available: settings.availableProtocols, enabled: settings.enabledProtocols };
 }
 
+const NON_DATA_PROTOCOLS = new Set([
+  'GPServer',
+  'OgcProcesses',
+  'OGC-API-Processes',
+  'Processes',
+  'GeocodeServer',
+  'GeometryServer',
+]);
+
+interface ProtocolSelection {
+  available: string[];
+  initialEnabled: string[];
+  expectedIds: string[];
+}
+
+async function selectExpectedProtocols(page: Page, selection: ProtocolSelection): Promise<void> {
+  const initialEnabledSet = new Set(selection.initialEnabled.map((protocol) => protocol.toLowerCase()));
+  for (const protocol of selection.available) {
+    const checkbox = page.locator(`[data-protocol="${protocol}"]`);
+    if (NON_DATA_PROTOCOLS.has(protocol) && !initialEnabledSet.has(protocol.toLowerCase())) {
+      await expect(checkbox).toHaveCount(0);
+      continue;
+    }
+    await checkbox.setChecked(selection.expectedIds.includes(protocol));
+  }
+}
+
 test.describe('Operate · Service settings (live)', () => {
   let target: SeededLayer;
   let available: string[];
@@ -94,27 +121,9 @@ test.describe('Operate · Service settings (live)', () => {
     const expectedIds = expected.map(({ protocol }) => protocol);
     expect(expectedIds, 'the server offers vector protocols to verify').not.toHaveLength(0);
 
-    // Non-data protocols (geoprocessing, geocoding, geometry) are hidden on data services unless already enabled.
-    const nonDataProtocols = new Set([
-      'GPServer',
-      'OgcProcesses',
-      'OGC-API-Processes',
-      'Processes',
-      'GeocodeServer',
-      'GeometryServer',
-    ]);
-    const initialEnabledSet = new Set(initialEnabled.map((protocol) => protocol.toLowerCase()));
-
     // Drive the real service-config UI: select exactly the vector protocols, then save.
     await openServiceSettings(page, target.serviceName);
-    for (const protocol of available) {
-      const checkbox = page.locator(`[data-protocol="${protocol}"]`);
-      if (nonDataProtocols.has(protocol) && !initialEnabledSet.has(protocol.toLowerCase())) {
-        await expect(checkbox).toHaveCount(0);
-        continue;
-      }
-      await checkbox.setChecked(expectedIds.includes(protocol));
-    }
+    await selectExpectedProtocols(page, { available, initialEnabled, expectedIds });
     await page.locator('[data-save-protocols]').click();
     await expect(page.locator('[data-config-result]')).toContainText('Updated', { timeout: 30_000 });
 
