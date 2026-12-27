@@ -22,8 +22,8 @@
                role="switch"
                aria-checked="@(Editor.OfflinePolicyReviewed ? "true" : "false")"
                @bind="Editor.OfflinePolicyReviewed"
-               @bind:after="NotifyEdited"
-               disabled="@Disabled" />
+               @bind:after="NotifyReviewedChanged"
+               disabled="@(Disabled || ReadOnly)" />
         <span>I reviewed the offline/sync policy for this form (required before publish).</span>
     </label>
 
@@ -42,12 +42,19 @@
     public bool Disabled { get; set; }
 
     [Parameter]
+    public bool ReadOnly { get; set; }
+
+    [Parameter]
     public EventCallback OnEdited { get; set; }
+
+    [Parameter]
+    public EventCallback OnReviewedChanged { get; set; }
 
     [Parameter]
     public EventCallback OnOpenFormPolicySettings { get; set; }
 
-    private Task NotifyEdited() => OnEdited.InvokeAsync();
+    private Task NotifyReviewedChanged() =>
+        OnReviewedChanged.HasDelegate ? OnReviewedChanged.InvokeAsync() : OnEdited.InvokeAsync();
 
     private string OfflinePolicySummary
     {

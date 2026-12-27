@@ -61,9 +61,9 @@ public sealed class StudioFormBuilderRenderTests
         Assert.Contains("I reviewed the offline/sync policy", page.Markup, StringComparison.Ordinal);
         Assert.False(FindButton(page, "Publish").HasAttribute("disabled"));
 
-        // Editor mode suppresses the redundant ConsolePageHeading so the form title owns the top row.
+        // Editor mode suppresses the visible ConsolePageHeading so the form title owns the top row while keeping an accessible h1.
         Assert.Empty(page.FindAll(".console-page-heading-v4"));
-        Assert.Empty(page.FindAll("h1"));
+        Assert.Equal("Form builder", Assert.Single(page.FindAll("h1")).TextContent);
         CatalogAdminPreview.Capture("form-builder-ready", $"<div class=\"console-shell\" data-console-v4=\"true\">{page.Markup}</div>");
     }
 
@@ -265,7 +265,7 @@ public sealed class StudioFormBuilderRenderTests
         var page = ctx.Render<StudioFormBuilderPage>();
         FindButton(page, "Hydrant inspection").Click();
         var title = page.Find("input[placeholder='Field inspection form']");
-        Assert.False(title.HasAttribute("disabled"));
+        Assert.Equal(editor.IsPublished, title.HasAttribute("disabled"));
         Assert.False(FindButton(page, command).HasAttribute("disabled"));
 
         var pending = FindButton(page, command).ClickAsync(new());
@@ -286,16 +286,19 @@ public sealed class StudioFormBuilderRenderTests
 
         page.WaitForAssertion(() =>
         {
-            Assert.False(page.Find("input[placeholder='Field inspection form']").HasAttribute("disabled"));
+            Assert.Equal(editor.IsPublished, page.Find("input[placeholder='Field inspection form']").HasAttribute("disabled"));
             Assert.False(FindButton(page, "Back to forms").HasAttribute("disabled"));
             Assert.Contains("Command finished.", page.Markup, StringComparison.Ordinal);
         });
-        await page.Find("input[placeholder='Field inspection form']").ChangeAsync(new() { Value = "Edited after completion" });
-        page.WaitForAssertion(() =>
+        if (!editor.IsPublished)
         {
-            Assert.Equal("Edited after completion", editor.Title);
-            Assert.True(page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
-        });
+            await page.Find("input[placeholder='Field inspection form']").ChangeAsync(new() { Value = "Edited after completion" });
+            page.WaitForAssertion(() =>
+            {
+                Assert.Equal("Edited after completion", editor.Title);
+                Assert.True(page.FindComponent<Honua.Console.Shell.Components.UnsavedChangesGuard>().Instance.IsDirty);
+            });
+        }
     }
 
     [Fact]

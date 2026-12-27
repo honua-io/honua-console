@@ -211,6 +211,67 @@ public sealed class StudioFormBuilderOverhaulTests
         Assert.Equal(beginGroups, canvasSections);
     }
 
+    [Fact]
+    public void EditorMode_ExposesOverflowMenu_AndFocusableFieldAndSectionSelectors()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        var moreMenu = page.Find("[data-sfb-more-menu]");
+        Assert.Contains("Preview", moreMenu.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Inspect JSON", moreMenu.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Validate", moreMenu.TextContent, StringComparison.Ordinal);
+
+        Assert.NotNull(page.Find("[data-sfb-select-field='0']"));
+        Assert.Equal("button", page.Find("[data-sfb-select-field='0']").TagName.ToLowerInvariant());
+        Assert.NotNull(page.Find("[data-sfb-readiness-popover] [data-sfb-offline-bar]"));
+    }
+
+    [Fact]
+    public void PublishedForm_DisablesTitleAndOfflineReviewCheckbox()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        editor.Status = "published";
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Assert.True(page.Find(".sfb-title-input").HasAttribute("disabled"));
+        Assert.True(page.Find("[data-sfb-offline-bar] input[type='checkbox']").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void ReviewingOfflinePolicy_DoesNotMarkDraftDirty()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        editor.OfflinePolicyReviewed = false;
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Assert.Empty(page.FindAll("[data-sfb-dirty='true']"));
+        page.Find("[data-sfb-offline-bar] input[type='checkbox']").Change(true);
+        Assert.True(editor.OfflinePolicyReviewed);
+        Assert.Empty(page.FindAll("[data-sfb-dirty='true']"));
+    }
+
+    [Fact]
+    public void MoveFieldAcrossSectionBoundary_AdoptsTargetGroupAndKeepsContiguousSections()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        editor.Fields.Clear();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        page.Find("[data-sfb-quickstart='template']").Click();
+        page.Find("[data-canvas-field-index='1'] [data-sfb-action='move-down']").Click();
+
+        var (survey, _) = FormBuilderInspectHelper.BuildXlsFormPreview(editor);
+        var beginGroups = survey.Where(r => r.Type == "begin_group").Select(r => r.Label).ToArray();
+        var canvasSections = page.FindAll("[data-sfb-section]").Select(e => e.GetAttribute("data-sfb-section")).ToArray();
+        Assert.Equal(beginGroups, canvasSections);
+        Assert.Equal(beginGroups.Length, beginGroups.Distinct(StringComparer.Ordinal).Count());
+    }
+
     private static IReadOnlyList<ConsoleLayerField> SampleLayerColumns() =>
     [
         new() { Name = "asset_id", Alias = "Asset ID", Type = "esriFieldTypeString" },

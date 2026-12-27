@@ -21,6 +21,7 @@
      @onclick="() => OnSelect.InvokeAsync(FieldIndex)"
      @ondragstart:stopPropagation
      @ondragstart="() => OnDragStart.InvokeAsync(FieldIndex)"
+     @ondragend="() => OnDragEnd.InvokeAsync()"
      @ondragover:preventDefault
      @ondrop:stopPropagation
      @ondrop="() => OnDropBefore.InvokeAsync(FieldIndex)">
@@ -30,13 +31,20 @@
             <span class="sfb-drag-grip" aria-hidden="true">
                 <FormBuilderIcon Name="grip" Size="14" />
             </span>
-            <span class="sfb-field-card-label">
-                @displayLabel
-                @if (Field.Required)
-                {
-                    <span class="sfb-required-star" aria-label="Required">*</span>
-                }
-            </span>
+            <button type="button"
+                    class="sfb-field-select-btn"
+                    data-sfb-select-field="@FieldIndex"
+                    aria-pressed="@(IsSelected ? "true" : "false")"
+                    @onclick:stopPropagation
+                    @onclick="() => OnSelect.InvokeAsync(FieldIndex)">
+                <span class="sfb-field-card-label">
+                    @displayLabel
+                    @if (Field.Required)
+                    {
+                        <span class="sfb-required-star" aria-label="Required">*</span>
+                    }
+                </span>
+            </button>
         </div>
 
         <div class="sfb-field-card-header-right">
@@ -323,6 +331,9 @@
 
     [Parameter]
     public EventCallback<int> OnDragStart { get; set; }
+
+    [Parameter]
+    public EventCallback OnDragEnd { get; set; }
 
     [Parameter]
     public EventCallback<int> OnDropBefore { get; set; }

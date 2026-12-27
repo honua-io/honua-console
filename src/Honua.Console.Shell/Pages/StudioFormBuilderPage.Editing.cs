@@ -67,7 +67,7 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        InsertFieldIntoSection(preset.CreateField(CurrentTargetSection(), _editor.Fields), afterSelection: true);
+        InsertFieldAfterSelection(preset.CreateField(CurrentTargetSection(), _editor.Fields));
         _mobilePane = FormBuilderMobilePane.Canvas;
         _paletteDrawerOpen = false;
     }
@@ -81,14 +81,19 @@ public partial class StudioFormBuilderPage
             return;
         }
 
-        InsertFieldIntoSection(FormBuilderDesignerCatalog.Presets[0].CreateField(sectionName, _editor.Fields), afterSelection: false);
+        AppendFieldToSection(FormBuilderDesignerCatalog.Presets[0].CreateField(sectionName, _editor.Fields));
     }
 
-    private void AppendField(StudioFormFieldEditor field) => InsertFieldIntoSection(field, afterSelection: true);
+    private void AppendField(StudioFormFieldEditor field) => InsertFieldAfterSelection(field);
 
-    private void InsertFieldIntoSection(StudioFormFieldEditor field, bool afterSelection)
+    private void InsertFieldAfterSelection(StudioFormFieldEditor field) =>
+        InsertFieldAt(field, FindInsertIndexAfterSelection(field.Group));
+
+    private void AppendFieldToSection(StudioFormFieldEditor field) =>
+        InsertFieldAt(field, FindSectionEndIndex(field.Group));
+
+    private void InsertFieldAt(StudioFormFieldEditor field, int insertIndex)
     {
-        var insertIndex = FindSectionInsertIndex(field.Group, afterSelection);
         InsertNewField(insertIndex, field);
         CleanupEmptySection(field.Group);
         _selection = FormBuilderSelection.ForField(insertIndex);
@@ -96,11 +101,10 @@ public partial class StudioFormBuilderPage
         OnEdit();
     }
 
-    private int FindSectionInsertIndex(string? sectionName, bool afterSelection)
+    private int FindInsertIndexAfterSelection(string? sectionName)
     {
         var normalized = (sectionName ?? string.Empty).Trim();
-        if (afterSelection
-            && _selection.Kind == FormBuilderSelectionKind.Field
+        if (_selection.Kind == FormBuilderSelectionKind.Field
             && _selection.FieldIndex >= 0
             && _selection.FieldIndex < _editor!.Fields.Count
             && string.Equals((_editor.Fields[_selection.FieldIndex].Group ?? string.Empty).Trim(), normalized, StringComparison.Ordinal))
@@ -108,6 +112,12 @@ public partial class StudioFormBuilderPage
             return _selection.FieldIndex + 1;
         }
 
+        return FindSectionEndIndex(normalized);
+    }
+
+    private int FindSectionEndIndex(string? sectionName)
+    {
+        var normalized = (sectionName ?? string.Empty).Trim();
         if (normalized.Length > 0)
         {
             for (var i = _editor!.Fields.Count - 1; i >= 0; i--)
@@ -140,6 +150,8 @@ public partial class StudioFormBuilderPage
         _emptySections.Add(name);
         _sectionMeta[name] = new FormBuilderSectionMeta { Name = name };
         _selection = FormBuilderSelection.ForSection(name);
+        _paletteDrawerOpen = false;
+        _mobilePane = FormBuilderMobilePane.Canvas;
     }
 
     private void ApplyInspectionTemplate()
@@ -193,7 +205,7 @@ public partial class StudioFormBuilderPage
         var added = 0;
         var firstAddedIndex = -1;
         var section = CurrentTargetSection();
-        var insertIndex = FindSectionInsertIndex(section, afterSelection: false);
+        var insertIndex = FindSectionEndIndex(section);
         foreach (var col in _layerFields.Where(c => !c.Removed && FindFieldIndexByColumn(c.Name) < 0))
         {
             if (FormBuilderLayerMapper.FromLayerField(col, section, _editor.Fields) is { } field)
@@ -239,6 +251,12 @@ public partial class StudioFormBuilderPage
         }
 
         var item = _editor.Fields[move.FromIndex];
+        var targetGroup = _editor.Fields[toIndex].Group;
+        if (!string.Equals((item.Group ?? string.Empty).Trim(), (targetGroup ?? string.Empty).Trim(), StringComparison.Ordinal))
+        {
+            StudioFormSectionRule.Move(_editor.Fields, item, targetGroup);
+        }
+
         _editor.Fields.RemoveAt(move.FromIndex);
         _editor.Fields.Insert(toIndex, item);
         _selection = FormBuilderSelection.ForField(toIndex);

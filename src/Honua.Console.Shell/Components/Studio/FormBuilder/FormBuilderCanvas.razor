@@ -110,7 +110,14 @@
                                     </button>
                                     <div class="sfb-section-heading">
                                         <div class="sfb-section-title-row">
-                                            <h3 class="sfb-section-title">@group.SectionName</h3>
+                                            <button type="button"
+                                                    class="sfb-section-select-btn"
+                                                    data-sfb-select-section="@group.SectionName"
+                                                    aria-pressed="@(isSectionSelected ? "true" : "false")"
+                                                    @onclick:stopPropagation
+                                                    @onclick="() => OnSelect.InvokeAsync(FormBuilderSelection.ForSection(group.SectionName))">
+                                                <h3 class="sfb-section-title">@group.SectionName</h3>
+                                            </button>
                                             <span class="sfb-section-count">@group.Items.Count</span>
                                             @if (!string.IsNullOrEmpty(sectionRuleSummary))
                                             {
@@ -211,6 +218,7 @@
                                   OnDelete="OnDeleteField"
                                   OnToggleRequired="OnToggleRequired"
                                   OnDragStart="OnDragFieldStart"
+                                  OnDragEnd="OnDragFieldEnd"
                                   OnDropBefore="OnDropBeforeField" />
         }
     </text>;
@@ -262,6 +270,9 @@
 
     [Parameter]
     public EventCallback<int> OnDragFieldStart { get; set; }
+
+    [Parameter]
+    public EventCallback OnDragFieldEnd { get; set; }
 
     [Parameter]
     public EventCallback<int> OnDropBeforeField { get; set; }

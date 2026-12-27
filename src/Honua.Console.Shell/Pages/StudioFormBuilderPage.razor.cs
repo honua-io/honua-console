@@ -4,6 +4,7 @@ using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Honua.Console.Shell.Validation;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Honua.Console.Shell.Pages;
@@ -62,6 +63,7 @@ public partial class StudioFormBuilderPage : IDisposable
     private bool _paletteDrawerOpen;
     private bool _inspectorDrawerOpen;
     private bool _readinessOpen;
+    private bool _moreMenuOpen;
     private FormBuilderMobilePane _mobilePane = FormBuilderMobilePane.Canvas;
     private readonly List<string> _emptySections = [];
     private readonly Dictionary<string, FormBuilderSectionMeta> _sectionMeta = new(StringComparer.Ordinal);
@@ -129,6 +131,7 @@ public partial class StudioFormBuilderPage : IDisposable
         _paletteDrawerOpen = false;
         _inspectorDrawerOpen = false;
         _readinessOpen = false;
+        _moreMenuOpen = false;
         _mobilePane = FormBuilderMobilePane.Canvas;
         _emptySections.Clear();
         _sectionMeta.Clear();
@@ -143,6 +146,69 @@ public partial class StudioFormBuilderPage : IDisposable
         _dirty.MarkDirty();
         RecomputeClientErrors();
         _validation.SetServerErrors(Array.Empty<ConsoleFieldError>());
+    }
+
+    private void OnOfflinePolicyReviewedChanged()
+    {
+        // Reviewing offline policy updates publish readiness without dirtying the saved draft or wiping server errors.
+    }
+
+    private Task RetryLoadWorkspaceAsync() => LoadWorkspaceAsync();
+
+    private void ToggleReadinessPopover()
+    {
+        _readinessOpen = !_readinessOpen;
+        if (_readinessOpen)
+        {
+            _moreMenuOpen = false;
+        }
+    }
+
+    private void ToggleMoreMenu()
+    {
+        _moreMenuOpen = !_moreMenuOpen;
+        if (_moreMenuOpen)
+        {
+            _readinessOpen = false;
+        }
+    }
+
+    private void CloseTopbarPopovers()
+    {
+        _readinessOpen = false;
+        _moreMenuOpen = false;
+    }
+
+    private void OnEditorKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && (_readinessOpen || _moreMenuOpen))
+        {
+            CloseTopbarPopovers();
+        }
+    }
+
+    private void OpenPreviewFromMenu()
+    {
+        _moreMenuOpen = false;
+        OpenPreview();
+    }
+
+    private void OpenInspectFromMenu()
+    {
+        _moreMenuOpen = false;
+        OpenInspect();
+    }
+
+    private Task ValidateFromMenu()
+    {
+        _moreMenuOpen = false;
+        return Validate();
+    }
+
+    private Task ExportXlsFormFromMenu()
+    {
+        _moreMenuOpen = false;
+        return ExportXlsForm();
     }
 
     private void RecomputeClientErrors() =>
