@@ -51,7 +51,7 @@ public sealed class AdminLayerRouteContractTests
     {
         "metadata" => client.UpdateServiceLayerMetadataAsync(new HonuaAdminServiceLayer("parcels", Index), new HonuaAdminUpdateLayerMetadataRequest()),
         "protocols" => client.GetLayerProtocolsAsync("parcels", Index),
-        "protocols-update" => client.UpdateLayerProtocolsAsync("parcels", Index, new HonuaAdminUpdateLayerProtocolsRequest { DisabledProtocols = ["Wfs20"] }),
+        "protocols-update" => client.UpdateLayerProtocolsAsync(new HonuaAdminLayerProtocolsTarget("parcels", Index), new HonuaAdminUpdateLayerProtocolsRequest { DisabledProtocols = ["Wfs20"] }),
         "enabled" => client.SetLayerEnabledAsync("connection", StorageLayerId, enabled: true),
         "fields" => client.GetLayerFieldsAsync(StorageLayerId),
         "fields-update" => client.UpdateLayerFieldsAsync(StorageLayerId, new HonuaAdminLayerFieldsUpdate()),

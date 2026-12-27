@@ -19,16 +19,16 @@ public sealed class LayerProtocolsPanelTests
         new("Planning", "Planning", "FeatureServer, MapServer, Wfs20", "Running", "honua-server", [ParcelsLayer], [], []);
     private static readonly OperateServiceDetail PublicService =
         new("PublicMaps", "Public Maps", "MapServer, Wms", "Running", "honua-server", [ParcelsLayer], [], []);
-    private sealed record ProtoSnapshot(string Service, string[] ServiceProtocols, IReadOnlyList<string> Disabled, string[] Effective);
+    private sealed record ProtoSets(IReadOnlyList<string> ServiceProtocols, IReadOnlyList<string> Disabled, IReadOnlyList<string> Effective);
 
-    private static HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse> ProtoOk(ProtoSnapshot snapshot) =>
+    private static HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse> ProtoOk(string service, ProtoSets sets) =>
         HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>.FromData(new()
         {
-            ServiceName = snapshot.Service,
+            ServiceName = service,
             ServiceLayerIndex = 0,
-            ServiceProtocols = snapshot.ServiceProtocols,
-            DisabledProtocols = snapshot.Disabled,
-            EffectiveProtocols = snapshot.Effective,
+            ServiceProtocols = sets.ServiceProtocols,
+            DisabledProtocols = sets.Disabled,
+            EffectiveProtocols = sets.Effective,
         });
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class LayerProtocolsPanelTests
     {
         using var ctx = CreateContext(new StubProtocolsClient
         {
-            GetResult = ProtoOk(new("Planning", ["FeatureServer", "Wfs20", "OgcFeatures"], ["Wfs20"], ["FeatureServer", "OgcFeatures"]))
+            GetResult = ProtoOk("Planning", new(["FeatureServer", "Wfs20", "OgcFeatures"], ["Wfs20"], ["FeatureServer", "OgcFeatures"]))
         });
 
         var panel = RenderPanel(ctx, [new OperateLayerExposure(PlanningService, ParcelsLayer)]);
@@ -55,8 +55,8 @@ public sealed class LayerProtocolsPanelTests
     {
         var client = new StubProtocolsClient
         {
-            GetResult = ProtoOk(new("Planning", ["FeatureServer", "OgcFeatures", "Wfs20"], [], ["FeatureServer", "OgcFeatures", "Wfs20"])),
-            UpdateHandler = (_, req) => ProtoOk(new("Planning", ["FeatureServer", "OgcFeatures", "Wfs20"], req.DisabledProtocols, ["FeatureServer", "OgcFeatures"]))
+            GetResult = ProtoOk("Planning", new(["FeatureServer", "OgcFeatures", "Wfs20"], [], ["FeatureServer", "OgcFeatures", "Wfs20"])),
+            UpdateHandler = (_, req) => ProtoOk("Planning", new(["FeatureServer", "OgcFeatures", "Wfs20"], req.DisabledProtocols, ["FeatureServer", "OgcFeatures"]))
         };
         using var ctx = CreateContext(client);
         var unsaved = new List<int>();
@@ -88,7 +88,7 @@ public sealed class LayerProtocolsPanelTests
     {
         using var ctx = CreateContext(new StubProtocolsClient
         {
-            GetResult = ProtoOk(new("Planning", ["Wfs20"], [], ["Wfs20"]))
+            GetResult = ProtoOk("Planning", new(["Wfs20"], [], ["Wfs20"]))
         });
 
         var panel = RenderPanel(ctx, [new OperateLayerExposure(PlanningService, ParcelsLayer)]);
@@ -104,8 +104,8 @@ public sealed class LayerProtocolsPanelTests
     {
         var client = new StubProtocolsClient
         {
-            GetResult = ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], ["OData"], ["FeatureServer", "Wfs20"])),
-            UpdateHandler = (_, req) => ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], req.DisabledProtocols, ["FeatureServer"]))
+            GetResult = ProtoOk("Planning", new(["FeatureServer", "Wfs20"], ["OData"], ["FeatureServer", "Wfs20"])),
+            UpdateHandler = (_, req) => ProtoOk("Planning", new(["FeatureServer", "Wfs20"], req.DisabledProtocols, ["FeatureServer"]))
         };
         using var ctx = CreateContext(client);
         var panel = RenderPanel(ctx, [new OperateLayerExposure(PlanningService, ParcelsLayer)]);
@@ -156,7 +156,7 @@ public sealed class LayerProtocolsPanelTests
                 reads++;
                 var disabled = reads == 1 ? Array.Empty<string>() : ["FeatureServer"];
                 var effective = reads == 1 ? new[] { "FeatureServer", "Wfs20" } : ["Wfs20"];
-                return Task.FromResult(ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], disabled, effective)));
+                return Task.FromResult(ProtoOk("Planning", new(["FeatureServer", "Wfs20"], disabled, effective)));
             },
             UpdateHandler = (_, _) => HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>.FromIssue(
                 new HonuaAdminEndpointIssue("Conflict", "PUT .../protocols", "Layer metadata changed concurrently. Reload and retry.", (int)HttpStatusCode.Conflict))
@@ -189,7 +189,7 @@ public sealed class LayerProtocolsPanelTests
     {
         var client = new StubProtocolsClient
         {
-            GetResult = ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], [], ["FeatureServer", "Wfs20"])),
+            GetResult = ProtoOk("Planning", new(["FeatureServer", "Wfs20"], [], ["FeatureServer", "Wfs20"])),
             UpdateException = new HttpRequestException("Connection dropped.")
         };
         using var ctx = CreateContext(client);
@@ -211,7 +211,7 @@ public sealed class LayerProtocolsPanelTests
         {
             GetHandler = (serviceName, idx) => serviceName == "Planning" && idx.Value == 0
                 ? firstRead.Task
-                : Task.FromResult(ProtoOk(new(serviceName, ["MapServer", "Wms"], ["Wms"], ["MapServer"])))
+                : Task.FromResult(ProtoOk(serviceName, new(["MapServer", "Wms"], ["Wms"], ["MapServer"])))
         };
         using var ctx = CreateContext(client);
         var secondPlanningLayer = ParcelsLayer with { ServiceLayerIndex = new(3) };
@@ -228,7 +228,7 @@ public sealed class LayerProtocolsPanelTests
         panel.Find("[data-layer-protocols-service]").Change("Planning::3");
         panel.WaitForAssertion(() => Assert.NotNull(panel.Find("[data-layer-protocol-toggle='Wms']")));
 
-        await panel.InvokeAsync(() => firstRead.SetResult(ProtoOk(new("Planning", ["FeatureServer"], [], ["FeatureServer"]))));
+        await panel.InvokeAsync(() => firstRead.SetResult(ProtoOk("Planning", new(["FeatureServer"], [], ["FeatureServer"]))));
 
         Assert.NotNull(panel.Find("[data-layer-protocol-toggle='Wms']"));
         Assert.Empty(panel.FindAll("[data-layer-protocol-toggle='FeatureServer']"));
@@ -239,7 +239,7 @@ public sealed class LayerProtocolsPanelTests
     {
         using var ctx = CreateContext(new StubProtocolsClient
         {
-            GetResult = ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], [], ["FeatureServer", "Wfs20"]))
+            GetResult = ProtoOk("Planning", new(["FeatureServer", "Wfs20"], [], ["FeatureServer", "Wfs20"]))
         });
         var unsaved = new List<int>();
         var panel = ctx.Render<LayerProtocolsPanel>(p => p
