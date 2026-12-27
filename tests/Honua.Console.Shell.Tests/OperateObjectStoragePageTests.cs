@@ -1,6 +1,7 @@
 using Bunit;
 using Bunit.TestDoubles;
 using Honua.Console.Contracts;
+using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Pages;
 using Honua.Console.Shell.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -303,6 +304,84 @@ public sealed class OperateObjectStoragePageTests
 
         Assert.Contains("The role cannot list this bucket.", page.Markup, StringComparison.Ordinal);
         Assert.Empty(page.FindAll("[data-objects-file]"));
+    }
+
+    [Fact]
+    public void FailedBucketTestWithoutMessageDoesNotClaimKeyWasListed()
+    {
+        using var fixture = new ExportsPageFixture();
+        var (context, client) = (fixture.Context, fixture.Client);
+        client.Setup = OperateSectionResult<ObjectStorageSetupResponse>.Allowed(new ObjectStorageSetupResponse
+        {
+            ExternalId = "ext-123",
+            RoleNamePrefix = "honua-connection-"
+        });
+        client.Test = OperateSectionResult<ObjectStorageTestResponse>.Allowed(new ObjectStorageTestResponse
+        {
+            IsHealthy = false,
+            Message = null
+        });
+        var page = context.Render<OperateConnectionObjectStorageNewPage>();
+        Fill(page);
+        page.Find("[data-object-storage-setup]").Click();
+
+        page.Find("[data-object-storage-test]").Click();
+
+        var result = page.Find("[data-object-storage-test-result]");
+        Assert.Equal("alert", result.GetAttribute("role"));
+        Assert.Contains("Bucket not reachable", result.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("Honua listed one key in the bucket.", result.TextContent, StringComparison.Ordinal);
+        Assert.Contains("The bucket check failed without a diagnostic message.", result.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThrownTestAndCreateExceptionsSurfaceAsAlerts()
+    {
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        context.Services.AddSingleton<IConsoleExportsClient>(new ThrowingObjectStorageExportsClient());
+        var page = context.Render<OperateConnectionObjectStorageNewPage>();
+        Fill(page);
+        page.Find("[data-object-storage-setup]").Click();
+
+        page.Find("[data-object-storage-test]").Click();
+        page.WaitForAssertion(() =>
+        {
+            var result = page.Find("[data-object-storage-test-result]");
+            Assert.Equal("alert", result.GetAttribute("role"));
+            Assert.Contains("Bucket not reachable", result.TextContent, StringComparison.Ordinal);
+        });
+
+        page.Find("[data-object-storage-create]").Click();
+        page.WaitForAssertion(() =>
+        {
+            var failed = page.Find("[data-object-storage-create-failed]");
+            Assert.Equal("alert", failed.GetAttribute("role"));
+            Assert.Contains("Connection not added", failed.TextContent, StringComparison.Ordinal);
+        });
+    }
+
+    private sealed class ThrowingObjectStorageExportsClient : IConsoleExportsClient
+    {
+        public Task<OperateSectionResult<ObjectStorageSetupResponse>> GetObjectStorageSetupAsync(string bucket, string prefix, CancellationToken cancellationToken = default) =>
+            Task.FromResult(OperateSectionResult<ObjectStorageSetupResponse>.Allowed(new ObjectStorageSetupResponse
+            {
+                ExternalId = "ext-err",
+                RoleNamePrefix = "honua-connection-"
+            }));
+
+        public Task<OperateSectionResult<ObjectStorageTestResponse>> TestObjectStorageAsync(ObjectStorageConnectionRequest request, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Test blew up");
+
+        public Task<OperateSectionResult<ObjectStorageConnectionResponse>> CreateObjectStorageAsync(ObjectStorageConnectionRequest request, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Create blew up");
+
+        public Task<OperateSectionResult<ExportListResponse>> ListAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<OperateSectionResult<ExportResponse>> GetAsync(string exportId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<OperateSectionResult<ExportResponse>> CreateAsync(ExportCreateRequest request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<OperateSectionResult<ExportResponse>> UnpublishAsync(string exportId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<OperateSectionResult<ObjectStorageBrowseResponse>> BrowseAsync(Guid connectionId, string prefix, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 
     private static void Fill(IRenderedComponent<OperateConnectionObjectStorageNewPage> page)
