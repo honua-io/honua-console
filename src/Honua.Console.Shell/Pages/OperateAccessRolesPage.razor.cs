@@ -243,39 +243,69 @@ public partial class OperateAccessRolesPage
     {
         if (grant.IsNotGranted)
         {
-            builder.OpenElement(0, "span");
-            builder.AddAttribute(1, "class", "rbac-dash");
-            builder.AddContent(2, "—");
-            builder.CloseElement();
+            RenderNotGrantedDash(builder);
             return;
         }
 
         switch (grant.Grant)
         {
             case HonuaConsolePermissionGrants.Scoped:
-                builder.OpenElement(0, "span");
-                builder.AddAttribute(1, "class", "console-status console-state-info rbac-badge-scoped");
-                builder.AddContent(2, "scoped");
-                builder.CloseElement();
+                RenderBadgeText(builder, "console-status console-state-info rbac-badge-scoped", "scoped");
                 break;
             case HonuaConsolePermissionGrants.EnvScoped:
-                builder.OpenElement(0, "span");
-                builder.AddAttribute(1, "class", "console-status console-state-neutral rbac-badge-env");
-                builder.AddContent(2, "env-scoped");
-                builder.CloseElement();
+                RenderBadgeText(builder, "console-status console-state-neutral rbac-badge-env", "env-scoped");
                 break;
             case HonuaConsolePermissionGrants.Custom:
-                builder.OpenElement(0, "span");
-                builder.AddAttribute(1, "class", "console-status console-state-info rbac-badge-custom");
-                builder.AddContent(2, string.IsNullOrWhiteSpace(grant.Qualifier) ? "●" : grant.Qualifier);
-                builder.CloseElement();
+                RenderDotOrQualifier(builder, new("console-status console-state-info rbac-badge-custom", "Custom"), grant.Qualifier);
                 break;
             default:
-                builder.OpenElement(0, "span");
-                builder.AddAttribute(1, "class", "console-status console-state-success rbac-dot-granted-badge");
-                builder.AddContent(2, string.IsNullOrWhiteSpace(grant.Qualifier) ? "●" : grant.Qualifier);
-                builder.CloseElement();
+                RenderDotOrQualifier(builder, new("console-status console-state-success rbac-dot-granted-badge", "Granted"), grant.Qualifier);
                 break;
         }
     };
+
+    private sealed record GrantBadgeSpec(string CssClass, string FallbackLabel);
+
+    private static void RenderBadgeText(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, string cssClass, string text)
+    {
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", cssClass);
+        builder.AddContent(2, text);
+        builder.CloseElement();
+    }
+
+    private static void RenderNotGrantedDash(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder)
+    {
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "rbac-dash");
+        builder.AddAttribute(2, "aria-hidden", "true");
+        builder.AddContent(3, "—");
+        builder.CloseElement();
+        builder.OpenElement(4, "span");
+        builder.AddAttribute(5, "class", "console-visually-hidden");
+        builder.AddContent(6, "Not granted");
+        builder.CloseElement();
+    }
+
+    private static void RenderDotOrQualifier(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder builder, GrantBadgeSpec spec, string? qualifier)
+    {
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", spec.CssClass);
+        if (string.IsNullOrWhiteSpace(qualifier))
+        {
+            builder.OpenElement(2, "span");
+            builder.AddAttribute(3, "aria-hidden", "true");
+            builder.AddContent(4, "●");
+            builder.CloseElement();
+            builder.OpenElement(5, "span");
+            builder.AddAttribute(6, "class", "console-visually-hidden");
+            builder.AddContent(7, spec.FallbackLabel);
+            builder.CloseElement();
+        }
+        else
+        {
+            builder.AddContent(2, qualifier);
+        }
+        builder.CloseElement();
+    }
 }
