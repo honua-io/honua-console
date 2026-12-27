@@ -16,6 +16,8 @@ public sealed class AdminLayerRouteContractTests
     public static TheoryData<string, string> Routes() => new()
     {
         { "PUT /api/v1/admin/services/{serviceName}/layers/{serviceLayerIndex}/metadata", "metadata" },
+        { "GET /api/v1/admin/services/{serviceName}/layers/{serviceLayerIndex}/protocols", "protocols" },
+        { "PUT /api/v1/admin/services/{serviceName}/layers/{serviceLayerIndex}/protocols", "protocols-update" },
         { "PUT /api/v1/admin/connections/{id}/layers/{storageLayerId}/enabled", "enabled" },
         { "GET /api/v1/admin/metadata/layers/{storageLayerId}/fields", "fields" },
         { "PUT /api/v1/admin/metadata/layers/{storageLayerId}/fields", "fields-update" },
@@ -48,6 +50,8 @@ public sealed class AdminLayerRouteContractTests
     private static Task Invoke(HonuaAdminOperateHttpClient client, string call) => call switch
     {
         "metadata" => client.UpdateServiceLayerMetadataAsync(new HonuaAdminServiceLayer("parcels", Index), new HonuaAdminUpdateLayerMetadataRequest()),
+        "protocols" => client.GetLayerProtocolsAsync("parcels", Index),
+        "protocols-update" => client.UpdateLayerProtocolsAsync(new HonuaAdminLayerProtocolsTarget("parcels", Index), new HonuaAdminUpdateLayerProtocolsRequest { DisabledProtocols = ["Wfs20"] }),
         "enabled" => client.SetLayerEnabledAsync("connection", StorageLayerId, enabled: true),
         "fields" => client.GetLayerFieldsAsync(StorageLayerId),
         "fields-update" => client.UpdateLayerFieldsAsync(StorageLayerId, new HonuaAdminLayerFieldsUpdate()),
