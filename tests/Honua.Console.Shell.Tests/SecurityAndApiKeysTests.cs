@@ -222,7 +222,9 @@ public sealed class SecurityAndApiKeysTests
         }
 
         // Delete registered client.
-        page.Find($"[data-oauth-delete='{clientId}']").Click();
+        var oauthDelete = page.Find($"[data-oauth-delete='{clientId}']");
+        Assert.Contains("Parcel sync", oauthDelete.GetAttribute("aria-label"), StringComparison.Ordinal);
+        oauthDelete.Click();
         page.Find("[data-console-confirm-accept]").Click();
         page.WaitForAssertion(() => Assert.Empty(page.FindAll("[data-oauth-row]")));
     }
@@ -321,14 +323,7 @@ public sealed class SecurityAndApiKeysTests
         Assert.Contains("inspector", page.Find("[data-rls-role]").InnerHtml, StringComparison.Ordinal);
 
         // Create RLS policy.
-        page.Find("[data-rls-role]").Change("inspector");
-        page.Find("[data-rls-attribute]").Change("district_id");
-        page.Find("[data-rls-claim]").Change("region");
-        page.Find("[data-rls-comparison]").Change("equals");
-        SubmitAndConfirm(page, "[data-rls-form]");
-
-        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-rls-row]")));
-        Assert.Contains("district_id", page.Find("[data-rls-table]").TextContent, StringComparison.Ordinal);
+        CreateRlsPolicyAndVerify(page);
 
         // Switch to Field Masking tab and create a mask policy.
         page.Find("[data-datasec-tab='masks']").Click();
@@ -340,7 +335,25 @@ public sealed class SecurityAndApiKeysTests
         Assert.Contains("owner_ssn", page.Find("[data-mask-table]").TextContent, StringComparison.Ordinal);
 
         // Delete mask policy.
-        page.Find($"[data-mask-delete='{policyId}']").Click();
+        DeleteMaskPolicyAndVerify(page, policyId);
+    }
+
+    private static void CreateRlsPolicyAndVerify(IRenderedComponent<OperateDataSecurityPage> page)
+    {
+        page.Find("[data-rls-role]").Change("inspector");
+        page.Find("[data-rls-attribute]").Change("district_id");
+        page.Find("[data-rls-claim]").Change("region");
+        page.Find("[data-rls-comparison]").Change("equals");
+        SubmitAndConfirm(page, "[data-rls-form]");
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-rls-row]")));
+        Assert.Contains("district_id", page.Find("[data-rls-table]").TextContent, StringComparison.Ordinal);
+    }
+
+    private static void DeleteMaskPolicyAndVerify(IRenderedComponent<OperateDataSecurityPage> page, Guid policyId)
+    {
+        var maskDelete = page.Find($"[data-mask-delete='{policyId}']");
+        Assert.Contains("owner_ssn", maskDelete.GetAttribute("aria-label"), StringComparison.Ordinal);
+        maskDelete.Click();
         page.Find("[data-console-confirm-accept]").Click();
         page.WaitForAssertion(() => Assert.Empty(page.FindAll("[data-mask-row]")));
     }
