@@ -18,6 +18,8 @@ public sealed record HonuaAdminUpdateLayerProtocolsRequest
     public required IReadOnlyList<string> DisabledProtocols { get; init; }
 }
 
+public sealed record HonuaAdminLayerProtocolsTarget(string ServiceName, ServiceLayerIndex ServiceLayerIndex);
+
 public interface IHonuaLayerProtocolsClient
 {
     Task<HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>> GetLayerProtocolsAsync(
@@ -26,8 +28,7 @@ public interface IHonuaLayerProtocolsClient
         CancellationToken cancellationToken = default);
 
     Task<HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>> UpdateLayerProtocolsAsync(
-        string serviceName,
-        ServiceLayerIndex serviceLayerIndex,
+        HonuaAdminLayerProtocolsTarget target,
         HonuaAdminUpdateLayerProtocolsRequest request,
         CancellationToken cancellationToken = default);
 }
@@ -48,14 +49,14 @@ public sealed partial class HonuaAdminOperateHttpClient : IHonuaLayerProtocolsCl
     }
 
     public Task<HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>> UpdateLayerProtocolsAsync(
-        string serviceName,
-        ServiceLayerIndex serviceLayerIndex,
+        HonuaAdminLayerProtocolsTarget target,
         HonuaAdminUpdateLayerProtocolsRequest request,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.ServiceName);
         ArgumentNullException.ThrowIfNull(request);
-        var path = LayerProtocolsPath(serviceName, serviceLayerIndex);
+        var path = LayerProtocolsPath(target.ServiceName, target.ServiceLayerIndex);
         return SendEnvelopeAsync<HonuaAdminLayerProtocolsResponse>(
             () => JsonRequest(HttpMethod.Put, path, request),
             "PUT /api/v1/admin/services/{serviceName}/layers/{serviceLayerIndex}/protocols",

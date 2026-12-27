@@ -1,4 +1,5 @@
 @namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Models
 
 <div class="layer-settings-panel" data-layer-protocols-panel>
@@ -22,13 +23,13 @@
                 <span>Service</span>
                 <select class="console-input"
                         aria-label="Service for protocol overrides"
-                        value="@_selectedServiceName"
+                        value="@_selectedExposureKey"
                         disabled="@(_loading || _saving)"
                         @onchange="OnServiceChangedAsync"
                         data-layer-protocols-service>
                     @foreach (var exposure in _serviceExposures)
                     {
-                        <option value="@exposure.Service.Name">@exposure.Service.DisplayName</option>
+                        <option value="@ExposureKey(exposure)">@exposure.Service.DisplayName (layer @exposure.Layer.ServiceLayerIndex)</option>
                     }
                 </select>
             </label>
@@ -60,7 +61,14 @@
         else
         {
             <p class="console-muted" data-layer-protocols-summary>
-                @EffectiveDraftCount of @_serviceProtocols.Count service protocol@(_serviceProtocols.Count == 1 ? string.Empty : "s") enabled on this layer.
+                @if (ChangedCount > 0)
+                {
+                    <text>@BaselineEnabledCount of @_serviceProtocols.Count service protocol@(_serviceProtocols.Count == 1 ? string.Empty : "s") currently enabled (@EffectiveDraftCount after saving).</text>
+                }
+                else
+                {
+                    <text>@BaselineEnabledCount of @_serviceProtocols.Count service protocol@(_serviceProtocols.Count == 1 ? string.Empty : "s") enabled on this layer.</text>
+                }
                 Disabling a protocol here turns it off only for this layer without changing the service default.
             </p>
 
@@ -172,7 +180,7 @@
 
             @if (_errorMessage is { } errorMessage)
             {
-                <div class="console-state console-state-danger" role="alert" data-layer-protocols-error>
+                <div @ref="_feedbackRef" tabindex="-1" class="console-state console-state-danger" role="alert" data-layer-protocols-error>
                     <p class="console-kicker">@(_errorState ?? "Not saved")</p>
                     <p>@errorMessage</p>
                 </div>
@@ -180,10 +188,12 @@
 
             @if (_successMessage is { } successMessage)
             {
-                <div class="console-state console-state-success" role="status" data-layer-protocols-success>
+                <div @ref="_feedbackRef" tabindex="-1" class="console-state console-state-success" role="status" data-layer-protocols-success>
                     <p>@successMessage</p>
                 </div>
             }
         }
     }
+
+    <ConsoleConfirmDialog @ref="_confirmDialog" />
 </div>

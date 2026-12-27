@@ -250,34 +250,40 @@
         }
 
         _forceReload = false;
+        ++_layerGeneration;
         if (resourceChanged)
         {
             _requestedResourceId = resourceId;
-            ++_layerGeneration;
             ResetLayerEdits();
         }
         var generation = _layerGeneration;
         _loading = true;
         var attempt = PublicationContext?.BeginRead(resourceId);
-        // Pin proxy URLs to the environment this view renders, so a later switch elsewhere fails them closed.
-        var environmentId = await ConsoleProxyRoutes.ResolveActiveEnvironmentIdAsync(
-            ServiceProvider.GetService<IConsoleEnvironmentProfileStore>());
-        var view = await OperateData.GetLayerViewAsync(ResourceId);
-        if (generation != _layerGeneration) return;
-        _environmentId = environmentId;
-        _exposures = view.FindExposures(resourceId);
-        _exposureServices = _exposures.Select(exposure => exposure.Service).ToArray();
-        _catalogLayers = view.Services
-            .SelectMany(service => service.Layers)
-            .GroupBy(layer => layer.LayerId)
-            .Select(group => group.First())
-            .OrderBy(layer => layer.Name, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        _readFailure = _exposures.Count == 0 ? view.ReadFailure() : null;
-        if (attempt is { } read) PublicationContext!.CompleteRead(read, _exposures);
-        _ambiguousResourceIds = view.MatchingCanonicalResourceIds(resourceId);
-        _states = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Layers", "Services");
-        _loading = false;
+        try
+        {
+            // Pin proxy URLs to the environment this view renders, so a later switch elsewhere fails them closed.
+            var environmentId = await ConsoleProxyRoutes.ResolveActiveEnvironmentIdAsync(
+                ServiceProvider.GetService<IConsoleEnvironmentProfileStore>());
+            var view = await OperateData.GetLayerViewAsync(ResourceId);
+            if (generation != _layerGeneration) return;
+            _environmentId = environmentId;
+            _exposures = view.FindExposures(resourceId);
+            _exposureServices = _exposures.Select(exposure => exposure.Service).ToArray();
+            _catalogLayers = view.Services
+                .SelectMany(service => service.Layers)
+                .GroupBy(layer => layer.LayerId)
+                .Select(group => group.First())
+                .OrderBy(layer => layer.Name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            _readFailure = _exposures.Count == 0 ? view.ReadFailure() : null;
+            if (attempt is { } read) PublicationContext!.CompleteRead(read, _exposures);
+            _ambiguousResourceIds = view.MatchingCanonicalResourceIds(resourceId);
+            _states = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Layers", "Services");
+        }
+        finally
+        {
+            if (generation == _layerGeneration) _loading = false;
+        }
     }
 
     private Task RetryAsync()

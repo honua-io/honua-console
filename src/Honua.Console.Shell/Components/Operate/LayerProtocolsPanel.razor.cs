@@ -3,6 +3,7 @@ using Honua.Console.Contracts;
 using Honua.Console.Shell.Models;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Honua.Console.Shell.Components.Operate;
 
@@ -23,8 +24,10 @@ public partial class LayerProtocolsPanel : IDisposable
         ServiceProvider.GetService<IHonuaLayerProtocolsClient>()
         ?? ServiceProvider.GetService<IHonuaAdminOperateClient>() as IHonuaLayerProtocolsClient;
 
+    private ConsoleConfirmDialog? _confirmDialog;
+    private ElementReference _feedbackRef;
     private IReadOnlyList<OperateLayerExposure> _serviceExposures = [];
-    private string _selectedServiceName = string.Empty;
+    private string _selectedExposureKey = string.Empty;
     private string? _loadedKey;
     private long _generation;
     private bool _loading;
@@ -47,12 +50,14 @@ public partial class LayerProtocolsPanel : IDisposable
         _disabledBaseline.Count(protocol => !_disabledDraft.Contains(protocol))
         + _disabledDraft.Count(protocol => !_disabledBaseline.Contains(protocol));
 
+    private int BaselineEnabledCount => _serviceProtocols.Count(protocol => !_disabledBaseline.Contains(protocol));
+
     private int EffectiveDraftCount => _serviceProtocols.Count(protocol => !_disabledDraft.Contains(protocol));
 
     private bool WillDisableAllProtocols =>
         _serviceProtocols.Count > 0 && EffectiveDraftCount == 0;
 
-    private bool CanSave => !_loading && !_saving && ChangedCount > 0 && _loadError is null;
+    private bool CanSave => !_loading && !_saving && !_needsReload && ChangedCount > 0 && _loadError is null;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -60,6 +65,7 @@ public partial class LayerProtocolsPanel : IDisposable
             .Where(static exposure => exposure.Layer.ServiceLayerIndex is not null
                 && !string.IsNullOrWhiteSpace(exposure.Service.Name))
             .OrderBy(static exposure => exposure.Service.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static exposure => exposure.Layer.ServiceLayerIndex!.Value.Value)
             .ToArray();
 
         var key = BuildExposuresKey(nextExposures);
@@ -70,31 +76,46 @@ public partial class LayerProtocolsPanel : IDisposable
 
         _loadedKey = key;
         _serviceExposures = nextExposures;
-        _selectedServiceName = nextExposures.FirstOrDefault()?.Service.Name ?? string.Empty;
+        _selectedExposureKey = nextExposures.Length > 0 ? ExposureKey(nextExposures[0]) : string.Empty;
         await LoadSelectedExposureAsync();
     }
 
     private OperateLayerExposure? SelectedExposure =>
         _serviceExposures.FirstOrDefault(exposure =>
-            string.Equals(exposure.Service.Name, _selectedServiceName, StringComparison.OrdinalIgnoreCase));
+            string.Equals(ExposureKey(exposure), _selectedExposureKey, StringComparison.OrdinalIgnoreCase));
 
-    private async Task OnServiceChangedAsync(ChangeEventArgs args)
+    private Task OnServiceChangedAsync(ChangeEventArgs args)
     {
-        var nextService = args.Value?.ToString() ?? string.Empty;
-        if (_saving || string.Equals(_selectedServiceName, nextService, StringComparison.OrdinalIgnoreCase))
+        var nextKey = args.Value?.ToString() ?? string.Empty;
+        if (_saving || string.Equals(_selectedExposureKey, nextKey, StringComparison.OrdinalIgnoreCase))
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _selectedServiceName = nextService;
+        if (ChangedCount > 0 && _confirmDialog is not null)
+        {
+            var generation = _generation;
+            _confirmDialog.Open(
+                title: "Discard unsaved protocol changes?",
+                onConfirm: () => generation == _generation ? SwitchExposureAsync(nextKey) : Task.CompletedTask,
+                body: "Switching services discards your unsaved protocol overrides for the current layer.",
+                confirmLabel: "Discard changes");
+            return Task.CompletedTask;
+        }
+
+        return SwitchExposureAsync(nextKey);
+    }
+
+    private async Task SwitchExposureAsync(string nextKey)
+    {
+        _selectedExposureKey = nextKey;
         await LoadSelectedExposureAsync();
     }
 
     private Task ReloadAsync() => LoadSelectedExposureAsync();
 
-    private async Task LoadSelectedExposureAsync()
+    private void ResetExposureState()
     {
-        var generation = ++_generation;
         ResetFeedback();
         _serviceProtocols = [];
         _inactiveDisabled = [];
@@ -102,7 +123,12 @@ public partial class LayerProtocolsPanel : IDisposable
         _disabledDraft.Clear();
         _saving = false;
         _needsReload = false;
+    }
 
+    private async Task LoadSelectedExposureAsync()
+    {
+        var generation = ++_generation;
+        ResetExposureState();
         if (Client is not { } client || SelectedExposure is not { Layer.ServiceLayerIndex: { } layerIndex } exposure)
         {
             _loading = false;
@@ -114,23 +140,7 @@ public partial class LayerProtocolsPanel : IDisposable
         await EmitCountsAsync();
         try
         {
-            var result = await client.GetLayerProtocolsAsync(exposure.Service.Name, layerIndex);
-            if (generation != _generation || _disposed) return;
-
-            if (result.Data is { } data)
-            {
-                ApplyServerState(data);
-            }
-            else
-            {
-                _loadError = result.Issue?.Detail
-                    ?? "honua-server did not return protocol settings for this layer.";
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            if (generation != _generation || _disposed) return;
-            _loadError = $"Couldn't load protocols for this layer: {ex.Message}";
+            await FetchProtocolsAsync(client, generation, exposure);
         }
         finally
         {
@@ -139,6 +149,25 @@ public partial class LayerProtocolsPanel : IDisposable
                 _loading = false;
                 await EmitCountsAsync();
             }
+        }
+    }
+
+    private async Task FetchProtocolsAsync(
+        IHonuaLayerProtocolsClient client, long generation, OperateLayerExposure exposure)
+    {
+        var layerIndex = exposure.Layer.ServiceLayerIndex!.Value;
+        try
+        {
+            var result = await client.GetLayerProtocolsAsync(exposure.Service.Name, layerIndex);
+            if (generation != _generation || _disposed) return;
+
+            if (result.Data is { } data) ApplyServerState(data);
+            else _loadError = result.Issue?.Detail ?? "honua-server did not return protocol settings for this layer.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (generation != _generation || _disposed) return;
+            _loadError = $"Couldn't load protocols for this layer: {ex.Message}";
         }
     }
 
@@ -162,32 +191,16 @@ public partial class LayerProtocolsPanel : IDisposable
     private Task ToggleProtocolAsync(string protocol, ChangeEventArgs args)
     {
         ClearMessages();
-        var enabled = ParseBool(args.Value);
-        if (enabled)
-        {
-            _disabledDraft.Remove(protocol);
-        }
-        else
-        {
-            _disabledDraft.Add(protocol);
-        }
-
+        if (ParseBool(args.Value)) _disabledDraft.Remove(protocol);
+        else _disabledDraft.Add(protocol);
         return EmitCountsAsync();
     }
 
     private Task ToggleInactiveOverrideAsync(string protocol, ChangeEventArgs args)
     {
         ClearMessages();
-        var keepDisabled = ParseBool(args.Value);
-        if (keepDisabled)
-        {
-            _disabledDraft.Add(protocol);
-        }
-        else
-        {
-            _disabledDraft.Remove(protocol);
-        }
-
+        if (ParseBool(args.Value)) _disabledDraft.Add(protocol);
+        else _disabledDraft.Remove(protocol);
         return EmitCountsAsync();
     }
 
@@ -212,11 +225,29 @@ public partial class LayerProtocolsPanel : IDisposable
         await EmitCountsAsync();
         try
         {
+            await SubmitProtocolUpdateAsync(client, generation, exposure);
+        }
+        finally
+        {
+            if (generation == _generation && !_disposed)
+            {
+                _saving = false;
+                await EmitCountsAsync();
+                await FocusFeedbackAsync();
+            }
+        }
+    }
+
+    private async Task SubmitProtocolUpdateAsync(
+        IHonuaLayerProtocolsClient client, long generation, OperateLayerExposure exposure)
+    {
+        var layerIndex = exposure.Layer.ServiceLayerIndex!.Value;
+        try
+        {
             var disabledPayload = PublishProtocolCatalog.InDisplayOrder(_disabledDraft);
+            var target = new HonuaAdminLayerProtocolsTarget(exposure.Service.Name, layerIndex);
             var result = await client.UpdateLayerProtocolsAsync(
-                exposure.Service.Name,
-                layerIndex,
-                new HonuaAdminUpdateLayerProtocolsRequest { DisabledProtocols = disabledPayload });
+                target, new HonuaAdminUpdateLayerProtocolsRequest { DisabledProtocols = disabledPayload });
             if (generation != _generation || _disposed) return;
 
             if (result.Data is { } updated)
@@ -236,14 +267,6 @@ public partial class LayerProtocolsPanel : IDisposable
             _errorMessage = $"Couldn't save protocol overrides: {ex.Message}";
             _needsReload = true;
         }
-        finally
-        {
-            if (generation == _generation && !_disposed)
-            {
-                _saving = false;
-                await EmitCountsAsync();
-            }
-        }
     }
 
     private void ApplyWriteIssue(HonuaAdminEndpointIssue? issue)
@@ -256,6 +279,19 @@ public partial class LayerProtocolsPanel : IDisposable
         _needsReload = issue?.StatusCode == (int)HttpStatusCode.Conflict
             || outcome is null
             || outcome.LeavesChangeOpen;
+    }
+
+    private async Task FocusFeedbackAsync()
+    {
+        if (_errorMessage is null && _successMessage is null) return;
+        try
+        {
+            await _feedbackRef.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException)
+        {
+            // Focus hint is best-effort when running without a live browser element.
+        }
     }
 
     private void ResetFeedback()
@@ -289,9 +325,12 @@ public partial class LayerProtocolsPanel : IDisposable
         }
     }
 
+    private static string ExposureKey(OperateLayerExposure exposure) =>
+        $"{exposure.Service.Name}::{exposure.Layer.ServiceLayerIndex?.Value}";
+
     private static string BuildExposuresKey(IReadOnlyList<OperateLayerExposure> exposures) =>
         string.Join('|', exposures.Select(static exposure =>
-            $"{exposure.Layer.CanonicalResourceId}::{exposure.Service.Name}::{exposure.Layer.ServiceLayerIndex}"));
+            $"{exposure.Layer.CanonicalResourceId}::{ExposureKey(exposure)}"));
 
     private static bool ParseBool(object? value) =>
         value is bool flag ? flag : string.Equals(value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);

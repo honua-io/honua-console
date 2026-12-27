@@ -19,15 +19,16 @@ public sealed class LayerProtocolsPanelTests
         new("Planning", "Planning", "FeatureServer, MapServer, Wfs20", "Running", "honua-server", [ParcelsLayer], [], []);
     private static readonly OperateServiceDetail PublicService =
         new("PublicMaps", "Public Maps", "MapServer, Wms", "Running", "honua-server", [ParcelsLayer], [], []);
-    private static HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse> ProtoOk(
-        string svc, string[] serviceProtocols, IReadOnlyList<string> disabled, string[] effective) =>
+    private sealed record ProtoSnapshot(string Service, string[] ServiceProtocols, IReadOnlyList<string> Disabled, string[] Effective);
+
+    private static HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse> ProtoOk(ProtoSnapshot snapshot) =>
         HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>.FromData(new()
         {
-            ServiceName = svc,
+            ServiceName = snapshot.Service,
             ServiceLayerIndex = 0,
-            ServiceProtocols = serviceProtocols,
-            DisabledProtocols = disabled,
-            EffectiveProtocols = effective,
+            ServiceProtocols = snapshot.ServiceProtocols,
+            DisabledProtocols = snapshot.Disabled,
+            EffectiveProtocols = snapshot.Effective,
         });
 
     [Fact]
@@ -35,7 +36,7 @@ public sealed class LayerProtocolsPanelTests
     {
         using var ctx = CreateContext(new StubProtocolsClient
         {
-            GetResult = ProtoOk("Planning", ["FeatureServer", "Wfs20", "OgcFeatures"], ["Wfs20"], ["FeatureServer", "OgcFeatures"])
+            GetResult = ProtoOk(new("Planning", ["FeatureServer", "Wfs20", "OgcFeatures"], ["Wfs20"], ["FeatureServer", "OgcFeatures"]))
         });
 
         var panel = RenderPanel(ctx, [new OperateLayerExposure(PlanningService, ParcelsLayer)]);
@@ -54,8 +55,8 @@ public sealed class LayerProtocolsPanelTests
     {
         var client = new StubProtocolsClient
         {
-            GetResult = ProtoOk("Planning", ["FeatureServer", "OgcFeatures", "Wfs20"], [], ["FeatureServer", "OgcFeatures", "Wfs20"]),
-            UpdateHandler = (_, _, req) => ProtoOk("Planning", ["FeatureServer", "OgcFeatures", "Wfs20"], req.DisabledProtocols, ["FeatureServer", "OgcFeatures"])
+            GetResult = ProtoOk(new("Planning", ["FeatureServer", "OgcFeatures", "Wfs20"], [], ["FeatureServer", "OgcFeatures", "Wfs20"])),
+            UpdateHandler = (_, req) => ProtoOk(new("Planning", ["FeatureServer", "OgcFeatures", "Wfs20"], req.DisabledProtocols, ["FeatureServer", "OgcFeatures"]))
         };
         using var ctx = CreateContext(client);
         var unsaved = new List<int>();
@@ -67,6 +68,7 @@ public sealed class LayerProtocolsPanelTests
         panel.Find("[data-layer-protocol-toggle='Wfs20']").Change(false);
 
         Assert.Equal("Will disable", panel.Find("[data-layer-protocol-status='Wfs20']").TextContent.Trim());
+        Assert.Contains("2 after saving", panel.Find("[data-layer-protocols-summary]").TextContent, StringComparison.Ordinal);
         Assert.Equal(1, unsaved.Last());
         Assert.False(panel.Find("[data-layer-protocols-save]").HasAttribute("disabled"));
 
@@ -74,8 +76,8 @@ public sealed class LayerProtocolsPanelTests
 
         panel.WaitForAssertion(() => Assert.NotNull(panel.Find("[data-layer-protocols-success]")));
         var sent = Assert.Single(client.Updates);
-        Assert.Equal("Planning", sent.ServiceName);
-        Assert.Equal(0, sent.Index.Value);
+        Assert.Equal("Planning", sent.Target.ServiceName);
+        Assert.Equal(0, sent.Target.ServiceLayerIndex.Value);
         Assert.Equal(["Wfs20"], sent.Request.DisabledProtocols);
         Assert.Equal(0, unsaved.Last());
         Assert.Contains("2 of 3 service protocols enabled", panel.Find("[data-layer-protocols-summary]").TextContent, StringComparison.Ordinal);
@@ -86,7 +88,7 @@ public sealed class LayerProtocolsPanelTests
     {
         using var ctx = CreateContext(new StubProtocolsClient
         {
-            GetResult = ProtoOk("Planning", ["Wfs20"], [], ["Wfs20"])
+            GetResult = ProtoOk(new("Planning", ["Wfs20"], [], ["Wfs20"]))
         });
 
         var panel = RenderPanel(ctx, [new OperateLayerExposure(PlanningService, ParcelsLayer)]);
@@ -102,8 +104,8 @@ public sealed class LayerProtocolsPanelTests
     {
         var client = new StubProtocolsClient
         {
-            GetResult = ProtoOk("Planning", ["FeatureServer", "Wfs20"], ["OData"], ["FeatureServer", "Wfs20"]),
-            UpdateHandler = (_, _, req) => ProtoOk("Planning", ["FeatureServer", "Wfs20"], req.DisabledProtocols, ["FeatureServer"])
+            GetResult = ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], ["OData"], ["FeatureServer", "Wfs20"])),
+            UpdateHandler = (_, req) => ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], req.DisabledProtocols, ["FeatureServer"]))
         };
         using var ctx = CreateContext(client);
         var panel = RenderPanel(ctx, [new OperateLayerExposure(PlanningService, ParcelsLayer)]);
@@ -117,26 +119,9 @@ public sealed class LayerProtocolsPanelTests
     }
 
     [Fact]
-    public void Conflict409_ShowsRoleAlertPreservesDraftAndReloadsFreshSnapshot()
+    public void Conflict409_ShowsRoleAlertBlocksBlindOverwriteAndReloadsFreshSnapshot()
     {
-        var reads = 0;
-        var client = new StubProtocolsClient
-        {
-            GetHandler = (_, _) =>
-            {
-                reads++;
-                return Task.FromResult(HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>.FromData(new()
-                {
-                    ServiceName = "Planning",
-                    ServiceLayerIndex = 0,
-                    ServiceProtocols = ["FeatureServer", "Wfs20"],
-                    DisabledProtocols = reads == 1 ? [] : ["FeatureServer"],
-                    EffectiveProtocols = reads == 1 ? ["FeatureServer", "Wfs20"] : ["Wfs20"],
-                }));
-            },
-            UpdateHandler = (_, _, _) => HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>.FromIssue(
-                new HonuaAdminEndpointIssue("Conflict", "PUT .../protocols", "Layer metadata changed concurrently. Reload and retry.", (int)HttpStatusCode.Conflict))
-        };
+        var (client, reads) = CreateConflictClient();
         using var ctx = CreateContext(client);
         var panel = RenderPanel(ctx, [new OperateLayerExposure(PlanningService, ParcelsLayer)]);
         panel.WaitForAssertion(() => panel.Find("[data-layer-protocol-toggle='Wfs20']"));
@@ -149,15 +134,34 @@ public sealed class LayerProtocolsPanelTests
             var alert = panel.Find("[role='alert'][data-layer-protocols-error]");
             Assert.Contains("Layer metadata changed concurrently.", alert.TextContent, StringComparison.Ordinal);
         });
+        Assert.True(panel.Find("[data-layer-protocols-save]").HasAttribute("disabled"));
         Assert.False(panel.Find("[data-layer-protocol-toggle='Wfs20']").HasAttribute("checked"));
 
         panel.Find("[data-layer-protocols-reload]").Click();
         panel.WaitForAssertion(() =>
         {
-            Assert.Equal(2, reads);
+            Assert.Equal(2, reads());
             Assert.False(panel.Find("[data-layer-protocol-toggle='FeatureServer']").HasAttribute("checked"));
             Assert.True(panel.Find("[data-layer-protocol-toggle='Wfs20']").HasAttribute("checked"));
         });
+    }
+
+    private static (StubProtocolsClient Client, Func<int> Reads) CreateConflictClient()
+    {
+        var reads = 0;
+        var client = new StubProtocolsClient
+        {
+            GetHandler = (_, _) =>
+            {
+                reads++;
+                var disabled = reads == 1 ? Array.Empty<string>() : ["FeatureServer"];
+                var effective = reads == 1 ? new[] { "FeatureServer", "Wfs20" } : ["Wfs20"];
+                return Task.FromResult(ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], disabled, effective)));
+            },
+            UpdateHandler = (_, _) => HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>.FromIssue(
+                new HonuaAdminEndpointIssue("Conflict", "PUT .../protocols", "Layer metadata changed concurrently. Reload and retry.", (int)HttpStatusCode.Conflict))
+        };
+        return (client, () => reads);
     }
 
     [Fact]
@@ -185,7 +189,7 @@ public sealed class LayerProtocolsPanelTests
     {
         var client = new StubProtocolsClient
         {
-            GetResult = ProtoOk("Planning", ["FeatureServer", "Wfs20"], [], ["FeatureServer", "Wfs20"]),
+            GetResult = ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], [], ["FeatureServer", "Wfs20"])),
             UpdateException = new HttpRequestException("Connection dropped.")
         };
         using var ctx = CreateContext(client);
@@ -200,40 +204,31 @@ public sealed class LayerProtocolsPanelTests
     }
 
     [Fact]
-    public async Task MultiServiceSelector_IgnoresStaleLoadResponseFromPreviousService()
+    public async Task MultiServiceSelector_DistinguishesSameServiceIndexesAndIgnoresStaleLoad()
     {
         var firstRead = new TaskCompletionSource<HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new StubProtocolsClient
         {
-            GetHandler = (serviceName, _) => serviceName == "Planning"
+            GetHandler = (serviceName, idx) => serviceName == "Planning" && idx.Value == 0
                 ? firstRead.Task
-                : Task.FromResult(HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>.FromData(new()
-                {
-                    ServiceName = "PublicMaps",
-                    ServiceLayerIndex = 0,
-                    ServiceProtocols = ["MapServer", "Wms"],
-                    DisabledProtocols = ["Wms"],
-                    EffectiveProtocols = ["MapServer"],
-                }))
+                : Task.FromResult(ProtoOk(new(serviceName, ["MapServer", "Wms"], ["Wms"], ["MapServer"])))
         };
         using var ctx = CreateContext(client);
+        var secondPlanningLayer = ParcelsLayer with { ServiceLayerIndex = new(3) };
         var panel = RenderPanel(ctx,
         [
             new OperateLayerExposure(PlanningService, ParcelsLayer),
+            new OperateLayerExposure(PlanningService, secondPlanningLayer),
             new OperateLayerExposure(PublicService, ParcelsLayer),
         ]);
 
-        panel.Find("[data-layer-protocols-service]").Change("PublicMaps");
+        var options = panel.FindAll("[data-layer-protocols-service] option").Select(o => o.GetAttribute("value")).ToArray();
+        Assert.Equal(["Planning::0", "Planning::3", "PublicMaps::0"], options);
+
+        panel.Find("[data-layer-protocols-service]").Change("Planning::3");
         panel.WaitForAssertion(() => Assert.NotNull(panel.Find("[data-layer-protocol-toggle='Wms']")));
 
-        await panel.InvokeAsync(() => firstRead.SetResult(HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>.FromData(new()
-        {
-            ServiceName = "Planning",
-            ServiceLayerIndex = 0,
-            ServiceProtocols = ["FeatureServer"],
-            DisabledProtocols = [],
-            EffectiveProtocols = ["FeatureServer"],
-        })));
+        await panel.InvokeAsync(() => firstRead.SetResult(ProtoOk(new("Planning", ["FeatureServer"], [], ["FeatureServer"]))));
 
         Assert.NotNull(panel.Find("[data-layer-protocol-toggle='Wms']"));
         Assert.Empty(panel.FindAll("[data-layer-protocol-toggle='FeatureServer']"));
@@ -244,7 +239,7 @@ public sealed class LayerProtocolsPanelTests
     {
         using var ctx = CreateContext(new StubProtocolsClient
         {
-            GetResult = ProtoOk("Planning", ["FeatureServer", "Wfs20"], [], ["FeatureServer", "Wfs20"])
+            GetResult = ProtoOk(new("Planning", ["FeatureServer", "Wfs20"], [], ["FeatureServer", "Wfs20"]))
         });
         var unsaved = new List<int>();
         var panel = ctx.Render<LayerProtocolsPanel>(p => p
@@ -264,6 +259,7 @@ public sealed class LayerProtocolsPanelTests
     public void UnboundOrMissingLayerIndex_ShowsHonestNeutralNotice()
     {
         using var unboundCtx = new BunitContext();
+        unboundCtx.JSInterop.Mode = JSRuntimeMode.Loose;
         var unboundPanel = RenderPanel(unboundCtx, [new OperateLayerExposure(PlanningService, ParcelsLayer)]);
         Assert.NotNull(unboundPanel.Find("[data-layer-protocols-unbound]"));
 
@@ -293,8 +289,7 @@ public sealed class LayerProtocolsPanelTests
         var client = new HonuaAdminOperateHttpClient(new HttpClient(handler) { BaseAddress = baseUri }, new HonuaAdminOperateClientOptions(baseUri, "key"));
 
         var result = await client.UpdateLayerProtocolsAsync(
-            "Planning/Main",
-            new ServiceLayerIndex(2),
+            new HonuaAdminLayerProtocolsTarget("Planning/Main", new ServiceLayerIndex(2)),
             new HonuaAdminUpdateLayerProtocolsRequest { DisabledProtocols = ["Wfs20"] });
 
         Assert.NotNull(result.Data);
@@ -313,6 +308,7 @@ public sealed class LayerProtocolsPanelTests
     private static BunitContext CreateContext(IHonuaLayerProtocolsClient client)
     {
         var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(client);
         return ctx;
     }
@@ -325,23 +321,23 @@ public sealed class LayerProtocolsPanelTests
 
         public Func<string, ServiceLayerIndex, Task<HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>>>? GetHandler { get; init; }
 
-        public Func<string, ServiceLayerIndex, HonuaAdminUpdateLayerProtocolsRequest, HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>>? UpdateHandler { get; init; }
+        public Func<HonuaAdminLayerProtocolsTarget, HonuaAdminUpdateLayerProtocolsRequest, HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>>? UpdateHandler { get; init; }
 
         public Exception? UpdateException { get; init; }
 
-        public List<(string ServiceName, ServiceLayerIndex Index, HonuaAdminUpdateLayerProtocolsRequest Request)> Updates { get; } = [];
+        public List<(HonuaAdminLayerProtocolsTarget Target, HonuaAdminUpdateLayerProtocolsRequest Request)> Updates { get; } = [];
 
         public Task<HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>> GetLayerProtocolsAsync(
             string serviceName, ServiceLayerIndex serviceLayerIndex, CancellationToken cancellationToken = default) =>
             GetHandler is not null ? GetHandler(serviceName, serviceLayerIndex) : Task.FromResult(GetResult);
 
         public Task<HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>> UpdateLayerProtocolsAsync(
-            string serviceName, ServiceLayerIndex serviceLayerIndex, HonuaAdminUpdateLayerProtocolsRequest request, CancellationToken cancellationToken = default)
+            HonuaAdminLayerProtocolsTarget target, HonuaAdminUpdateLayerProtocolsRequest request, CancellationToken cancellationToken = default)
         {
-            Updates.Add((serviceName, serviceLayerIndex, request));
+            Updates.Add((target, request));
             if (UpdateException is not null) throw UpdateException;
             return Task.FromResult(UpdateHandler is not null
-                ? UpdateHandler(serviceName, serviceLayerIndex, request)
+                ? UpdateHandler(target, request)
                 : HonuaAdminEndpointResult<HonuaAdminLayerProtocolsResponse>.FromIssue(
                     new HonuaAdminEndpointIssue("Unavailable", "PUT", "Not configured.")));
         }
