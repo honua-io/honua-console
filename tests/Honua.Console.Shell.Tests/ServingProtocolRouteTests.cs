@@ -68,14 +68,20 @@ public sealed class ServingProtocolRouteTests
     }
 
     [Theory]
-    [InlineData("https://server.example/rest/services/roads/FeatureServer", true)]
-    [InlineData("http://localhost:5000/ogc/features", true)]
-    [InlineData("javascript:alert(1)", false)]
-    [InlineData("/relative/path", false)]
-    [InlineData("", false)]
-    [InlineData(null, false)]
-    public void IsSafeExternalUrl_AllowsOnlyAbsoluteHttpAndHttps(string? url, bool expected)
+    [InlineData("https://server.example/rest/services/roads/FeatureServer")]
+    [InlineData("http://localhost:5000/ogc/features")]
+    public void IsSafeExternalUrl_AllowsAbsoluteHttpAndHttps(string url)
     {
-        Assert.Equal(expected, HonuaServedRoutes.IsSafeExternalUrl(url));
+        Assert.True(HonuaServedRoutes.IsSafeExternalUrl(url));
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("/relative/path")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void IsSafeExternalUrl_RejectsNonHttpOrRelativeUrls(string? url)
+    {
+        Assert.False(HonuaServedRoutes.IsSafeExternalUrl(url));
     }
 }
