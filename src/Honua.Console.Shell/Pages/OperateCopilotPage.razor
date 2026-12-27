@@ -280,20 +280,21 @@
         && autonomyStatus != OperateSectionStatus.Unsupported
         && autonomyStatus != OperateSectionStatus.Missing)
     {
-        <OperateSectionStatusPanel Heading="Autonomy policy" Status="autonomyStatus" Message="@_autonomyMessage" Detail="@_autonomyDetail" />
+        <OperateSectionStatusPanel Heading="Autonomy policy" HeadingLevel="2" Status="autonomyStatus" Message="@_autonomyMessage" Detail="@_autonomyDetail" />
     }
 
     @if (!_loaded)
     {
-        <OperateSectionStatusPanel Heading="Findings" Loading="true" />
+        <OperateSectionStatusPanel Heading="Findings" HeadingLevel="2" Loading="true" />
     }
     else if (_findings is null)
     {
-        <OperateSectionStatusPanel Heading="Findings" Status="_status" Message="@_message" Detail="@_messageDetail" />
+        <OperateSectionStatusPanel Heading="Findings" HeadingLevel="2" Status="_status" Message="@_message" Detail="@_messageDetail" />
     }
     else if (_findings.Count == 0)
     {
         <OperateSectionStatusPanel Heading="Findings"
+            HeadingLevel="2"
             Empty="true"
             EmptyTitle="@(_findingsPartial ? "No findings reported (partial signals)" : "No findings")"
             EmptyMessage="@(_findingsPartial ? _findingsPartialMessage : "No findings — all monitored conditions are healthy.")" />
