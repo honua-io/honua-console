@@ -2,7 +2,7 @@
 @using Honua.Console.Shell.Components
 @using Honua.Console.Shell.Models
 
-<section class="layer-filter-card" aria-labelledby="layer-publication-filter-heading" data-publication-filter-panel>
+<section class="layer-filter-card layer-fields-panel" aria-labelledby="layer-publication-filter-heading" data-publication-filter-panel>
     <div class="console-panel-heading">
         <div>
             <h2 id="layer-publication-filter-heading">Per-layer definition query</h2>
@@ -13,7 +13,11 @@
         @if (_loadedFilter)
         {
             <div class="console-panel-actions" data-publication-filter-current>
-                @if (_hasFilter)
+                @if (_filterUnconfirmed)
+                {
+                    <span class="console-status console-status-warning" data-publication-filter-unconfirmed>Update unconfirmed</span>
+                }
+                else if (_hasFilter)
                 {
                     <span class="console-status console-status-ok">Active · <code>@_baselineLanguage</code></span>
                 }
@@ -35,10 +39,10 @@
     {
         <p class="console-muted" role="status" data-publication-filter-loading>Loading published layer definition query…</p>
     }
-    else if (_loadError is { } loadError)
+    else if (_discoveryError is { } discoveryError)
     {
         <div class="console-state console-state-danger" role="alert" data-publication-filter-load-error>
-            <p>@loadError</p>
+            <p>@discoveryError</p>
             <button class="console-button console-button-secondary console-button-small"
                     type="button"
                     data-publication-filter-retry
@@ -92,6 +96,18 @@
         {
             <p class="console-muted" role="status" data-publication-filter-loading>Loading definition query…</p>
         }
+        else if (_filterLoadError is { } filterLoadError)
+        {
+            <div class="console-state console-state-danger" role="alert" data-publication-filter-load-error>
+                <p>@filterLoadError</p>
+                <button class="console-button console-button-secondary console-button-small"
+                        type="button"
+                        data-publication-filter-retry
+                        @onclick="ReloadSelectedFilterAsync">
+                    Retry
+                </button>
+            </div>
+        }
         else
         {
             <div class="layer-filter-grid">
@@ -123,14 +139,14 @@
                               placeholder="status = 'active'"
                               @oninput="OnExpressionChangedAsync"
                               @onchange="OnExpressionChangedAsync"></textarea>
-                    <p class="console-muted">@_editExpression.Length / @MaxExpressionLength characters.</p>
+                    <p class="console-muted">@_editExpression.Trim().Length / @MaxExpressionLength characters.</p>
                 </div>
             </div>
 
             <div class="console-action-row">
                 <button class="console-button"
                         type="button"
-                        disabled="@(_saving || !_loadedFilter)"
+                        disabled="@(!CanSave)"
                         data-publication-filter-save
                         @onclick="SaveAsync">
                     @(_saving ? "Saving…" : "Save definition query")
@@ -163,7 +179,7 @@
 
             @if (_errorMessage is { } errorMessage)
             {
-                <div class="console-state console-state-danger" role="alert" data-publication-filter-error>
+                <div @ref="_feedbackRef" tabindex="-1" class="console-state console-state-danger" role="alert" data-publication-filter-error>
                     <p class="console-kicker">@(_errorState ?? "Not saved")</p>
                     <p>@errorMessage</p>
                 </div>
@@ -171,7 +187,7 @@
 
             @if (_successMessage is { } successMessage)
             {
-                <div class="console-state console-state-success" role="status" data-publication-filter-success>
+                <div @ref="_feedbackRef" tabindex="-1" class="console-state console-state-success" role="status" data-publication-filter-success>
                     <p>@successMessage</p>
                 </div>
             }

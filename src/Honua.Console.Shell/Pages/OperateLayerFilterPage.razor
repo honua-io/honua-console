@@ -5,6 +5,7 @@
 @using Honua.Console.Shell.Services
 @inject IOperateTransitionDataSource OperateData
 
+<UnsavedChangesGuard IsDirty="@(AgentContext.Unsaved.ChangedFieldCount > 0)" Message="You have unsaved filter changes. Leave this page and discard them?" />
 <ConsoleAgentContext Context="@AgentContext" />
 
 <section class="console-page" data-filter-page>
@@ -19,7 +20,7 @@
     else
     {
         <ConsolePageHeading Title="@($"{_layer.Name} · permanent filter")">
-            <ChildContent><p>Set the query filter applied to every read of this layer.</p></ChildContent>
+            <ChildContent><p>The dataset permanent filter applies to every service sharing this layer. The per-layer definition query below scopes to one published layer.</p></ChildContent>
             <Actions><LayerBackLink CanonicalResourceId="@_layer!.CanonicalResourceId" /></Actions>
         </ConsolePageHeading>
 
@@ -30,10 +31,12 @@
                                        ShowFilter="true"
                                        ShowFields="false"
                                        UnsavedCountChanged="OnPanelUnsavedChanged"
-                                       PendingCountChanged="OnPanelPendingChanged" />
+                                       PendingCountChanged="OnPanelPendingChanged"
+                                       OnFilterSaved="OnDatasetFilterSaved" />
             <LayerPublicationFilterPanel @key="@($"pub-{_layer.LayerId}")"
                                          StorageLayerId="_layer.LayerId"
                                          Exposures="_exposures"
+                                         DatasetFilterVersion="_datasetFilterVersion"
                                          UnsavedCountChanged="OnPublicationUnsavedChanged"
                                          PendingCountChanged="OnPublicationPendingChanged" />
         </section>
@@ -49,6 +52,7 @@
     private int _panelPendingCount;
     private int _publicationUnsavedCount;
     private int _publicationPendingCount;
+    private int _datasetFilterVersion;
     private IReadOnlyList<OperateLayerExposure> _exposures = [];
     private OperateServiceLayer? _layer;
 
@@ -112,4 +116,6 @@
     private void OnPublicationUnsavedChanged(int count) => _publicationUnsavedCount = count;
 
     private void OnPublicationPendingChanged(int count) => _publicationPendingCount = count;
+
+    private void OnDatasetFilterSaved() => _datasetFilterVersion++;
 }

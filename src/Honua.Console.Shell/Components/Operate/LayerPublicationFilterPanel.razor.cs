@@ -3,6 +3,7 @@ using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace Honua.Console.Shell.Components.Operate;
 
@@ -18,6 +19,9 @@ public partial class LayerPublicationFilterPanel : IDisposable
 
     [Parameter, EditorRequired]
     public IReadOnlyList<OperateLayerExposure> Exposures { get; set; } = [];
+
+    [Parameter]
+    public int DatasetFilterVersion { get; set; }
 
     [Parameter]
     public EventCallback<int> UnsavedCountChanged { get; set; }
@@ -36,21 +40,31 @@ public partial class LayerPublicationFilterPanel : IDisposable
     private IConsoleLayerFilterOperation? DatasetFilterOp =>
         ServiceProvider.GetService<IConsoleLayerFilterOperation>();
 
-    private sealed record DatasetFilterBanner(string Text, bool IsError);
+    private sealed record DatasetFilterBanner(string Text, bool IsError)
+    {
+        public static DatasetFilterBanner Info(string text) => new(text, IsError: false);
+
+        public static DatasetFilterBanner Error(string text) => new(text, IsError: true);
+    }
 
     private ConsoleConfirmDialog? _confirmDialog;
+    private ElementReference _feedbackRef;
     private IReadOnlyList<PublicationFilterTarget> _targets = [];
     private string _selectedPublicationId = string.Empty;
     private string? _loadedKey;
+    private int _loadedDatasetFilterVersion;
     private long _generation;
+    private long _datasetBannerGeneration;
     private bool _resolving;
     private bool _loadingFilter;
     private bool _loadedFilter;
     private bool _hasFilter;
+    private bool _filterUnconfirmed;
     private bool _saving;
     private bool _needsReload;
     private bool _disposed;
-    private string? _loadError;
+    private string? _discoveryError;
+    private string? _filterLoadError;
     private string? _errorState;
     private string? _errorMessage;
     private string? _successMessage;
@@ -64,27 +78,41 @@ public partial class LayerPublicationFilterPanel : IDisposable
     private int _lastReportedPending = -1;
 
     private int ChangedCount => _loadedFilter
-        ? (_editExpression == _baselineExpression ? 0 : 1) + (_editLanguage == _baselineLanguage ? 0 : 1)
+        ? (string.Equals(_editExpression.Trim(), _baselineExpression.Trim(), StringComparison.Ordinal) ? 0 : 1)
+            + (string.Equals(_editLanguage, _baselineLanguage, StringComparison.Ordinal) ? 0 : 1)
         : 0;
 
-    private bool CanClear => _loadedFilter && !_loadingFilter && !_saving && _hasFilter;
+    private bool CanSave => !_saving && _loadedFilter && ChangedCount > 0;
+
+    private bool CanClear => _loadedFilter && !_loadingFilter && !_saving && (_hasFilter || _filterUnconfirmed);
 
     protected override async Task OnParametersSetAsync()
     {
         var key = BuildKey(StorageLayerId, Exposures);
         if (string.Equals(_loadedKey, key, StringComparison.Ordinal))
         {
+            if (_loadedDatasetFilterVersion != DatasetFilterVersion)
+            {
+                _loadedDatasetFilterVersion = DatasetFilterVersion;
+                await RefreshDatasetFilterBannerAsync();
+            }
+
             return;
         }
 
         _loadedKey = key;
+        _loadedDatasetFilterVersion = DatasetFilterVersion;
         await ResolveAndLoadAsync();
     }
 
     private Task ReloadAsync() => ResolveAndLoadAsync();
 
+    private Task ReloadSelectedFilterAsync() =>
+        LoadSelectedFilterAsync(++_generation, _selectedPublicationId);
+
     private async Task ResolveAndLoadAsync()
     {
+        var previousId = _selectedPublicationId;
         var generation = ++_generation;
         ResetState();
         if (FilterClient is null || DiscoveryClient is not { } discoveryClient)
@@ -97,42 +125,12 @@ public partial class LayerPublicationFilterPanel : IDisposable
         await EmitCountsAsync();
         try
         {
-            var datasetTask = ReadDatasetFilterBannerAsync();
-            var discovery = await discoveryClient.ReadDiscoveryAsync(DiscoveryMetadataAddress.ForLayer(StorageLayerId));
-            var banner = await datasetTask;
-            if (generation != _generation || _disposed) return;
-
-            _datasetFilterContext = banner;
-            if (discovery.Data is not { } metadata)
-            {
-                _loadError = discovery.Issue?.Detail
-                    ?? "honua-server did not return publication metadata for this layer.";
-                return;
-            }
-
-            var resolution = PublicationFilterTargetResolver.Resolve(Exposures, metadata.AffectedPublications);
-            if (resolution.Error is { } error)
-            {
-                _loadError = error;
-                return;
-            }
-
-            _targets = resolution.Targets;
-            if (_targets.Count == 0)
-            {
-                return;
-            }
-
-            _selectedPublicationId = _targets.Any(t => string.Equals(t.PublicationId, _selectedPublicationId, StringComparison.Ordinal))
-                ? _selectedPublicationId
-                : _targets[0].PublicationId;
-            _resolving = false;
-            await LoadSelectedFilterAsync(generation, _selectedPublicationId);
+            await ResolveAndLoadSelectedAsync(discoveryClient, generation, previousId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (generation != _generation || _disposed) return;
-            _loadError = $"Couldn't load published layer metadata: {ex.Message}";
+            _discoveryError = $"Couldn't load published layer metadata: {ex.Message}";
         }
         finally
         {
@@ -144,6 +142,54 @@ public partial class LayerPublicationFilterPanel : IDisposable
         }
     }
 
+    private async Task ResolveAndLoadSelectedAsync(
+        IHonuaDiscoveryMetadataClient discoveryClient, long generation, string previousId)
+    {
+        var resolved = await ResolveTargetsAsync(discoveryClient, generation);
+        if (!resolved || generation != _generation || _disposed || _targets.Count == 0) return;
+        _selectedPublicationId = _targets.Any(t => string.Equals(t.PublicationId, previousId, StringComparison.Ordinal))
+            ? previousId
+            : _targets[0].PublicationId;
+        _resolving = false;
+        await LoadSelectedFilterAsync(generation, _selectedPublicationId);
+    }
+
+    private async Task<bool> ResolveTargetsAsync(IHonuaDiscoveryMetadataClient discoveryClient, long generation)
+    {
+        var datasetTask = ReadDatasetFilterBannerAsync();
+        var discovery = await discoveryClient.ReadDiscoveryAsync(DiscoveryMetadataAddress.ForLayer(StorageLayerId));
+        var banner = await datasetTask;
+        if (generation != _generation || _disposed) return false;
+
+        _datasetFilterContext = banner;
+        if (discovery.Data is not { } metadata)
+        {
+            _discoveryError = discovery.Issue?.Detail
+                ?? "honua-server did not return publication metadata for this layer.";
+            return false;
+        }
+
+        var resolution = PublicationFilterTargetResolver.Resolve(Exposures, metadata.AffectedPublications);
+        if (resolution.Error is { } error)
+        {
+            _discoveryError = error;
+            return false;
+        }
+
+        _targets = resolution.Targets;
+        return true;
+    }
+
+    private async Task RefreshDatasetFilterBannerAsync()
+    {
+        var bannerGeneration = ++_datasetBannerGeneration;
+        var banner = await ReadDatasetFilterBannerAsync();
+        if (bannerGeneration == _datasetBannerGeneration && !_disposed)
+        {
+            _datasetFilterContext = banner;
+        }
+    }
+
     private async Task<DatasetFilterBanner?> ReadDatasetFilterBannerAsync()
     {
         if (DatasetFilterOp is not { } op) return null;
@@ -152,27 +198,50 @@ public partial class LayerPublicationFilterPanel : IDisposable
             var result = await op.GetFilterAsync(StorageLayerId);
             if (!result.Bound)
             {
-                return new($"Inherited dataset filter could not be read: {result.Detail ?? "Unavailable."}", IsError: true);
+                return DatasetFilterBanner.Error($"Inherited dataset filter could not be read: {result.Detail ?? "Unavailable."}");
             }
+
             return result.HasFilter
-                ? new($"Inherited dataset filter ({result.Language}): {result.Expression}", IsError: false)
-                : new("No dataset-level permanent filter is currently set.", IsError: false);
+                ? DatasetFilterBanner.Info($"Inherited dataset filter ({result.Language}): {result.Expression}")
+                : DatasetFilterBanner.Info("No dataset-level permanent filter is currently set.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return new($"Inherited dataset filter could not be read: {ex.Message}", IsError: true);
+            return DatasetFilterBanner.Error($"Inherited dataset filter could not be read: {ex.Message}");
         }
     }
 
-    private async Task OnTargetChangedAsync(ChangeEventArgs args)
+    private Task OnTargetChangedAsync(ChangeEventArgs args)
     {
         var nextId = args.Value?.ToString() ?? string.Empty;
-        if (_saving || string.Equals(_selectedPublicationId, nextId, StringComparison.Ordinal)) return;
+        if (_saving || string.Equals(_selectedPublicationId, nextId, StringComparison.Ordinal))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (ChangedCount > 0 && _confirmDialog is not null)
+        {
+            var generation = _generation;
+            _confirmDialog.Open(
+                title: "Discard unsaved definition query changes?",
+                onConfirm: () => generation == _generation ? SwitchTargetAsync(nextId) : Task.CompletedTask,
+                body: "Switching published layers discards your unsaved definition query edits for the current target.",
+                confirmLabel: "Discard changes");
+            return Task.CompletedTask;
+        }
+
+        return SwitchTargetAsync(nextId);
+    }
+
+    private async Task SwitchTargetAsync(string nextId)
+    {
         _selectedPublicationId = nextId;
         var generation = ++_generation;
         ClearMessages();
         _needsReload = false;
         _loadedFilter = false;
+        _filterLoadError = null;
+        _filterUnconfirmed = false;
         await LoadSelectedFilterAsync(generation, nextId);
     }
 
@@ -181,23 +250,25 @@ public partial class LayerPublicationFilterPanel : IDisposable
         if (FilterClient is not { } client) return;
         if (!PublicationFilterTargetResolver.IsValidPublicationId(publicationId))
         {
-            _loadError = "Invalid published layer identifier.";
+            _filterLoadError = "Invalid published layer identifier.";
             return;
         }
+
         _loadingFilter = true;
         _loadedFilter = false;
+        _filterLoadError = null;
         await EmitCountsAsync();
         try
         {
             var result = await client.GetPublicationFilterAsync(publicationId);
             if (generation != _generation || _disposed) return;
             if (result.Data is { } data) ApplyServerFilter(data.PermanentFilter);
-            else _loadError = result.Issue?.Detail ?? "honua-server did not return a definition query for this published layer.";
+            else _filterLoadError = result.Issue?.Detail ?? "honua-server did not return a definition query for this published layer.";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             if (generation != _generation || _disposed) return;
-            _loadError = $"Couldn't load definition query: {ex.Message}";
+            _filterLoadError = $"Couldn't load definition query: {ex.Message}";
         }
         finally
         {
@@ -213,9 +284,10 @@ public partial class LayerPublicationFilterPanel : IDisposable
     {
         _loadedFilter = true;
         _hasFilter = filter is not null;
+        _filterUnconfirmed = false;
         _editExpression = _baselineExpression = filter?.Expression ?? string.Empty;
         _editLanguage = _baselineLanguage = string.IsNullOrWhiteSpace(filter?.Language) ? DefaultLanguage : filter!.Language!;
-        _loadError = null;
+        _filterLoadError = null;
         _needsReload = false;
     }
 
@@ -279,44 +351,71 @@ public partial class LayerPublicationFilterPanel : IDisposable
         });
     }
 
+    private sealed record FilterWriteRequest(long Generation, string PublicationId, HonuaAdminPermanentFilter? Filter);
+
     private async Task WriteAsync(string publicationId, HonuaAdminPermanentFilter? filter)
     {
         if (_saving || FilterClient is not { } client || !PublicationFilterTargetResolver.IsValidPublicationId(publicationId)) return;
-        var generation = _generation;
+        var request = new FilterWriteRequest(_generation, publicationId, filter);
         _saving = true;
         ClearMessages();
         await EmitCountsAsync();
         try
         {
-            var result = await client.UpdatePublicationFilterAsync(
-                publicationId, new HonuaAdminLayerFilterUpdate { PermanentFilter = filter });
-            if (generation != _generation || _disposed) return;
-            if (result.Data is { } updated)
-            {
-                ApplyServerFilter(updated.PermanentFilter);
-                _successMessage = filter is null ? "Cleared the per-layer definition query." : "Saved the per-layer definition query.";
-                return;
-            }
-            var outcome = result.Issue?.AsWriteOutcome();
-            _errorState = outcome?.State ?? result.Issue?.State ?? "Not saved";
-            _errorMessage = outcome?.Detail ?? result.Issue?.Detail ?? "honua-server did not accept the definition query.";
-            _needsReload = outcome is null || outcome.LeavesChangeOpen;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            if (generation != _generation || _disposed) return;
-            _errorState = "Not confirmed";
-            _errorMessage = $"Couldn't save definition query: {ex.Message}";
-            _needsReload = true;
+            await SubmitFilterUpdateAsync(client, request);
         }
         finally
         {
-            if (generation == _generation && !_disposed)
+            if (request.Generation == _generation && !_disposed)
             {
                 _saving = false;
                 await EmitCountsAsync();
                 StateHasChanged();
+                await FocusFeedbackAsync();
             }
+        }
+    }
+
+    private async Task SubmitFilterUpdateAsync(IHonuaPublicationFilterClient client, FilterWriteRequest request)
+    {
+        try
+        {
+            var result = await client.UpdatePublicationFilterAsync(
+                request.PublicationId, new HonuaAdminLayerFilterUpdate { PermanentFilter = request.Filter });
+            if (request.Generation != _generation || _disposed) return;
+            if (result.Data is { } updated)
+            {
+                ApplyServerFilter(updated.PermanentFilter);
+                _successMessage = request.Filter is null ? "Cleared the per-layer definition query." : "Saved the per-layer definition query.";
+                return;
+            }
+
+            var outcome = result.Issue?.AsWriteOutcome();
+            _errorState = outcome?.State ?? result.Issue?.State ?? "Not saved";
+            _errorMessage = outcome?.Detail ?? result.Issue?.Detail ?? "honua-server did not accept the definition query.";
+            _filterUnconfirmed = outcome is null || outcome.LeavesChangeOpen;
+            _needsReload = _filterUnconfirmed;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (request.Generation != _generation || _disposed) return;
+            _errorState = "Not confirmed";
+            _errorMessage = $"Couldn't save definition query: {ex.Message}";
+            _filterUnconfirmed = true;
+            _needsReload = true;
+        }
+    }
+
+    private async Task FocusFeedbackAsync()
+    {
+        if (_errorMessage is null && _successMessage is null) return;
+        try
+        {
+            await _feedbackRef.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException)
+        {
+            // Focus hint is best-effort when running without a live browser element.
         }
     }
 
@@ -328,9 +427,11 @@ public partial class LayerPublicationFilterPanel : IDisposable
         _loadingFilter = false;
         _loadedFilter = false;
         _hasFilter = false;
+        _filterUnconfirmed = false;
         _saving = false;
         _needsReload = false;
-        _loadError = null;
+        _discoveryError = null;
+        _filterLoadError = null;
         _datasetFilterContext = null;
         _editExpression = _baselineExpression = string.Empty;
         _editLanguage = _baselineLanguage = DefaultLanguage;

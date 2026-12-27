@@ -175,7 +175,7 @@ public sealed class LayerPublicationFilterPanelTests
         var filterClient = new StubPublicationFilterClient { GetResult = FilterOk(PubPlanningId) };
         var discoveryClient = new StubDiscoveryClient(
             new DiscoveryPublicationImpact(PubPlanningId, "Planning", "0"));
-        using var ctx = CreateContext(filterClient, discoveryClient, new StubDatasetFilterOp(null, null, fail: true));
+        using var ctx = CreateContext(filterClient, discoveryClient, new FailingDatasetFilterOp("Backend timeout."));
         var panel = RenderPanel(ctx, [new OperateLayerExposure(PlanningService, PlanningLayer)]);
 
         panel.WaitForAssertion(() =>
@@ -183,6 +183,44 @@ public sealed class LayerPublicationFilterPanelTests
             var banner = panel.Find("[role='alert'][data-publication-filter-dataset-context]");
             Assert.Contains("could not be read", banner.TextContent, StringComparison.Ordinal);
         });
+    }
+
+    [Fact]
+    public void Reload_PreservesSelectedTarget_AndPerTargetErrorKeepsSelectorVisible()
+    {
+        var filterClient = new StubPublicationFilterClient
+        {
+            GetHandler = id => id == PubPublicId
+                ? Task.FromResult(HonuaAdminEndpointResult<HonuaAdminPublicationFilterResponse>.FromIssue(
+                    new HonuaAdminEndpointIssue("Unavailable", "GET", "Target 2 down.", 503)))
+                : Task.FromResult(FilterOk(PubPlanningId, new() { Expression = "a = 1", Language = "arcgis-sql" })),
+        };
+        var discoveryClient = new StubDiscoveryClient(
+            new DiscoveryPublicationImpact(PubPlanningId, "Planning", "0"),
+            new DiscoveryPublicationImpact(PubPublicId, "PublicMaps", "1"));
+        using var ctx = CreateContext(filterClient, discoveryClient);
+        var panel = RenderPanel(ctx,
+        [
+            new OperateLayerExposure(PlanningService, PlanningLayer),
+            new OperateLayerExposure(PublicService, PublicLayer),
+        ]);
+
+        panel.WaitForAssertion(() => panel.Find("[data-publication-filter-target]"));
+        panel.Find("[data-publication-filter-target]").Change(PubPublicId);
+
+        panel.WaitForAssertion(() =>
+        {
+            Assert.Contains("Target 2 down.", panel.Find("[data-publication-filter-load-error]").TextContent, StringComparison.Ordinal);
+            Assert.Equal(PubPublicId, panel.Find("[data-publication-filter-target]").GetAttribute("value"));
+        });
+
+        panel.Find("[data-publication-filter-retry]").Click();
+        panel.WaitForAssertion(() =>
+            Assert.Equal(PubPublicId, panel.Find("[data-publication-filter-target]").GetAttribute("value")));
+
+        panel.Find("[data-publication-filter-target]").Change(PubPlanningId);
+        panel.WaitForAssertion(() => Assert.Equal("a = 1", panel.Find("[data-publication-filter-expression]").GetAttribute("value")));
+        Assert.True(panel.Find("[data-publication-filter-save]").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -336,19 +374,29 @@ public sealed class LayerPublicationFilterPanelTests
         }
     }
 
-    private sealed class StubDatasetFilterOp(string? expression, string? language, bool fail = false) : IConsoleLayerFilterOperation
+    private sealed class StubDatasetFilterOp(string? expression, string? language) : IConsoleLayerFilterOperation
     {
         public Task<ConsoleLayerFilter> GetFilterAsync(int layerId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(fail
-                ? ConsoleLayerFilter.Unbound("Backend timeout.")
-                : new ConsoleLayerFilter
-                {
-                    Bound = true,
-                    LayerId = layerId,
-                    HasFilter = expression is not null,
-                    Expression = expression ?? string.Empty,
-                    Language = language ?? "arcgis-sql",
-                });
+            Task.FromResult(new ConsoleLayerFilter
+            {
+                Bound = true,
+                LayerId = layerId,
+                HasFilter = expression is not null,
+                Expression = expression ?? string.Empty,
+                Language = language ?? "arcgis-sql",
+            });
+
+        public Task<ConsoleSetLayerFilterResult> SaveFilterAsync(int layerId, ConsoleLayerFilterDraft draft, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ConsoleSetLayerFilterResult> ClearFilterAsync(int layerId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class FailingDatasetFilterOp(string detail) : IConsoleLayerFilterOperation
+    {
+        public Task<ConsoleLayerFilter> GetFilterAsync(int layerId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ConsoleLayerFilter.Unbound(detail));
 
         public Task<ConsoleSetLayerFilterResult> SaveFilterAsync(int layerId, ConsoleLayerFilterDraft draft, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
