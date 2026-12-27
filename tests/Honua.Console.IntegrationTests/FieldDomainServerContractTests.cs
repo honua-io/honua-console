@@ -241,6 +241,7 @@ public sealed class FieldDomainServerContractTests
         var field = Assert.Single((await Operation(new FieldsServer("Integer", domainWithBothPolicies)).GetFieldsAsync(7)).Fields);
         var unsavedCounts = new List<int>();
         using var context = new BunitContext();
+        context.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-overlay-focus.js").Mode = JSRuntimeMode.Loose;
         var modal = context.Render<LayerDomainEditorModal>(parameters => parameters
             .Add(component => component.Field, field)
             .Add(component => component.UnsavedCountChanged, count => unsavedCounts.Add(count)));
@@ -302,6 +303,7 @@ public sealed class FieldDomainServerContractTests
         var operation = Operation(server);
         var field = Assert.Single((await operation.GetFieldsAsync(7)).Fields);
         using var context = new BunitContext();
+        context.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-overlay-focus.js").Mode = JSRuntimeMode.Loose;
         var modal = context.Render<LayerDomainEditorModal>(parameters => parameters
             .Add(component => component.Field, field)
             .Add(component => component.OnSave, authoring => operation.SetDomainAsync(7, authoring)));
