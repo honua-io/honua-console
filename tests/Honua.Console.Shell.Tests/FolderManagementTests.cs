@@ -140,6 +140,18 @@ public sealed class FolderManagementTests
     }
 
     [Fact]
+    public void RendersInsideConsolePanelCardWithHeaderRefreshAction()
+    {
+        using var context = new BunitContext();
+        context.Services.AddSingleton<IConsoleFolderClient>(new FolderClient());
+
+        var panel = context.Render<FolderManagement>();
+
+        Assert.NotNull(panel.Find("section.console-panel[data-folder-management]"));
+        Assert.NotNull(panel.Find(".console-panel-heading [data-folder-refresh]"));
+    }
+
+    [Fact]
     public void PublishingSelectionKeepsOmittedRootAndFolderDistinct()
     {
         using var context = new BunitContext();
