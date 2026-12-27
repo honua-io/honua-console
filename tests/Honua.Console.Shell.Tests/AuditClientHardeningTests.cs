@@ -94,11 +94,13 @@ public sealed class AuditClientHardeningTests
             ServerBaseUri = new Uri("https://honua.test/"),
             TransportCapabilities = new ConsoleEnvironmentTransportCapabilities { BrowserRealtime = true }
         };
-        await using var client = new TestSseClient(new SseClientConfig(
-            http,
-            new InMemoryConsoleEnvironmentProfileStore([profile], activeProfileId: profile.Id),
-            new FixedAuthority(),
-            "alerts&extra=1"));
+        await using var client = new TestSseClient(new SseClientConfig
+        {
+            Http = http,
+            Profiles = new InMemoryConsoleEnvironmentProfileStore([profile], activeProfileId: profile.Id),
+            Authority = new FixedAuthority(),
+            Topic = "alerts&extra=1"
+        });
 
         await client.StartAsync();
         for (var i = 0; i < 50 && captured is null; i++)
@@ -110,11 +112,13 @@ public sealed class AuditClientHardeningTests
         Assert.Equal("?topics=alerts%26extra%3D1", captured!.Query);
     }
 
-    private sealed record SseClientConfig(
-        HttpClient Http,
-        IConsoleEnvironmentProfileStore Profiles,
-        IConsoleAuthorityBindingValidator Authority,
-        string Topic);
+    private sealed record SseClientConfig
+    {
+        public required HttpClient Http { get; init; }
+        public required IConsoleEnvironmentProfileStore Profiles { get; init; }
+        public required IConsoleAuthorityBindingValidator Authority { get; init; }
+        public required string Topic { get; init; }
+    }
 
     private sealed class TestSseClient(SseClientConfig config)
         : SseConsoleRealtimeClient(config.Http, config.Profiles, config.Authority, NullLogger.Instance, config.Topic)
