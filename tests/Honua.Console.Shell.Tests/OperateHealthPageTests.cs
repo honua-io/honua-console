@@ -263,29 +263,7 @@ public sealed class OperateHealthPageTests
     [Fact]
     public async Task FailingHealthChecksSurfaceAboveFoldAndNeverClaimAllClear()
     {
-        var snapshot = BuildSnapshot();
-        snapshot.OverallStatus = "Critical";
-        snapshot.ServingLatency = new OpsServingLatencyResponse { WindowSeconds = 300, Protocols = [] };
-        snapshot.Deploy = new OpsDeployReadinessResponse { ReadyForCoordinatedDeploy = true };
-        snapshot.AlertDispatch = null;
-        snapshot.Database = new OpsDatabaseResponse
-        {
-            CacheHitRatio = 0,
-            CacheLookups = 50,
-            HasConnectionPoolData = false,
-            ErrorRate = 0,
-        };
-        snapshot.Health = new OpsHealthChecksResponse
-        {
-            Status = "Unhealthy",
-            TotalDurationMs = 90,
-            Entries =
-            [
-                new OpsHealthCheckEntryResponse { Name = "healthy-db", Status = "Healthy", DurationMs = 10 },
-                new OpsHealthCheckEntryResponse { Name = "broken-worker", Status = "Unhealthy", DurationMs = 40, Description = "unreachable" },
-                new OpsHealthCheckEntryResponse { Name = "slow-cache", Status = "Degraded", DurationMs = 40, Description = "timeout" },
-            ]
-        };
+        var snapshot = BuildFailingHealthSnapshot();
 
         var html = await RenderAsync(new StubOpsHealthDataSource
         {
@@ -315,6 +293,34 @@ public sealed class OperateHealthPageTests
 
         // Healthy/empty deploy & managed services stay collapsed when nothing is breaching.
         Assert.False(document.QuerySelector("#more")!.HasAttribute("open"));
+    }
+
+    private static OpsHealthSnapshotResponse BuildFailingHealthSnapshot()
+    {
+        var snapshot = BuildSnapshot();
+        snapshot.OverallStatus = "Critical";
+        snapshot.ServingLatency = new OpsServingLatencyResponse { WindowSeconds = 300, Protocols = [] };
+        snapshot.Deploy = new OpsDeployReadinessResponse { ReadyForCoordinatedDeploy = true };
+        snapshot.AlertDispatch = null;
+        snapshot.Database = new OpsDatabaseResponse
+        {
+            CacheHitRatio = 0,
+            CacheLookups = 50,
+            HasConnectionPoolData = false,
+            ErrorRate = 0,
+        };
+        snapshot.Health = new OpsHealthChecksResponse
+        {
+            Status = "Unhealthy",
+            TotalDurationMs = 90,
+            Entries =
+            [
+                new OpsHealthCheckEntryResponse { Name = "healthy-db", Status = "Healthy", DurationMs = 10 },
+                new OpsHealthCheckEntryResponse { Name = "broken-worker", Status = "Unhealthy", DurationMs = 40, Description = "unreachable" },
+                new OpsHealthCheckEntryResponse { Name = "slow-cache", Status = "Degraded", DurationMs = 40, Description = "timeout" },
+            ]
+        };
+        return snapshot;
     }
 
     private static async Task<string> RenderAsync(IOpsHealthDataSource dataSource, ConsolePresentationMode presentation = ConsolePresentationMode.Legacy)

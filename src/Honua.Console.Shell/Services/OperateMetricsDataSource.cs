@@ -66,31 +66,7 @@ internal static class OperateMetricsMapper
             ? "Idle"
             : string.IsNullOrWhiteSpace(r.HealthStatus) ? health.Label : r.HealthStatus!;
 
-        OperateQueryAdmissionMetric? admission = null;
-        if (r.QueryAdmission is { } qa)
-        {
-            var slotBar = qa.CurrentLimit > 0
-                ? Bar((double)qa.InFlight / qa.CurrentLimit * 100.0,
-                    $"{qa.InFlight} / {qa.CurrentLimit}",
-                    SaturationStatus((double)qa.InFlight / qa.CurrentLimit),
-                    hasData: true)
-                : Bar(0, "no slots", Neutral("Query admission reports no logical limit."), hasData: false);
-
-            admission = new OperateQueryAdmissionMetric(
-                qa.AdaptiveEnabled,
-                qa.CurrentLimit,
-                qa.MinLimit,
-                qa.MaxLimit,
-                qa.InFlight,
-                qa.AvailableSlots,
-                qa.QueuedWaiters,
-                qa.TargetDurationMs,
-                qa.DurationEwmaMs,
-                qa.QueueWaitEwmaMs,
-                qa.AdjustmentCount,
-                string.IsNullOrWhiteSpace(qa.LastAdjustmentDirection) ? "none" : qa.LastAdjustmentDirection!,
-                slotBar);
-        }
+        var admission = r.QueryAdmission is { } qa ? MapQueryAdmission(qa) : null;
 
         return OperateMetricSection<OperateConnectionPoolMetric>.Allowed(new OperateConnectionPoolMetric(
             utilization,
@@ -100,6 +76,31 @@ internal static class OperateMetricsMapper
             r.TotalTimeouts,
             admission,
             FormatTimestamp(r.Timestamp)));
+    }
+
+    private static OperateQueryAdmissionMetric MapQueryAdmission(QueryAdmissionMetricsResponse qa)
+    {
+        var slotBar = qa.CurrentLimit > 0
+            ? Bar((double)qa.InFlight / qa.CurrentLimit * 100.0,
+                $"{qa.InFlight} / {qa.CurrentLimit}",
+                SaturationStatus((double)qa.InFlight / qa.CurrentLimit),
+                hasData: true)
+            : Bar(0, "no slots", Neutral("Query admission reports no logical limit."), hasData: false);
+
+        return new OperateQueryAdmissionMetric(
+            qa.AdaptiveEnabled,
+            qa.CurrentLimit,
+            qa.MinLimit,
+            qa.MaxLimit,
+            qa.InFlight,
+            qa.AvailableSlots,
+            qa.QueuedWaiters,
+            qa.TargetDurationMs,
+            qa.DurationEwmaMs,
+            qa.QueueWaitEwmaMs,
+            qa.AdjustmentCount,
+            string.IsNullOrWhiteSpace(qa.LastAdjustmentDirection) ? "none" : qa.LastAdjustmentDirection!,
+            slotBar);
     }
 
     public static OperateMetricSection<OperateCacheMetric> MapCache(

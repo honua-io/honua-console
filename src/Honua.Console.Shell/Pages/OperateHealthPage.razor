@@ -66,41 +66,7 @@
 
         <OperateHealthKpiStrip View="_view" OpenFindings="_openFindings" SetupTasks="_setupTasks" />
 
-        @if (failingChecks.Count > 0)
-        {
-            <section id="failing-checks" class="operate-section" aria-labelledby="failing-checks-heading" data-failing-checks>
-                <div class="operate-section-heading">
-                    <div>
-                        <h2 id="failing-checks-heading">Failing &amp; degraded checks (@failingChecks.Count)</h2>
-                    </div>
-                </div>
-                <div class="console-panel operate-table-panel">
-                    <ConsoleTableRegion Class="operate-table-scroll" Label="Failing health checks">
-                        <table class="operate-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Check</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Duration</th>
-                                    <th scope="col">Detail</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var entry in failingChecks)
-                                {
-                                    <tr>
-                                        <td>@entry.Name</td>
-                                        <td><span class="console-status @entry.Status.CssClass">@entry.Status.Label</span></td>
-                                        <td>@entry.DurationLabel</td>
-                                        <td>@(string.IsNullOrWhiteSpace(entry.Description) ? "—" : entry.Description)</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </ConsoleTableRegion>
-                </div>
-            </section>
-        }
+        <OperateHealthFailingChecksSection FailingChecks="failingChecks" />
 
         <nav class="operate-section-nav" aria-label="Health sections">
             <a href="#health-checks">Checks</a>
@@ -111,112 +77,9 @@
             <a href="#more">More</a>
         </nav>
 
-        <section id="serving-latency" class="operate-section" aria-labelledby="serving-latency-heading">
-            <div class="operate-section-heading">
-                <div>
-                    <h2 id="serving-latency-heading">Latency and error rate by protocol · @_view.ServingLatency.WindowLabel</h2>
-                </div>
-                @if (_view.ServingLatency.HasBreach)
-                {
-                    <span class="console-status console-state-warning">SLO breach on one or more protocols</span>
-                    <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")" data-health-drilldown="serving-latency">
-                        Investigate in Findings
-                    </a>
-                }
-            </div>
+        <OperateHealthLatencySection ServingLatency="_view.ServingLatency" />
 
-            @if (_view.ServingLatency.Rows.Count == 0)
-            {
-                <p class="console-muted">No serving-latency samples in the current window.</p>
-            }
-            else
-            {
-                <div class="console-panel operate-table-panel">
-                    <ConsoleTableRegion Class="operate-table-scroll" Label="Serving latency">
-                        <table class="operate-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Protocol</th>
-                                    <th scope="col">Requests</th>
-                                    <th scope="col">Errors</th>
-                                    <th scope="col">Error rate</th>
-                                    <th scope="col">p50</th>
-                                    <th scope="col">p95</th>
-                                    <th scope="col">p99</th>
-                                    <th scope="col">Max</th>
-                                    <th scope="col">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var row in _view.ServingLatency.Rows)
-                                {
-                                    <tr>
-                                        <td>@row.Protocol</td>
-                                        <td>@row.RequestCount</td>
-                                        <td>@row.ErrorCount</td>
-                                        <td>@(row.ErrorRateLabel ?? "Not enough data")</td>
-                                        <td>@row.P50Label</td>
-                                        <td>@row.P95Label</td>
-                                        <td>@row.P99Label</td>
-                                        <td>@row.MaxLabel</td>
-                                        <td><span class="console-status @row.Status.CssClass">@row.Status.Label</span></td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </ConsoleTableRegion>
-                </div>
-            }
-        </section>
-
-        <section id="health-checks" class="operate-section" aria-labelledby="health-checks-heading">
-            <div class="operate-section-heading">
-                <div>
-                    <h2 id="health-checks-heading">Health checks</h2>
-                </div>
-                <span class="console-status @_view.Health.Status.CssClass">@_view.Health.Status.Label</span>
-            </div>
-
-            <div class="console-panel operate-table-panel">
-                <div class="console-panel-heading">
-                    <div>
-                        <h3>@(_view.Health.Entries.Count > 0 ? $"{HealthyCheckCount} of {_view.Health.Entries.Count} checks passing" : $"Overall: {_view.Health.Status.Label}")</h3>
-                        <p class="console-muted">Total duration @_view.Health.DurationLabel</p>
-                    </div>
-                </div>
-
-                @if (_view.Health.Entries.Count == 0)
-                {
-                    <p class="console-muted">The server reported no individual health-check entries.</p>
-                }
-                else
-                {
-                    <ConsoleTableRegion Class="operate-table-scroll" Label="Health checks">
-                        <table class="operate-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Check</th>
-                                    <th scope="col">Status</th>
-                                    <th scope="col">Duration</th>
-                                    <th scope="col">Detail</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var entry in SortedHealthEntries)
-                                {
-                                    <tr>
-                                        <td>@entry.Name</td>
-                                        <td><span class="console-status @entry.Status.CssClass">@entry.Status.Label</span></td>
-                                        <td>@entry.DurationLabel</td>
-                                        <td>@(string.IsNullOrWhiteSpace(entry.Description) ? "—" : entry.Description)</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </ConsoleTableRegion>
-                }
-            </div>
-        </section>
+        <OperateHealthChecksSection Health="_view.Health" SortedEntries="SortedHealthEntries" HealthyCheckCount="HealthyCheckCount" />
 
         <section id="trends" class="operate-section" aria-labelledby="trends-heading">
             <div class="operate-section-heading">

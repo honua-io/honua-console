@@ -130,7 +130,7 @@ async function verifyHealthSseSync(page: Page, fixture: LiveSseFixture) {
   await expect.poll(() => fixture.hasTopicSubscriber('ops-health')).toBe(true);
 
   fixture.publishDegradedHealth();
-  await expect(page.getByText('Slow replica')).toBeVisible();
+  await expect(page.locator('#health-checks').getByText('Slow replica')).toBeVisible();
 }
 
 test('agent proposal and health SSE events update the open Console view in place without reload', async ({ page }, testInfo) => {
