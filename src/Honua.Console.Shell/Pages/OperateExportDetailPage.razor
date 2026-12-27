@@ -46,7 +46,17 @@
                 @if (!string.IsNullOrWhiteSpace(export.PublicUrl) && !ExportPresentation.IsUnpublished(export))
                 {
                     <dt>Public URL</dt>
-                    <dd><code>@export.PublicUrl</code> <ConsoleCopyButton Text="@export.PublicUrl" Label="Copy public URL" /></dd>
+                    <dd>
+                        @if (HonuaServedRoutes.IsSafeExternalUrl(export.PublicUrl))
+                        {
+                            <a href="@export.PublicUrl" target="_blank" rel="noopener"><code>@export.PublicUrl</code></a>
+                        }
+                        else
+                        {
+                            <code>@export.PublicUrl</code>
+                        }
+                        <ConsoleCopyButton Text="@export.PublicUrl" Label="Copy" AriaLabel="Copy public URL" />
+                    </dd>
                 }
                 else if (!string.IsNullOrWhiteSpace(export.NotPublicReason))
                 {
@@ -56,7 +66,17 @@
                 @if (!string.IsNullOrWhiteSpace(export.CollectionUrl) && !ExportPresentation.IsUnpublished(export))
                 {
                     <dt>Signed-in URL</dt>
-                    <dd><code>@export.CollectionUrl</code> <ConsoleCopyButton Text="@export.CollectionUrl" Label="Copy signed-in URL" /></dd>
+                    <dd>
+                        @if (HonuaServedRoutes.IsSafeExternalUrl(export.CollectionUrl))
+                        {
+                            <a href="@export.CollectionUrl" target="_blank" rel="noopener"><code>@export.CollectionUrl</code></a>
+                        }
+                        else
+                        {
+                            <code>@export.CollectionUrl</code>
+                        }
+                        <ConsoleCopyButton Text="@export.CollectionUrl" Label="Copy" AriaLabel="Copy signed-in URL" />
+                    </dd>
                 }
             </dl>
             <p class="console-muted">@ExportPresentation.PublicFollowsLayer</p>
@@ -93,7 +113,7 @@
                                                     @ExportPresentation.ArtifactLabel(artifact.Kind) · @ExportPresentation.Size(artifact.Bytes)
                                                     @if (!ExportPresentation.IsUnpublished(export))
                                                     {
-                                                        <ConsoleCopyButton Text="@artifact.Href" Label="Copy URL" />
+                                                        <ConsoleCopyButton Text="@artifact.Href" Label="Copy" AriaLabel="@($"Copy {ExportPresentation.ArtifactLabel(artifact.Kind)} URL")" />
                                                     }
                                                 </li>
                                             }

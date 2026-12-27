@@ -666,10 +666,18 @@ else
     {
         <article class="console-panel publish-url-preview" data-url-preview>
             <h3>URL preview</h3>
-            <code class="publish-url-value">@url</code>
+            @if (HonuaServedRoutes.IsSafeExternalUrl(url))
+            {
+                <a href="@url" target="_blank" rel="noopener"><code class="publish-url-value">@url</code></a>
+            }
+            else
+            {
+                <code class="publish-url-value">@url</code>
+            }
             <button type="button" class="console-button console-button-secondary"
+                    aria-label="@($"Copy URL: {url}")"
                     data-url-copy disabled="@string.IsNullOrWhiteSpace(url)"
-                    @onclick="() => CopyUrlAsync(url)">@(_urlCopied ? "✓ Copied" : "⧉ Copy URL")</button>
+                    @onclick="() => CopyUrlAsync(url)">@(_urlCopied ? "Copied" : "Copy")</button>
         </article>
     };
 

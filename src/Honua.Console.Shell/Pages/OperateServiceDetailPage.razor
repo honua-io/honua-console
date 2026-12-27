@@ -163,7 +163,16 @@
                     <dt title="@slot.Name">@slot.Name</dt>
                     <dd>
                         <strong title="@slot.Status">@slot.Status</strong>
-                        <small title="@slot.Url">@(slot.Url ?? "No single service URL")</small>
+                        <small title="@slot.Url">
+                            @if (!string.IsNullOrWhiteSpace(slot.Url) && HonuaServedRoutes.IsSafeExternalUrl(slot.Url))
+                            {
+                                <a href="@HonuaServedRoutes.BrowserHrefFor(slot.Name, slot.Url)" target="_blank" rel="noopener"><code>@slot.Url</code></a>
+                            }
+                            else
+                            {
+                                @(slot.Url ?? "No single service URL")
+                            }
+                        </small>
                         @if (!string.IsNullOrWhiteSpace(slot.Url))
                         {
                             var endpointUrl = slot.Url;
@@ -175,9 +184,10 @@
                                    rel="noopener">Open</a>
                                 <button class="console-button console-button-secondary console-button-small"
                                         type="button"
+                                        aria-label="@($"Copy {endpointName} URL: {endpointUrl}")"
                                         data-copy-endpoint-url="@endpointName"
                                         @onclick="() => CopyEndpointUrlAsync(endpointName, endpointUrl)">
-                                    @(string.Equals(_copiedEndpoint, endpointName, StringComparison.Ordinal) ? "Copied!" : "Copy URL")
+                                    @(string.Equals(_copiedEndpoint, endpointName, StringComparison.Ordinal) ? "Copied" : "Copy")
                                 </button>
                             </div>
                         }

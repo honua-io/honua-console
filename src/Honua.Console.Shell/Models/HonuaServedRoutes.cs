@@ -79,6 +79,11 @@ public static class HonuaServedRoutes
         return $"{withoutFragment}?f=pjson{fragment}";
     }
 
+    public static bool IsSafeExternalUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
+
     private static bool IsGeoServicesProtocol(string? protocol) =>
         protocol?.Trim().ToLowerInvariant() is
             "featureserver" or "mapserver" or "imageserver" or "gpserver" or "vectortileserver";

@@ -21,9 +21,16 @@
                         <span class="console-layer-endpoint-protocol">@endpoint.Name</span>
                         @if (endpoint.Url is { } url)
                         {
-                            <code>@url</code>
+                            @if (HonuaServedRoutes.IsSafeExternalUrl(url))
+                            {
+                                <a href="@HonuaServedRoutes.BrowserHrefFor(endpoint.Name, url)" target="_blank" rel="noopener"><code>@url</code></a>
+                            }
+                            else
+                            {
+                                <code>@url</code>
+                            }
                             <span class="console-layer-endpoint-actions">
-                                <ConsoleCopyButton Text="@url" Label="@($"Copy {endpoint.Name} URL")" />
+                                <ConsoleCopyButton Text="@url" Label="Copy" AriaLabel="@($"Copy {endpoint.Name} URL")" />
                                 <a class="console-button console-button-secondary console-button-small" href="@HonuaServedRoutes.BrowserHrefFor(endpoint.Name, url)" target="_blank" rel="noopener" aria-label="@OpenLabel(service, endpoint)">Open</a>
                             </span>
                         }
