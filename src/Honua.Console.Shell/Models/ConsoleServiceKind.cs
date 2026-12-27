@@ -100,15 +100,15 @@ public static class ConsoleServiceKind
     private static Func<string, bool> AllowedProtocolsForCategory(
         ConsoleServiceCategory category,
         OperateServiceDetail? service) => category switch
-    {
-        ConsoleServiceCategory.Geoprocessing => GeoprocessingProtocols.Contains,
-        ConsoleServiceCategory.Geocoding => GeocodingProtocols.Contains,
-        ConsoleServiceCategory.Geometry => GeometryProtocols.Contains,
-        _ when IsImageOnlyService(service) => ImageServiceProtocols.Contains,
-        _ => protocol => !GeoprocessingProtocols.Contains(protocol)
-            && !GeocodingProtocols.Contains(protocol)
-            && !GeometryProtocols.Contains(protocol)
-    };
+        {
+            ConsoleServiceCategory.Geoprocessing => GeoprocessingProtocols.Contains,
+            ConsoleServiceCategory.Geocoding => GeocodingProtocols.Contains,
+            ConsoleServiceCategory.Geometry => GeometryProtocols.Contains,
+            _ when IsImageOnlyService(service) => ImageServiceProtocols.Contains,
+            _ => protocol => !GeoprocessingProtocols.Contains(protocol)
+                && !GeocodingProtocols.Contains(protocol)
+                && !GeometryProtocols.Contains(protocol)
+        };
 
     public static bool ServesLayer(string protocol, OperateServiceLayer layer) =>
         !GeoprocessingProtocols.Contains(protocol)
