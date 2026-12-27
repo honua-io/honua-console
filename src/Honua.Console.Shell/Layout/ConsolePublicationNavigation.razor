@@ -268,6 +268,7 @@
     private void ResetReadState()
     {
         _authorityRevision++;
+        _collapsedAll = false;
         _menuNode = null;
         _newFolderOpen = false;
         _authorityLifetime.Cancel();
@@ -298,6 +299,7 @@
 
     private async Task ExpandAsync(ConsolePublicationNode node)
     {
+        _collapsedAll = false;
         node.Expanded = true;
         if (node.Kind == ConsolePublicationNodeKind.Service && !node.ChildrenLoaded && !node.Loading)
             await LoadChildrenAsync(node);
@@ -450,6 +452,7 @@
     private void LocationChanged(object? sender, LocationChangedEventArgs args)
     {
         _locationRevision++;
+        _collapsedAll = false;
         _menuNode = null;
         _newFolderOpen = false;
         _ = InvokeAsync(ReconcileLocationAsync);
