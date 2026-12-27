@@ -3,10 +3,10 @@
 
 @if (Field is { } field)
 {
+    <ConsoleOverlayFocusTrap CanDismiss="!Saving" OnDismiss="CancelAsync">
     <div class="layer-domain-modal-backdrop"
          data-domain-modal
-         @onclick="CancelAsync"
-         @onkeydown="HandleKeyDown">
+         @onclick="CancelAsync">
         <div class="layer-domain-modal"
              role="dialog"
              aria-modal="true"
@@ -263,4 +263,5 @@
             </footer>
         </div>
     </div>
+    </ConsoleOverlayFocusTrap>
 }

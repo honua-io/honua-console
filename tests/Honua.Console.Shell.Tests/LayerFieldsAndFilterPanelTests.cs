@@ -275,6 +275,7 @@ public sealed class LayerFieldsAndFilterPanelTests
     {
         var ctx = new BunitContext();
         ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
+        ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-overlay-focus.js").Mode = JSRuntimeMode.Loose;
         ctx.Services.AddScoped<IConsoleNotificationService, ConsoleNotificationService>();
         ctx.Services.AddSingleton(fieldsOp);
         if (filterOp is not null)
