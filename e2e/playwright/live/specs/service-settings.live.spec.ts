@@ -69,9 +69,37 @@ async function protocolSettings(admin: AdminApi, serviceName: string): Promise<{
   return { available: settings.availableProtocols, enabled: settings.enabledProtocols };
 }
 
+const NON_DATA_PROTOCOLS = new Set([
+  'GPServer',
+  'OgcProcesses',
+  'OGC-API-Processes',
+  'Processes',
+  'GeocodeServer',
+  'GeometryServer',
+]);
+
+interface ProtocolSelection {
+  available: string[];
+  initialEnabled: string[];
+  expectedIds: string[];
+}
+
+async function selectExpectedProtocols(page: Page, selection: ProtocolSelection): Promise<void> {
+  const initialEnabledSet = new Set(selection.initialEnabled.map((protocol) => protocol.toLowerCase()));
+  for (const protocol of selection.available) {
+    const checkbox = page.locator(`[data-protocol="${protocol}"]`);
+    if (NON_DATA_PROTOCOLS.has(protocol) && !initialEnabledSet.has(protocol.toLowerCase())) {
+      await expect(checkbox).toHaveCount(0);
+      continue;
+    }
+    await checkbox.setChecked(selection.expectedIds.includes(protocol));
+  }
+}
+
 test.describe('Operate · Service settings (live)', () => {
   let target: SeededLayer;
   let available: string[];
+  let initialEnabled: string[];
 
   test.beforeEach(async ({ admin }) => {
     test.setTimeout(180_000);
@@ -81,7 +109,9 @@ test.describe('Operate · Service settings (live)', () => {
       layerName: `E2E Settings ${stamp}`,
       serviceName: `e2e_settings_${stamp}`,
     });
-    available = (await protocolSettings(admin, target.serviceName)).available;
+    const settings = await protocolSettings(admin, target.serviceName);
+    available = settings.available;
+    initialEnabled = settings.enabled;
   });
 
   test('every applicable protocol enabled via the UI serves through its own endpoint', async ({ page, admin }) => {
@@ -93,9 +123,7 @@ test.describe('Operate · Service settings (live)', () => {
 
     // Drive the real service-config UI: select exactly the vector protocols, then save.
     await openServiceSettings(page, target.serviceName);
-    for (const protocol of available) {
-      await page.locator(`[data-protocol="${protocol}"]`).setChecked(expectedIds.includes(protocol));
-    }
+    await selectExpectedProtocols(page, { available, initialEnabled, expectedIds });
     await page.locator('[data-save-protocols]').click();
     await expect(page.locator('[data-config-result]')).toContainText('Updated', { timeout: 30_000 });
 

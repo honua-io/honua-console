@@ -87,12 +87,28 @@ public static class ConsoleServiceKind
         IReadOnlyList<string> available,
         IReadOnlyCollection<string> enabled)
     {
-        if (!IsImageOnlyService(service)) return available;
         var enabledSet = new HashSet<string>(enabled, StringComparer.OrdinalIgnoreCase);
+        var category = Classify(service is not null && Normalize(service.Protocols).Length > 0
+            ? service.Protocols
+            : enabled);
+        var allowed = AllowedProtocolsForCategory(category, service);
         return available
-            .Where(protocol => ImageServiceProtocols.Contains(protocol) || enabledSet.Contains(protocol))
+            .Where(protocol => enabledSet.Contains(protocol) || allowed(protocol))
             .ToArray();
     }
+
+    private static Func<string, bool> AllowedProtocolsForCategory(
+        ConsoleServiceCategory category,
+        OperateServiceDetail? service) => category switch
+        {
+            ConsoleServiceCategory.Geoprocessing => GeoprocessingProtocols.Contains,
+            ConsoleServiceCategory.Geocoding => GeocodingProtocols.Contains,
+            ConsoleServiceCategory.Geometry => GeometryProtocols.Contains,
+            _ when IsImageOnlyService(service) => ImageServiceProtocols.Contains,
+            _ => protocol => !GeoprocessingProtocols.Contains(protocol)
+                && !GeocodingProtocols.Contains(protocol)
+                && !GeometryProtocols.Contains(protocol)
+        };
 
     public static bool ServesLayer(string protocol, OperateServiceLayer layer) =>
         !GeoprocessingProtocols.Contains(protocol)

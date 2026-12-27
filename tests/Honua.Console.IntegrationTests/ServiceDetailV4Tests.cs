@@ -224,6 +224,99 @@ public sealed class ServiceDetailV4Tests
         Assert.Equal("No service policy is set.", page.Find("[data-service-policy]").TextContent);
     }
 
+    [Fact]
+    public void SavingProtocols_ReloadsServiceEndpointsWithoutPageRefresh()
+    {
+        var data = new MutableServiceDataSource(Emergency);
+        var settings = new MutableProtocolsSettings(data);
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationManager>(new MountedNavigationManager("/console/"));
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        ctx.Services.AddSingleton<ConsoleAgentContextRegistry>();
+        ctx.AddConsoleNotifications();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(data);
+        ctx.Services.AddSingleton<IServiceConfigurationOperation>(settings);
+
+        var page = ctx.Render<OperateServiceDetailPage>(p => p.Add(c => c.ServiceName, Emergency.Name));
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll("[data-service-web-services] li").Count));
+
+        page.Find("#service-protocols-tab").Click();
+        page.Find("input[data-protocol='OgcFeatures']").Change(false);
+        page.Find("[data-save-protocols]").Click();
+
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("[data-service-web-services] li")));
+        Assert.DoesNotContain("OGC API Features", page.Find("[data-service-web-services]").TextContent, StringComparison.Ordinal);
+        Assert.Equal(2, data.Reads);
+    }
+
+    private sealed class MutableServiceDataSource(OperateServiceDetail initial) : IOperateTransitionDataSource
+    {
+        public OperateServiceDetail Current { get; set; } = initial;
+        public int Reads { get; private set; }
+
+        public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new OperateTransitionWorkspace([], [], [Current], [], []));
+
+        public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<OperateConnectionSummary?>(null);
+
+        public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<OperateResourceEditPreview?>(null);
+
+        public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<OperateServiceDetail?>(string.Equals(Current.Name, serviceName, StringComparison.OrdinalIgnoreCase) ? Current : null);
+
+        public Task<OperateServicesView> GetServiceViewAsync(string serviceName, CancellationToken cancellationToken = default)
+        {
+            Reads++;
+            return Task.FromResult(new OperateServicesView([Current], []));
+        }
+    }
+
+    private sealed class MutableProtocolsSettings(MutableServiceDataSource data) : IServiceConfigurationOperation
+    {
+        private readonly UnsupportedServiceConfigurationOperation _unsupported = new();
+        private string[] _enabled = ["FeatureServer", "MapServer", "OgcFeatures"];
+
+        public Task<ServiceSettingsView> GetSettingsAsync(string serviceName, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ServiceSettingsView
+            {
+                Bound = true,
+                ServiceName = serviceName,
+                AvailableProtocols = ["FeatureServer", "MapServer", "OgcFeatures"],
+                EnabledProtocols = _enabled,
+                HasAccessPolicy = true,
+                AllowAnonymous = true,
+                AllowedRoles = ["viewer"],
+                AllowedWriteRoles = ["emd-editors"],
+                MapServer = new() { MaxImageWidth = 4096, MaxImageHeight = 4096, MaxFeaturesPerLayer = 10_000 }
+            });
+
+        public Task<ServiceConfigurationResult> UpdateProtocolsAsync(ServiceProtocolsCommand command, CancellationToken cancellationToken = default)
+        {
+            _enabled = command.EnabledProtocols.ToArray();
+            data.Current = data.Current with
+            {
+                Endpoints = data.Current.Endpoints
+                    .Where(endpoint => _enabled.Contains(
+                        endpoint.Name == "OGC API Features" ? "OgcFeatures" : endpoint.Name,
+                        StringComparer.OrdinalIgnoreCase))
+                    .ToArray()
+            };
+            return Task.FromResult(new ServiceConfigurationResult { Succeeded = true, State = "Saved", Detail = "Protocols saved." });
+        }
+
+        public Task<ServiceConfigurationResult> SetLayerEnabledAsync(ServiceLayerEnableCommand command, CancellationToken cancellationToken = default) =>
+            _unsupported.SetLayerEnabledAsync(command, cancellationToken);
+
+        public Task<ServiceConfigurationResult> UpdateAccessPolicyAsync(ServiceAccessPolicyCommand command, CancellationToken cancellationToken = default) =>
+            _unsupported.UpdateAccessPolicyAsync(command, cancellationToken);
+
+        public Task<ServiceConfigurationResult> UpdateMapServerSettingsAsync(ServiceMapServerSettingsCommand command, CancellationToken cancellationToken = default) =>
+            _unsupported.UpdateMapServerSettingsAsync(command, cancellationToken);
+    }
+
     private static BunitContext CreateContext(IServiceConfigurationOperation? settings = null, OperateServiceDetail? service = null)
     {
         var ctx = new BunitContext();

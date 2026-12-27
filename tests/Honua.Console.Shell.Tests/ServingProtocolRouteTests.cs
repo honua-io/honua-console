@@ -67,6 +67,47 @@ public sealed class ServingProtocolRouteTests
         Assert.Equal(available, ConsoleServiceKind.FilterProtocolsForService(vectorService, available, ["FeatureServer"]));
     }
 
+    [Fact]
+    public void FilterProtocolsForService_GpService_AllowsOnlyGpProtocolsAndEnabled()
+    {
+        var gpService = new OperateServiceDetail(
+            "buffer", "Buffer", "GPServer", "Configured", "", [], [], []);
+        string[] available =
+        [
+            "FeatureServer", "MapServer", "GPServer", "OGC-API-Processes", "GeocodeServer", "GeometryServer"
+        ];
+
+        Assert.Equal(
+            ["GPServer", "OGC-API-Processes"],
+            ConsoleServiceKind.FilterProtocolsForService(gpService, available, ["GPServer"]));
+    }
+
+    [Theory]
+    [InlineData("GeocodeServer", "GeocodeServer")]
+    [InlineData("GeometryServer", "GeometryServer")]
+    public void FilterProtocolsForService_GeocodingAndGeometryServices_FilterToMatchingProtocol(
+        string kindProtocol,
+        string expected)
+    {
+        var service = new OperateServiceDetail(
+            "svc", "Service", kindProtocol, "Configured", "", [], [], []);
+        string[] available = ["FeatureServer", "GPServer", "GeocodeServer", "GeometryServer"];
+
+        Assert.Equal([expected], ConsoleServiceKind.FilterProtocolsForService(service, available, [kindProtocol]));
+    }
+
+    [Fact]
+    public void FilterProtocolsForService_DataService_HidesGpGeocodingAndGeometryProtocols()
+    {
+        var dataService = new OperateServiceDetail(
+            "parcels", "Parcels", "FeatureServer", "Configured", "", [], [], []);
+        string[] available = ["FeatureServer", "MapServer", "GPServer", "OGC-API-Processes", "GeocodeServer", "GeometryServer"];
+
+        Assert.Equal(
+            ["FeatureServer", "MapServer"],
+            ConsoleServiceKind.FilterProtocolsForService(dataService, available, ["FeatureServer"]));
+    }
+
     [Theory]
     [InlineData("https://server.example/rest/services/roads/FeatureServer")]
     [InlineData("http://localhost:5000/ogc/features")]
