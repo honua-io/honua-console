@@ -27,11 +27,12 @@
 
     @if (!_loaded)
     {
-        <OperateSectionStatusPanel Heading="Support &amp; Security Advisories" Loading="true" />
+        <OperateSectionStatusPanel Heading="Support &amp; Security Advisories" HeadingLevel="2" Loading="true" />
     }
     else if (IsPortalUnconfigured)
     {
         <OperateSectionStatusPanel Heading="Support &amp; Security Advisories"
+                                   HeadingLevel="2"
                                    Status="OperateSectionStatus.Unsupported"
                                    Message="@UnconfiguredMessage" />
     }

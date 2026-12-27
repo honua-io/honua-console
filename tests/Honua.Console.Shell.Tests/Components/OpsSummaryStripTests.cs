@@ -73,14 +73,16 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         });
         var strip = Render<OpsSummaryStrip>(parameters => parameters.Add(component => component.PollInterval,
             TimeSpan.FromMilliseconds(25)));
-        Assert.Contains($"Last health snapshot {generatedAt}", strip.Find("[data-summary-liveness]").TextContent);
+        Assert.Contains($"Updated {generatedAt}", strip.Find("[data-summary-liveness]").TextContent);
+        Assert.Contains($"Last health snapshot {generatedAt}", strip.Find("[data-summary-liveness]").GetAttribute("title"));
 
         health.Result = OperateSectionResult<OpsHealthView>.Denied(OperateSectionStatus.Unavailable, "Unavailable");
         strip.WaitForAssertion(() =>
         {
             Assert.NotNull(strip.Find("[data-summary-error]"));
             Assert.Equal("Unavailable", strip.Find("[data-summary-unavailable='health']").TextContent.Trim());
-            Assert.Contains($"Last health snapshot {generatedAt}", strip.Find("[data-summary-liveness]").TextContent);
+            Assert.Contains($"Updated {generatedAt}", strip.Find("[data-summary-liveness]").TextContent);
+            Assert.Contains($"Last health snapshot {generatedAt}", strip.Find("[data-summary-liveness]").GetAttribute("title"));
             Assert.DoesNotContain("health/findings as of", strip.Markup);
         });
     }
@@ -160,7 +162,7 @@ public sealed class OpsSummaryStripTests : ConsoleComponentTestBase
         var link = cut.Find("[data-health-open-findings] a");
         Assert.Equal("2 open findings", link.TextContent.Trim());
         Assert.Equal("/operate/copilot", link.GetAttribute("href"));
-        Assert.Equal("degraded", cut.Find("[data-kpi='overall-health'] h2").TextContent.Trim());
+        Assert.Equal("degraded", cut.Find("[data-kpi='overall-health'] .console-status").TextContent.Trim());
     }
 
     [Fact]

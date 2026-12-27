@@ -22,20 +22,17 @@
 <section class="console-page" data-scenes-page>
     @if (V4Enabled)
     {
-        <ConsolePageHeading Title="Scenes"><p>Browse 3D scenes and ingest point clouds.</p></ConsolePageHeading>
+        <ConsolePageHeading Title="Scenes"><p>Browse, publish, and manage 3D scenes.</p></ConsolePageHeading>
     }
     else
     {
         <div class="console-page-heading">
             <p class="console-kicker">Operate / 3D Scenes</p>
             <h1>Point clouds &amp; 3D scenes</h1>
-            <p>
-                Browse the connected server's 3D scenes, upload a LAS point cloud, and view a scene in the 3D viewer.
-            </p>
+            <p>Browse the connected server's 3D scenes, publish new content, and view a scene in the 3D viewer.</p>
         </div>
     }
 
-    @* ---- Selected scene: 3D Tiles viewer ---- *@
     @if (!string.IsNullOrWhiteSpace(SceneId))
     {
         @if (V4Enabled)
@@ -53,40 +50,61 @@
         }
     }
 
-    @* ---- Ingest a LAS point cloud ---- *@
-    @if (!PointCloudUploadServed)
+    @{
+        var publishTabs = BuildPublishTabs();
+        var activeTab = ResolveActiveTab(publishTabs);
+    }
+    @if (publishTabs.Count == 0)
     {
         <ConsoleStateView HeadingLevel="2" Kind="unsupported" Title="Point cloud upload is not available on this install"
                           Message="The connected server does not accept point cloud files." />
     }
     else if (V4Enabled)
-        {
-            <div class="console-section" data-pointcloud-ingest>
-                <ConsolePanel Title="Ingest a point cloud" HeadingId="scene-ingest-heading">@IngestContent</ConsolePanel>
-            </div>
-        }
-        else
-        {
-            <section class="console-section" data-pointcloud-ingest>
-                <h2>Ingest a LAS point cloud</h2>
-                @IngestContent
-            </section>
-        }
+    {
+        <div class="console-section" data-pointcloud-ingest="@(PointCloudUploadServed ? string.Empty : null)">
+            <ConsolePanel Title="Publish a scene" HeadingId="scene-ingest-heading">@PublishContent(publishTabs, activeTab)</ConsolePanel>
+        </div>
+    }
+    else
+    {
+        <section class="console-section" data-pointcloud-ingest="@(PointCloudUploadServed ? string.Empty : null)">
+            <h2>Publish a 3D scene</h2>
+            @PublishContent(publishTabs, activeTab)
+        </section>
+    }
 
-    @* ---- Discover scenes from the catalog ---- *@
-    @if (V4Enabled)
+    @if (_jobsSupported && (_jobs.Count > 0 || !string.IsNullOrWhiteSpace(_jobsError)))
+    {
+        @if (V4Enabled)
         {
-            <div class="console-section" data-scenes-discovery>
-                <ConsolePanel Title="Scenes" HeadingId="scenes-heading">@DiscoveryContent</ConsolePanel>
+            <div class="console-section" data-scene-jobs>
+                <ConsolePanel Title="Scene jobs" HeadingId="scene-jobs-heading">@JobsContent</ConsolePanel>
             </div>
         }
         else
         {
-            <section class="console-section" data-scenes-discovery>
-                <h2>Scenes</h2>
-                @DiscoveryContent
+            <section class="console-section" data-scene-jobs>
+                <h2>Scene jobs</h2>
+                @JobsContent
             </section>
         }
+    }
+
+    @if (V4Enabled)
+    {
+        <div class="console-section" data-scenes-discovery>
+            <ConsolePanel Title="Scenes" HeadingId="scenes-heading">@DiscoveryContent</ConsolePanel>
+        </div>
+    }
+    else
+    {
+        <section class="console-section" data-scenes-discovery>
+            <h2>Scenes</h2>
+            @DiscoveryContent
+        </section>
+    }
+
+    <ConsoleConfirmDialog @ref="_confirmDialog" />
 </section>
 </ConsoleCapabilityGate>
 
@@ -98,74 +116,92 @@
         Unsaved = new()
         {
             ChangedFieldCount = (string.IsNullOrWhiteSpace(_displayName) ? 0 : 1) + (string.IsNullOrWhiteSpace(_description) ? 0 : 1) + (_sourceCrs.HasValue ? 1 : 0) + (_requiresAuth ? 0 : 1) + (_selectedFile is null ? 0 : 1),
-            PendingOperationCount = _ingesting ? 1 : 0
+            PendingOperationCount = (_ingesting || _generating || _archiveIngesting || _cityGmlIngesting) ? 1 : 0
         }
     };
 
     private bool V4Enabled => ServiceProvider.GetService<ConsoleV4Options>()?.Enabled == true;
-
     private bool PointCloudUploadServed => Capabilities.IsAdvertised(ConsoleCapabilityKeys.ScenePointCloudIngest);
 
     private RenderFragment SceneViewerContent => @<div>
-<div class="console-detail-actions">
-                <a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/scenes")" data-scenes-back>Back to scenes</a>
-            </div>
-            <SceneViewer TilesetUrl="@_viewerTilesetUrl" EnvironmentId="@_environmentId" AriaLabel="@($"3D Tiles viewer for scene {SceneId}")" />
+        <div class="console-detail-actions">
+            <a class="console-button-link" href="@Navigation.ToConsoleHref("/operate/scenes")" data-scenes-back>Back to scenes</a>
+        </div>
+        <SceneViewer TilesetUrl="@_viewerTilesetUrl" EnvironmentId="@_environmentId" AriaLabel="@($"3D Tiles viewer for scene {SceneId}")" />
+        <SceneEndpointChips TilesetUrl="@_viewerTilesetUrl"
+                            I3sUrl="@(ServeI3s ? _viewerI3sUrl : null)"
+                            GeoVolumesUrl="@(ServeGeoVolumes ? _viewerGeoVolumesUrl : null)" />
     </div>;
 
-    private RenderFragment IngestContent => @<div>
-<p class="console-muted">
-            Upload a <code>.las</code> / <code>.laz</code> file to create a 3D scene (Enterprise).
-        </p>
+    private RenderFragment PublishContent(IReadOnlyList<ConsoleTab> tabs, string activeTab) => @<div>
+        @if (tabs.Count > 1)
+        {
+            <ConsoleTabs Tabs="@tabs" SelectedId="@activeTab" SelectedIdChanged="id => _activePublishTab = id" Label="Scene publish methods" />
+        }
+        @if (activeTab == TabPointCloud)
+        {
+            <div id="@PanelPointCloud" role="tabpanel" aria-labelledby="@(tabs.Count > 1 ? TabPointCloud : null)" class="scene-publish-panel">
+                @PointCloudIngestContent
+            </div>
+        }
+        else if (activeTab == TabGenerate)
+        {
+            <div id="@PanelGenerate" role="tabpanel" aria-labelledby="@TabGenerate" class="scene-publish-panel" data-scene-generate-panel>
+                @GenerateContent
+            </div>
+        }
+        else if (activeTab == TabArchive)
+        {
+            <div id="@PanelArchive" role="tabpanel" aria-labelledby="@TabArchive" class="scene-publish-panel" data-scene-archive-panel>
+                @ArchiveModelContent
+            </div>
+        }
+        else if (activeTab == TabCityGml)
+        {
+            <div id="@PanelCityGml" role="tabpanel" aria-labelledby="@TabCityGml" class="scene-publish-panel" data-scene-citygml-panel>
+                @CityGmlContent
+            </div>
+        }
+    </div>;
 
+    private RenderFragment PointCloudIngestContent => @<div>
+        <p class="console-muted">Upload a <code>.las</code> / <code>.laz</code> file to create a 3D scene (Enterprise).</p>
         <NumberForm Check="_numbers">
-        <div class="console-field-grid" @ref="_ingestForm">
-            <label class="console-field">
-                <span>Display name</span>
-                <input class="console-input" @bind="_displayName" disabled="@(V4Enabled && _ingesting)" aria-label="Scene display name"
-                       placeholder="Survey point cloud" data-pointcloud-display-name />
-            </label>
-            <label class="console-field">
-                <span>Description</span>
-                <input class="console-input" @bind="_description" disabled="@(V4Enabled && _ingesting)" aria-label="Scene description"
-                       placeholder="Optional description" data-pointcloud-description />
-            </label>
-            <label class="console-field">
-                <span>Source CRS (EPSG, optional)</span>
-                <ClearableNumberInput Name="Source CRS" AriaLabel="Source CRS EPSG code" WholeNumber
-                                      Value="_sourceCrs" ValueChanged="value => _sourceCrs = (int?)value"
-                                      Placeholder="e.g. 26910" disabled="@(V4Enabled && _ingesting)" data-pointcloud-source-crs />
-            </label>
-        </div>
+            <div class="console-field-grid" @ref="_ingestForm">
+                <label class="console-field">
+                    <span>Display name</span>
+                    <input class="console-input" @bind="_displayName" disabled="@(V4Enabled && _ingesting)" aria-label="Scene display name" placeholder="Survey point cloud" data-pointcloud-display-name />
+                </label>
+                <label class="console-field">
+                    <span>Description</span>
+                    <input class="console-input" @bind="_description" disabled="@(V4Enabled && _ingesting)" aria-label="Scene description" placeholder="Optional description" data-pointcloud-description />
+                </label>
+                <label class="console-field">
+                    <span>Source CRS (EPSG, optional)</span>
+                    <ClearableNumberInput Name="Source CRS" AriaLabel="Source CRS EPSG code" WholeNumber Value="_sourceCrs" ValueChanged="value => _sourceCrs = (int?)value" Placeholder="e.g. 26910" disabled="@(V4Enabled && _ingesting)" data-pointcloud-source-crs />
+                </label>
+            </div>
         </NumberForm>
-
         <label class="console-checkbox-label">
             <input type="checkbox" @bind="_requiresAuth" disabled="@(V4Enabled && _ingesting)" data-pointcloud-requires-auth />
             <span>Require sign-in to open this scene</span>
         </label>
-
         <div class="console-field">
             <InputFile @key="_fileInputKey" OnChange="OnFileSelected" class="@(V4Enabled ? "console-input" : null)" accept=".las,.laz" disabled="@(V4Enabled && _ingesting)" aria-label="Point cloud file" data-pointcloud-file />
             @if (_selectedFile is not null)
             {
-                <p class="console-muted" data-pointcloud-selected>
-                    Selected: @_selectedFile.Name (@FormatBytes(_selectedFile.Size))
-                </p>
+                <p class="console-muted" data-pointcloud-selected>Selected: @_selectedFile.Name (@FormatBytes(_selectedFile.Size))</p>
             }
         </div>
-
         <div class="console-detail-actions">
-            <button type="button" class="console-button" disabled="@(_selectedFile is null || _ingesting || _numbers.Running)"
-                    @onclick="IngestAsync" data-pointcloud-ingest-button>
+            <button type="button" class="console-button" disabled="@(_selectedFile is null || _ingesting || _numbers.Running)" @onclick="IngestAsync" data-pointcloud-ingest-button>
                 @(_ingesting ? "Ingesting..." : "Ingest point cloud")
             </button>
         </div>
-
         @if (_numbers.Message is { } message)
         {
             <p class="console-state-danger" role="alert" data-pointcloud-not-sent>@message</p>
         }
-
         @if (_ingestResult is not null)
         {
             @if (_ingestResult.IsOk)
@@ -173,19 +209,10 @@
                 var result = _ingestResult.Value!;
                 <div class="console-panel console-state-success" role="status" data-pointcloud-ingest-success>
                     <p class="console-kicker">Ingested</p>
-                    <p>
-                        Scene <strong>@result.SceneId</strong> created with
-                        @result.PointCount.ToString("N0", CultureInfo.InvariantCulture) points across
-                        @result.TileCount.ToString(CultureInfo.InvariantCulture) tiles
-                        (@(result.HasColor ? "with color" : "no color")).
-                    </p>
+                    <p>Scene <strong>@result.SceneId</strong> created with @result.PointCount.ToString("N0", CultureInfo.InvariantCulture) points across @result.TileCount.ToString(CultureInfo.InvariantCulture) tiles (@(result.HasColor ? "with color" : "no color")).</p>
                     <p data-pointcloud-sent-access>Sent with “Require sign-in to open this scene” @(_sentRequiresAuth ? "on" : "off").</p>
                     <div class="console-detail-actions">
-                        <a class="console-button-link"
-                           href="@Navigation.ToConsoleHref($"/operate/scenes/{Uri.EscapeDataString(result.SceneId)}")"
-                           data-pointcloud-view-link="@result.SceneId">
-                            View 3D scene
-                        </a>
+                        <a class="console-button-link" href="@Navigation.ToConsoleHref($"/operate/scenes/{Uri.EscapeDataString(result.SceneId)}")" data-pointcloud-view-link="@result.SceneId">View 3D scene</a>
                     </div>
                 </div>
             }
@@ -199,27 +226,288 @@
         }
     </div>;
 
+    private RenderFragment GenerateContent => @<div>
+        <p class="console-muted">Generate a 3D Tiles tileset directly from an existing feature layer.</p>
+        <div class="console-field-grid">
+            <label class="console-field">
+                <span>Layer ID</span>
+                <input class="console-input" type="number" min="1" @bind="_genLayerId" disabled="@_generating" aria-label="Feature layer ID" data-scene-gen-layer-id />
+            </label>
+            <label class="console-field">
+                <span>Scene ID (optional)</span>
+                <input class="console-input" @bind="_genSceneId" disabled="@_generating" aria-label="Generated scene ID" placeholder="my-buildings" data-scene-gen-scene-id />
+            </label>
+            <label class="console-field">
+                <span>Display name</span>
+                <input class="console-input" @bind="_genDisplayName" disabled="@_generating" aria-label="Generated scene display name" data-scene-gen-display-name />
+            </label>
+            <label class="console-field">
+                <span>Description</span>
+                <input class="console-input" @bind="_genDescription" disabled="@_generating" aria-label="Generated scene description" data-scene-gen-description />
+            </label>
+            <label class="console-field">
+                <span>Max features (optional)</span>
+                <input class="console-input" type="number" min="1" @bind="_genMaxFeatureCount" disabled="@_generating" aria-label="Maximum feature count" data-scene-gen-max-features />
+            </label>
+            <label class="console-field">
+                <span>Vertical unit (optional)</span>
+                <input class="console-input" @bind="_genVerticalUnit" disabled="@_generating" aria-label="Vertical unit" placeholder="meters" data-scene-gen-vertical-unit />
+            </label>
+        </div>
+        @if (_jobsSupported)
+        {
+            <label class="console-checkbox-label">
+                <input type="checkbox" @bind="_genAsync" disabled="@_generating" data-scene-gen-async />
+                <span>Run as background job</span>
+            </label>
+        }
+        <div class="console-detail-actions">
+            <button type="button" class="console-button" disabled="@_generating" @onclick="GenerateSceneAsync" data-scene-gen-submit>
+                @(_generating ? "Generating..." : "Generate 3D scene")
+            </button>
+        </div>
+        @if (_generateResult is not null)
+        {
+            @RenderOutcome(_generateResult.IsOk, _generateResult.Status, _generateResult.Message,
+                _generateResult.Value?.AcceptedJob is { } qJob
+                    ? $"Queued job {qJob.JobId} for scene {qJob.SceneId ?? _generateResult.Value?.SceneId}."
+                    : $"Generated scene {_generateResult.Value?.SceneId} with {_generateResult.Value?.FeatureCount ?? 0} features across {_generateResult.Value?.TileCount ?? 0} tiles.",
+                _generateResult.Value?.AcceptedJob is null ? _generateResult.Value?.SceneId : null,
+                "data-scene-gen-result")
+        }
+    </div>;
+
+    private RenderFragment ArchiveModelContent => @<div>
+        <p class="console-muted">Upload a pre-tiled 3D Tiles archive (<code>.zip</code> / <code>.3tz</code>) or a georeferenced 3D model (<code>.glb</code> / <code>.gltf</code> / <code>.obj</code>).</p>
+        <div class="console-field-grid">
+            <label class="console-field">
+                <span>Upload type</span>
+                <select class="console-input" @bind="_archiveMode" disabled="@_archiveIngesting" aria-label="Upload type" data-scene-archive-mode>
+                    <option value="archive">3D Tiles archive (.zip / .3tz)</option>
+                    <option value="model">3D model (.glb / .gltf / .obj)</option>
+                </select>
+            </label>
+            <label class="console-field">
+                <span>Scene ID (optional)</span>
+                <input class="console-input" @bind="_archiveSceneId" disabled="@_archiveIngesting" aria-label="Archive or model scene ID" data-scene-archive-id />
+            </label>
+            <label class="console-field">
+                <span>Display name</span>
+                <input class="console-input" @bind="_archiveDisplayName" disabled="@_archiveIngesting" aria-label="Archive or model display name" data-scene-archive-name />
+            </label>
+            <label class="console-field">
+                <span>Description</span>
+                <input class="console-input" @bind="_archiveDescription" disabled="@_archiveIngesting" aria-label="Archive or model description" data-scene-archive-description />
+            </label>
+            @if (_archiveMode == "archive")
+            {
+                <label class="console-field">
+                    <span>Tileset file name (optional)</span>
+                    <input class="console-input" @bind="_archiveTilesetFileName" disabled="@_archiveIngesting" placeholder="tileset.json" aria-label="Tileset file name" data-scene-archive-tileset-name />
+                </label>
+            }
+            else
+            {
+                <label class="console-field">
+                    <span>Longitude</span>
+                    <input class="console-input" type="number" step="any" @bind="_modelLongitude" disabled="@_archiveIngesting" aria-label="Model longitude" data-scene-model-lon />
+                </label>
+                <label class="console-field">
+                    <span>Latitude</span>
+                    <input class="console-input" type="number" step="any" @bind="_modelLatitude" disabled="@_archiveIngesting" aria-label="Model latitude" data-scene-model-lat />
+                </label>
+                <label class="console-field">
+                    <span>Height (m)</span>
+                    <input class="console-input" type="number" step="any" @bind="_modelHeight" disabled="@_archiveIngesting" aria-label="Model height" data-scene-model-height />
+                </label>
+                <label class="console-field">
+                    <span>Scale</span>
+                    <input class="console-input" type="number" step="any" min="0.0001" @bind="_modelScale" disabled="@_archiveIngesting" aria-label="Model scale" data-scene-model-scale />
+                </label>
+            }
+        </div>
+        <label class="console-checkbox-label">
+            <input type="checkbox" @bind="_archiveRequiresAuth" disabled="@_archiveIngesting" />
+            <span>Require sign-in to open this scene</span>
+        </label>
+        <div class="console-field">
+            <InputFile @key="_archiveFileInputKey" OnChange="OnArchiveFileSelected" class="console-input"
+                       accept="@(_archiveMode == "model" ? ".glb,.gltf,.obj" : ".zip,.3tz")"
+                       disabled="@_archiveIngesting" aria-label="Archive or model file" data-scene-archive-file />
+            @if (_archiveFile is not null)
+            {
+                <p class="console-muted">Selected: @_archiveFile.Name (@FormatBytes(_archiveFile.Size))</p>
+            }
+        </div>
+        <div class="console-detail-actions">
+            <button type="button" class="console-button" disabled="@(_archiveFile is null || _archiveIngesting)" @onclick="IngestArchiveOrModelAsync" data-scene-archive-submit>
+                @(_archiveIngesting ? "Uploading..." : _archiveMode == "model" ? "Ingest model" : "Ingest archive")
+            </button>
+        </div>
+        @if (_archiveResult is not null)
+        {
+            @RenderOutcome(_archiveResult.IsOk, _archiveResult.Status, _archiveResult.Message,
+                _archiveResult.Value?.AcceptedJob is { } qJob
+                    ? $"Queued job {qJob.JobId} for archive import."
+                    : $"Imported archive scene {_archiveResult.Value?.SceneId} ({_archiveResult.Value?.FileCount ?? 0} files).",
+                _archiveResult.Value?.AcceptedJob is null ? _archiveResult.Value?.SceneId : null,
+                "data-scene-archive-result")
+        }
+        @if (_modelResult is not null)
+        {
+            @RenderOutcome(_modelResult.IsOk, _modelResult.Status, _modelResult.Message,
+                _modelResult.Value?.AcceptedJob is { } qJob
+                    ? $"Queued job {qJob.JobId} for model import."
+                    : $"Imported model scene {_modelResult.Value?.SceneId}.",
+                _modelResult.Value?.AcceptedJob is null ? _modelResult.Value?.SceneId : null,
+                "data-scene-model-result")
+        }
+    </div>;
+
+    private RenderFragment CityGmlContent => @<div>
+        <p class="console-muted">Upload a CityGML / BIM file (<code>.gml</code> / <code>.xml</code>) to create a 3D building scene (Enterprise).</p>
+        <div class="console-field-grid">
+            <label class="console-field">
+                <span>Scene ID (optional)</span>
+                <input class="console-input" @bind="_cityGmlSceneId" disabled="@_cityGmlIngesting" aria-label="CityGML scene ID" data-scene-citygml-id />
+            </label>
+            <label class="console-field">
+                <span>Display name</span>
+                <input class="console-input" @bind="_cityGmlDisplayName" disabled="@_cityGmlIngesting" aria-label="CityGML display name" data-scene-citygml-name />
+            </label>
+            <label class="console-field">
+                <span>Description</span>
+                <input class="console-input" @bind="_cityGmlDescription" disabled="@_cityGmlIngesting" aria-label="CityGML description" data-scene-citygml-description />
+            </label>
+        </div>
+        <label class="console-checkbox-label">
+            <input type="checkbox" @bind="_cityGmlRequiresAuth" disabled="@_cityGmlIngesting" />
+            <span>Require sign-in to open this scene</span>
+        </label>
+        <div class="console-field">
+            <InputFile @key="_cityGmlFileInputKey" OnChange="OnCityGmlFileSelected" class="console-input" accept=".gml,.xml" disabled="@_cityGmlIngesting" aria-label="CityGML file" data-scene-citygml-file />
+            @if (_cityGmlFile is not null)
+            {
+                <p class="console-muted">Selected: @_cityGmlFile.Name (@FormatBytes(_cityGmlFile.Size))</p>
+            }
+        </div>
+        <div class="console-detail-actions">
+            <button type="button" class="console-button" disabled="@(_cityGmlFile is null || _cityGmlIngesting)" @onclick="IngestCityGmlAsync" data-scene-citygml-submit>
+                @(_cityGmlIngesting ? "Ingesting..." : "Ingest CityGML")
+            </button>
+        </div>
+        @if (_cityGmlResult is not null)
+        {
+            @RenderOutcome(_cityGmlResult.IsOk, _cityGmlResult.Status, _cityGmlResult.Message,
+                _cityGmlResult.Value?.AcceptedJob is { } qJob
+                    ? $"Queued job {qJob.JobId} for CityGML import."
+                    : $"Imported scene {_cityGmlResult.Value?.SceneId} with {_cityGmlResult.Value?.BuildingCount ?? 0} buildings and {_cityGmlResult.Value?.SurfaceCount ?? 0} surfaces.",
+                _cityGmlResult.Value?.AcceptedJob is null ? _cityGmlResult.Value?.SceneId : null,
+                "data-scene-citygml-result")
+        }
+    </div>;
+
+    private RenderFragment RenderOutcome(bool ok, SceneReadStatus status, string errorMessage, string successText, string? sceneId, string marker) => @<div>
+        @if (ok)
+        {
+            <div class="console-panel console-state-success" role="status" data-scene-publish-success @attributes="MarkerAttr(marker)">
+                <p class="console-kicker">Submitted</p>
+                <p>@successText</p>
+                @if (!string.IsNullOrWhiteSpace(sceneId))
+                {
+                    <div class="console-detail-actions">
+                        <a class="console-button-link" href="@Navigation.ToConsoleHref($"/operate/scenes/{Uri.EscapeDataString(sceneId)}")">View 3D scene</a>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="console-panel console-state-warning" role="status" data-scene-publish-error @attributes="MarkerAttr(marker)">
+                <p class="console-kicker">@ScenePresentation.Title(status)</p>
+                <p>@(string.IsNullOrWhiteSpace(errorMessage) ? ScenePresentation.FallbackMessage(status) : errorMessage)</p>
+            </div>
+        }
+    </div>;
+
+    private RenderFragment JobsContent => @<div>
+        <div class="console-detail-actions">
+            <button type="button" class="console-button console-button-secondary console-button-small" disabled="@_loadingJobs" @onclick="LoadJobsAsync" data-scene-jobs-refresh>
+                @(_loadingJobs ? "Refreshing..." : "Refresh jobs")
+            </button>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_jobsError))
+        {
+            <p class="console-state-warning" role="status" data-scene-jobs-error>@_jobsError</p>
+        }
+        @if (_jobs.Count > 0)
+        {
+            <ConsoleTableRegion Label="Scene jobs table">
+                <table class="console-table" data-scene-jobs-table>
+                    <thead>
+                        <tr><th scope="col">Job</th><th scope="col">Source</th><th scope="col">Scene</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col">Actions</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var job in _jobs)
+                        {
+                            <tr data-scene-job-id="@job.JobId">
+                                <td><code>@job.JobId</code></td>
+                                <td>@job.SourceKind</td>
+                                <td>@(string.IsNullOrWhiteSpace(job.SceneId) ? "—" : job.SceneId)</td>
+                                <td>
+                                    <OperateStatusPill Label="@job.Status" CssClass="@JobStatusCssClass(job.Status)" />
+                                    @if (!string.IsNullOrWhiteSpace(job.ErrorMessage))
+                                    {
+                                        <div class="console-muted">@job.ErrorMessage</div>
+                                    }
+                                </td>
+                                <td class="console-muted">@job.CreatedAt.ToString("u", CultureInfo.InvariantCulture)</td>
+                                <td>
+                                    @if (job.IsActive)
+                                    {
+                                        <button type="button" class="console-button console-button-secondary console-button-small"
+                                                disabled="@(_cancellingJobId == job.JobId)"
+                                                @onclick="() => CancelJobAsync(job.JobId)"
+                                                data-scene-job-cancel="@job.JobId">
+                                            @(_cancellingJobId == job.JobId ? "Cancelling..." : "Cancel")
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </ConsoleTableRegion>
+        }
+    </div>;
+
     private RenderFragment DiscoveryContent => @<div>
         @if (V4Enabled)
         {
             <ConsoleMetricTile Label="Scenes" Value="@(_scenes?.IsOk == true ? _scenes.Value!.Scenes.Count : (long?)null)" />
         }
-@if (_failedReread is { } failure)
+        @if (!string.IsNullOrWhiteSpace(_actionNotice))
+        {
+            <div class="console-state console-state-success" role="status" data-scene-action-notice><p>@_actionNotice</p></div>
+        }
+        @if (!string.IsNullOrWhiteSpace(_actionError))
+        {
+            <div class="console-state console-state-warning" role="alert" data-scene-action-error><p>@_actionError</p></div>
+        }
+        @if (_failedReread is { } failure)
         {
             <div class="console-state console-state-warning" role="status" data-scenes-reread-failed>
                 <p>The scenes could not be read again. This list is from the last read that worked.</p>
                 <p>@failure</p>
             </div>
         }
-@if (_scenes is null)
+        @if (_scenes is null)
         {
             <OperateSectionStatusPanel Heading="Scenes" Loading="true" />
         }
         else if (!_scenes.IsOk)
         {
-            <OperateSectionStatusPanel Heading="Scenes"
-                Status="MapStatus(_scenes.Status)"
-                Message="@DiscoveryMessage" />
+            <OperateSectionStatusPanel Heading="Scenes" Status="MapStatus(_scenes.Status)" Message="@DiscoveryMessage" />
         }
         else if (_scenes.Value!.Scenes.Count == 0)
         {
@@ -232,35 +520,39 @@
         else
         {
             <ConsoleTableRegion Label="Scenes table">
-<table class="console-table" data-scenes-table>
-                <thead>
-                    <tr><th scope="col">Id</th><th scope="col">Name</th><th scope="col">Capabilities</th><th scope="col" aria-label="Actions">@(V4Enabled ? "Actions" : null)</th></tr>
-                </thead>
-                <tbody>
-                    @foreach (var scene in _scenes.Value.Scenes)
-                    {
-                        <tr data-scene-id="@scene.Id">
-                            <td><code>@scene.Id</code></td>
-                            <td>
-                                @scene.Name
-                                @if (!string.IsNullOrWhiteSpace(scene.Description))
-                                {
-                                    <div class="console-muted">@scene.Description</div>
-                                }
-                            </td>
-                            <td class="console-muted">@(scene.Capabilities.Count == 0 ? "—" : string.Join(", ", scene.Capabilities))</td>
-                            <td>
-                                <a class="console-button-link"
-                                   href="@Navigation.ToConsoleHref($"/operate/scenes/{Uri.EscapeDataString(scene.Id)}")"
-                                   data-scene-open="@scene.Id">
-                                    View
-                                </a>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-</ConsoleTableRegion>
+                <table class="console-table" data-scenes-table>
+                    <thead>
+                        <tr><th scope="col">Id</th><th scope="col">Name</th><th scope="col">Capabilities</th><th scope="col" aria-label="Actions">@(V4Enabled ? "Actions" : null)</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var scene in _scenes.Value.Scenes)
+                        {
+                            <tr data-scene-id="@scene.Id">
+                                <td><code>@scene.Id</code></td>
+                                <td>
+                                    @scene.Name
+                                    @if (!string.IsNullOrWhiteSpace(scene.Description))
+                                    {
+                                        <div class="console-muted">@scene.Description</div>
+                                    }
+                                </td>
+                                <td class="console-muted">@(scene.Capabilities.Count == 0 ? "—" : string.Join(", ", scene.Capabilities))</td>
+                                <td>
+                                    <div class="scene-table-actions">
+                                        <a class="console-button-link" href="@Navigation.ToConsoleHref($"/operate/scenes/{Uri.EscapeDataString(scene.Id)}")" data-scene-open="@scene.Id">View</a>
+                                        @if (_datasetIdBySlug.TryGetValue(scene.Id, out var datasetId))
+                                        {
+                                            <button type="button" class="console-button console-button-secondary console-button-small"
+                                                    @onclick="() => RequestDeactivate(scene.Id, datasetId)"
+                                                    data-scene-deactivate="@scene.Id">Deactivate</button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </ConsoleTableRegion>
         }
     </div>;
 
@@ -273,7 +565,6 @@
     private Task? _sceneDiscovery;
     private SceneReadResult<PointCloudIngestResult>? _ingestResult;
     private string? _viewerTilesetUrl;
-    // Active environment profile id the scene proxy URL is pinned to.
     private string? _environmentId;
     private string? _resolvedViewerFor;
     private int _viewerGeneration;
@@ -305,7 +596,14 @@
             return Task.CompletedTask;
         }
 
-        return _sceneDiscovery ??= ReadScenesAsync();
+        return _sceneDiscovery ??= InitializeSceneCatalogAsync();
+    }
+
+    private async Task InitializeSceneCatalogAsync()
+    {
+        await ReadScenesAsync().ConfigureAwait(false);
+        await LoadDatasetsAsync().ConfigureAwait(false);
+        if (!_jobsLoaded) await LoadJobsAsync().ConfigureAwait(false);
     }
 
     private async Task ReadScenesAsync()
@@ -325,32 +623,29 @@
     protected override async Task OnParametersSetAsync()
     {
         var sceneId = string.IsNullOrWhiteSpace(SceneId) ? null : SceneId;
-        if (_resolvedViewerFor == sceneId)
-        {
-            return;
-        }
+        if (_resolvedViewerFor == sceneId) return;
 
         var generation = ++_viewerGeneration;
         _resolvedViewerFor = sceneId;
         _viewerTilesetUrl = null;
+        _viewerI3sUrl = null;
+        _viewerGeoVolumesUrl = null;
         _environmentId = null;
-        if (sceneId is null)
-        {
-            return;
-        }
+        if (sceneId is null) return;
 
         var environmentId = await ConsoleProxyRoutes.ResolveActiveEnvironmentIdAsync(
             ServiceProvider.GetService<IConsoleEnvironmentProfileStore>()).ConfigureAwait(false);
-        if (generation != _viewerGeneration)
-        {
-            return;
-        }
+        if (generation != _viewerGeneration) return;
 
         var tilesetUrl = await Scenes.ResolveTilesetUrlAsync(sceneId).ConfigureAwait(false);
+        var i3sUrl = await Scenes.ResolveI3sUrlAsync(sceneId).ConfigureAwait(false);
+        var geoVolumesUrl = await Scenes.ResolveGeoVolumesUrlAsync(sceneId).ConfigureAwait(false);
         if (generation == _viewerGeneration)
         {
             _environmentId = environmentId;
             _viewerTilesetUrl = tilesetUrl;
+            _viewerI3sUrl = i3sUrl;
+            _viewerGeoVolumesUrl = geoVolumesUrl;
         }
     }
 
@@ -375,8 +670,8 @@
         {
             Content = [],
             FileName = selectedFile.Name,
-            DisplayName = string.IsNullOrWhiteSpace(_displayName) ? null : _displayName,
-            Description = string.IsNullOrWhiteSpace(_description) ? null : _description,
+            DisplayName = NullIfBlank(_displayName),
+            Description = NullIfBlank(_description),
             SourceCrs = _sourceCrs,
             RequiresAuth = _requiresAuth
         };
@@ -401,9 +696,7 @@
             if (_ingestResult.IsOk)
             {
                 if (V4Enabled) ClearIngestForm();
-
-                // Refresh discovery so the new scene appears in the list.
-                await ReadScenesAsync().ConfigureAwait(false);
+                await RefreshAfterPointCloudIngestAsync().ConfigureAwait(false);
             }
         }
         finally
@@ -412,7 +705,6 @@
         }
     }
 
-    // Null when the browser cannot read the file, for example because it was changed or deleted after it was chosen.
     private static async Task<byte[]?> ReadFileAsync(IBrowserFile file)
     {
         try
@@ -442,6 +734,7 @@
     {
         _disposed = true;
         _viewerGeneration++;
+        StopJobPolling();
         Capabilities.Changed -= OnCapabilitiesChanged;
         await _numbers.DisposeAsync();
     }
@@ -453,6 +746,9 @@
         SceneReadStatus.Unsupported => OperateSectionStatus.Unsupported,
         _ => OperateSectionStatus.Unavailable
     };
+
+    private static IReadOnlyDictionary<string, object> MarkerAttr(string name) =>
+        new Dictionary<string, object>(1) { [name] = true };
 
     private string DiscoveryMessage =>
         _scenes is null || string.IsNullOrWhiteSpace(_scenes.Message)

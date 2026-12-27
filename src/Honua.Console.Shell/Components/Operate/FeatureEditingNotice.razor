@@ -15,7 +15,17 @@
             @foreach (var url in Urls)
             {
                 <dt>@url.Label</dt>
-                <dd><code>@url.Url</code> <ConsoleCopyButton Text="@url.Url" Label="Copy URL" /></dd>
+                <dd>
+                    @if (HonuaServedRoutes.IsSafeExternalUrl(url.Url))
+                    {
+                        <a href="@url.Url" target="_blank" rel="noopener"><code>@url.Url</code></a>
+                    }
+                    else
+                    {
+                        <code>@url.Url</code>
+                    }
+                    <ConsoleCopyButton Text="@url.Url" Label="Copy" AriaLabel="@($"Copy {url.Label} URL")" />
+                </dd>
             }
         </dl>
     }

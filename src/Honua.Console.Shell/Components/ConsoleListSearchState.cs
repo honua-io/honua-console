@@ -13,4 +13,10 @@ internal sealed class ConsoleListSearchState
         Query = args.Value?.ToString()?.Trim() ?? string.Empty;
         Page = 1;
     }
+
+    public void Clear()
+    {
+        Query = string.Empty;
+        Page = 1;
+    }
 }

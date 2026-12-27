@@ -772,6 +772,11 @@ p {
     margin-bottom: 14px;
 }
 
+.console-type-strip {
+    flex-wrap: wrap;
+    overflow-x: visible;
+}
+
 .console-type-strip a,
 .console-tab-row a,
 .console-tab-row button {
@@ -1173,6 +1178,42 @@ p {
     flex-wrap: wrap;
     gap: 6px;
     margin-top: 8px;
+}
+
+.console-table td > .console-action-row,
+.console-content-table td > .console-action-row {
+    margin-top: 0;
+}
+
+.console-content-table td .console-status {
+    display: inline-block;
+    white-space: nowrap;
+    margin: 0 4px 4px 0;
+}
+
+button.console-link {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 4px 0;
+    color: var(--c-link, var(--honua-accent-strong));
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+
+button.console-link:hover {
+    color: var(--c-accent-hover, var(--honua-accent-strong));
+}
+
+button.console-link:focus-visible {
+    outline: none;
+    box-shadow: var(--c-focus-ring);
+    border-radius: var(--radius-sm, 4px);
 }
 
 .console-inline-tags span {
@@ -8108,6 +8149,12 @@ p {
     --honua-info: #1849a9;
 }
 
+:root[data-console-theme-enabled="true"][data-theme="dark"] {
+    --honua-error: var(--c-danger);
+    --honua-warn: var(--c-warn);
+    --honua-info: var(--c-info);
+}
+
 .console-field-state--invalid .console-input,
 .console-field-state--invalid .console-field-state__value input,
 .console-field-state--invalid .console-field-state__value select,
@@ -8625,8 +8672,10 @@ p {
 
 .operate-upgrade-details > summary {
     cursor: pointer;
+    min-height: 24px;
+    line-height: 24px;
     font-size: 0.85rem;
-    color: var(--console-muted, #64748b);
+    color: var(--honua-muted, #64748b);
 }
 
 .operate-deploy-track {
@@ -8972,6 +9021,51 @@ p {
     opacity: 0.7;
 }
 
+.scene-endpoints {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.scene-endpoint-chip {
+    max-width: 100%;
+    font-weight: 500;
+}
+
+.scene-endpoint-chip code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 28rem;
+}
+
+.scene-endpoint-label {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.scene-endpoint-badge {
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--honua-warning, #b5651d);
+    color: var(--honua-warning, #b5651d);
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.scene-table-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.scene-publish-panel {
+    margin-top: 0.75rem;
+}
+
 /* ── Approval inbox (#193) — the GIS-department work queue ───────────────────
    The information + approval landing for agent-proposed operations. Leans on the
    shared console-* primitives (panel, status, chip, field); only the queue list,
@@ -9234,6 +9328,11 @@ button.console-chip:focus-visible {
 
 .console-home-inbox-cta {
     margin-top: auto;
+    align-self: flex-start;
+}
+
+.console-page > .console-state + .console-panel {
+    margin-top: var(--space-4, 16px);
 }
 
 /* ----- shell-owned toast / notification host (ConsoleNotificationHost) ----- */

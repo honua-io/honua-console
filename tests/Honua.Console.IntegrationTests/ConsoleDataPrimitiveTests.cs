@@ -32,6 +32,19 @@ public sealed class ConsoleDataPrimitiveTests
     }
 
     [Fact]
+    public void NameIdentifier_OmitsDuplicateIdentifierMatchingName()
+    {
+        using var context = new BunitContext();
+        var page = context.Render<ConsoleNameIdentifier>(parameters => parameters
+            .Add(component => component.Name, "geoprocessing")
+            .Add(component => component.Identifier, "geoprocessing")
+            .Add(component => component.Href, "/operate/services/geoprocessing/settings"));
+
+        Assert.Equal("geoprocessing", page.Find("a").TextContent);
+        Assert.Empty(page.FindAll(".console-name-identifier-id"));
+    }
+
+    [Fact]
     public void ProtocolList_PreservesCallerOrderAndVocabulary()
     {
         using var context = new BunitContext();

@@ -112,7 +112,25 @@ public sealed class StudioFormBuilderSectionTests
 
         var site = StudioFormPackageMapper.ToDocument(editor).Sections.Single(section => section.Label == "Site");
         Assert.Equal("sec-photo", site.SectionId);
-        Assert.Equal(["condition", "photo"], site.FieldIds);
+        Assert.Equal(["photo", "condition"], site.FieldIds);
+    }
+
+    [Fact]
+    public void DraggingAFieldIntoALaterSection_KeepsSectionsContiguousInXlsFormAndCanvas()
+    {
+        var editor = Load(
+            [Section("sec-id", "Identification", "asset_id"), Section("sec-insp", "Inspection", "condition"), Section("sec-ev", "Evidence", "photo")],
+            [Field("asset_id", "sec-id"), Field("condition", "sec-insp"), Field("photo", "sec-ev")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        DragIntoSection(page, "asset_id", "Evidence");
+
+        var (survey, _) = FormBuilderInspectHelper.BuildXlsFormPreview(editor);
+        var beginGroups = survey.Where(r => r.Type == "begin_group").Select(r => r.Label).ToArray();
+        Assert.Equal(["Inspection", "Evidence"], beginGroups);
+        var canvasSections = page.FindAll("[data-sfb-section]").Select(e => e.GetAttribute("data-sfb-section")).ToArray();
+        Assert.Equal(beginGroups, canvasSections);
     }
 
     [Fact]
@@ -163,6 +181,100 @@ public sealed class StudioFormBuilderSectionTests
         Assert.Equal(["点検", newName], saved.Sections.Select(section => section.Label));
         Assert.Equal("section", saved.Sections[0].SectionId);
         Assert.NotEqual("section", saved.Sections[1].SectionId);
+    }
+
+    [Fact]
+    public void ClearingASectionDescription_SavesAsNull()
+    {
+        var editor = SiteAndPhotos();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        SelectSection(page, "Site");
+        page.Find("[data-sfb-section-desc]").Change("");
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Null(saved.Sections.Single(section => section.SectionId == "sec-site").Description);
+    }
+
+    [Fact]
+    public void RenamingASectionIntoAnotherSection_KeepsTheTargetSectionsDescription()
+    {
+        var editor = Load(
+            [Section("sec-site", "Site", "condition") with { Description = "Site notes" },
+             Section("sec-photo", "Photos", "photo") with { Description = "Photo notes" }],
+            [Field("condition", "sec-site"), Field("photo", "sec-photo")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Rename(page, "Site", "Photos");
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal("Photo notes", Assert.Single(saved.Sections).Description);
+    }
+
+    [Fact]
+    public void RenamingASectionIntoAnEmptySectionWithADescription_KeepsTheEmptySectionsDescription()
+    {
+        var editor = Load([Section("sec-site", "Site", "condition")], [Field("condition", "sec-site")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        page.Find("[data-preset-id='section']").Click();
+        page.Find("[data-sfb-section-title]").Change("Notes");
+        page.Find("[data-sfb-section-desc]").Change("Keep this note");
+        Rename(page, "Site", "Notes");
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal("Keep this note", Assert.Single(saved.Sections).Description);
+    }
+
+    [Fact]
+    public void ASavedEmptySection_IsShownAndCanBeRemoved()
+    {
+        var editor = Load(
+            [Section("sec-old", "Legacy"), Section("arrival", "Arrival", "condition")],
+            [Field("condition", "arrival")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Assert.NotNull(page.Find("[data-sfb-section='Legacy']"));
+        SelectSection(page, "Legacy");
+        FormBuilderTestHarness.FindButton(page, "Remove section grouping").Click();
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal(["arrival"], saved.Sections.Select(section => section.SectionId));
+    }
+
+    [Fact]
+    public void RenamingASectionToARenamedSavedEmptySectionsOldName_PreservesItsDescription()
+    {
+        var editor = Load(
+            [Section("sec-old", "Legacy"), Section("sec-site", "Site", "condition") with { Description = "Site notes" }],
+            [Field("condition", "sec-site")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Rename(page, "Legacy", "Notes");
+        Rename(page, "Site", "Legacy");
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal("Site notes", saved.Sections.Single(section => section.SectionId == "sec-site").Description);
+    }
+
+    [Fact]
+    public void MergingAFilledSectionIntoAnEmptySection_RemovesTargetFromEmptySections()
+    {
+        var editor = Load(
+            [Section("sec-empty", "Notes"), Section("sec-site", "Site", "condition")],
+            [Field("condition", "sec-site")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Rename(page, "Site", "Notes");
+
+        Assert.Single(page.FindAll("[data-sfb-section='Notes']"));
+        Assert.Equal("Notes", editor.Fields[0].Group);
     }
 
     [Fact]

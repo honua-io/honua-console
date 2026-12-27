@@ -27,6 +27,10 @@
             break;
         default:
             <input class="console-input" type="@InputType" value="@_initialValue" @onchange="ChangeAsync" aria-invalid="@(HasInvalidText ? "true" : null)" aria-describedby="@(HasInvalidText ? ErrorId : null)" data-discovery-custom="@Schema.Name" />
+            @if (ShowsRawDateValue)
+            {
+                <small data-discovery-date-raw-note="@Schema.Name">Stored timestamp shown as text so it is not hidden. Edit directly or clear to replace it.</small>
+            }
             break;
     }
     @if (!string.IsNullOrWhiteSpace(Schema.Description))
@@ -52,10 +56,12 @@
 
     private string ErrorId => $"discovery-custom-error-{Schema.Name}";
 
+    private bool ShowsRawDateValue => Schema.Type == "date" && !DiscoveryCustomFieldValues.IsPlainDate(_initialValue);
+
     private string InputType => Schema.Type switch
     {
         "number" => "number",
-        "date" => "date",
+        "date" when !ShowsRawDateValue => "date",
         _ => "text"
     };
 

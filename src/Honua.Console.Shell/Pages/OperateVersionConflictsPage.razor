@@ -41,7 +41,7 @@
 
     @if (_resolveResult is { } resolve)
     {
-        <div class="console-state @(resolve.Operation.Succeeded ? "console-state-success" : "console-state-danger")"
+        <div class="console-state @ResolveResultClass(resolve)"
              role="status" data-resolve-result>
             <p class="console-kicker">@resolve.Operation.State</p>
             <p>@resolve.Operation.Detail</p>
@@ -316,6 +316,11 @@
     }
 
     public void Dispose() => _generation++;
+
+    private static string ResolveResultClass(ResolveConflictsResultView resolve) =>
+        !resolve.Operation.Succeeded ? "console-state-danger"
+        : !resolve.CanPost ? "console-state-warning"
+        : "console-state-success";
 
     private static string DescribeBinding(string? detail) => detail ?? "No server binding is configured.";
 }

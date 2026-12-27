@@ -572,6 +572,24 @@ public sealed partial class ConsoleOperateObservabilityClientTests
         Assert.Contains("retried", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task RetryJobSurfacesServerConflictExplanation()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            ReasonPhrase = "Conflict",
+            Content = new StringContent(
+                """{"title":"Cannot retry job","detail":"Maximum retry attempts (3) have been exhausted."}""",
+                Encoding.UTF8,
+                "application/problem+json")
+        });
+
+        var result = await CreateClient(handler).RetryJobAsync("gp-run");
+
+        Assert.Equal(OperateSectionStatus.Unavailable, result.Status);
+        Assert.Contains("Maximum retry attempts (3) have been exhausted.", result.Message, StringComparison.Ordinal);
+    }
+
     private static ConsoleJobSummary GpJob(string id, DateTimeOffset now) =>
         new()
         {

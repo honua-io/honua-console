@@ -1,0 +1,66 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
+@inject NavigationManager ConsoleNavigation
+
+<section id="serving-latency" class="operate-section" aria-labelledby="serving-latency-heading">
+    <div class="operate-section-heading">
+        <div>
+            <h2 id="serving-latency-heading">Latency and error rate by protocol · @ServingLatency.WindowLabel</h2>
+        </div>
+        @if (ServingLatency.HasBreach)
+        {
+            <span class="console-status console-state-warning">SLO breach on one or more protocols</span>
+            <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")" data-health-drilldown="serving-latency">
+                Investigate in Findings
+            </a>
+        }
+    </div>
+
+    @if (ServingLatency.Rows.Count == 0)
+    {
+        <p class="console-muted">No serving-latency samples in the current window.</p>
+    }
+    else
+    {
+        <div class="console-panel operate-table-panel">
+            <ConsoleTableRegion Class="operate-table-scroll" Label="Serving latency">
+                <table class="operate-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Protocol</th>
+                            <th scope="col">Requests</th>
+                            <th scope="col">Errors</th>
+                            <th scope="col">Error rate</th>
+                            <th scope="col">p50</th>
+                            <th scope="col">p95</th>
+                            <th scope="col">p99</th>
+                            <th scope="col">Max</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in ServingLatency.Rows)
+                        {
+                            <tr>
+                                <td>@row.Protocol</td>
+                                <td>@row.RequestCount</td>
+                                <td>@row.ErrorCount</td>
+                                <td>@(row.ErrorRateLabel ?? "Not enough data")</td>
+                                <td>@row.P50Label</td>
+                                <td>@row.P95Label</td>
+                                <td>@row.P99Label</td>
+                                <td>@row.MaxLabel</td>
+                                <td><span class="console-status @row.Status.CssClass">@row.Status.Label</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </ConsoleTableRegion>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public OpsServingLatencyView ServingLatency { get; set; } = default!;
+}

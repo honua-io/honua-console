@@ -3,11 +3,17 @@
 @implements IAsyncDisposable
 @inject IServiceProvider Services
 
-<section class="console-section" id="folders" data-folder-management data-folder-completions="@_completedMutations">
-    <div class="console-page-heading">
-        <h2>@(ServiceName is null ? "Folders" : "Service Folder")</h2>
-        <p>Folders organize public paths. Access remains managed per Service. Existing public paths remain aliases after a move or path rename.</p>
+<section class="console-panel console-section" id="folders" aria-labelledby="folders-heading" data-folder-management data-folder-completions="@_completedMutations">
+    <div class="console-panel-heading">
+        <h2 id="folders-heading">@(ServiceName is null ? "Folders" : "Service Folder")</h2>
+        @if (!_loading)
+        {
+            <div class="console-panel-actions">
+                <button class="console-button console-button-secondary" type="button" @onclick="RefreshAsync" disabled="@(!_interactive || _busy)" data-folder-refresh>Refresh Folders</button>
+            </div>
+        }
     </div>
+    <p class="console-muted">Folders organize public paths. Access remains managed per Service. Existing public paths remain aliases after a move or path rename.</p>
     @if (_loading)
     {
         <OperateSectionStatusPanel Heading="Folders" Loading="true" />
@@ -16,10 +22,6 @@
     {
         <OperateSectionStatusPanel Heading="Folders" Status="@(_read?.Status ?? OperateSectionStatus.Missing)"
                                    Message="@(_read?.Message ?? "Connect an environment to manage Folders.")" />
-    }
-    @if (!_loading)
-    {
-        <button class="console-button console-button-secondary" type="button" @onclick="RefreshAsync" disabled="@(!_interactive || _busy)" data-folder-refresh>Refresh Folders</button>
     }
     @if (_catalog is { } catalog)
     {
@@ -155,8 +157,12 @@
         _initialized = true;
         _loadedService = ServiceName;
         _catalog = null;
+        _read = null;
         _folderId = _savedFolderId = CurrentFolderId ?? "";
         _name = _title = "";
+        _confirmDelete = false;
+        _requiresRefresh = false;
+        _unverifiedAuthority = null;
         _result = null;
         await RefreshAsync();
     }

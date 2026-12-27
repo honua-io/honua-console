@@ -72,7 +72,7 @@
                                 <td>
                                     @if (ExportPresentation.PreferredUrl(export) is { } url && !ExportPresentation.IsUnpublished(export))
                                     {
-                                        <ConsoleCopyButton Text="@url" Label="Copy URL" />
+                                        <ConsoleCopyButton Text="@url" Label="Copy" AriaLabel="Copy URL" />
                                     }
                                     else
                                     {

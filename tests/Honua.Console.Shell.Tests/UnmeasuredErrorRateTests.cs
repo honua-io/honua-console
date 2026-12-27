@@ -107,7 +107,7 @@ public sealed class UnmeasuredErrorRateTests
         Assert.Contains("console-state-success", page.Find("[aria-label='Server error rate: 0.0%']").ClassList);
         Assert.Contains("0.0% errors", page.Markup, StringComparison.Ordinal);
         Assert.Contains("All monitored signals within target.", page.Markup, StringComparison.Ordinal);
-        Assert.Equal("Nothing is breaching.", page.Find("[data-health-breaches]").TextContent.Trim());
+        Assert.Equal("All checks passing and no SLO breaches.", page.Find("[data-health-breaches]").TextContent.Trim());
         Assert.DoesNotContain("Not enough data", page.Markup, StringComparison.Ordinal);
     }
 
@@ -156,11 +156,41 @@ public sealed class UnmeasuredErrorRateTests
     [InlineData(1500, "warning")]
     public async Task AProtocolWithoutARateIsJudgedByItsLatency(double p95Ms, string state)
     {
-        var view = await ReadViewAsync(new ErrorRateAnswers(ErrorRateAnswers.Null) { P95Ms = p95Ms });
+        var view = await ReadViewAsync(new ErrorRateAnswers(ErrorRateAnswers.Null) { P95Ms = p95Ms, Requests = 40 });
 
         var row = Assert.Single(view.ServingLatency.Rows);
         Assert.Equal(state, row.Status.NormalizedState);
         Assert.Contains("The error rate was not measured.", row.Status.Description, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1500, "\"errorRate\": 0.5,")]
+    [InlineData(1500, ErrorRateAnswers.Null)]
+    public async Task AQuietProtocolIsNotFlaggedAsAnSloBreach(double p95Ms, string errorRate)
+    {
+        var view = await ReadViewAsync(new ErrorRateAnswers(errorRate) { P95Ms = p95Ms, Requests = 1, Errors = 1 });
+
+        var row = Assert.Single(view.ServingLatency.Rows);
+        Assert.Equal("unknown", row.Status.NormalizedState);
+        Assert.Contains("Not enough requests yet", row.Status.Description, StringComparison.Ordinal);
+        Assert.False(view.ServingLatency.HasBreach);
+    }
+
+    [Fact]
+    public void IdleCacheOnServerMetricsSaysNotEnoughTrafficYet()
+    {
+        var section = OperateMetricsMapper.MapCache(OperateSectionResult<CacheMetricsResponse>.Allowed(
+            new CacheMetricsResponse
+            {
+                HitRatio = 0.0,
+                HitRatioPercentage = "0.00%",
+                Lookups = 5,
+                IsHealthy = true,
+            }));
+
+        Assert.Equal("Not enough traffic yet", section.Value!.HitRatio.DisplayValue);
+        Assert.Equal("unknown", section.Value.Health.NormalizedState);
+        Assert.False(section.Value.HitRatio.HasData);
     }
 
     [Theory]

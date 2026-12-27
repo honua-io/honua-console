@@ -40,11 +40,11 @@ public sealed class ServiceAccessAndSignInTests
 
     [Fact]
     public void ServiceDetailPage_ReportsCopiedWhenTheClipboardAccepted() =>
-        AssertCopyOutcome(new(ConsoleNotificationLevel.Success, "Copied!"));
+        AssertCopyOutcome(new(ConsoleNotificationLevel.Success, "Copied"));
 
     [Fact]
     public void ServiceDetailPage_WarnsWhenTheClipboardRefused() =>
-        AssertCopyOutcome(new(ConsoleNotificationLevel.Warning, "Copy URL"));
+        AssertCopyOutcome(new(ConsoleNotificationLevel.Warning, "Copy"));
 
     // A successful copy is announced as success; a refused one as a warning.
     private sealed record CopyOutcome(ConsoleNotificationLevel Level, string Label)

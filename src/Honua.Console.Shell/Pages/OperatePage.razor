@@ -7,210 +7,213 @@
 
 <section class="console-page console-operate-overview-v4">
     <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-overview-v4.css" />
-    <ConsolePageHeading Title="Operate">
-        <p>Review health, approvals, connections, services and changes across this environment.</p>
+    <ConsolePageHeading Title="Dashboard">
+        <p>Health, pending work, and active issues for this environment.</p>
     </ConsolePageHeading>
 
-    @* Ops-summary strip (console#292, founder decision 2026-07-07): the hub's "is my server
-       healthy, what needs me?" glance — overall health, awaiting approvals, open findings, and
-       SLO breaches, each deep-linking to its actionable surface. *@
+    @* Ops-summary strip: overall health, awaiting approvals, open findings, and SLO breaches. *@
     <OpsSummaryStrip />
 
     @if (_workspace is null)
     {
-        <p class="console-muted">Loading Operate...</p>
+        <div class="operate-overview-skeleton" role="status" aria-busy="true" aria-label="Loading dashboard" data-operate-loading-skeleton>
+            <div class="operate-overview-skeleton-row"></div>
+            <div class="operate-overview-skeleton-row operate-overview-skeleton-row-short"></div>
+            <div class="operate-overview-skeleton-grid">
+                <div class="operate-overview-skeleton-card"></div>
+                <div class="operate-overview-skeleton-card"></div>
+                <div class="operate-overview-skeleton-card"></div>
+                <div class="operate-overview-skeleton-card"></div>
+            </div>
+        </div>
     }
     else
     {
-        <OperateCapabilityStateList States="@_workspace.CapabilityStates" />
-
-        <div class="console-panel-grid console-panel-grid-wide">
-            <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/connections")">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Connections</p>
-                        <h2>Data Connections</h2>
-                    </div>
-                    <span class="console-profile-count">@_workspace.Connections.Count</span>
-                </div>
-                <p class="console-muted">Test connections and inspect operator-safe diagnostics.</p>
-            </a>
-
-            <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/resources")">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Datasets</p>
-                        <h2>Dataset edits</h2>
-                    </div>
-                    <span class="console-profile-count">@_workspace.ResourceEdits.Count</span>
-                </div>
-                <p class="console-muted">Review validation state, blast radius, and publish impact before applying changes.</p>
-            </a>
-
-            <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/services")">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Services</p>
-                        <h2>Services And Layers</h2>
-                    </div>
-                    <span class="console-profile-count">@_workspace.Services.Count</span>
-                </div>
-                <p class="console-muted">Manage services and layers while dataset metadata stays shared.</p>
-            </a>
-
-            <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/publishing")">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Publishing</p>
-                        <h2>Publishing</h2>
-                    </div>
-                </div>
-                <p class="console-muted">Publish datasets as layers and review services, endpoints, catalog registration, access, recovery, and provenance.</p>
-            </a>
-
-            <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/settings")">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Settings</p>
-                        <h2>Operator Settings</h2>
-                    </div>
-                    <span class="console-profile-count">@_workspace.SettingsChanges.Count</span>
-                </div>
-                <p class="console-muted">Preview apply scope, policy requirements, and restart impact for settings changes.</p>
-            </a>
-
-            @* Capability-gated depth (first-release cut-line): these hub cards are hidden until the
-               deployment advertises the capability, so the hub never routes to a surface that only
-               renders the "unsupported" state. The gated page still renders that state if reached by URL. *@
-            @if (Capabilities.IsAdvertised(ConsoleCapabilityKeys.Temporal))
-            {
-                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/temporal")">
-                    <div class="console-panel-heading">
-                        <div>
-                            <p class="console-kicker">Temporal</p>
-                            <h2>History And Sync Review</h2>
-                        </div>
-                    </div>
-                    <p class="console-muted">Browse temporal data history, compare now-vs-as-of states, plan governed rollbacks, and review disconnected replica sync conflicts where the source supports it.</p>
-                </a>
-            }
-
-            @if (Capabilities.IsAdvertised(ConsoleCapabilityKeys.DisconnectedSync))
-            {
-                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/sync")">
-                    <div class="console-panel-heading">
-                        <div>
-                            <p class="console-kicker">Sync</p>
-                            <h2>Disconnected Sync Review</h2>
-                        </div>
-                    </div>
-                    <p class="console-muted">Review disconnected replica conflicts, compare base, client, and server revisions, and commit governed resolutions where the source supports it.</p>
-                </a>
-            }
-
-            @if (Capabilities.IsAdvertised(ConsoleCapabilityKeys.RealtimeAlerting))
-            {
-                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/alerts/rules")">
-                    <div class="console-panel-heading">
-                        <div>
-                            <p class="console-kicker">Alerts</p>
-                            <h2>Alert Rules</h2>
-                        </div>
-                    </div>
-                    <p class="console-muted">Author and review realtime, geofence, threshold, and dwell alert rules and their delivery channels.</p>
-                </a>
-            }
-
-            @if (Capabilities.IsAdvertised(ConsoleCapabilityKeys.CrossEnvironmentPromotion))
-            {
-                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/releases")">
-                    <div class="console-panel-heading">
-                        <div>
-                            <p class="console-kicker">Releases</p>
-                            <h2>GitOps Metadata Releases</h2>
-                        </div>
-                    </div>
-                    <p class="console-muted">Review release proposals, semantic diffs, and rollback readiness before creating a Git PR.</p>
-                </a>
-            }
-
-            <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/geoprocessing")">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Geoprocessing</p>
-                        <h2>Geoprocessing Jobs</h2>
-                    </div>
-                </div>
-                <p class="console-muted">Track durable geoprocessing runs: state, current phase, progress, requester, and per-job logs and artifacts.</p>
-            </a>
-
-            <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Metrics</p>
-                        <h2>Performance And Health</h2>
-                    </div>
-                </div>
-                <p class="console-muted">Connection-pool and query-admission saturation, cache hit ratio, memory and GC pressure, the upload queue, database resilience, and the comprehensive health report at a glance.</p>
-            </a>
-
-            <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/health")">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Health</p>
-                        <h2>Ops Health</h2>
-                    </div>
-                </div>
-                <p class="console-muted">The consolidated at-a-glance snapshot: overall status, per-protocol serving latency, the geoprocessing queue, alert-dispatch backlog, coordinated-deploy readiness and platform-release skew, and database vitals.</p>
-            </a>
-
-            <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")">
-                <div class="console-panel-heading">
-                    <div>
-                        <p class="console-kicker">Copilot</p>
-                        <h2>Findings</h2>
-                    </div>
-                </div>
-                <p class="console-muted">Deterministic findings, governed proposals, graduated per-rule autonomy, a global kill switch, and the causal audit trail for every automatic outcome.</p>
-            </a>
-        </div>
-
-        <section class="console-section">
+        <section class="console-section operate-overview-attention" aria-labelledby="operate-attention-heading">
             <div class="console-page-heading">
-                <p class="console-kicker">Current attention</p>
-                <h2>Actionable Items</h2>
+                <h2 id="operate-attention-heading">Needs attention</h2>
             </div>
 
             @if (_workspace.FailingConnections.Count == 0 && _workspace.ResourcesWithValidationIssues.Count == 0)
             {
-                <p class="console-muted" data-operate-attention-empty>Nothing needs attention.</p>
+                <p class="console-muted" data-operate-attention-empty>No connection or dataset issues detected.</p>
             }
-            <ul class="console-event-list">
-                @foreach (var connection in _workspace.FailingConnections)
+            else
+            {
+                <ul class="console-event-list">
+                    @foreach (var connection in _workspace.FailingConnections)
+                    {
+                        var diagnostic = connection.LastDiagnostic!;
+                        <li>
+                            <strong>@connection.Name</strong>
+                            <span>@diagnostic.FailureCode</span>
+                            <small>@(diagnostic.OperatorActions.Count > 0 ? diagnostic.OperatorActions[0] : "No operator action recorded.")</small>
+                        </li>
+                    }
+
+                    @foreach (var resource in _workspace.ResourcesWithValidationIssues)
+                    {
+                        <li>
+                            <strong>@resource.Name</strong>
+                            <span>@resource.ValidationState</span>
+                            <small>@resource.ValidationIssues[0].Message</small>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section class="console-section" aria-labelledby="operate-shortcuts-heading">
+            <div class="console-page-heading">
+                <h2 id="operate-shortcuts-heading">Jump to</h2>
+            </div>
+            <div class="console-panel-grid console-panel-grid-wide">
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/health")">
+                    <div class="console-panel-heading">
+                        <h3>Health</h3>
+                    </div>
+                    <p class="console-muted">Availability, response times, queues, and failing checks.</p>
+                </a>
+
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")">
+                    <div class="console-panel-heading">
+                        <h3>Metrics</h3>
+                    </div>
+                    <p class="console-muted">Pool saturation, cache, memory, uploads, and DB resilience.</p>
+                </a>
+
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")">
+                    <div class="console-panel-heading">
+                        <h3>Findings</h3>
+                    </div>
+                    <p class="console-muted">Server-detected issues and optional automatic-fix rules.</p>
+                </a>
+
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/geoprocessing")">
+                    <div class="console-panel-heading">
+                        <h3>Geoprocessing</h3>
+                    </div>
+                    <p class="console-muted">Track background analysis runs, progress, and logs.</p>
+                </a>
+
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/observability")">
+                    <div class="console-panel-heading">
+                        <h3>Observability</h3>
+                    </div>
+                    <p class="console-muted">Changes, events, logs, alerts, and environment status.</p>
+                </a>
+
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/deploy")">
+                    <div class="console-panel-heading">
+                        <h3>Deploy</h3>
+                    </div>
+                    <p class="console-muted">Running version, deploy operations, upgrades, and promotions.</p>
+                </a>
+
+                @if (Capabilities.IsAdvertised(ConsoleCapabilityKeys.RealtimeAlerting))
                 {
-                    var diagnostic = connection.LastDiagnostic!;
-                    <li>
-                        <strong>@connection.Name</strong>
-                        <span>@diagnostic.FailureCode</span>
-                        <small>@(diagnostic.OperatorActions.Count > 0 ? diagnostic.OperatorActions[0] : "No operator action recorded.")</small>
-                    </li>
+                    <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/alerts/rules")">
+                        <div class="console-panel-heading">
+                            <h3>Alert rules</h3>
+                        </div>
+                        <p class="console-muted">Realtime, geofence, threshold, and dwell alert rules and delivery channels.</p>
+                    </a>
                 }
 
-                @foreach (var resource in _workspace.ResourcesWithValidationIssues)
+                @if (Capabilities.IsAdvertised(ConsoleCapabilityKeys.CrossEnvironmentPromotion))
                 {
-                    <li>
-                        <strong>@resource.Name</strong>
-                        <span>@resource.ValidationState</span>
-                        <small>@resource.ValidationIssues[0].Message</small>
-                    </li>
+                    <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/releases")">
+                        <div class="console-panel-heading">
+                            <h3>Releases</h3>
+                        </div>
+                        <p class="console-muted">Release proposals, semantic diffs, and rollback readiness before creating a Git PR.</p>
+                    </a>
                 }
-            </ul>
+
+                @if (Capabilities.IsAdvertised(ConsoleCapabilityKeys.Temporal))
+                {
+                    <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/temporal")">
+                        <div class="console-panel-heading">
+                            <h3>History &amp; sync</h3>
+                        </div>
+                        <p class="console-muted">Temporal history, as-of comparisons, and governed rollbacks.</p>
+                    </a>
+                }
+
+                @if (Capabilities.IsAdvertised(ConsoleCapabilityKeys.DisconnectedSync))
+                {
+                    <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/sync")">
+                        <div class="console-panel-heading">
+                            <h3>Disconnected sync</h3>
+                        </div>
+                        <p class="console-muted">Review replica conflicts and commit governed resolutions.</p>
+                    </a>
+                }
+            </div>
         </section>
+
+        <details class="operate-overview-disclosure" data-operate-data-shortcuts>
+            <summary>Data &amp; settings shortcuts (5)</summary>
+            <div class="console-panel-grid console-panel-grid-wide">
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/connections")">
+                    <div class="console-panel-heading">
+                        <h3>Connections</h3>
+                        <span class="console-profile-count">@_workspace.Connections.Count</span>
+                    </div>
+                    <p class="console-muted">Test connections and inspect operator-safe diagnostics.</p>
+                </a>
+
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/resources")">
+                    <div class="console-panel-heading">
+                        <h3>Datasets</h3>
+                        <span class="console-profile-count">@_workspace.ResourceEdits.Count</span>
+                    </div>
+                    <p class="console-muted">Review validation state, blast radius, and publish impact before applying changes.</p>
+                </a>
+
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/services")">
+                    <div class="console-panel-heading">
+                        <h3>Services &amp; layers</h3>
+                        <span class="console-profile-count">@_workspace.Services.Count</span>
+                    </div>
+                    <p class="console-muted">Manage services and layers while dataset metadata stays shared.</p>
+                </a>
+
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/publishing")">
+                    <div class="console-panel-heading">
+                        <h3>Publishing</h3>
+                    </div>
+                    <p class="console-muted">Publish datasets as layers and review endpoints, catalog access, and provenance.</p>
+                </a>
+
+                <a class="console-panel console-area-link" href="@ConsoleNavigation.ToConsoleHref("/operate/settings")">
+                    <div class="console-panel-heading">
+                        <h3>Server settings</h3>
+                        <span class="console-profile-count">@_workspace.SettingsChanges.Count</span>
+                    </div>
+                    <p class="console-muted">Preview apply scope, policy requirements, and restart impact for settings changes.</p>
+                </a>
+            </div>
+        </details>
+
+        @if (_workspace.CapabilityStates.Count > 0)
+        {
+            <details class="operate-overview-disclosure" open="@HasCapabilityBlocker" data-operate-capabilities-disclosure>
+                <summary>Environment capabilities (@_workspace.CapabilityStates.Count)</summary>
+                <OperateCapabilityStateList States="@_workspace.CapabilityStates" />
+            </details>
+        }
     }
 </section>
 
 @code {
     private OperateTransitionWorkspace? _workspace;
+
+    private bool HasCapabilityBlocker =>
+        _workspace is not null &&
+        _workspace.CapabilityStates.Any(state =>
+            !string.Equals(state.State, "Allowed", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(state.State, "Supported", StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
     {

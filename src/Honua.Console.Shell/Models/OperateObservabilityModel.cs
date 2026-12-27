@@ -440,6 +440,7 @@ public sealed record OperateJobAction(
     string Reason)
 {
     public const string CancelName = "cancel";
+    public const string RetryName = "retry";
 
     // The server's action name (for example "cancel"); Label is its display form.
     public string Name { get; init; } = string.Empty;
@@ -503,6 +504,10 @@ public sealed record OperateJobRun(
     string ArtifactsMessage = "",
     OperateJobIdentity? Identity = null)
 {
+    public bool LogsTruncated { get; init; }
+
+    public string? LogsNextCursor { get; init; }
+
     public string DetailHref => OperateObservabilityRoutes.JobDetail(JobRunId);
 
     public string ArtifactCountLabel =>
@@ -521,10 +526,11 @@ public sealed record OperateJobRun(
         !OperateJobStatuses.IsTerminal(Status.State)
         && !AllowedActions.Any(action => string.Equals(action.Name, OperateJobAction.CancelName, StringComparison.OrdinalIgnoreCase) && !action.IsAllowed);
 
-    // Only a failed or cancelled job can be retried; other states get 409 from the server.
+    // Only a failed or cancelled job can be retried; respect a server-supplied disallow flag too.
     public bool CanRetry =>
-        string.Equals(Status.State, OperateJobStatuses.Failed, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(Status.State, OperateJobStatuses.Cancelled, StringComparison.OrdinalIgnoreCase);
+        (string.Equals(Status.State, OperateJobStatuses.Failed, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Status.State, OperateJobStatuses.Cancelled, StringComparison.OrdinalIgnoreCase))
+        && !AllowedActions.Any(action => string.Equals(action.Name, OperateJobAction.RetryName, StringComparison.OrdinalIgnoreCase) && !action.IsAllowed);
 }
 
 public sealed record OperateJobControlOutcome(

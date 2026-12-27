@@ -10,11 +10,7 @@ function guardedAuthorizedFetch(original, input, init) {
         return original(input, init);
     }
     if (!authorized) return original(input, init);
-    try {
-        return original(new Request(input, { ...(init || {}), redirect: 'error' }));
-    } catch {
-        return original(input, init);
-    }
+    return original(new Request(input, { ...(init || {}), redirect: 'error' }));
 }
 
 function installGuardedFetch(scope) {

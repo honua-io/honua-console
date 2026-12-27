@@ -220,6 +220,99 @@ public sealed class DatasetPageRenderTests
                 $"{row.QuerySelectorAll("td")[1].TextContent} {row.GetAttribute("data-unpublished-table")}")));
     }
 
+    [Theory]
+    [InlineData("mixed_features", "mixed_features__honua_pt", "Point")]
+    [InlineData("mixed_features", "mixed_features__honua_ln", "LineString")]
+    [InlineData("mixed_features", "mixed_features__honua_pg", "Polygon")]
+    public void Datasets_TreatsTablePublishedThroughGeometryFamilyViewAsPublished(
+        string tableName, string viewName, string geometryType)
+    {
+        var (context, _) = CreateContext(new ConsoleV4Options { Enabled = true }, new DatasetDataSource(
+            connections: [Connection("conn-a")],
+            layers:
+            [
+                new(1, viewName, geometryType, "conn-a-layer-1", viewName)
+                {
+                    ConnectionId = "conn-a", Schema = "public", Table = viewName
+                }
+            ]));
+        using var ctx = context;
+        ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new FixedTables(
+        [
+            new() { Schema = "public", Table = tableName },
+            new() { Schema = "public", Table = "other_table" },
+            new() { Schema = "archive", Table = tableName },
+        ]));
+
+        var page = ctx.Render<OperateDataPage>();
+
+        page.WaitForAssertion(() => Assert.Equal(
+            ["public.other_table", $"archive.{tableName}"],
+            page.FindAll("[data-unpublished-table]").Select(row => row.GetAttribute("data-unpublished-table"))));
+    }
+
+    [Fact]
+    public void Datasets_TreatsLongTablePublishedThroughTruncatedGeometryFamilyViewAsPublished()
+    {
+        var longTable = "imported_very_long_mixed_geometry_dataset_name_exceeding_identifier_limit";
+        var truncatedView = longTable[..53] + "__honua_pg";
+        var (context, _) = CreateContext(new ConsoleV4Options { Enabled = true }, new DatasetDataSource(
+            connections: [Connection("conn-a")],
+            layers:
+            [
+                new(1, "long_layer", "Polygon", "conn-a-layer-1", "long_layer")
+                {
+                    ConnectionId = "conn-a", Schema = "public", Table = truncatedView
+                }
+            ]));
+        using var ctx = context;
+        ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new FixedTables(
+        [
+            new() { Schema = "public", Table = longTable },
+            new() { Schema = "public", Table = "unrelated_table" },
+        ]));
+
+        var page = ctx.Render<OperateDataPage>();
+
+        page.WaitForAssertion(() => Assert.Equal(
+            ["public.unrelated_table"],
+            page.FindAll("[data-unpublished-table]").Select(row => row.GetAttribute("data-unpublished-table"))));
+    }
+
+    [Fact]
+    public void Datasets_KeepsTableUnpublishedWhenLayerUsesNonGeometryFamilySuffix()
+    {
+        var (context, _) = CreateContext(new ConsoleV4Options { Enabled = true }, new DatasetDataSource(
+            connections: [Connection("conn-a")],
+            layers:
+            [
+                new(1, "mixed_features_copy", "Polygon", "conn-a-layer-1", "mixed_features_copy")
+                {
+                    ConnectionId = "conn-a", Schema = "public", Table = "mixed_features__honua_other"
+                }
+            ]));
+        using var ctx = context;
+        ctx.Services.AddSingleton<IServiceLayerPublishOperation>(new FixedTables(
+        [
+            new() { Schema = "public", Table = "mixed_features" },
+        ]));
+
+        var page = ctx.Render<OperateDataPage>();
+
+        page.WaitForAssertion(() => Assert.Equal(
+            ["public.mixed_features"],
+            page.FindAll("[data-unpublished-table]").Select(row => row.GetAttribute("data-unpublished-table"))));
+    }
+
+    private sealed class FixedTables(IReadOnlyList<ServiceLayerPublishTable> tables) : IServiceLayerPublishOperation
+    {
+        public Task<ServiceLayerTableList> ListTablesAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ServiceLayerTableList(tables));
+
+        public Task<ServiceLayerPublishResult> PublishAsync(ServiceLayerPublishCommand command, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
     private static OperateConnectionSummary Connection(string id) => new(id, id, "postgis", "honua.db", "svc", "Connected", "just now", null);
 
     private sealed class UnanalyzedRowEstimates : IServiceLayerPublishOperation

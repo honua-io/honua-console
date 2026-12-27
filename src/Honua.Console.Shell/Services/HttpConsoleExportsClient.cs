@@ -193,8 +193,17 @@ public sealed class HttpConsoleExportsClient : IConsoleExportsClient
             return OperateSectionResult<T>.Denied(status, UnsupportedMessage);
         }
 
-        // Buffer once: the admin envelope carries the reason in "message", problem details in "detail".
-        await response.Content.LoadIntoBufferAsync(MaxErrorBodyBytes, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await response.Content.LoadIntoBufferAsync(MaxErrorBodyBytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException)
+        {
+            return OperateSectionResult<T>.Denied(
+                status,
+                $"The connected server refused the request (HTTP {(int)response.StatusCode}).");
+        }
+
         var envelopeMessage = await ReadEnvelopeMessageAsync(response, cancellationToken).ConfigureAwait(false);
         var problem = await ConsoleServerHttp.ReadProblemAsync(
                 response, "The connected server refused the request.", cancellationToken)

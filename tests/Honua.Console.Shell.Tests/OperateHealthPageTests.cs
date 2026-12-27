@@ -43,13 +43,17 @@ public sealed class OperateHealthPageTests
             Result = OperateSectionResult<OpsHealthView>.Allowed(view)
         });
 
-        Assert.Contains("Operational health", html);
+        Assert.Contains("Health", html);
         Assert.Contains("GeoServices", html);
         Assert.Contains("Latency and error rate by protocol", html);
         Assert.Contains("SLO breach", html);          // GeoServices p95 breach flagged.
         Assert.Contains("Platform release", html);
-        Assert.Contains("worker-plane", html);         // skewed plane listed.
+        Assert.Contains("worker-plane", html);         // mismatched component listed.
+        Assert.Contains("Version mismatch", html);
         Assert.Contains("Cache hit ratio", html);
+        Assert.Contains("Last 5 min", html);
+        Assert.Contains("1 protocol", html);
+        Assert.DoesNotContain("1 protocols", html);
 
         // console#292 scope item 3: every degraded/breach badge deep-links to its actionable
         // surface — no dead ends. The fixture's SLO breach and deploy-readiness "blocked" status
@@ -57,12 +61,61 @@ public sealed class OperateHealthPageTests
         Assert.Contains("data-health-drilldown=\"serving-latency\"", html, StringComparison.Ordinal);
         Assert.Contains("data-health-drilldown=\"deploy\"", html, StringComparison.Ordinal);
         Assert.Contains("href=\"/operate/copilot\"", html, StringComparison.Ordinal);
-        Assert.Contains("href=\"/operate/deploy#deploy-approvals\"", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"/operate/deploy#operations\"", html, StringComparison.Ordinal);
 
         // The healthy geoprocessing/alert-dispatch sections in this fixture are not breaches,
         // so they must NOT render a drilldown link (a healthy badge is not a dead end either).
         Assert.DoesNotContain("data-health-drilldown=\"geoprocessing\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("data-health-drilldown=\"alert-dispatch\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnhealthyOverallWithoutMetricBreachesDoesNotSayNothingIsBreaching()
+    {
+        var snapshot = new OpsHealthSnapshotResponse
+        {
+            GeneratedAt = DateTimeOffset.Parse("2026-06-06T10:00:00Z"),
+            OverallStatus = "Unhealthy",
+            Health = new OpsHealthChecksResponse
+            {
+                Status = "Unhealthy",
+                TotalDurationMs = 10,
+                Entries = [new OpsHealthCheckEntryResponse { Name = "storage", Status = "Unhealthy", DurationMs = 10 }]
+            },
+            ServingLatency = new OpsServingLatencyResponse { WindowSeconds = 300, Protocols = [] },
+            Database = new OpsDatabaseResponse { CacheHitRatio = 0.9, CacheLookups = 500, ErrorRate = 0.0 }
+        };
+
+        var view = OpsHealthDataSource.Map(snapshot);
+        var html = await RenderAsync(new StubOpsHealthDataSource
+        {
+            Result = OperateSectionResult<OpsHealthView>.Allowed(view)
+        });
+
+        Assert.Equal(0, view.BreachCount);
+        Assert.DoesNotContain("Nothing is breaching.", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("All monitored signals within target.", html, StringComparison.Ordinal);
+        Assert.Contains("overall health is critical.", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(0, 0, "A coordinated deploy is blocked.")]
+    [InlineData(2, 0, "A coordinated deploy is blocked by pending migrations.")]
+    [InlineData(1, 1, "A coordinated deploy is blocked by pending contract scripts.")]
+    public void BlockedDeployNamesItsActualCause(int pendingMigrations, int pendingContractScripts, string expected)
+    {
+        var snapshot = BuildSnapshot();
+        snapshot.Deploy = new OpsDeployReadinessResponse
+        {
+            Status = "blocked",
+            ReadyForCoordinatedDeploy = false,
+            PendingMigrationsCount = pendingMigrations,
+            PendingContractScriptsCount = pendingContractScripts,
+        };
+
+        var view = OpsHealthDataSource.Map(snapshot);
+
+        Assert.Equal(expected, view.Deploy.Status.Description);
     }
 
     [Theory]
@@ -92,7 +145,7 @@ public sealed class OperateHealthPageTests
             TrendResult = OperateSectionResult<OpsHealthTrendView>.Allowed(trend)
         });
 
-        Assert.Contains("Trend charts", html);
+        Assert.Contains("Trends · Last hour", html);
         Assert.Contains("data-trend-grid", html, StringComparison.Ordinal);
         Assert.Contains("GeoServices latency", html);
         Assert.Contains("data-trend-breach-chip", html, StringComparison.Ordinal); // p95 1500ms breaches.
@@ -123,7 +176,7 @@ public sealed class OperateHealthPageTests
         });
 
         Assert.Contains("Collecting baseline", html);
-        Assert.Contains("first signal in ~60s", html);
+        Assert.Contains("first chart points appear in about 1 minute", html);
     }
 
     [Fact]
@@ -171,13 +224,14 @@ public sealed class OperateHealthPageTests
 
     private static readonly (string Id, string V4, string Legacy)[] SectionHeadings =
     [
-        ("serving-latency-heading", "Latency and error rate by protocol", "Per-Protocol Latency And Error Rate"),
-        ("geoprocessing-heading", "Active jobs by status and backend", "Active Jobs By Status And Backend"),
-        ("alert-dispatch-heading", "Backlog and dead letters", "Backlog And Dead-Letters"),
+        ("serving-latency-heading", "Latency and error rate by protocol · Last 5 min", "Per-Protocol Latency And Error Rate"),
+        ("queues-heading", "Jobs & alert dispatch", "Jobs & alert dispatch"),
+        ("geoprocessing-heading", "Geoprocessing queue", "Geoprocessing queue"),
+        ("alert-dispatch-heading", "Alert dispatch", "Alert dispatch"),
         ("deploy-heading", "Deploy readiness and platform release", "Deploy Readiness And Platform Release"),
-        ("database-heading", "Connection pool, cache and errors", "Connection Pool, Cache, And Errors"),
-        ("health-checks-heading", "Comprehensive health checks", "Comprehensive Health Checks"),
-        ("trends-heading", "Latency, errors, queue and backlog trends", "Serving Latency, Error Rate, Queue, And Backlog Over Time"),
+        ("database-heading", "Database vitals", "Database vitals"),
+        ("health-checks-heading", "Health checks", "Health checks"),
+        ("trends-heading", "Trends · Last hour", "Trends · Last hour"),
     ];
 
     [Fact]
@@ -190,7 +244,7 @@ public sealed class OperateHealthPageTests
         }, ConsolePresentationMode.V4);
         var document = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(html);
 
-        Assert.Equal("Operational health", Assert.Single(document.QuerySelectorAll("h1")).TextContent);
+        Assert.Equal("Health", Assert.Single(document.QuerySelectorAll("h1")).TextContent);
         Assert.NotNull(document.QuerySelector(".console-page-heading-v4"));
         Assert.NotNull(document.QuerySelector(".console-monitoring-v4.console-health-v4"));
         Assert.Contains("operate-monitoring-v4.css", html, StringComparison.Ordinal);
@@ -198,11 +252,75 @@ public sealed class OperateHealthPageTests
         {
             Assert.Equal(v4Text, document.QuerySelector($"#{id}")!.TextContent);
         }
-        Assert.Equal(8, document.QuerySelectorAll(".operate-section-nav a").Length);
+        Assert.Equal(6, document.QuerySelectorAll(".operate-section-nav a").Length);
+        Assert.Null(document.QuerySelector("[data-monitoring-tabs]"));
         Assert.NotNull(document.QuerySelector("[data-refresh-health]"));
         Assert.NotNull(document.QuerySelector("[data-health-drilldown='serving-latency']"));
         Assert.NotNull(document.QuerySelector("[data-health-drilldown='deploy']"));
         V4PagePreview.Capture("health-snapshot", html);
+    }
+
+    [Fact]
+    public async Task FailingHealthChecksSurfaceAboveFoldAndNeverClaimAllClear()
+    {
+        var snapshot = BuildFailingHealthSnapshot();
+
+        var html = await RenderAsync(new StubOpsHealthDataSource
+        {
+            Result = OperateSectionResult<OpsHealthView>.Allowed(OpsHealthDataSource.Map(snapshot))
+        }, ConsolePresentationMode.V4);
+        var document = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(html);
+
+        var breachBanner = document.QuerySelector("[data-health-breaches]")!.TextContent;
+        Assert.Contains("2 of 3 health checks are failing", breachBanner, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing is breaching.", breachBanner, StringComparison.Ordinal);
+
+        // Progress bar on KPI 1 matches danger status instead of hardcoded teal.
+        var overallBar = document.QuerySelectorAll("[data-kpi='overall-health'] svg rect")[1];
+        Assert.Equal("var(--c-danger, #b3261e)", overallBar.GetAttribute("fill"));
+
+        // Cache & alert badges stay honest and never glue words together.
+        Assert.DoesNotContain("Not enough traffic yet cache", html, StringComparison.Ordinal);
+        Assert.Contains("Cache —", document.QuerySelector("[data-kpi='database-vitals']")!.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Alerts: —", document.QuerySelector("[data-kpi='queues']")!.TextContent, StringComparison.Ordinal);
+
+        // Failing checks surface in #failing-checks and sort first in #health-checks.
+        var failingRows = document.QuerySelectorAll("[data-failing-checks] tbody tr");
+        Assert.Equal(2, failingRows.Length);
+        var allCheckNames = document.QuerySelectorAll("#health-checks tbody tr td:first-child")
+            .Select(cell => cell.TextContent.Trim()).ToArray();
+        Assert.Equal(["broken-worker", "slow-cache", "healthy-db"], allCheckNames);
+
+        // Healthy/empty deploy & managed services stay collapsed when nothing is breaching.
+        Assert.False(document.QuerySelector("#more")!.HasAttribute("open"));
+    }
+
+    private static OpsHealthSnapshotResponse BuildFailingHealthSnapshot()
+    {
+        var snapshot = BuildSnapshot();
+        snapshot.OverallStatus = "Critical";
+        snapshot.ServingLatency = new OpsServingLatencyResponse { WindowSeconds = 300, Protocols = [] };
+        snapshot.Deploy = new OpsDeployReadinessResponse { ReadyForCoordinatedDeploy = true };
+        snapshot.AlertDispatch = null;
+        snapshot.Database = new OpsDatabaseResponse
+        {
+            CacheHitRatio = 0,
+            CacheLookups = 50,
+            HasConnectionPoolData = false,
+            ErrorRate = 0,
+        };
+        snapshot.Health = new OpsHealthChecksResponse
+        {
+            Status = "Unhealthy",
+            TotalDurationMs = 90,
+            Entries =
+            [
+                new OpsHealthCheckEntryResponse { Name = "healthy-db", Status = "Healthy", DurationMs = 10 },
+                new OpsHealthCheckEntryResponse { Name = "broken-worker", Status = "Unhealthy", DurationMs = 40, Description = "unreachable" },
+                new OpsHealthCheckEntryResponse { Name = "slow-cache", Status = "Degraded", DurationMs = 40, Description = "timeout" },
+            ]
+        };
+        return snapshot;
     }
 
     private static async Task<string> RenderAsync(IOpsHealthDataSource dataSource, ConsolePresentationMode presentation = ConsolePresentationMode.Legacy)

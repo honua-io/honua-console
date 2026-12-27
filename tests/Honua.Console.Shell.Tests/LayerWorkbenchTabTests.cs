@@ -159,7 +159,7 @@ public sealed class LayerWorkbenchTabTests
         var overview = ctx.Render<LayerOverviewV4>(parameters => parameters
             .Add(component => component.Exposures, [exposure]));
 
-        var links = overview.FindAll("[data-layer-endpoint] a");
+        var links = overview.FindAll("[data-layer-endpoint] > a");
         Assert.Equal(3, links.Count);
         Assert.Equal("https://localhost:8787/rest/services/Planning/Maui_Parcels/FeatureServer?f=pjson", links[0].GetAttribute("href"));
         Assert.Equal("https://localhost:8787/rest/services/Planning/Maui_Parcels/MapServer?f=pjson", links[1].GetAttribute("href"));

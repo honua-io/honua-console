@@ -90,7 +90,7 @@ public sealed class LayerDetailV4Tests
         var rows = page.FindAll("[data-layer-endpoint]");
         Assert.Equal(3, rows.Count);
         Assert.Equal("planning", rows[2].QuerySelector("small")!.TextContent);
-        Assert.Equal("Open FeatureServer URL for planning (new tab)", rows[2].QuerySelector("a")!.GetAttribute("aria-label"));
+        Assert.Equal("Open FeatureServer URL for planning (new tab)", rows[2].QuerySelector(".console-layer-endpoint-actions a")!.GetAttribute("aria-label"));
     }
 
     private static IRenderedComponent<OperateLayerDetailPage> Render(BunitContext ctx)

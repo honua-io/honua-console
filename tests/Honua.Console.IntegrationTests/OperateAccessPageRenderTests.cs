@@ -312,6 +312,7 @@ public sealed class OperateAccessPageRenderTests
     private static IRenderedComponent<OperateAccessRolesPage> RenderRoles(FakeRbacDataSource data, ConsoleV4Options? options = null)
     {
         var ctx = new Bunit.BunitContext();
+        ctx.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
         ctx.AddConsoleNotifications();
         ctx.Services.AddSingleton(options ?? new ConsoleV4Options());
         ctx.Services.AddSingleton<IRbacAccessDataSource>(data);
@@ -418,6 +419,36 @@ public sealed class OperateAccessPageRenderTests
         Assert.Contains("People are managed in your identity provider", page.Markup, StringComparison.Ordinal);
         Assert.DoesNotContain("Active users", page.Markup, StringComparison.Ordinal);
         Assert.Contains("admin@example.gov", page.Find("[data-rbac-signed-in-user]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RolesOverview_FailedDeleteWithCreateClosed_ShowsErrorAlertAndAccessibleLabels()
+    {
+        var data = new FakeRbacDataSource
+        {
+            OverviewLoad = new RbacOverviewLoad(SampleOverview(), []),
+            DeleteResult = new RbacRoleMutationResult(false, "Role is still assigned to two members.")
+        };
+
+        var page = RenderRoles(data, new ConsoleV4Options { Enabled = true });
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-rbac-matrix]")));
+
+        Assert.DoesNotContain("Clone to create a custom variant.", page.Markup, StringComparison.Ordinal);
+        Assert.Contains("Not granted", page.Find("[data-rbac-grant='not-granted']").TextContent, StringComparison.Ordinal);
+        Assert.Contains("Granted", page.Find("[data-rbac-grant='granted']").TextContent, StringComparison.Ordinal);
+
+        var deleteButton = page.Find("[data-rbac-delete-role='gis-team']");
+        Assert.Contains("GIS team", deleteButton.GetAttribute("aria-label"), StringComparison.Ordinal);
+
+        deleteButton.Click();
+        page.Find("[data-console-confirm-accept]").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            var alert = page.Find("[data-rbac-mutation-error]");
+            Assert.Equal("alert", alert.GetAttribute("role"));
+            Assert.Contains("Role is still assigned to two members.", alert.TextContent, StringComparison.Ordinal);
+        });
     }
 
     private static TeamMembershipView SampleMembership() => RbacAccessMapper.ToView(new HonuaConsoleTeamMembership

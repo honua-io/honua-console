@@ -1,5 +1,6 @@
 using Honua.Console.Shell.Models;
 using Honua.Console.Shell.Services;
+using Honua.Sdk.Admin.Models;
 using Microsoft.AspNetCore.Components;
 
 namespace Honua.Console.Shell.Pages;
@@ -15,7 +16,12 @@ public partial class OperatePublishLayerPage
     [SupplyParameterFromQuery(Name = "table")]
     public string? ImportedTable { get; set; }
 
+    [SupplyParameterFromQuery(Name = "folder")]
+    public string? InitialFolderId { get; set; }
+
     private (string? ConnectionId, string? Schema, string? Table) _importSelection;
+    private string? _appliedInitialFolderId;
+    private string? _unconfirmedFolderId;
     private bool _importSelectionApplied;
     private string? _importSelectionNotice;
     private int _connectionChoiceVersion;
@@ -32,6 +38,7 @@ public partial class OperatePublishLayerPage
 
     protected override Task OnParametersSetAsync()
     {
+        ApplyInitialFolderId();
         ApplyServiceRequestChange();
         var selection = QueryImportSelection;
         if (_importSelectionApplied && _importSelection == selection) return Task.CompletedTask;
@@ -46,6 +53,26 @@ public partial class OperatePublishLayerPage
                 ? $"Choose the connection containing {selection.Schema}.{selection.Table}."
                 : null;
         return ApplyInitialConnectionSelectionAsync();
+    }
+
+    private void ApplyInitialFolderId()
+    {
+        var requested = string.IsNullOrWhiteSpace(InitialFolderId) ? null : InitialFolderId.Trim();
+        if (requested is null || string.Equals(requested, _appliedInitialFolderId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _appliedInitialFolderId = requested;
+        _folderId = new OptionalString(requested);
+        _folderAuthority = null;
+        _unconfirmedFolderId = requested;
+    }
+
+    private void KeepFolderAuthority(string? binding)
+    {
+        _folderAuthority = binding;
+        _unconfirmedFolderId = null;
     }
 
     private void ResetConnectionChoice()

@@ -5,18 +5,22 @@
     <article class="console-panel operate-kpi-card" data-kpi="overall-health">
         <div class="console-panel-heading">
             <div>
-                <p class="console-kicker">System status</p>
-                <h2>@Overall.Label</h2>
+                <p class="operate-kpi-label">Checks</p>
+                <h2>@ChecksHeadline</h2>
             </div>
-            <span class="console-status @Overall.CssClass">@HealthyCheckCount / @View.Health.Entries.Count checks</span>
+            <span class="console-status @Overall.CssClass">@Overall.Label</span>
         </div>
-        <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Healthy check ratio">
+        <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Passing health checks ratio">
             <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
-            <rect x="0" y="2" width="@HealthyCheckBarWidth" height="8" rx="4" fill="var(--c-accent, #0f766e)" />
+            <rect x="0" y="2" width="@HealthyCheckBarWidth" height="8" rx="4" fill="@ChecksBarFill" />
         </svg>
-        @if (View.BreachCount > 0)
+        @if (FailingCheckCount > 0)
         {
-            <p class="console-muted">@View.BreachCount signal(s) need attention.</p>
+            <p class="console-muted">@(FailingCheckCount == 1 ? "1 check failing" : $"{FailingCheckCount} checks failing")</p>
+        }
+        else if (View.BreachCount > 0)
+        {
+            <p class="console-muted">@(View.BreachCount == 1 ? "1 signal needs attention." : $"{View.BreachCount} signals need attention.")</p>
         }
         @if (OpenFindings is > 0 and var openFindings)
         {
@@ -24,9 +28,9 @@
                 <a href="@ConsoleNavigation.ToConsoleHref("/operate/copilot")">@OpsFindingsMapper.OpenFindingsText(openFindings)</a>
             </p>
         }
-        else if (View.BreachCount == 0)
+        else if (FailingCheckCount == 0 && View.BreachCount == 0)
         {
-            <p class="console-muted">@(View.HasUnmeasuredErrorRate ? "Not every error rate was measured." : "All monitored signals within target.")</p>
+            <p class="console-muted">@QuietHealthSummary</p>
         }
         @if (SetupTasks is > 0 and var setupTasks)
         {
@@ -39,50 +43,58 @@
     <article class="console-panel operate-kpi-card" data-kpi="protocol-latency">
         <div class="console-panel-heading">
             <div>
-                <p class="console-kicker">Serving requests</p>
-                <h2>@TotalProtocolRequests.ToString("N0")</h2>
+                <p class="operate-kpi-label">Serving</p>
+                <h2>@TotalProtocolRequests.ToString("N0") req</h2>
             </div>
-            <span class="console-status @(View.ServingLatency.HasBreach ? "console-state-warning" : "console-state-success")">@View.ServingLatency.Rows.Count protocols</span>
+            <span class="console-status @ProtocolBadgeCssClass">@ProtocolCountLabel</span>
         </div>
-        <svg class="operate-kpi-spark" viewBox="0 0 120 24" width="120" height="24" role="img" aria-label="Protocol request volume bars">
+        <svg class="operate-kpi-spark operate-kpi-spark-bars" viewBox="0 0 120 24" width="120" height="24" preserveAspectRatio="none" role="img" aria-label="Protocol request volume bars">
             @foreach (var bar in ProtocolRequestBars)
             {
                 <rect x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" rx="2" fill="@bar.Fill" />
             }
         </svg>
-        <p class="console-muted">Window: @View.ServingLatency.WindowLabel</p>
+        <p class="console-muted">@View.ServingLatency.WindowLabel</p>
     </article>
 
     <article class="console-panel operate-kpi-card" data-kpi="database-vitals">
         <div class="console-panel-heading">
             <div>
-                <p class="console-kicker">Database &amp; cache</p>
-                <h2>@View.Database.PoolUtilization.DisplayValue pool</h2>
+                <p class="operate-kpi-label">Cache &amp; pool</p>
+                <h2>@PoolHeadline</h2>
             </div>
-            <span class="console-status @View.Database.CacheHitRatio.Status.CssClass">@View.Database.CacheHitRatio.DisplayValue cache</span>
+            <span class="console-status @View.Database.CacheHitRatio.Status.CssClass"
+                  title="@(View.Database.CacheHitRatio.HasData ? null : View.Database.CacheHitRatio.DisplayValue)">@CacheBadgeText</span>
         </div>
         <svg class="operate-kpi-spark" viewBox="0 0 120 20" width="120" height="20" role="img" aria-label="Pool utilization and cache hit ratio bars">
             <rect x="0" y="1" width="120" height="7" rx="3" fill="var(--c-surface-2, #eef2f0)" />
-            <rect x="0" y="1" width="@ScaleBar(View.Database.PoolUtilization.ClampedWidth)" height="7" rx="3" fill="var(--viz-3, #2563eb)" />
+            @if (View.Database.PoolUtilization.HasData)
+            {
+                <rect x="0" y="1" width="@ScaleBar(View.Database.PoolUtilization.ClampedWidth)" height="7" rx="3" fill="@ResolveBarFill(View.Database.PoolUtilization.Status)" />
+            }
             <rect x="0" y="11" width="120" height="7" rx="3" fill="var(--c-surface-2, #eef2f0)" />
-            <rect x="0" y="11" width="@ScaleBar(View.Database.CacheHitRatio.ClampedWidth)" height="7" rx="3" fill="var(--viz-1, #0d9488)" />
+            @if (View.Database.CacheHitRatio.HasData)
+            {
+                <rect x="0" y="11" width="@ScaleBar(View.Database.CacheHitRatio.ClampedWidth)" height="7" rx="3" fill="@ResolveBarFill(View.Database.CacheHitRatio.Status)" />
+            }
         </svg>
-        <p class="console-muted">@View.Database.ActiveConnections active connections · @ErrorRateText</p>
+        <p class="console-muted">@DatabaseSummaryText</p>
     </article>
 
     <article class="console-panel operate-kpi-card" data-kpi="queues">
         <div class="console-panel-heading">
             <div>
-                <p class="console-kicker">Jobs &amp; alerts</p>
-                <h2>@View.Geoprocessing.TotalActive active jobs</h2>
+                <p class="operate-kpi-label">Jobs &amp; alerts</p>
+                <h2>@View.Geoprocessing.TotalActive active @(View.Geoprocessing.TotalActive == 1 ? "job" : "jobs")</h2>
             </div>
-            <span class="console-status @View.AlertDispatch.Status.CssClass">@View.AlertDispatch.Status.Label</span>
+            <span class="console-status @View.AlertDispatch.Status.CssClass"
+                  title="@View.AlertDispatch.Status.Description">@AlertBadgeText</span>
         </div>
         <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Job queue activity indicator">
             <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
             <rect x="0" y="2" width="@JobActivityBarWidth" height="8" rx="4" fill="@(View.Geoprocessing.Status.IsBreach ? "var(--c-warn, #b45f06)" : "var(--viz-1, #0d9488)")" />
         </svg>
-        <p class="console-muted">Pending alerts: @View.AlertDispatch.PendingLabel · Dead-lettered: @View.AlertDispatch.DeadLetteredLabel</p>
+        <p class="console-muted">@View.AlertDispatch.PendingLabel pending · @View.AlertDispatch.DeadLetteredLabel dead-lettered</p>
     </article>
 </div>
 
@@ -100,7 +112,44 @@
         ? $"{errorRate.DisplayValue} errors"
         : $"Error rate: {View.Database.ErrorRate.DisplayValue}";
 
+    private string ConnectionsText =>
+        View.Database.ActiveConnections == 1 ? "1 active connection" : $"{View.Database.ActiveConnections} active connections";
+
+    private string DatabaseSummaryText => View.Database.CacheHitRatio.HasData
+        ? $"{ConnectionsText} · {ErrorRateText}"
+        : $"{ConnectionsText} · {ErrorRateText} · {View.Database.CacheHitRatio.DisplayValue}";
+
+    private string PoolHeadline => View.Database.PoolUtilization.HasData
+        ? $"Pool {View.Database.PoolUtilization.DisplayValue}"
+        : "Pool —";
+
+    private string CacheBadgeText => View.Database.CacheHitRatio.HasData
+        ? $"Cache {View.Database.CacheHitRatio.DisplayValue}"
+        : "Cache —";
+
+    private string AlertBadgeText => View.AlertDispatch.Status.NormalizedState == "unknown"
+        ? "Alerts: —"
+        : $"Alerts: {View.AlertDispatch.Status.Label}";
+
+    private string ProtocolCountLabel => View.ServingLatency.Rows.Count == 1
+        ? "1 protocol"
+        : $"{View.ServingLatency.Rows.Count} protocols";
+
+    private string ProtocolBadgeCssClass => View.ServingLatency.Rows.Count == 0
+        ? "console-state-neutral"
+        : View.ServingLatency.HasBreach
+            ? "console-state-warning"
+            : "console-state-success";
+
     private OperateStatus Overall => OpsFindingsMapper.WithOpenFindings(View.Overall, OpenFindings);
+
+    private string QuietHealthSummary => Overall.IsFailure || Overall.NormalizedState == "warning"
+        ? $"Overall health is {Overall.Label}."
+        : View.Health.Status.IsFailure || View.Health.Status.NormalizedState == "warning"
+            ? $"Health checks report {View.Health.Status.Label}."
+            : View.HasUnmeasuredErrorRate
+                ? "Not every error rate was measured."
+                : "All monitored signals within target.";
 
     private sealed record KpiSparkBar
     {
@@ -114,9 +163,22 @@
     private int HealthyCheckCount =>
         View.Health.Entries.Count(e => !e.Status.IsFailure && e.Status.NormalizedState != "warning");
 
+    private int FailingCheckCount =>
+        View.Health.Entries.Count(e => e.Status.IsFailure || e.Status.NormalizedState == "warning");
+
+    private string ChecksHeadline =>
+        View.Health.Entries.Count == 0
+            ? "—"
+            : $"{HealthyCheckCount} / {View.Health.Entries.Count}";
+
+    private string ChecksBarFill =>
+        View.Health.Entries.Count == 0 && Overall.IsNeutral
+            ? "var(--c-border, #cbd5e1)"
+            : ResolveBarFill(Overall);
+
     private int HealthyCheckBarWidth =>
         View.Health.Entries.Count == 0
-            ? (View.Overall.IsFailure ? 12 : 120)
+            ? (Overall.IsFailure ? 12 : Overall.IsNeutral ? 0 : 120)
             : (int)Math.Round(HealthyCheckCount * 120.0 / View.Health.Entries.Count);
 
     private long TotalProtocolRequests => View.ServingLatency.Rows.Sum(r => r.RequestCount);
@@ -159,7 +221,9 @@
     private static string ResolveBarFill(OperateStatus status) =>
         status.IsFailure
             ? "var(--c-danger, #b3261e)"
-            : status.NormalizedState == "warning"
+            : status.NormalizedState is "warning" or "degraded"
                 ? "var(--c-warn, #b45f06)"
-                : "var(--viz-1, #0d9488)";
+                : status.IsNeutral
+                    ? "var(--c-border, #cbd5e1)"
+                    : "var(--viz-1, #0d9488)";
 }

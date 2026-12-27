@@ -3,15 +3,15 @@
 
 @if (!Result.IsAllowed)
 {
-    <OperateSectionStatusPanel Heading="Deploy approvals" Status="Result.Status" Message="@Result.Message" />
+    <OperateSectionStatusPanel Heading="Operations" Status="Result.Status" Message="@Result.Message" />
 }
 else if (Proposals.Count == 0 && Result.PartialResult)
 {
-    <OperateSectionStatusPanel Heading="Deploy approvals" Status="OperateSectionStatus.Unavailable" Message="@Result.Message" />
+    <OperateSectionStatusPanel Heading="Operations" Status="OperateSectionStatus.Unavailable" Message="@Result.Message" />
 }
 else if (Proposals.Count == 0)
 {
-    <OperateSectionStatusPanel Heading="Deploy approvals" Empty="true"
+    <OperateSectionStatusPanel Heading="Operations" Empty="true"
         EmptyTitle="@Empty.Title"
         EmptyMessage="@Empty.Message" />
 }
@@ -21,7 +21,7 @@ else
     {
         <p class="console-muted operate-deploy-partial" role="status">@Result.Message</p>
     }
-    <ul class="operate-deploy-proposal-list" aria-label="Pending deploy operations">
+    <ul class="operate-deploy-proposal-list" aria-label="Deploy operations">
         @foreach (var proposal in Proposals)
         {
             <li @key="proposal.OperationId" class="operate-deploy-proposal-row @(IsSelected(proposal) ? "is-selected" : null)">

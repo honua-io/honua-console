@@ -6,26 +6,8 @@
 <section class="console-panel operate-upgrade-card" aria-labelledby="upgrade-heading">
     <div class="console-panel-heading">
         <div>
-            <p class="console-kicker">Server upgrade</p>
-            <h3 id="upgrade-heading">How to upgrade this server</h3>
+            <h3 id="upgrade-heading">Running version &amp; upgrade</h3>
         </div>
-    </div>
-
-    <div data-upgrade-steps>
-        <p>Console does not create an upgrade here, and it cannot tell how this server was installed. Use the step for your installation:</p>
-        <ul class="operate-note-list">
-            <li>Make a database backup and check it first.</li>
-            <li>Upgrade through each release in order. Start each upgrade only when the server is healthy.</li>
-            <li>
-                AWS Launch Stack: in CloudFormation, update the existing stack with the template of the new release.
-                If <span class="console-mono">ServerImageUri</span> is set on the stack, clear it or set it to the image of the new release.
-            </li>
-            <li>Other installations: follow the upgrade guide.</li>
-            <li>2026.1-rc.2 and earlier cannot be upgraded. Install the new release as a new installation.</li>
-        </ul>
-        <p>
-            <a href="@ConsoleDocumentation.UpgradeGuide" target="_blank" rel="noopener noreferrer" data-upgrade-guide>Open the upgrade guide</a>
-        </p>
     </div>
 
     @if (_version.Shown is not { } version)
@@ -96,6 +78,26 @@
             </dl>
         </details>
     }
+
+    <details class="operate-upgrade-details" data-upgrade-steps-disclosure>
+        <summary>How to upgrade this server</summary>
+        <div data-upgrade-steps>
+            <p>Console does not create an upgrade here, and it cannot tell how this server was installed. Use the step for your installation:</p>
+            <ul class="operate-note-list">
+                <li>Make a database backup and check it first.</li>
+                <li>Upgrade through each release in order. Start each upgrade only when the server is healthy.</li>
+                <li>
+                    AWS Launch Stack: in CloudFormation, update the existing stack with the template of the new release.
+                    If <span class="console-mono">ServerImageUri</span> is set on the stack, clear it or set it to the image of the new release.
+                </li>
+                <li>Other installations: follow the upgrade guide.</li>
+                <li>2026.1-rc.2 and earlier cannot be upgraded. Install the new release as a new installation.</li>
+            </ul>
+            <p>
+                <a href="@ConsoleDocumentation.UpgradeGuide" target="_blank" rel="noopener noreferrer" data-upgrade-guide>Open the upgrade guide</a>
+            </p>
+        </div>
+    </details>
 
     @if (UpgradeOperationId is { Length: > 0 } upgradeOperationId)
     {

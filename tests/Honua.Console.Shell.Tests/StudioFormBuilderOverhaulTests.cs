@@ -129,6 +129,149 @@ public sealed class StudioFormBuilderOverhaulTests
         Assert.Equal(2, editor.Fields.Count);
     }
 
+    [Fact]
+    public void EditorMode_SuppressesPageHeading_AndProvidesSidebarAndReadinessHooks()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Assert.Empty(page.FindAll(".console-page-heading-v4"));
+        var root = page.Find("[data-sfb-auto-collapse-sidebar='true']");
+        Assert.Equal("true", root.GetAttribute("data-sfb-sidebar-collapsed"));
+
+        page.Find("[data-sfb-sidebar-toggle]").Click();
+        Assert.Equal("false", page.Find("[data-sfb-auto-collapse-sidebar='true']").GetAttribute("data-sfb-sidebar-collapsed"));
+
+        Assert.Empty(page.FindAll(".sfb-canvas-scroll [data-sfb-offline-bar]"));
+        var popover = page.Find("[data-sfb-readiness-popover]");
+        Assert.NotNull(popover.QuerySelector("[data-sfb-offline-bar]"));
+        Assert.Contains("GeoServices REST replica", popover.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("FeatureServer replica", page.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FieldCard_RendersActionsInsideHeaderRow_AndTogglesRequired()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        var cardHeader = page.Find("[data-canvas-field-index='0'] .sfb-field-card-top");
+        var actions = cardHeader.QuerySelector(".sfb-field-actions");
+        Assert.NotNull(actions);
+
+        var reqBtn = page.Find("[data-canvas-field-index='0'] [data-sfb-action='toggle-required']");
+        Assert.Equal("true", reqBtn.GetAttribute("aria-pressed"));
+        Assert.True(editor.Fields[0].Required);
+
+        reqBtn.Click();
+        Assert.False(editor.Fields[0].Required);
+        Assert.Equal("false", page.Find("[data-canvas-field-index='0'] [data-sfb-action='toggle-required']").GetAttribute("aria-pressed"));
+    }
+
+    [Fact]
+    public void MobilePaneSwitcher_DefaultsToCanvas_AndSwitchesActivePane()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Assert.Equal("canvas", page.Find("[data-sfb-workspace]").GetAttribute("data-sfb-mobile-pane"));
+
+        page.Find("[data-sfb-mobile-tab='fields']").Click();
+        Assert.Equal("fields", page.Find("[data-sfb-workspace]").GetAttribute("data-sfb-mobile-pane"));
+
+        page.Find("[data-sfb-mobile-tab='inspector']").Click();
+        Assert.Equal("inspector", page.Find("[data-sfb-workspace]").GetAttribute("data-sfb-mobile-pane"));
+
+        page.Find("[data-sfb-mobile-tab='fields']").Click();
+        page.Find("[data-preset-id='text']").Click();
+        Assert.Equal("canvas", page.Find("[data-sfb-workspace]").GetAttribute("data-sfb-mobile-pane"));
+    }
+
+    [Fact]
+    public void AddingFieldWhileFieldInFirstSectionIsSelected_KeepsSingleContiguousXlsFormGroup()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        editor.Fields.Clear();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        page.Find("[data-sfb-quickstart='template']").Click();
+        page.Find("[data-canvas-field-id='asset_id']").Click();
+        page.Find("[data-preset-id='barcode']").Click();
+        page.Find("[data-preset-id='text']").Click();
+
+        var (survey, _) = FormBuilderInspectHelper.BuildXlsFormPreview(editor);
+        var beginGroups = survey.Where(r => r.Type == "begin_group").Select(r => r.Label).ToArray();
+        Assert.Equal(["Identification", "Inspection", "Evidence"], beginGroups);
+
+        var canvasSections = page.FindAll("[data-sfb-section]").Select(e => e.GetAttribute("data-sfb-section")).ToArray();
+        Assert.Equal(beginGroups, canvasSections);
+    }
+
+    [Fact]
+    public void EditorMode_ExposesOverflowMenu_AndFocusableFieldAndSectionSelectors()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        var moreMenu = page.Find("[data-sfb-more-menu]");
+        Assert.Contains("Preview", moreMenu.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Inspect JSON", moreMenu.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Validate", moreMenu.TextContent, StringComparison.Ordinal);
+
+        Assert.NotNull(page.Find("[data-sfb-select-field='0']"));
+        Assert.Equal("button", page.Find("[data-sfb-select-field='0']").TagName.ToLowerInvariant());
+        Assert.NotNull(page.Find("[data-sfb-readiness-popover] [data-sfb-offline-bar]"));
+    }
+
+    [Fact]
+    public void PublishedForm_DisablesTitleAndOfflineReviewCheckbox()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        editor.Status = "published";
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Assert.True(page.Find(".sfb-title-input").HasAttribute("disabled"));
+        Assert.True(page.Find("[data-sfb-offline-bar] input[type='checkbox']").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void ReviewingOfflinePolicy_DoesNotMarkDraftDirty()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        editor.OfflinePolicyReviewed = false;
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Assert.Empty(page.FindAll("[data-sfb-dirty='true']"));
+        page.Find("[data-sfb-offline-bar] input[type='checkbox']").Change(true);
+        Assert.True(editor.OfflinePolicyReviewed);
+        Assert.Empty(page.FindAll("[data-sfb-dirty='true']"));
+    }
+
+    [Fact]
+    public void MoveFieldAcrossSectionBoundary_AdoptsTargetGroupAndKeepsContiguousSections()
+    {
+        var editor = FormBuilderTestHarness.ReadyEditor();
+        editor.Fields.Clear();
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        page.Find("[data-sfb-quickstart='template']").Click();
+        page.Find("[data-canvas-field-index='1'] [data-sfb-action='move-down']").Click();
+
+        var (survey, _) = FormBuilderInspectHelper.BuildXlsFormPreview(editor);
+        var beginGroups = survey.Where(r => r.Type == "begin_group").Select(r => r.Label).ToArray();
+        var canvasSections = page.FindAll("[data-sfb-section]").Select(e => e.GetAttribute("data-sfb-section")).ToArray();
+        Assert.Equal(beginGroups, canvasSections);
+        Assert.Equal(beginGroups.Length, beginGroups.Distinct(StringComparer.Ordinal).Count());
+    }
+
     private static IReadOnlyList<ConsoleLayerField> SampleLayerColumns() =>
     [
         new() { Name = "asset_id", Alias = "Asset ID", Type = "esriFieldTypeString" },

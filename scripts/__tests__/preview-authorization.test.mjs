@@ -183,3 +183,17 @@ test('feature rows are dropped when the session changes while the body is read',
         globalThis.fetch = previous;
     }
 });
+
+test('authorized fetch fails closed when guarded request construction throws', async () => {
+    let called = false;
+    const original = async () => {
+        called = true;
+        return new Response(null, { status: 200 });
+    };
+    assert.throws(() => globalThis.guardedAuthorizedFetch(original, 'https://api.example/resource', {
+        headers: { Authorization: 'Bearer secret' },
+        method: 'GET',
+        body: 'invalid-for-get',
+    }));
+    assert.equal(called, false);
+});

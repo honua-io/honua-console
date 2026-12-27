@@ -120,7 +120,9 @@
             }
             else if (_issue is not null)
             {
-                <HonuaState Kind="denied" Title="@_issue.State" Message="@_issue.Detail" HeadingLevel="3" />
+                <div role="alert" data-discovery-issue>
+                    <HonuaState Kind="denied" Title="@_issue.State" Message="@_issue.Detail" HeadingLevel="3" />
+                </div>
             }
             else if (_saved)
             {
@@ -181,14 +183,18 @@
     private async Task ReloadAsync()
     {
         var address = Address;
+        var isRefresh = _loadedAddress == address && _loaded is not null;
         var revision = ++_viewRevision;
         _loadedAddress = address;
-        _loaded = null;
+        if (!isRefresh)
+        {
+            _loaded = null;
+            _loading = true;
+        }
         _issue = null;
         _validationError = null;
         _fieldsWithInvalidText = [];
         _saved = false;
-        _loading = true;
         _saving = false;
         await ReportUnsavedAsync();
         if (!IsCurrentView(address, revision)) return;
@@ -196,9 +202,12 @@
         {
             var result = await client.ReadDiscoveryAsync(address);
             if (!IsCurrentView(address, revision)) return;
-            _loaded = result.Data;
             _issue = result.Issue;
-            _draft = DiscoveryMetadataDraft.FromResponse(_loaded);
+            if (result.Data is not null || !isRefresh)
+            {
+                _loaded = result.Data;
+                _draft = DiscoveryMetadataDraft.FromResponse(_loaded);
+            }
         }
         if (IsCurrentView(address, revision))
         {

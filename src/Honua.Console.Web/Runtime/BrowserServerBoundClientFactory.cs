@@ -166,7 +166,7 @@ internal sealed class BrowserApiHandler(
         var omitCredentials = request.Options.TryGetValue(BrowserCredentialRequestOptions.Omit, out var omit) && omit;
         if (bearerCall && !omitCredentials
             && !string.IsNullOrWhiteSpace(bearer)
-            && bearerExpiry > DateTimeOffset.UtcNow
+            && (bearerExpiry is null || bearerExpiry > DateTimeOffset.UtcNow)
             && (session.IsAuthenticated || access == BrowserApiAccess.Public))
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);

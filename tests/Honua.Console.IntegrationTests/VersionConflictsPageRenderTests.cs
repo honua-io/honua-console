@@ -109,6 +109,34 @@ public sealed class VersionConflictsPageRenderTests
         Assert.Equal(1, operation.InspectCalls);
     }
 
+    [Fact]
+    public async Task Resolve_WithRemainingConflictsUsesWarningStyleInsteadOfSuccess()
+    {
+        var (context, _, operation) = CreateContext(new ConsoleV4Options { Enabled = true });
+        using var ctx = context;
+        var page = ctx.Render<OperateVersionConflictsPage>(p => p.Add(x => x.ServiceId, "city/parcels").Add(x => x.VersionGuid, "review"));
+        page.Find("[data-choice-version]").Change(true);
+        page.Find("[data-submit-resolutions]").Click();
+
+        await page.InvokeAsync(() => operation.Resolution.SetResult(new()
+        {
+            Operation = VersionOperationResult.Success(
+                "Partially resolved",
+                "Resolved 1 conflict(s); 1 conflict(s) still remain and block post. Resolve the remaining conflicts or run a new reconcile."),
+            Resolved = 1,
+            Remaining = 1,
+            CanPost = false
+        }));
+
+        page.WaitForAssertion(() =>
+        {
+            var banner = page.Find("[data-resolve-result]");
+            Assert.Contains("console-state-warning", banner.ClassList);
+            Assert.DoesNotContain("console-state-success", banner.ClassList);
+            Assert.Contains("new reconcile", banner.TextContent, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
     private static (BunitContext Context, ConsoleAgentContextRegistry Registry, ConflictOperation Operation) CreateContext(ConsoleV4Options options)
     {
         var ctx = new BunitContext();

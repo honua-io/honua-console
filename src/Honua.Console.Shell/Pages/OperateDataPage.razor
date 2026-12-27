@@ -309,9 +309,34 @@
     private static bool IsTablePublished(
         string connectionId, ServiceLayerPublishTable table, IReadOnlyList<OperateServiceLayer> layers) =>
         layers.Any(layer =>
-            string.Equals(layer.Table, table.Table, StringComparison.OrdinalIgnoreCase)
+            IsSameTableOrGeometryFamilyView(layer.Table, table.Table)
             && (string.IsNullOrWhiteSpace(layer.Schema) || string.Equals(layer.Schema, table.Schema, StringComparison.OrdinalIgnoreCase))
             && (string.IsNullOrWhiteSpace(layer.ConnectionId) || string.Equals(layer.ConnectionId, connectionId, StringComparison.OrdinalIgnoreCase)));
+
+    // Mirrors honua-server GeometryFamilyViewNames so a table published through a per-geometry-type view
+    // is not listed as unpublished on Datasets.
+    private static readonly string[] GeometryFamilyViewSuffixes = ["__honua_pt", "__honua_ln", "__honua_pg"];
+    private const int MaxPostgresIdentifierLength = 63;
+
+    private static bool IsSameTableOrGeometryFamilyView(string? layerTable, string tableName)
+    {
+        if (string.Equals(layerTable, tableName, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (var suffix in GeometryFamilyViewSuffixes)
+        {
+            var stemLength = Math.Min(tableName.Length, MaxPostgresIdentifierLength - suffix.Length);
+            var viewName = string.Concat(tableName.AsSpan(0, stemLength), suffix);
+            if (string.Equals(layerTable, viewName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static IReadOnlyList<LayerPreviewPane.PreviewSelection> ProtocolsFor(ResourceTreeNode node) =>
         node.Publications

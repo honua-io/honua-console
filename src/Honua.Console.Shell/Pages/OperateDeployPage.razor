@@ -6,30 +6,54 @@
 @using Honua.Console.Shell.Services
 @inject IConsoleDeployApprovalClient ApprovalClient
 @inject IConsoleGitOpsReleaseClient ReleaseClient
+@inject IServiceProvider ServiceProvider
 @implements IDisposable
 
 <section class="console-page console-operate-page console-monitoring-v4 console-deploy-v4 operate-deploy-page">
     <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
+    <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-overview-v4.css" />
     <ConsolePageHeading Title="Deploy">
-        <p>Review deploy operations, see how to upgrade the server, and promote configuration between environments.</p>
+        <p>Running version, deploy operations, upgrades, and environment promotions.</p>
     </ConsolePageHeading>
 
+    <div class="operate-monitoring-kpis" aria-label="Deploy summary" data-deploy-summary>
+        <div class="operate-kpi-card" data-deploy-summary-version>
+            <span class="console-muted">Running version</span>
+            <strong class="console-mono">@SummaryVersionLabel</strong>
+            <small class="console-muted">@SummaryEnvironmentLabel</small>
+        </div>
+        <div class="operate-kpi-card" data-deploy-summary-release>
+            <span class="console-muted">Platform release</span>
+            @if (SummaryReleaseBadgeClass is { } releaseClass)
+            {
+                <span class="console-status @releaseClass">@SummaryReleaseLabel</span>
+            }
+            else
+            {
+                <strong>@SummaryReleaseLabel</strong>
+            }
+        </div>
+        <div class="operate-kpi-card" data-deploy-summary-operations>
+            <span class="console-muted">Open operations</span>
+            <strong>@SummaryOpenOperationsLabel</strong>
+        </div>
+    </div>
+
     <nav class="operate-section-nav" aria-label="Deploy sections">
-        <a href="#all-operations">All operations</a>
+        <a href="#all-operations">Operations</a>
         <a href="#server-upgrade">Server upgrade</a>
-        <a href="#cross-env-promote">Cross-environment promotion</a>
+        <a href="#cross-env-promote">Promotion</a>
         <a href="#platform-release">Platform release</a>
-        <a href="#deploy-approvals">Approvals queue</a>
     </nav>
 
     <CascadingValue Value="_recoveries" IsFixed="true">
-    @* ── ALL DEPLOY OPERATIONS ────────────────────────────── *@
+    @* ── OPERATIONS ────────────────────────────── *@
     <section id="all-operations" class="operate-section" aria-labelledby="all-operations-heading">
-        <div class="operate-section-heading">
+        <div id="operations" class="operate-section-heading">
             <div>
-                <h2 id="all-operations-heading">All deploy operations</h2>
+                <h2 id="all-operations-heading">Operations</h2>
                 <p class="console-muted">
-                    Recent deployment operations, newest first. Select a row to review its status, approve, or roll back.
+                    Recent deployment operations, newest first. Select a row to review status, approve, or roll back.
                 </p>
             </div>
         </div>
@@ -45,16 +69,53 @@
                     OnActioned="RefreshQueuesAsync" OnStatusChanged="OnPanelRead" />
             </div>
         }
+
+        <details id="deploy-approvals"
+                 class="operate-deploy-track-disclosure"
+                 data-track-operation-disclosure
+                 open="@ShouldOpenTrackedDisclosure">
+            <summary>Track an operation by ID</summary>
+            <p class="console-muted">Look up a specific deployment operation by ID on an older server build, or inspect release-linked operations.</p>
+            <div class="console-action-row operate-deploy-track">
+                <label class="console-field">
+                    <span class="console-field-label">Deploy operation ID</span>
+                    <input class="console-input" type="text" placeholder="e.g. deploy-op-2f8c"
+                           data-track-operation-id
+                           @bind="_trackOperationIdInput" />
+                </label>
+                <button class="console-button console-button-secondary" type="button"
+                        disabled="@(string.IsNullOrWhiteSpace(_trackOperationIdInput))"
+                        data-track-operation
+                        @onclick="TrackOperationAsync">
+                    Track operation
+                </button>
+            </div>
+            @if (_openFailure is { Origin: OpenOrigin.TrackedId } trackFailure)
+            {
+                <p class="console-state-warning" role="alert" data-operation-not-tracked>@trackFailure.Message</p>
+            }
+
+            @if (!_promotionLoaded)
+            {
+                <OperateSectionStatusPanel Heading="Tracked operations" Loading="true" />
+            }
+            else
+            {
+                <OperateDeploymentProposalList Result="Listed(EveryKind)"
+                    Empty="@(HasPromotionSection ? DeployListEmptyText.NoReleaseOrOpenedOperation : DeployListEmptyText.NoOpenedOperation)"
+                    SelectedOperationId="@_selectedOperationId"
+                    OnSelect="Select" />
+            }
+        </details>
     </section>
 
     @* ── SERVER VERSION UPGRADE ─────────────────────────────────────────────── *@
     <section id="server-upgrade" class="operate-section" aria-labelledby="server-upgrade-heading">
         <div class="operate-section-heading">
             <div>
-                <p class="console-kicker">Server version</p>
-                <h2 id="server-upgrade-heading">Server version upgrade</h2>
+                <h2 id="server-upgrade-heading">Server upgrade</h2>
                 <p class="console-muted">
-                    See the running Honua server version and how to upgrade it.
+                    Running version, preflight checks, and upgrade guidance.
                 </p>
             </div>
         </div>
@@ -70,10 +131,9 @@
     <section id="cross-env-promote" class="operate-section" aria-labelledby="cross-env-heading">
         <div class="operate-section-heading">
             <div>
-                <p class="console-kicker">Environments</p>
                 <h2 id="cross-env-heading">Cross-environment promotion</h2>
                 <p class="console-muted">
-                    Promote service and layer configuration changes across environments (dev → staging → prod) with review and rollback.
+                    Promote service and layer configuration changes across environments with review and rollback.
                 </p>
             </div>
             <a class="console-button-link" href="@ConsoleNavigation.ToConsoleLinkHref(GitOpsReleaseRoutes.Releases)" data-open-releases>
@@ -150,63 +210,14 @@
     <section id="platform-release" class="operate-section" aria-labelledby="platform-release-heading">
         <div class="operate-section-heading">
             <div>
-                <p class="console-kicker">Release alignment</p>
                 <h2 id="platform-release-heading">Platform release</h2>
                 <p class="console-muted">
-                    Review the target platform release across server components and request alignment if versions drift.
+                    Review the target platform release across server components and align versions if they drift.
                     The server runs a convergence request directly or asks for an approval first.
                 </p>
             </div>
         </div>
         <OperatePlatformReleaseConvergeCard />
-    </section>
-
-    @* ── APPROVALS QUEUE (TRACK BY ID, FALLBACK) ────────────────────────────── *@
-    <section id="deploy-approvals" class="operate-section" aria-labelledby="deploy-approvals-heading">
-        <div class="operate-section-heading">
-            <div>
-                <p class="console-kicker">Pending approvals</p>
-                <h2 id="deploy-approvals-heading">Approvals queue</h2>
-                <p class="console-muted">
-                    Review the operations that were looked up and have not finished.
-                </p>
-            </div>
-        </div>
-
-        <details class="operate-deploy-track-disclosure" data-track-operation-disclosure>
-            <summary>Track an operation by ID</summary>
-            <p class="console-muted">Look up a specific deployment operation by its ID when working with an older server build.</p>
-            <div class="console-action-row operate-deploy-track">
-                <label class="console-field">
-                    <span class="console-field-label">Deploy operation ID</span>
-                    <input class="console-input" type="text" placeholder="e.g. deploy-op-2f8c"
-                           data-track-operation-id
-                           @bind="_trackOperationIdInput" />
-                </label>
-                <button class="console-button console-button-secondary" type="button"
-                        disabled="@(string.IsNullOrWhiteSpace(_trackOperationIdInput))"
-                        data-track-operation
-                        @onclick="TrackOperationAsync">
-                    Track operation
-                </button>
-            </div>
-            @if (_openFailure is { Origin: OpenOrigin.TrackedId } trackFailure)
-            {
-                <p class="console-state-warning" role="alert" data-operation-not-tracked>@trackFailure.Message</p>
-            }
-        </details>
-
-        @if (!_promotionLoaded)
-        {
-            <OperateSectionStatusPanel Heading="Approvals queue" Loading="true" />
-        }
-        else
-        {
-            <OperateDeploymentProposalList Result="Listed(EveryKind)"
-                Empty="@(HasPromotionSection ? DeployListEmptyText.NoReleaseOrOpenedOperation : DeployListEmptyText.NoOpenedOperation)"
-                SelectedOperationId="@_selectedOperationId"
-                OnSelect="Select" />
-        }
     </section>
     </CascadingValue>
 </section>
@@ -227,6 +238,8 @@
     private bool _disposed;
 
     private LastRead<IReadOnlyList<GitOpsReleaseProposal>>? _releases;
+    private ServerVersionInfo? _summaryVersion;
+    private DeployPreflightView? _summaryPreflight;
     private ReleaseOperationLookup _lookup = ReleaseOperationLookup.None;
     private OperateSectionResult<IReadOnlyList<DeployOperationProposal>> _open =
         OperateSectionResult<IReadOnlyList<DeployOperationProposal>>.Allowed([]);
@@ -263,11 +276,72 @@
 
     private bool HasPromotionSection => Capabilities.IsAdvertised(ConsoleCapabilityKeys.CrossEnvironmentPromotion);
 
+    private bool ShouldOpenTrackedDisclosure =>
+        _trackedOperationIds.Count > 0 ||
+        _openFailure is { Origin: OpenOrigin.TrackedId } ||
+        (_promotionLoaded && Listed(EveryKind) is { IsAllowed: true, Value.Count: > 0 });
+
+    private string SummaryVersionLabel => _summaryVersion?.ServerVersion ?? "—";
+
+    private string SummaryEnvironmentLabel =>
+        _summaryVersion is { } version && !string.IsNullOrWhiteSpace(version.DeploymentEnvironment)
+            ? version.DeploymentEnvironment
+            : "Environment not reported";
+
+    private string SummaryReleaseLabel => _summaryPreflight switch
+    {
+        null => "—",
+        { PlatformReleaseDeclared: false } => "Not configured",
+        { PlatformReleaseCoVersioned: true } => "In sync",
+        _ => "Version mismatch",
+    };
+
+    private string? SummaryReleaseBadgeClass => _summaryPreflight switch
+    {
+        { PlatformReleaseDeclared: true, PlatformReleaseCoVersioned: true } => "console-state-success",
+        { PlatformReleaseDeclared: true, PlatformReleaseCoVersioned: false } => "console-state-warning",
+        _ => null,
+    };
+
+    private string SummaryOpenOperationsLabel =>
+        !_promotionLoaded || !_open.IsAllowed || _open.Value is null
+            ? "—"
+            : _open.Value.Select(_operationReads.Latest).Count(p => !p.IsTerminal).ToString();
+
     protected override async Task OnInitializedAsync()
     {
         await Capabilities.RefreshAsync();
+        await LoadSummaryAsync();
         _initialized = true;
         if (!_disposed) Capabilities.Changed += OnCapabilitiesChanged;
+    }
+
+    private async Task LoadSummaryAsync()
+    {
+        var versionClient = ServiceProvider.GetService<IConsoleServerVersionClient>();
+        var operationsClient = ServiceProvider.GetService<IConsoleDeployOperationsClient>();
+
+        var versionTask = ReadSummaryVersionAsync(versionClient);
+        var preflightTask = ReadSummaryPreflightAsync(operationsClient);
+        await Task.WhenAll(versionTask, preflightTask);
+        if (_disposed) return;
+
+        _summaryVersion = await versionTask;
+        _summaryPreflight = await preflightTask;
+    }
+
+    private static async Task<ServerVersionInfo?> ReadSummaryVersionAsync(IConsoleServerVersionClient? client)
+    {
+        if (client is null) return null;
+        var result = await client.GetServerVersionAsync();
+        return result is { IsAllowed: true, Value: { } version } ? version : null;
+    }
+
+    private static async Task<DeployPreflightView?> ReadSummaryPreflightAsync(IConsoleDeployOperationsClient? client)
+    {
+        if (client is null) return null;
+        var result = await client.GetPreflightAsync(includeDiagnostics: false);
+        return result is { IsAllowed: true, Value: { } preflight } ? preflight : null;
     }
 
     // Another refresh can replace the one of this page, and then it is known only later that there are releases to read.

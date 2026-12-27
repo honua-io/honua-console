@@ -109,6 +109,30 @@ public sealed class ProposalParametersReviewTests
     }
 
     [Theory]
+    [InlineData("admin.layer.popup-info.set")]
+    [InlineData("admin.layer.drawing-info.set")]
+    [InlineData("admin.layer.style.import-sld")]
+    [InlineData("admin.license.upload")]
+    public void RedactedParameterBodyIsReportedAsWithheld(string operationId)
+    {
+        using var context = new BunitContext();
+        var panel = Render(context, """{"parameters":{"body":"[REDACTED]"}}""", operationId);
+
+        Assert.Contains("cannot show", panel.Find("[data-proposal-arguments-withheld]").TextContent, StringComparison.Ordinal);
+        Assert.Empty(panel.FindAll("[data-proposal-access-incomplete]"));
+        panel.Find("[data-proposal-show-parameters]").Click();
+        Assert.Contains("\"body\": \"[REDACTED]\"", panel.Find("[data-proposal-complete-parameters]").TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonJsonParameterBodyIsNotFlaggedAsWithheldOrPartial()
+    {
+        var access = Parameters("""{"parameters":{"body":"<StyledLayerDescriptor/>"}}""").Access;
+
+        Assert.Equal(ProposalAccessCoverage.Listed, access.Coverage);
+    }
+
+    [Theory]
     [InlineData("""{"visibility":"private","visibility":"public"}""", "arguments.visibility=private|arguments.visibility=public")]
     [InlineData("""{"Visibility":"public"}""", "arguments.Visibility=public")]
     [InlineData("""{"accessPolicy":{"allowedRoles":[],"level":"open"}}""", "arguments.accessPolicy.allowedRoles=[]|arguments.accessPolicy.level=open")]
@@ -174,14 +198,14 @@ public sealed class ProposalParametersReviewTests
     private static ProposalParameters Parameters(string payload) =>
         ProposalParameters.From(JsonSerializer.SerializeToElement(payload))!;
 
-    private static IRenderedComponent<ProposalApprovalPanel> Render(BunitContext context, string payload)
+    private static IRenderedComponent<ProposalApprovalPanel> Render(BunitContext context, string payload, string operationId = "agent.tool-call")
     {
         var wire = new ProposalDetailWire
         {
             ProposalId = "proposal-map",
             Kind = "ServicePublish",
             Status = "AwaitingApproval",
-            OperationId = "agent.tool-call",
+            OperationId = operationId,
             Summary = "Publish hosted map \"Parks\".",
             RiskLevel = "Medium",
             ExecutionPayload = JsonSerializer.SerializeToElement(payload),

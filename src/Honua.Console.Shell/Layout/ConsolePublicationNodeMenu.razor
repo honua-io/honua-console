@@ -32,6 +32,33 @@
             <a role="menuitem" class="console-tree-menu-item" data-tree-action="manage-folder"
                href="@Navigation.ToConsoleHref("/operate/services#folders")" @onclick="OnClose">Manage folder</a>
         }
+        else if (node.Kind == ConsolePublicationNodeKind.Service)
+        {
+            @if (!string.IsNullOrWhiteSpace(node.ServiceName))
+            {
+                <a role="menuitem" class="console-tree-menu-item" data-tree-action="add-layer"
+                   href="@Navigation.ToConsoleHref("/operate/publish-layer?service=" + Uri.EscapeDataString(node.ServiceName))" @onclick="OnClose">Add layer</a>
+            }
+            @if (!string.IsNullOrWhiteSpace(node.Href))
+            {
+                <a role="menuitem" class="console-tree-menu-item" data-tree-action="service-settings"
+                   href="@Navigation.ToConsoleHref(node.Href)" @onclick="OnClose">Service settings</a>
+                <a role="menuitem" class="console-tree-menu-item" data-tree-action="open-endpoints"
+                   href="@Navigation.ToConsoleHref(node.Href + "#endpoints")" @onclick="OnClose">Open endpoints</a>
+            }
+        }
+        else if (node.Kind == ConsolePublicationNodeKind.Layer)
+        {
+            @if (!string.IsNullOrWhiteSpace(node.Href))
+            {
+                <a role="menuitem" class="console-tree-menu-item" data-tree-action="layer-settings"
+                   href="@Navigation.ToConsoleHref(node.Href)" @onclick="OnClose">Layer settings</a>
+                <a role="menuitem" class="console-tree-menu-item" data-tree-action="layer-preview"
+                   href="@Navigation.ToConsoleHref(node.Href + "#layer-preview-heading")" @onclick="OnClose">Preview map / table</a>
+            }
+            <a role="menuitem" class="console-tree-menu-item" data-tree-action="security-policies"
+               href="@Navigation.ToConsoleHref("/operate/settings/data-security")" @onclick="OnClose">Security policies</a>
+        }
     </div>
 }
 

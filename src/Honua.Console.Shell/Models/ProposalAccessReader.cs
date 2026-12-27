@@ -55,8 +55,17 @@ internal static partial class ProposalAccessReader
     // The server replaces the whole text when it holds something that looks like a credential.
     private static ProposalAccessCoverage ArgumentsCoverage(JsonElement root)
     {
-        if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty(ProposalParameters.ArgumentsMember, out var arguments)
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return ProposalAccessCoverage.Listed;
+        }
+
+        if (HasRedactedBody(root))
+        {
+            return ProposalAccessCoverage.ArgumentsWithheld;
+        }
+
+        if (!root.TryGetProperty(ProposalParameters.ArgumentsMember, out var arguments)
             || arguments.ValueKind != JsonValueKind.String)
         {
             return ProposalAccessCoverage.Listed;
@@ -70,6 +79,13 @@ internal static partial class ProposalAccessReader
 
         return ProposalJsonText.TryParse(text) is null ? ProposalAccessCoverage.Partial : ProposalAccessCoverage.Listed;
     }
+
+    private static bool HasRedactedBody(JsonElement root) =>
+        root.TryGetProperty("parameters", out var parameters)
+        && parameters.ValueKind == JsonValueKind.Object
+        && parameters.TryGetProperty("body", out var body)
+        && body.ValueKind == JsonValueKind.String
+        && body.GetString() == Redacted;
 
     private static IEnumerable<Node> ShallowestFirst(JsonElement root)
     {

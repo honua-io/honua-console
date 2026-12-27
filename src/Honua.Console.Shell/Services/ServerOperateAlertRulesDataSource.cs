@@ -244,10 +244,11 @@ public sealed class ServerOperateAlertRulesDataSource : IOperateAlertRulesDataSo
         string conditions;
         if (string.Equals(draft.TriggerType, "threshold", StringComparison.OrdinalIgnoreCase))
         {
-            if (!double.TryParse(draft.Condition.Threshold, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            if (!double.TryParse(draft.Condition.Threshold, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                || !double.IsFinite(value))
             {
                 request = new AlertRuleRequest();
-                error = "Threshold rules require a numeric threshold.";
+                error = "Threshold rules require a finite numeric threshold.";
                 return false;
             }
 
@@ -262,8 +263,15 @@ public sealed class ServerOperateAlertRulesDataSource : IOperateAlertRulesDataSo
         }
         else if (string.Equals(draft.TriggerType, "dwell", StringComparison.OrdinalIgnoreCase))
         {
+            if (draft.Condition.DwellMinutes is not { } dwellMinutes || dwellMinutes < 1 || dwellMinutes > int.MaxValue / 60)
+            {
+                request = new AlertRuleRequest();
+                error = "Dwell rules require a positive duration in minutes.";
+                return false;
+            }
+
             conditions = System.Text.Json.JsonSerializer.Serialize(
-                new AlertDwellConditions { DwellSeconds = draft.Condition.DwellMinutes * 60 },
+                new AlertDwellConditions { DwellSeconds = dwellMinutes * 60 },
                 AlertAdminJsonContext.Default.AlertDwellConditions);
         }
         else

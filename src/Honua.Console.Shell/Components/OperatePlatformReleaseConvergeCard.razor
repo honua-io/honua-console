@@ -5,14 +5,13 @@
 <div class="console-panel operate-platform-release-card" data-platform-release-card>
     <div class="console-panel-heading">
         <div>
-            <p class="console-kicker">Platform release</p>
-            <h3>Declared release &amp; convergence</h3>
+            <h3>Declared release &amp; alignment</h3>
         </div>
         @if (_preflight?.Result is { IsAllowed: true, Value.PlatformReleaseDeclared: true } preflightResult)
         {
             <span class="console-status @(preflightResult.Value!.PlatformReleaseCoVersioned ? "console-state-success" : "console-state-warning")"
                   data-coversion-badge>
-                @(preflightResult.Value!.PlatformReleaseCoVersioned ? "co-versioned" : "skewed")
+                @(preflightResult.Value!.PlatformReleaseCoVersioned ? "In sync" : "Version mismatch")
             </span>
         }
     </div>
@@ -29,19 +28,21 @@
     {
         <OperateSectionStatusPanel Heading="Platform release" Empty="true"
             EmptyTitle="No platform release declared"
-            EmptyMessage="The connected server has no declared platform release to converge." />
+            EmptyMessage="The connected server has no declared platform release to align." />
     }
     else
     {
         var preflight = _preflight.Result.Value!;
         @if (preflight.SkewedPlaneIds.Count > 0)
         {
-            <p class="console-muted">Skewed planes: <span class="console-mono">@string.Join(", ", preflight.SkewedPlaneIds)</span></p>
+            <p class="console-muted">Mismatched planes: <span class="console-mono">@string.Join(", ", preflight.SkewedPlaneIds)</span></p>
         }
 
+        <p class="console-muted">Requests matching release versions across components; may ask for approval.</p>
         <button type="button" class="console-button" disabled="@_converging" data-converge
+                title="Requests matching release versions across components; may ask for approval."
                 @onclick="ConvergeAsync">
-            Converge
+            Align versions
         </button>
     }
 

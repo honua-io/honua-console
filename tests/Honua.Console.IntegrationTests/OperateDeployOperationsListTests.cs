@@ -103,9 +103,9 @@ public sealed class OperateDeployOperationsListTests
     }
 
     [Theory]
-    [InlineData("", 0, "No deploy operation: The server returned no deploy operation.")]
-    [InlineData("Failed", 0, "No matching operation: The server returned no operation for the selected status and kind.")]
-    [InlineData("", 1, "No operation on this page: The server returned no operation for this page of the list.")]
+    [InlineData("", 0, "No deploy operations yet: Upgrades, rollbacks, migrations, and promotions appear here.")]
+    [InlineData("Failed", 0, "No matching operations: No operations match the selected status and kind.")]
+    [InlineData("", 1, "No operations on this page: The server returned no operations for this page.")]
     public void EmptyList_SaysWhatWasRead(string status, int total, string expected)
     {
         using var ctx = new BunitContext();

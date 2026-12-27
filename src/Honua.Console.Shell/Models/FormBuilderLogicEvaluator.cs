@@ -163,8 +163,12 @@ public static class FormBuilderLogicEvaluator
                 $"must be at least {minLen} characters.",
             "maxLength" when int.TryParse(threshold, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxLen) && val.Length > maxLen =>
                 $"must be at most {maxLen} characters.",
+            "min" when ParseNonFinite(val) =>
+                "must be a finite number.",
             "min" when ParseFloat(val) is { } vMin && ParseFloat(threshold) is { } tMin && vMin < tMin =>
                 $"must be >= {threshold}.",
+            "max" when ParseNonFinite(val) =>
+                "must be a finite number.",
             "max" when ParseFloat(val) is { } vMax && ParseFloat(threshold) is { } tMax && vMax > tMax =>
                 $"must be <= {threshold}.",
             "regex" when !MatchesRegex(val, threshold) =>
@@ -181,6 +185,10 @@ public static class FormBuilderLogicEvaluator
         catch (ArgumentException)
         {
             return true;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
         }
     }
 
@@ -210,8 +218,13 @@ public static class FormBuilderLogicEvaluator
 
     private static double? ParseFloat(string? raw) =>
         double.TryParse(raw?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+        && double.IsFinite(parsed)
             ? parsed
             : null;
+
+    private static bool ParseNonFinite(string? raw) =>
+        double.TryParse(raw?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+        && !double.IsFinite(parsed);
 
     private static bool CompareNumeric(string actual, string expected, Func<double, double, bool> compare) =>
         ParseFloat(actual) is { } a && ParseFloat(expected) is { } b && compare(a, b);

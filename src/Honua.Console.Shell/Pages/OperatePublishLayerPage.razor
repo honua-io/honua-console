@@ -131,7 +131,7 @@
 
         @if (CreatesService)
         {
-            <FolderPublishSelection @bind-Value="_folderId" AuthorityBindingChanged="binding => _folderAuthority = binding" />
+            <FolderPublishSelection @bind-Value="_folderId" LinkedFolderId="@_unconfirmedFolderId" AuthorityBindingChanged="KeepFolderAuthority" />
             <label class="console-field">
                 <span>Public URL slug (optional)</span>
                 <input class="console-input" @bind="_publicName" data-service-public-name placeholder="Leave blank to use service name" />

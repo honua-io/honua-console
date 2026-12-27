@@ -110,7 +110,9 @@
                                     </td>
                                     <td>
                                         <button type="button" class="console-button console-button-secondary" disabled="@_busy"
-                                                data-oauth-delete="@item.Id" @onclick="() => ConfirmDelete(item)">Delete</button>
+                                                data-oauth-delete="@item.Id"
+                                                aria-label="@($"Delete OAuth2 client {item.Name}")"
+                                                @onclick="() => ConfirmDelete(item)">Delete</button>
                                     </td>
                                 </tr>
                             }

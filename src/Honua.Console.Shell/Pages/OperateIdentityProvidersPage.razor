@@ -91,13 +91,21 @@
                                     <td>
                                         <div class="console-action-row">
                                             <button type="button" class="console-button console-button-secondary" disabled="@_busy"
-                                                    data-oidc-test="@provider.ProviderId" @onclick="() => TestProviderAsync(provider)">Test</button>
+                                                    data-oidc-test="@provider.ProviderId"
+                                                    aria-label="@($"Test identity provider {provider.Name}")"
+                                                    @onclick="() => TestProviderAsync(provider)">Test</button>
                                             <button type="button" class="console-button console-button-secondary" disabled="@_busy"
-                                                    data-oidc-edit="@provider.ProviderId" @onclick="() => StartEdit(provider)">Edit</button>
+                                                    data-oidc-edit="@provider.ProviderId"
+                                                    aria-label="@($"Edit identity provider {provider.Name}")"
+                                                    @onclick="() => StartEdit(provider)">Edit</button>
                                             <button type="button" class="console-button console-button-secondary" disabled="@_busy"
-                                                    data-oidc-revisions="@provider.ProviderId" @onclick="() => LoadRevisionsAsync(provider)">History</button>
+                                                    data-oidc-revisions="@provider.ProviderId"
+                                                    aria-label="@($"View history for identity provider {provider.Name}")"
+                                                    @onclick="() => LoadRevisionsAsync(provider)">History</button>
                                             <button type="button" class="console-button console-button-secondary" disabled="@_busy"
-                                                    data-oidc-delete="@provider.ProviderId" @onclick="() => ConfirmDelete(provider)">Delete</button>
+                                                    data-oidc-delete="@provider.ProviderId"
+                                                    aria-label="@($"Delete identity provider {provider.Name}")"
+                                                    @onclick="() => ConfirmDelete(provider)">Delete</button>
                                         </div>
                                     </td>
                                 </tr>

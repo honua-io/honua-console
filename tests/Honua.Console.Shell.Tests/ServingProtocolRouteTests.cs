@@ -107,4 +107,22 @@ public sealed class ServingProtocolRouteTests
             ["FeatureServer", "MapServer"],
             ConsoleServiceKind.FilterProtocolsForService(dataService, available, ["FeatureServer"]));
     }
+
+    [Theory]
+    [InlineData("https://server.example/rest/services/roads/FeatureServer")]
+    [InlineData("http://localhost:5000/ogc/features")]
+    public void IsSafeExternalUrl_AllowsAbsoluteHttpAndHttps(string url)
+    {
+        Assert.True(HonuaServedRoutes.IsSafeExternalUrl(url));
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("/relative/path")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void IsSafeExternalUrl_RejectsNonHttpOrRelativeUrls(string? url)
+    {
+        Assert.False(HonuaServedRoutes.IsSafeExternalUrl(url));
+    }
 }

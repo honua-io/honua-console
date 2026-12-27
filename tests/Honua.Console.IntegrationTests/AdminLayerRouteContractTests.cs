@@ -16,11 +16,15 @@ public sealed class AdminLayerRouteContractTests
     public static TheoryData<string, string> Routes() => new()
     {
         { "PUT /api/v1/admin/services/{serviceName}/layers/{serviceLayerIndex}/metadata", "metadata" },
+        { "GET /api/v1/admin/services/{serviceName}/layers/{serviceLayerIndex}/protocols", "protocols" },
+        { "PUT /api/v1/admin/services/{serviceName}/layers/{serviceLayerIndex}/protocols", "protocols-update" },
         { "PUT /api/v1/admin/connections/{id}/layers/{storageLayerId}/enabled", "enabled" },
         { "GET /api/v1/admin/metadata/layers/{storageLayerId}/fields", "fields" },
         { "PUT /api/v1/admin/metadata/layers/{storageLayerId}/fields", "fields-update" },
         { "GET /api/v1/admin/metadata/layers/{storageLayerId}/filter", "filter" },
         { "PUT /api/v1/admin/metadata/layers/{storageLayerId}/filter", "filter-update" },
+        { "GET /api/v1/admin/metadata/published-layers/{layerId}/filter", "publication-filter" },
+        { "PUT /api/v1/admin/metadata/published-layers/{layerId}/filter", "publication-filter-update" },
         { "GET /api/v1/admin/metadata/layers/{storageLayerId}/relationships", "relationships" },
         { "PUT /api/v1/admin/metadata/layers/{storageLayerId}/relationships", "relationships-update" },
         { "GET /api/v1/admin/metadata/layers/{storageLayerId}/popup-info", "popup-info" },
@@ -48,11 +52,15 @@ public sealed class AdminLayerRouteContractTests
     private static Task Invoke(HonuaAdminOperateHttpClient client, string call) => call switch
     {
         "metadata" => client.UpdateServiceLayerMetadataAsync(new HonuaAdminServiceLayer("parcels", Index), new HonuaAdminUpdateLayerMetadataRequest()),
+        "protocols" => client.GetLayerProtocolsAsync("parcels", Index),
+        "protocols-update" => client.UpdateLayerProtocolsAsync(new HonuaAdminLayerProtocolsTarget("parcels", Index), new HonuaAdminUpdateLayerProtocolsRequest { DisabledProtocols = ["Wfs20"] }),
         "enabled" => client.SetLayerEnabledAsync("connection", StorageLayerId, enabled: true),
         "fields" => client.GetLayerFieldsAsync(StorageLayerId),
         "fields-update" => client.UpdateLayerFieldsAsync(StorageLayerId, new HonuaAdminLayerFieldsUpdate()),
         "filter" => client.GetLayerFilterAsync(StorageLayerId),
         "filter-update" => client.UpdateLayerFilterAsync(StorageLayerId, new HonuaAdminLayerFilterUpdate()),
+        "publication-filter" => client.GetPublicationFilterAsync("pub-layer-1"),
+        "publication-filter-update" => client.UpdatePublicationFilterAsync("pub-layer-1", new HonuaAdminLayerFilterUpdate()),
         "relationships" => client.GetLayerRelationshipsAsync(StorageLayerId),
         "relationships-update" => client.UpdateLayerRelationshipsAsync(StorageLayerId, new HonuaAdminLayerRelationshipsUpdate()),
         "popup-info" => client.GetLayerPopupInfoAsync(StorageLayerId),

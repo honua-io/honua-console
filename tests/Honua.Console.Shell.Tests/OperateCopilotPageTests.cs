@@ -63,6 +63,25 @@ public sealed partial class OperateCopilotPageTests
     }
 
     [Fact]
+    public async Task RendersPartialWarningInsteadOfHealthyWhenFindingsSignalsAreIncomplete()
+    {
+        var html = await RenderAsync(new StubOpsFindingsClient
+        {
+            List = OperateSectionResult<OpsFindingsListResponse>.Allowed(
+                new OpsFindingsListResponse
+                {
+                    GeneratedAt = DateTimeOffset.Parse("2026-06-06T10:00:00Z"),
+                    Findings = []
+                },
+                partialResult: true,
+                message: "The server could not completely read all monitored signals (honua_ops_findings.gp_queue), so findings may be missing.")
+        });
+
+        Assert.DoesNotContain("all monitored conditions are healthy.", html, StringComparison.Ordinal);
+        Assert.Contains("honua_ops_findings.gp_queue", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RendersMissingBindingWhenUnbound()
     {
         var html = await RenderAsync(new StubOpsFindingsClient

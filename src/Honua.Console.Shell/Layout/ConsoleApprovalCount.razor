@@ -4,10 +4,16 @@
 
 @if (_count is { } count)
 {
-    <span class="console-approval-count" data-count="@count" aria-label="@($"{count} awaiting approval")">@count</span>
+    <span class="console-approval-count"
+          data-count="@count"
+          aria-label="@ApprovalLabel(count)"
+          title="@ApprovalLabel(count)">@count</span>
 }
 
 @code {
+    private static string ApprovalLabel(int count) =>
+        count == 1 ? "1 approval waiting" : $"{count} approvals waiting";
+
     private readonly CancellationTokenSource _lifetime = new();
     private ConsoleProposalSubscription? _updates;
     private ConsoleEnvironmentSubscription? _environment;

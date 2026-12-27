@@ -5,55 +5,52 @@
 
 <section class="console-page console-operate-page console-monitoring-v4 console-metrics-v4">
     <link rel="stylesheet" href="_content/Honua.Console.Shell/css/operate-monitoring-v4.css" />
-    <ConsolePageHeading Title="Server metrics">
-        <p>Connection pool, cache hit ratio, memory usage, upload queue, and database resilience.</p>
+    <ConsolePageHeading Title="Metrics">
+        <p>Database pool, cache, memory, uploads, and query resilience.</p>
     </ConsolePageHeading>
 
-    <nav class="console-chip-row operate-monitoring-tabs" aria-label="Monitoring views" data-monitoring-tabs>
-        <a class="console-chip" href="@ConsoleNavigation.ToConsoleHref("/operate/health")" aria-current="false" data-monitoring-tab="health">Operational health</a>
-        <a class="console-chip is-selected" href="@ConsoleNavigation.ToConsoleHref("/operate/metrics")" aria-current="page" data-monitoring-tab="metrics">Server metrics</a>
-    </nav>
-
-    <nav class="operate-section-nav" aria-label="Operate metrics sections">
-        <a href="#connection-pool">Connection pool</a>
+    <nav class="operate-section-nav" aria-label="Metrics sections">
+        <a href="#connection-pool">Pool</a>
         <a href="#cache">Cache</a>
-        <a href="#resources">Memory and GC</a>
-        <a href="#upload-queue">Upload queue</a>
-        <a href="#database-resilience">Database resilience</a>
-        <a href="#health">Health checks</a>
+        <a href="#resources">Memory</a>
+        <a href="#upload-queue">Uploads</a>
+        <a href="#database-resilience">DB resilience</a>
     </nav>
 
     @if (!_loaded || _snapshot is null)
     {
-        <OperateSectionStatusPanel Heading="Server metrics" Loading="true" />
+        <OperateSectionStatusPanel Heading="Metrics" Loading="true" />
     }
     else
     {
         @if (_snapshot.IsEntirelyUnbound)
         {
-            <OperateSectionStatusPanel Heading="Server metrics"
+            <OperateSectionStatusPanel Heading="Metrics"
                 Status="_snapshot.ConnectionPool.Status"
                 Message="@_snapshot.ConnectionPool.Message" />
         }
         else
         {
-            <div class="console-panel-grid operate-monitoring-kpis" data-monitoring-kpi-strip aria-label="Server metrics summary">
+            <div class="console-panel-grid operate-monitoring-kpis" data-monitoring-kpi-strip aria-label="Metrics summary">
                 @if (_snapshot.ConnectionPool.IsAllowed)
                 {
                     var poolKpi = _snapshot.ConnectionPool.Value!;
                     <article class="console-panel operate-kpi-card" data-kpi="metrics-pool">
                         <div class="console-panel-heading">
                             <div>
-                                <p class="console-kicker">Connection pool</p>
+                                <p class="operate-kpi-label">Connection pool</p>
                                 <h2>@poolKpi.Utilization.DisplayValue</h2>
                             </div>
                             <span class="console-status @poolKpi.Health.CssClass">@poolKpi.HealthLabel</span>
                         </div>
                         <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Connection pool utilization">
                             <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
-                            <rect x="0" y="2" width="@ScaleBar(poolKpi.Utilization.ClampedWidth)" height="8" rx="4" fill="var(--viz-3, #2563eb)" />
+                            @if (poolKpi.Utilization.HasData)
+                            {
+                                <rect x="0" y="2" width="@ScaleBar(poolKpi.Utilization.ClampedWidth)" height="8" rx="4" fill="@ResolveBarFill(poolKpi.Utilization.Status)" />
+                            }
                         </svg>
-                        <p class="console-muted">@poolKpi.TotalFailures failures · @poolKpi.TotalTimeouts timeouts</p>
+                        <p class="console-muted">@poolKpi.TotalFailures @(poolKpi.TotalFailures == 1 ? "failure" : "failures") · @poolKpi.TotalTimeouts @(poolKpi.TotalTimeouts == 1 ? "timeout" : "timeouts")</p>
                     </article>
                 }
 
@@ -63,16 +60,19 @@
                     <article class="console-panel operate-kpi-card" data-kpi="metrics-cache">
                         <div class="console-panel-heading">
                             <div>
-                                <p class="console-kicker">Cache hit ratio</p>
+                                <p class="operate-kpi-label">Cache hit ratio</p>
                                 <h2>@cacheKpi.HitRatio.DisplayValue</h2>
                             </div>
-                            <span class="console-status @cacheKpi.Health.CssClass">@cacheKpi.Health.Label</span>
+                            <span class="console-status @cacheKpi.Health.CssClass">@(cacheKpi.HitRatio.HasData ? cacheKpi.Health.Label : "Low traffic")</span>
                         </div>
                         <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Cache hit ratio">
                             <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
-                            <rect x="0" y="2" width="@ScaleBar(cacheKpi.HitRatio.ClampedWidth)" height="8" rx="4" fill="var(--viz-1, #0d9488)" />
+                            @if (cacheKpi.HitRatio.HasData)
+                            {
+                                <rect x="0" y="2" width="@ScaleBar(cacheKpi.HitRatio.ClampedWidth)" height="8" rx="4" fill="@ResolveBarFill(cacheKpi.HitRatio.Status)" />
+                            }
                         </svg>
-                        <p class="console-muted">@(cacheKpi.Recommendations.Count == 0 ? "No tuning changes recommended." : $"{cacheKpi.Recommendations.Count} tuning tip(s)")</p>
+                        <p class="console-muted">@CacheTipsText(cacheKpi.Recommendations.Count)</p>
                     </article>
                 }
 
@@ -82,17 +82,11 @@
                     <article class="console-panel operate-kpi-card" data-kpi="metrics-memory">
                         <div class="console-panel-heading">
                             <div>
-                                <p class="console-kicker">Memory working set</p>
+                                <p class="operate-kpi-label">Memory</p>
                                 <h2>@resKpi.MemoryUsageMB MB</h2>
                             </div>
                             <span class="console-status @resKpi.PressureStatus.CssClass">@resKpi.MemoryPressureLevel</span>
                         </div>
-                        <svg class="operate-kpi-spark" viewBox="0 0 120 20" width="120" height="20" role="img" aria-label="GC generation counts">
-                            @foreach (var bar in GcBars(resKpi))
-                            {
-                                <rect x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" rx="2" fill="@bar.Fill" />
-                            }
-                        </svg>
                         <p class="console-muted">Managed heap @FormatBytes(resKpi.GcTotalMemoryBytes)</p>
                     </article>
                 }
@@ -103,19 +97,19 @@
                     <article class="console-panel operate-kpi-card" data-kpi="metrics-resilience">
                         <div class="console-panel-heading">
                             <div>
-                                <p class="console-kicker">Query error rate</p>
+                                <p class="operate-kpi-label">HTTP 5xx error rate</p>
                                 <h2>@dbKpi.ErrorRate.DisplayValue</h2>
                             </div>
-                            <span class="console-status @dbKpi.ErrorRate.Status.CssClass">@dbKpi.ErrorRate.Status.Label</span>
+                            <span class="console-status @dbKpi.ErrorRate.Status.CssClass">@(dbKpi.ErrorRate.HasData ? dbKpi.ErrorRate.Status.Label : "No queries")</span>
                         </div>
                         @if (dbKpi.ErrorRate.HasData)
                         {
-                            <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="Query error rate">
+                            <svg class="operate-kpi-spark" viewBox="0 0 120 12" width="120" height="12" role="img" aria-label="HTTP 5xx error rate">
                                 <rect x="0" y="2" width="120" height="8" rx="4" fill="var(--c-surface-2, #eef2f0)" />
                                 <rect x="0" y="2" width="@ScaleBar(dbKpi.ErrorRate.ClampedWidth)" height="8" rx="4" fill="@(dbKpi.ErrorRate.Status.IsFailure ? "var(--c-danger, #b3261e)" : "var(--viz-2, #d97706)")" />
                             </svg>
                         }
-                        <p class="console-muted">Circuit breaker @(dbKpi.CircuitBreakerEnabled ? "enabled" : "disabled") · @dbKpi.QueryFailures query failures</p>
+                        <p class="console-muted">Breaker @(dbKpi.CircuitBreakerEnabled ? "on" : "off") · @dbKpi.QueryFailures query @(dbKpi.QueryFailures == 1 ? "failure" : "failures")</p>
                     </article>
                 }
             </div>
@@ -124,7 +118,6 @@
         <section id="connection-pool" class="operate-section" aria-labelledby="connection-pool-heading">
             <div class="operate-section-heading">
                 <div>
-                    <p class="console-kicker">Database connection pool</p>
                     <h2 id="connection-pool-heading">Connection pool and query admission</h2>
                 </div>
             </div>
@@ -168,21 +161,28 @@
                             </div>
                             <MetricBar Bar="admission.SlotUtilization" Label="In-flight vs limit" />
                             <dl class="console-definition-list">
-                                <dt>Current limit</dt>
-                                <dd>@admission.CurrentLimit (min @admission.MinLimit, max @admission.MaxLimit)</dd>
                                 <dt>In flight</dt>
                                 <dd>@admission.InFlight</dd>
                                 <dt>Available slots</dt>
                                 <dd>@admission.AvailableSlots</dd>
                                 <dt>Queued waiters</dt>
                                 <dd>@admission.QueuedWaiters</dd>
-                                <dt>Lease duration EWMA</dt>
-                                <dd>@FormatMs(admission.DurationEwmaMs) (target @FormatMs(admission.TargetDurationMs))</dd>
-                                <dt>Queue wait EWMA</dt>
-                                <dd>@FormatMs(admission.QueueWaitEwmaMs)</dd>
-                                <dt>Adjustments</dt>
-                                <dd>@admission.AdjustmentCount (last: @admission.LastAdjustmentDirection)</dd>
+                                <dt>Current limit</dt>
+                                <dd>@admission.CurrentLimit</dd>
                             </dl>
+                            <details class="support-advanced-diagnostics" data-admission-tuning>
+                                <summary>Admission tuning details</summary>
+                                <dl class="console-definition-list">
+                                    <dt>Limit range</dt>
+                                    <dd>@admission.MinLimit–@admission.MaxLimit</dd>
+                                    <dt>Lease duration EWMA</dt>
+                                    <dd>@FormatMs(admission.DurationEwmaMs) (target @FormatMs(admission.TargetDurationMs))</dd>
+                                    <dt>Queue wait EWMA</dt>
+                                    <dd>@FormatMs(admission.QueueWaitEwmaMs)</dd>
+                                    <dt>Adjustments</dt>
+                                    <dd>@admission.AdjustmentCount (last: @admission.LastAdjustmentDirection)</dd>
+                                </dl>
+                            </details>
                         </article>
                     }
                     else
@@ -204,7 +204,6 @@
         <section id="cache" class="operate-section" aria-labelledby="cache-heading">
             <div class="operate-section-heading">
                 <div>
-                    <p class="console-kicker">Cache performance</p>
                     <h2 id="cache-heading">Cache hit ratio</h2>
                 </div>
             </div>
@@ -240,7 +239,7 @@
                     }
                     else
                     {
-                        <p class="console-muted">The server reported no cache tuning recommendations.</p>
+                        <p class="console-muted">No tuning tips reported.</p>
                     }
                 </article>
             }
@@ -249,8 +248,7 @@
         <section id="resources" class="operate-section" aria-labelledby="resources-heading">
             <div class="operate-section-heading">
                 <div>
-                    <p class="console-kicker">System resources</p>
-                    <h2 id="resources-heading">Memory and garbage collection</h2>
+                    <h2 id="resources-heading">Memory</h2>
                 </div>
             </div>
 
@@ -270,15 +268,21 @@
                         <span class="console-status @resources.PressureStatus.CssClass">@resources.MemoryPressureLevel</span>
                     </div>
                     <dl class="console-definition-list">
-                        <dt>Working set</dt>
+                        <dt>Memory working set</dt>
                         <dd>@resources.MemoryUsageMB MB</dd>
                         <dt>Memory pressure</dt>
                         <dd><span class="console-status @resources.PressureStatus.CssClass">@resources.MemoryPressureLevel</span></dd>
                         <dt>GC managed heap</dt>
                         <dd>@FormatBytes(resources.GcTotalMemoryBytes)</dd>
-                        <dt>GC collections</dt>
-                        <dd>gen0 @resources.Gen0Collections, gen1 @resources.Gen1Collections, gen2 @resources.Gen2Collections</dd>
                     </dl>
+                    <details class="support-advanced-diagnostics" data-gc-diagnostics>
+                        <summary>Runtime diagnostics</summary>
+                        <dl class="console-definition-list">
+                            <dt>GC collections</dt>
+                            <dd>gen0 @resources.Gen0Collections, gen1 @resources.Gen1Collections, gen2 @resources.Gen2Collections</dd>
+                        </dl>
+                        <p class="console-muted">Cumulative counts since process start (without uptime, rate, or pause-time context).</p>
+                    </details>
                 </article>
             }
         </section>
@@ -286,8 +290,7 @@
         <section id="upload-queue" class="operate-section" aria-labelledby="upload-queue-heading">
             <div class="operate-section-heading">
                 <div>
-                    <p class="console-kicker">File upload queue</p>
-                    <h2 id="upload-queue-heading">Upload queue depth</h2>
+                    <h2 id="upload-queue-heading">Upload queue</h2>
                 </div>
             </div>
 
@@ -320,8 +323,7 @@
         <section id="database-resilience" class="operate-section" aria-labelledby="database-resilience-heading">
             <div class="operate-section-heading">
                 <div>
-                    <p class="console-kicker">Database resilience</p>
-                    <h2 id="database-resilience-heading">Circuit breaker and error rate</h2>
+                    <h2 id="database-resilience-heading">Database resilience</h2>
                 </div>
             </div>
 
@@ -336,7 +338,7 @@
                     <article class="console-panel operate-metric-card">
                         <div class="console-panel-heading">
                             <div>
-                                <h3>Query error rate</h3>
+                                <h3>HTTP 5xx error rate</h3>
                                 <p class="console-muted">@db.Timestamp</p>
                             </div>
                             <span class="console-status @db.ErrorRate.Status.CssClass">@db.ErrorRate.Status.Label</span>
@@ -379,60 +381,30 @@
         </section>
 
         <section id="health" class="operate-section" aria-labelledby="health-heading">
-            <div class="operate-section-heading">
+            <div class="console-panel operate-health-crosslink" data-metrics-health-link>
                 <div>
-                    <p class="console-kicker">Comprehensive health</p>
                     <h2 id="health-heading">Dependency health checks</h2>
-                </div>
-            </div>
-
-            @if (!_snapshot.Health.IsAllowed)
-            {
-                <OperateSectionStatusPanel Heading="Health checks" Status="_snapshot.Health.Status" Message="@_snapshot.Health.Message" />
-            }
-            else
-            {
-                var health = _snapshot.Health.Value!;
-                <div class="console-panel operate-table-panel">
-                    <div class="console-panel-heading">
-                        <div>
-                            <h3>Overall: <span class="console-status @health.Status.CssClass">@health.StatusLabel</span></h3>
-                            <p class="console-muted">Total duration @health.TotalDurationLabel · @health.Timestamp</p>
-                        </div>
-                    </div>
-
-                    @if (health.Entries.Count == 0)
+                    @if (_snapshot.Health.IsAllowed)
                     {
-                        <p class="console-muted">The server reported no individual health-check entries.</p>
+                        var health = _snapshot.Health.Value!;
+                        var passing = health.Entries.Count(e => !e.Status.IsFailure && e.Status.NormalizedState != "warning");
+                        <p class="console-muted">
+                            @if (health.Entries.Count > 0)
+                            {
+                                @($"{passing} of {health.Entries.Count} checks passing · ")
+                            }
+                            <span class="console-status @health.Status.CssClass">@health.StatusLabel</span>
+                        </p>
                     }
                     else
                     {
-                        <ConsoleTableRegion Class="operate-table-scroll" Label="Health checks">
-                            <table class="operate-table">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Check</th>
-                                        <th scope="col">Status</th>
-                                        <th scope="col">Duration</th>
-                                        <th scope="col">Description</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var entry in health.Entries)
-                                    {
-                                        <tr>
-                                            <td>@entry.Name</td>
-                                            <td><span class="console-status @entry.Status.CssClass">@entry.StatusLabel</span></td>
-                                            <td>@entry.DurationLabel</td>
-                                            <td>@(string.IsNullOrWhiteSpace(entry.Description) ? "—" : entry.Description)</td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </ConsoleTableRegion>
+                        <p class="console-muted">@_snapshot.Health.Message</p>
                     }
                 </div>
-            }
+                <a class="console-button-link" href="@ConsoleNavigation.ToConsoleHref("/operate/health#health-checks")">
+                    View on Health
+                </a>
+            </div>
         </section>
     }
 </section>
@@ -461,22 +433,21 @@
         return megabytes.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
     }
 
-    private sealed record KpiSparkBar(int X, int Y, int Width, int Height, string Fill);
+    private static string CacheTipsText(int count) => count switch
+    {
+        0 => "No tuning tips",
+        1 => "1 tuning tip",
+        _ => $"{count} tuning tips",
+    };
+
+    private static string ResolveBarFill(OperateStatus status) =>
+        status.IsFailure
+            ? "var(--c-danger, #b3261e)"
+            : status.NormalizedState is "warning" or "degraded"
+                ? "var(--c-warn, #b45f06)"
+                : status.IsNeutral
+                    ? "var(--c-border, #cbd5e1)"
+                    : "var(--viz-1, #0d9488)";
 
     private static int ScaleBar(int percent) => (int)Math.Round(Math.Clamp(percent, 0, 100) * 1.2);
-
-    private static IReadOnlyList<KpiSparkBar> GcBars(OperateResourceMetric resources)
-    {
-        var values = new[] { resources.Gen0Collections, resources.Gen1Collections, resources.Gen2Collections };
-        var fills = new[] { "var(--viz-1, #0d9488)", "var(--viz-3, #2563eb)", "var(--viz-2, #d97706)" };
-        var max = Math.Max(1, values.Max());
-        var bars = new KpiSparkBar[3];
-        for (var i = 0; i < 3; i++)
-        {
-            var height = Math.Max(3, (int)Math.Round(values[i] * 18.0 / max));
-            bars[i] = new KpiSparkBar(i * 42, 20 - height, 34, height, fills[i]);
-        }
-
-        return bars;
-    }
 }
