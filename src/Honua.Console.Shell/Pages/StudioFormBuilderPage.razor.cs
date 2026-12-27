@@ -328,6 +328,7 @@ public partial class StudioFormBuilderPage : IDisposable
         if (result.State is not null)
         {
             _editor = result.State;
+            HydrateEmptySections();
             ClampFieldSelection();
         }
 

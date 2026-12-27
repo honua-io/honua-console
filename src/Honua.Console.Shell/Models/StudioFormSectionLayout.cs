@@ -41,14 +41,14 @@ internal sealed class StudioFormSectionLayout
         RetireSections(state, oldLabel);
     }
 
-    public static void Rename(StudioFormEditorState state, string oldLabel, string newLabel)
+    public static bool Rename(StudioFormEditorState state, string oldLabel, string newLabel)
     {
         var savedSections = SavedSections(state);
         if (state.Fields.Any(field => GroupOf(field) == newLabel)
             || savedSections.Any(section => LabelOf(section) == newLabel && !HadFieldsWhenLoaded(state, section)))
         {
             MergeInto(state, oldLabel, newLabel);
-            return;
+            return true;
         }
 
         foreach (var field in state.Fields.Where(field => GroupOf(field) == oldLabel).ToArray())
@@ -64,6 +64,8 @@ internal sealed class StudioFormSectionLayout
         {
             state.RenamedSections[section.SectionId!] = newLabel;
         }
+
+        return false;
     }
 
     public static void Remove(StudioFormEditorState state, string label)

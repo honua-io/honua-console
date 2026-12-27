@@ -227,26 +227,24 @@ public partial class StudioFormBuilderPage
         }
 
         var targetIsEmptySection = _emptySections.Any(s => string.Equals(s, trimmedNew, StringComparison.Ordinal));
-        var joinsExisting = targetIsEmptySection
-            || _editor.Fields.Any(field => string.Equals(field.Group?.Trim(), trimmedNew, StringComparison.Ordinal))
-            || (_editor.OriginalDocument?.Sections ?? []).Any(section =>
-                !_editor.RemovedSectionIds.Contains(section.SectionId!)
-                && string.Equals(FormBuilderMetadataCodec.ResolveSectionLabel(section), trimmedNew, StringComparison.Ordinal)
-                && !(_editor.OriginalDocument?.Fields ?? []).Any(field =>
-                    StudioFormSectionLayout.SectionIdOf(field, _editor.OriginalDocument?.Sections ?? []) == section.SectionId));
-
+        bool joinsExisting;
         if (targetIsEmptySection)
         {
             StudioFormSectionLayout.MergeInto(_editor, change.OldName, trimmedNew);
+            joinsExisting = true;
         }
         else
         {
-            StudioFormSectionLayout.Rename(_editor, change.OldName, trimmedNew);
+            joinsExisting = StudioFormSectionLayout.Rename(_editor, change.OldName, trimmedNew);
         }
 
         if (joinsExisting)
         {
             DropSectionMetadata(change.OldName);
+            if (_editor.Fields.Any(field => string.Equals(field.Group?.Trim(), trimmedNew, StringComparison.Ordinal)))
+            {
+                CleanupEmptySection(trimmedNew);
+            }
         }
         else
         {

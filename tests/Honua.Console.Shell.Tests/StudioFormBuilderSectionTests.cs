@@ -229,6 +229,37 @@ public sealed class StudioFormBuilderSectionTests
     }
 
     [Fact]
+    public void RenamingASectionToARenamedSavedEmptySectionsOldName_PreservesItsDescription()
+    {
+        var editor = Load(
+            [Section("sec-old", "Legacy"), Section("sec-site", "Site", "condition") with { Description = "Site notes" }],
+            [Field("condition", "sec-site")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Rename(page, "Legacy", "Notes");
+        Rename(page, "Site", "Legacy");
+
+        var saved = StudioFormPackageMapper.ToDocument(editor);
+        Assert.Equal("Site notes", saved.Sections.Single(section => section.SectionId == "sec-site").Description);
+    }
+
+    [Fact]
+    public void MergingAFilledSectionIntoAnEmptySection_RemovesTargetFromEmptySections()
+    {
+        var editor = Load(
+            [Section("sec-empty", "Notes"), Section("sec-site", "Site", "condition")],
+            [Field("condition", "sec-site")]);
+        using var ctx = FormBuilderTestHarness.CreateContext(editor);
+        var page = FormBuilderTestHarness.OpenForm(ctx);
+
+        Rename(page, "Site", "Notes");
+
+        Assert.Single(page.FindAll("[data-sfb-section='Notes']"));
+        Assert.Equal("Notes", editor.Fields[0].Group);
+    }
+
+    [Fact]
     public void AFormWithALeftoverEmptySection_OpensCleanAndSavesEveryField()
     {
         var editor = Load(
