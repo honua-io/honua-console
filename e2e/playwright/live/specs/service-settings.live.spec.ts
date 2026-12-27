@@ -72,6 +72,7 @@ async function protocolSettings(admin: AdminApi, serviceName: string): Promise<{
 test.describe('Operate · Service settings (live)', () => {
   let target: SeededLayer;
   let available: string[];
+  let initialEnabled: string[];
 
   test.beforeEach(async ({ admin }) => {
     test.setTimeout(180_000);
@@ -81,7 +82,9 @@ test.describe('Operate · Service settings (live)', () => {
       layerName: `E2E Settings ${stamp}`,
       serviceName: `e2e_settings_${stamp}`,
     });
-    available = (await protocolSettings(admin, target.serviceName)).available;
+    const settings = await protocolSettings(admin, target.serviceName);
+    available = settings.available;
+    initialEnabled = settings.enabled;
   });
 
   test('every applicable protocol enabled via the UI serves through its own endpoint', async ({ page, admin }) => {
@@ -91,10 +94,26 @@ test.describe('Operate · Service settings (live)', () => {
     const expectedIds = expected.map(({ protocol }) => protocol);
     expect(expectedIds, 'the server offers vector protocols to verify').not.toHaveLength(0);
 
+    // Non-data protocols (geoprocessing, geocoding, geometry) are hidden on data services unless already enabled.
+    const nonDataProtocols = new Set([
+      'GPServer',
+      'OgcProcesses',
+      'OGC-API-Processes',
+      'Processes',
+      'GeocodeServer',
+      'GeometryServer',
+    ]);
+    const initialEnabledSet = new Set(initialEnabled.map((protocol) => protocol.toLowerCase()));
+
     // Drive the real service-config UI: select exactly the vector protocols, then save.
     await openServiceSettings(page, target.serviceName);
     for (const protocol of available) {
-      await page.locator(`[data-protocol="${protocol}"]`).setChecked(expectedIds.includes(protocol));
+      const checkbox = page.locator(`[data-protocol="${protocol}"]`);
+      if (nonDataProtocols.has(protocol) && !initialEnabledSet.has(protocol.toLowerCase())) {
+        await expect(checkbox).toHaveCount(0);
+        continue;
+      }
+      await checkbox.setChecked(expectedIds.includes(protocol));
     }
     await page.locator('[data-save-protocols]').click();
     await expect(page.locator('[data-config-result]')).toContainText('Updated', { timeout: 30_000 });
