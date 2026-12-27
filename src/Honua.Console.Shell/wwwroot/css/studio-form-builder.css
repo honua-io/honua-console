@@ -2701,7 +2701,9 @@
         background: rgb(8 19 26 / 28%);
     }
 
-    .sfb-action-tablet {
+    .sfb-action-tablet,
+    .sfb-topbar-actions .sfb-action-tablet,
+    .sfb-topbar-actions .console-button.sfb-action-tablet {
         display: none;
     }
 
@@ -2744,7 +2746,9 @@
         display: none;
     }
 
-    .sfb-action-desktop {
+    .sfb-action-desktop,
+    .sfb-topbar-actions .sfb-action-desktop,
+    .sfb-topbar-actions .console-button.sfb-action-desktop {
         display: none;
     }
 }
@@ -2762,9 +2766,23 @@
     }
 
     .sfb-topbar {
+        flex-wrap: wrap;
+        min-width: 0;
         padding: 6px 8px;
         gap: 6px;
         border-radius: 7px 7px 0 0;
+    }
+
+    .sfb-topbar-left {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .sfb-topbar-actions {
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        min-width: 0;
     }
 
     .sfb-label-desktop,
@@ -2781,6 +2799,8 @@
 
     .sfb-title-input {
         flex: 1 1 0;
+        width: 0;
+        min-width: 0;
         max-width: none;
         font-size: 0.9rem;
         padding: 3px 4px;
