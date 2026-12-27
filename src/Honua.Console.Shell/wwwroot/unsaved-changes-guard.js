@@ -9,10 +9,11 @@
 // The handler is enabled/disabled by the UnsavedChangesGuard component as its IsDirty flag changes and
 // is fully removed on dispose so a clean editor never blocks a page close.
 
-let armed = false;
+const guards = new Set();
+const defaultGuard = "default";
 
 function onBeforeUnload(event) {
-    if (!armed) {
+    if (guards.size === 0) {
         return undefined;
     }
 
@@ -23,16 +24,20 @@ function onBeforeUnload(event) {
     return "";
 }
 
-export function enable() {
-    if (!armed) {
-        armed = true;
+export function enable(token = defaultGuard) {
+    const wasEmpty = guards.size === 0;
+    guards.add(token);
+    if (wasEmpty) {
         window.addEventListener("beforeunload", onBeforeUnload);
     }
 }
 
-export function disable() {
-    if (armed) {
-        armed = false;
+export function disable(token = defaultGuard) {
+    if (!guards.delete(token)) {
+        return;
+    }
+
+    if (guards.size === 0) {
         window.removeEventListener("beforeunload", onBeforeUnload);
     }
 }
