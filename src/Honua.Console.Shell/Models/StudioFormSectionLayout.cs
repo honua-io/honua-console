@@ -30,31 +30,35 @@ internal sealed class StudioFormSectionLayout
         }
     }
 
-    public static void Rename(StudioFormEditorState state, string oldLabel, string newLabel, bool targetIsEmptySection = false)
+    public static void MergeInto(StudioFormEditorState state, string oldLabel, string newLabel)
     {
-        var savedSections = SavedSections(state);
-        var joinsAnotherSection = targetIsEmptySection
-            || state.Fields.Any(field => GroupOf(field) == newLabel)
-            || savedSections.Any(section => LabelOf(section) == newLabel && !HadFieldsWhenLoaded(state, section));
         foreach (var field in state.Fields.Where(field => GroupOf(field) == oldLabel).ToArray())
         {
-            if (joinsAnotherSection)
-            {
-                StudioFormSectionRule.Move(state.Fields, field, newLabel);
-                continue;
-            }
+            StudioFormSectionRule.Move(state.Fields, field, newLabel);
+        }
 
+        // The builder now shows one section, so a saved section left without fields must not take any back later.
+        RetireSections(state, oldLabel);
+    }
+
+    public static void Rename(StudioFormEditorState state, string oldLabel, string newLabel)
+    {
+        var savedSections = SavedSections(state);
+        if (state.Fields.Any(field => GroupOf(field) == newLabel)
+            || savedSections.Any(section => LabelOf(section) == newLabel && !HadFieldsWhenLoaded(state, section)))
+        {
+            MergeInto(state, oldLabel, newLabel);
+            return;
+        }
+
+        foreach (var field in state.Fields.Where(field => GroupOf(field) == oldLabel).ToArray())
+        {
             field.FollowedSection = StudioFormSectionRule.IsMarkedAsFollowing(field) ? newLabel : string.Empty;
             field.Group = newLabel;
         }
 
         // The builder now shows one section, so a saved section left without fields must not take any back later.
-        RetireSections(state, joinsAnotherSection ? oldLabel : newLabel);
-        if (joinsAnotherSection)
-        {
-            return;
-        }
-
+        RetireSections(state, newLabel);
         state.SectionDescriptions.Remove(newLabel);
         foreach (var section in savedSections.Where(section => LabelOf(section) == oldLabel))
         {

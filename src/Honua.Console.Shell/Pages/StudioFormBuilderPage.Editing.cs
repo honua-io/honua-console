@@ -235,33 +235,49 @@ public partial class StudioFormBuilderPage
                 && !(_editor.OriginalDocument?.Fields ?? []).Any(field =>
                     StudioFormSectionLayout.SectionIdOf(field, _editor.OriginalDocument?.Sections ?? []) == section.SectionId));
 
-        StudioFormSectionLayout.Rename(_editor, change.OldName, trimmedNew, targetIsEmptySection);
-        TransferSectionMetadata(change.OldName, trimmedNew, joinsExisting);
+        if (targetIsEmptySection)
+        {
+            StudioFormSectionLayout.MergeInto(_editor, change.OldName, trimmedNew);
+        }
+        else
+        {
+            StudioFormSectionLayout.Rename(_editor, change.OldName, trimmedNew);
+        }
+
+        if (joinsExisting)
+        {
+            DropSectionMetadata(change.OldName);
+        }
+        else
+        {
+            TransferSectionMetadata(change.OldName, trimmedNew);
+        }
+
         _selection = FormBuilderSelection.ForSection(trimmedNew);
         OnEdit();
     }
 
-    private void TransferSectionMetadata(string oldName, string newName, bool joinsExisting)
+    private void DropSectionMetadata(string sectionName)
+    {
+        _emptySections.RemoveAll(s => string.Equals(s, sectionName, StringComparison.Ordinal));
+        _editor!.SectionDescriptions.Remove(sectionName);
+        _sectionMeta.Remove(sectionName);
+    }
+
+    private void TransferSectionMetadata(string oldName, string newName)
     {
         var emptyIdx = _emptySections.FindIndex(s => string.Equals(s, oldName, StringComparison.Ordinal));
         if (emptyIdx >= 0)
         {
-            if (joinsExisting)
-            {
-                _emptySections.RemoveAt(emptyIdx);
-            }
-            else
-            {
-                _emptySections[emptyIdx] = newName;
-            }
+            _emptySections[emptyIdx] = newName;
         }
 
-        if (_editor!.SectionDescriptions.Remove(oldName, out var desc) && !joinsExisting)
+        if (_editor!.SectionDescriptions.Remove(oldName, out var desc))
         {
             _editor.SectionDescriptions[newName] = desc;
         }
 
-        if (_sectionMeta.Remove(oldName, out var meta) && !joinsExisting)
+        if (_sectionMeta.Remove(oldName, out var meta))
         {
             _sectionMeta[newName] = meta with { Name = newName };
         }
