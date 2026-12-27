@@ -126,6 +126,10 @@ public partial class LayerFieldsAndFilterPanel
         _baselineFilterExpression = refreshed.Expression;
         _baselineFilterLanguage = refreshed.Language;
         await EmitCountsAsync();
+        if (snapshot.IsStored && OnFilterSaved.HasDelegate)
+        {
+            await OnFilterSaved.InvokeAsync();
+        }
     }
 
     private Task RunGuardedAsync(Func<Task> operation, Action<bool> setBusy, string failureMessage) =>

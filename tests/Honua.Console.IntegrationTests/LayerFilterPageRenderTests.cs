@@ -54,6 +54,7 @@ public sealed class LayerFilterPageRenderTests
     public async Task Filter_SavePreservesNewerDraftAndPublishesCountsOnly()
     {
         using var ctx = new BunitContext();
+        ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/unsaved-changes-guard.js").Mode = JSRuntimeMode.Loose;
         ctx.AddConsoleNotifications();
         var registry = new ConsoleAgentContextRegistry();
         var filter = new FilterOperation();
@@ -146,6 +147,7 @@ public sealed class LayerFilterPageRenderTests
     {
         var ctx = new BunitContext();
         ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/console-confirm-dialog.js").Mode = JSRuntimeMode.Loose;
+        ctx.JSInterop.SetupModule("./_content/Honua.Console.Shell/unsaved-changes-guard.js").Mode = JSRuntimeMode.Loose;
         ctx.AddConsoleNotifications();
         var registry = new ConsoleAgentContextRegistry();
         var filter = new FilterOperation();

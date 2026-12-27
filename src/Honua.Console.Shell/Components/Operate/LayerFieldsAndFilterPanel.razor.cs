@@ -18,6 +18,7 @@ public partial class LayerFieldsAndFilterPanel : IDisposable
     [Parameter] public EventCallback<int> UnsavedCountChanged { get; set; }
     [Parameter] public EventCallback<int> PendingCountChanged { get; set; }
     [Parameter] public EventCallback<IReadOnlyList<ConsoleLayerField>> FieldsLoaded { get; set; }
+    [Parameter] public EventCallback OnFilterSaved { get; set; }
 
     private IConsoleLayerFieldsOperation? LayerFields => ServiceProvider.GetService<IConsoleLayerFieldsOperation>();
     private IConsoleLayerFilterOperation? LayerFilter => ServiceProvider.GetService<IConsoleLayerFilterOperation>();
