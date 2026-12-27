@@ -265,6 +265,90 @@ public sealed class ConnectionsOverhaulTests
         Assert.Equal(credentialReference, page.FindAll("[data-edit-credential-reference] code").SingleOrDefault()?.TextContent);
     }
 
+    [Fact]
+    public void ConnectionsPage_LabelsRowActionsAndHandlesThrownErrors()
+    {
+        using var ctx = new BunitContext();
+        var connectionId = "44444444-0000-4000-8000-000000000004";
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(OverhaulOperateDataSource.WithConnection(connectionId));
+        ctx.Services.AddSingleton<IConsoleConnectionCreateOperation>(new ThrowingConnectionOperation());
+
+        var page = ctx.Render<OperateConnectionsPage>();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll($"[data-connection-row='{connectionId}']")));
+
+        Assert.Contains("maui-db", page.Find($"[data-connection-row-test='{connectionId}']").GetAttribute("aria-label"), StringComparison.Ordinal);
+        Assert.Contains("maui-db", page.Find($"[data-connection-row-manage='{connectionId}']").GetAttribute("aria-label"), StringComparison.Ordinal);
+        Assert.Contains("maui-db", page.Find($"[data-connection-row-delete='{connectionId}']").GetAttribute("aria-label"), StringComparison.Ordinal);
+
+        page.Find($"[data-connection-row-test='{connectionId}']").Click();
+        page.WaitForAssertion(() =>
+        {
+            var notice = page.Find("[data-connection-action-result]");
+            Assert.Equal("alert", notice.GetAttribute("role"));
+            Assert.Contains("Test failed", notice.TextContent, StringComparison.Ordinal);
+        });
+
+        page.Find($"[data-connection-row-delete='{connectionId}']").Click();
+        Assert.Contains("maui-db", page.Find($"[data-connection-row-delete-confirm='{connectionId}']").GetAttribute("aria-label"), StringComparison.Ordinal);
+        page.Find($"[data-connection-row-delete-confirm='{connectionId}']").Click();
+        page.WaitForAssertion(() =>
+        {
+            var notice = page.Find("[data-connection-action-result]");
+            Assert.Equal("alert", notice.GetAttribute("role"));
+            Assert.Contains("Could not delete maui-db", notice.TextContent, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ConnectionsPage_WhenLoadThrows_ShowsErrorAlertInsteadOfEmptyState()
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        ctx.Services.AddSingleton<IOperateTransitionDataSource>(new ThrowingConnectionsDataSource());
+
+        var page = ctx.Render<OperateConnectionsPage>();
+
+        page.WaitForAssertion(() =>
+        {
+            var alert = page.Find("[data-connections-load-error]");
+            Assert.Equal("alert", alert.GetAttribute("role"));
+            Assert.Contains("Could not read data connections", alert.TextContent, StringComparison.Ordinal);
+        });
+    }
+
+    private sealed class ThrowingConnectionOperation : IConsoleConnectionCreateOperation
+    {
+        public Task<ConsoleConnectionProviderAvailability> GetProviderAvailabilityAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ConsoleConnectionProviderAvailability { InstalledProviders = ["postgis"] });
+        public Task<ConsoleConnectionCreateResult> CreateAsync(ConsoleConnectionCreateCommand command, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Create boom");
+        public Task<ConsoleConnectionTestOutcome> TestAsync(ConsoleConnectionCreateCommand command, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Test boom");
+        public Task<ConsoleConnectionTestOutcome> TestExistingAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Test boom");
+        public Task<ConsoleConnectionDetail?> GetDetailAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Detail boom");
+        public Task<ConsoleConnectionCreateResult> UpdateAsync(string connectionId, ConsoleConnectionUpdateCommand command, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Update boom");
+        public Task<ConsoleConnectionDeleteResult> DeleteAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Delete boom");
+    }
+
+    private sealed class ThrowingConnectionsDataSource : IOperateTransitionDataSource
+    {
+        public Task<OperateConnectionsView> GetConnectionsViewAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Load boom");
+        public Task<OperateTransitionWorkspace> GetWorkspaceAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Load boom");
+        public Task<OperateConnectionSummary?> FindConnectionAsync(string connectionId, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+        public Task<OperateResourceEditPreview?> FindResourceEditAsync(string resourceId, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+        public Task<OperateServiceDetail?> FindServiceAsync(string serviceName, CancellationToken cancellationToken = default) =>
+            throw new NotImplementedException();
+    }
+
     private static HonuaAdminOperateHttpClient CreateClient(ScriptedConnectionHandler handler) =>
         new(new HttpClient(handler), new(new Uri("https://server.example")));
 

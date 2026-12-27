@@ -14,7 +14,7 @@ await runV4PagePresentation({
     if (name.endsWith("-tested")) assert.ok(await page.locator(".console-panel[role=status]").isVisible());
     if (name.endsWith("-error")) assert.ok(await page.locator("[role=alert]").isVisible());
     if (name === "data-connections") {
-      assert.equal(await page.getByRole("link", { name: "Production database" }).getAttribute("href"), "/console/operate/connections/connection%20a");
+      assert.equal(await page.getByRole("link", { name: "Production database", exact: true }).getAttribute("href"), "/console/operate/connections/connection%20a");
     } else if (name.startsWith("data-connection-detail")) {
       assert.ok(await page.getByRole("button", { name: "Test connection" }).isVisible());
       assert.ok(await page.getByRole("heading", { name: "Overview", exact: true }).isVisible());

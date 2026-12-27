@@ -176,6 +176,164 @@ public sealed class ConsoleSceneClientTests
         Assert.Contains(scenes.Value!.Scenes, s => s.Id == ingest.Value!.SceneId);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, SceneReadStatus.InvalidInput)]
+    [InlineData(HttpStatusCode.Unauthorized, SceneReadStatus.Forbidden)]
+    [InlineData(HttpStatusCode.Forbidden, SceneReadStatus.Forbidden)]
+    [InlineData(HttpStatusCode.PaymentRequired, SceneReadStatus.PaymentRequired)]
+    [InlineData(HttpStatusCode.Conflict, SceneReadStatus.Conflict)]
+    [InlineData(HttpStatusCode.RequestEntityTooLarge, SceneReadStatus.PayloadTooLarge)]
+    [InlineData(HttpStatusCode.UnprocessableEntity, SceneReadStatus.Unprocessable)]
+    [InlineData(HttpStatusCode.TooManyRequests, SceneReadStatus.RateLimited)]
+    [InlineData(HttpStatusCode.InsufficientStorage, SceneReadStatus.InsufficientStorage)]
+    [InlineData(HttpStatusCode.NotFound, SceneReadStatus.Missing)]
+    [InlineData(HttpStatusCode.NotImplemented, SceneReadStatus.Unsupported)]
+    [InlineData(HttpStatusCode.BadGateway, SceneReadStatus.Unverified)]
+    [InlineData(HttpStatusCode.GatewayTimeout, SceneReadStatus.Unverified)]
+    public async Task WriteOperations_MapExpectedHttpStatuses(HttpStatusCode code, SceneReadStatus expected)
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(code));
+        var client = CreateClient(handler);
+
+        var result = await client.IngestArchiveAsync(new SceneArchiveIngestRequest
+        {
+            Content = [1, 2, 3],
+            FileName = "tiles.3tz"
+        });
+
+        Assert.Equal(expected, result.Status);
+    }
+
+    [Fact]
+    public async Task IngestArchiveModelCityGmlAndGenerate_HitExpectedAdminRoutes()
+    {
+        var paths = new List<string>();
+        var handler = new RecordingHandler(request =>
+        {
+            paths.Add($"{request.Method} {request.RequestUri!.AbsolutePath}");
+            var payload = request.RequestUri.AbsolutePath switch
+            {
+                "/api/v1/admin/scenes/ingest/archive" => """{ "sceneId": "arc-1", "tilesetUrl": "https://server.example/scenes/arc-1/tileset.json", "fileCount": 3, "totalBytes": 12 }""",
+                "/api/v1/admin/scenes/ingest/model" => """{ "sceneId": "mdl-1", "tilesetUrl": "https://server.example/scenes/mdl-1/tileset.json", "sourceFormat": "glb", "byteSize": 8 }""",
+                "/api/v1/admin/scenes/ingest/citygml" => """{ "sceneId": "bim-1", "tilesetUrl": "https://server.example/scenes/bim-1/tileset.json", "buildingCount": 2, "surfaceCount": 12, "tileCount": 1 }""",
+                "/api/v1/admin/scenes/generate" => """{ "sceneId": "gen-1", "intentId": "i-1", "serviceId": "s-1", "tilesetUrl": "https://server.example/scenes/gen-1/tileset.json", "featureCount": 4, "tileCount": 1 }""",
+                _ => "{}"
+            };
+            return new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+        });
+        var client = CreateClient(handler);
+
+        var archive = await client.IngestArchiveAsync(new SceneArchiveIngestRequest { Content = [1], FileName = "a.3tz" });
+        var model = await client.IngestModelAsync(new SceneModelIngestRequest { Content = [1], FileName = "m.glb", Longitude = -122.4, Latitude = 37.7 });
+        var cityGml = await client.IngestCityGmlAsync(new CityGmlIngestRequest { Content = [1], FileName = "b.gml" });
+        var generated = await client.GenerateSceneAsync(new GenerateSceneRequest { LayerId = 7, SceneId = "gen-1" });
+
+        Assert.Equal("arc-1", archive.Value!.SceneId);
+        Assert.Equal("mdl-1", model.Value!.SceneId);
+        Assert.Equal("bim-1", cityGml.Value!.SceneId);
+        Assert.Equal("gen-1", generated.Value!.SceneId);
+        Assert.Equal(
+        [
+            "POST /api/v1/admin/scenes/ingest/archive",
+            "POST /api/v1/admin/scenes/ingest/model",
+            "POST /api/v1/admin/scenes/ingest/citygml",
+            "POST /api/v1/admin/scenes/generate"
+        ], paths);
+    }
+
+    [Fact]
+    public async Task GenerateScene_AcceptedResponseReturnsQueuedJob()
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.Accepted)
+        {
+            Content = new StringContent(
+                """{ "jobId": "job-9", "status": "queued", "sourceKind": "feature_layer", "sceneId": "gen-9", "statusUrl": "/api/v1/admin/scenes/jobs/job-9" }""",
+                Encoding.UTF8,
+                "application/json")
+        });
+        var client = CreateClient(handler);
+
+        var result = await client.GenerateSceneAsync(new GenerateSceneRequest { LayerId = 5, Async = true });
+
+        Assert.True(result.IsOk);
+        Assert.NotNull(result.Value!.AcceptedJob);
+        Assert.Equal("job-9", result.Value.AcceptedJob!.JobId);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, SceneReadStatus.Unsupported, SceneReadStatus.Missing)]
+    [InlineData(HttpStatusCode.NotImplemented, SceneReadStatus.Unsupported, SceneReadStatus.Unsupported)]
+    public async Task SceneJobs_DistinguishMissingJobFromUnsupportedEndpoint(
+        HttpStatusCode status,
+        SceneReadStatus expectedList,
+        SceneReadStatus expectedSingle)
+    {
+        var handler = new RecordingHandler(_ => new HttpResponseMessage(status));
+        var client = CreateClient(handler);
+
+        Assert.Equal(expectedList, (await client.ListJobsAsync()).Status);
+        Assert.Equal(expectedSingle, (await client.GetJobAsync("job-1")).Status);
+        Assert.Equal(expectedSingle, (await client.CancelJobAsync("job-1")).Status);
+    }
+
+    [Fact]
+    public async Task DeactivateScene_SendsDeleteToDatasetGuidRoute()
+    {
+        var datasetId = Guid.NewGuid();
+        HttpRequestMessage? captured = null;
+        var handler = new RecordingHandler(request =>
+        {
+            captured = request;
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        });
+        var client = CreateClient(handler);
+
+        var result = await client.DeactivateSceneAsync(datasetId);
+
+        Assert.True(result.IsOk);
+        Assert.Equal(HttpMethod.Delete, captured!.Method);
+        Assert.Equal($"/api/v1/admin/scenes/{datasetId:D}", captured.RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task ResolveI3sAndGeoVolumesUrls_BuildExpectedRoutes()
+    {
+        var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)));
+
+        Assert.Equal("https://server.example/scenes/pc-1/SceneServer", await client.ResolveI3sUrlAsync("pc-1"));
+        Assert.Equal("https://server.example/ogc/geovolumes/collections/pc-1", await client.ResolveGeoVolumesUrlAsync("pc-1"));
+    }
+
+    [Fact]
+    public async Task UnsupportedAndInMemory_CoverNewMethods()
+    {
+        var unsupported = new UnsupportedConsoleSceneClient();
+        Assert.Equal(SceneReadStatus.Unavailable, (await unsupported.ListDatasetsAsync()).Status);
+        Assert.Equal(SceneReadStatus.Unavailable, (await unsupported.IngestArchiveAsync(new() { Content = [1], FileName = "a.zip" })).Status);
+        Assert.Equal(SceneReadStatus.Unavailable, (await unsupported.IngestModelAsync(new() { Content = [1], FileName = "m.glb" })).Status);
+        Assert.Equal(SceneReadStatus.Unavailable, (await unsupported.IngestCityGmlAsync(new() { Content = [1], FileName = "b.gml" })).Status);
+        Assert.Equal(SceneReadStatus.Unavailable, (await unsupported.GenerateSceneAsync(new() { LayerId = 1 })).Status);
+        Assert.Equal(SceneReadStatus.Unavailable, (await unsupported.ListJobsAsync()).Status);
+        Assert.Equal(SceneReadStatus.Unavailable, (await unsupported.GetJobAsync("j")).Status);
+        Assert.Equal(SceneReadStatus.Unavailable, (await unsupported.CancelJobAsync("j")).Status);
+        Assert.Equal(SceneReadStatus.Unavailable, (await unsupported.DeactivateSceneAsync(Guid.NewGuid())).Status);
+        Assert.Null(await unsupported.ResolveI3sUrlAsync("x"));
+        Assert.Null(await unsupported.ResolveGeoVolumesUrlAsync("x"));
+
+        var memory = new InMemoryConsoleSceneClient(scenes: []);
+        var gen = await memory.GenerateSceneAsync(new GenerateSceneRequest { LayerId = 1, Async = true });
+        Assert.NotNull(gen.Value!.AcceptedJob);
+        Assert.Single((await memory.ListJobsAsync()).Value!);
+        Assert.True((await memory.CancelJobAsync(gen.Value.AcceptedJob!.JobId)).IsOk);
+        var arc = await memory.IngestArchiveAsync(new() { Content = [1, 2], FileName = "a.3tz" });
+        var datasets = (await memory.ListDatasetsAsync()).Value!;
+        Assert.Contains(datasets, d => d.Id == arc.Value!.SceneId);
+        Assert.True((await memory.DeactivateSceneAsync(datasets.Single(d => d.Id == arc.Value!.SceneId).DatasetId)).IsOk);
+    }
+
     private static HttpConsoleSceneClient CreateClient(HttpMessageHandler handler, string? adminApiKey = null)
     {
         var profile = new ConsoleEnvironmentProfile

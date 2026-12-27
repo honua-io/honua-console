@@ -20,10 +20,11 @@ export function activate(container, key, dotNetRef) {
 }
 
 export function deactivate(key) {
+    const wasTop = activeOverlays.at(-1)?.key === key;
     const entry = removeEntry(key);
     if (!entry) return;
     if (activeOverlays.length === 0) removeKeyListener();
-    restoreTriggerFocus(entry.trigger);
+    if (wasTop) restoreTriggerFocus(entry.trigger);
 }
 
 export function captureTrigger() {

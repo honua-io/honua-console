@@ -1,0 +1,62 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
+
+<section id="health-checks" class="operate-section" aria-labelledby="health-checks-heading">
+    <div class="operate-section-heading">
+        <div>
+            <h2 id="health-checks-heading">Health checks</h2>
+        </div>
+        <span class="console-status @Health.Status.CssClass">@Health.Status.Label</span>
+    </div>
+
+    <div class="console-panel operate-table-panel">
+        <div class="console-panel-heading">
+            <div>
+                <h3>@(Health.Entries.Count > 0 ? $"{HealthyCheckCount} of {Health.Entries.Count} checks passing" : $"Overall: {Health.Status.Label}")</h3>
+                <p class="console-muted">Total duration @Health.DurationLabel</p>
+            </div>
+        </div>
+
+        @if (Health.Entries.Count == 0)
+        {
+            <p class="console-muted">The server reported no individual health-check entries.</p>
+        }
+        else
+        {
+            <ConsoleTableRegion Class="operate-table-scroll" Label="Health checks table">
+                <table class="operate-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Check</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Duration</th>
+                            <th scope="col">Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in SortedEntries)
+                        {
+                            <tr>
+                                <td>@entry.Name</td>
+                                <td><span class="console-status @entry.Status.CssClass">@entry.Status.Label</span></td>
+                                <td>@entry.DurationLabel</td>
+                                <td>@(string.IsNullOrWhiteSpace(entry.Description) ? "—" : entry.Description)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </ConsoleTableRegion>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public OpsHealthChecksView Health { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<OpsHealthCheckEntryView> SortedEntries { get; set; } = [];
+
+    [Parameter]
+    public int HealthyCheckCount { get; set; }
+}

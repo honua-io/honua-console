@@ -49,3 +49,31 @@ test('tabs detach their listener on disposal', () => {
     assert.equal(list.press('ArrowRight', 0), false);
     assert.deepEqual(list.visits, []);
 });
+
+test('tabs skip disabled tabs during keyboard navigation', () => {
+    let listener;
+    const visits = [];
+    const tabs = [
+        { id: 'layers', disabled: false, getAttribute: () => null },
+        { id: 'protocols', disabled: true, getAttribute: () => null },
+        { id: 'access', disabled: false, getAttribute: name => name === 'aria-disabled' ? 'true' : null },
+        { id: 'settings', disabled: false, getAttribute: () => null },
+    ].map(tab => ({
+        ...tab,
+        focus: () => visits.push(`focus:${tab.id}`),
+        scrollIntoView: () => visits.push(`reveal:${tab.id}`),
+        click: () => visits.push(`select:${tab.id}`),
+    }));
+    const element = {
+        querySelectorAll: () => tabs,
+        addEventListener: (_name, cb) => { listener = cb; },
+        removeEventListener: () => {},
+    };
+    attach(element);
+    listener({ key: 'ArrowRight', target: tabs[0], preventDefault: () => {} });
+    assert.deepEqual(visits.splice(0), ['focus:settings', 'select:settings', 'reveal:settings']);
+    listener({ key: 'ArrowLeft', target: tabs[3], preventDefault: () => {} });
+    assert.deepEqual(visits.splice(0), ['focus:layers', 'select:layers', 'reveal:layers']);
+    listener({ key: 'End', target: tabs[0], preventDefault: () => {} });
+    assert.deepEqual(visits.splice(0), ['focus:settings', 'select:settings', 'reveal:settings']);
+});

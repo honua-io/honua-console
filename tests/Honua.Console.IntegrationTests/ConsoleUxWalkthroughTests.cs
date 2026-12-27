@@ -45,6 +45,36 @@ public sealed class ConsoleUxWalkthroughTests
     }
 
     [Fact]
+    public void ServiceAndLayerContextMenusExposeContextualActionsAndCloseOnEscape()
+    {
+        using var context = new BunitContext();
+        context.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+        context.Services.AddSingleton<IConsolePublicationNavigationSource>(new SeededServiceAndLayerNavigationSource());
+
+        var tree = context.Render<ConsolePublicationNavigation>();
+        tree.WaitForAssertion(() => Assert.Single(tree.FindAll("[data-publication-key='service:roads']")));
+
+        tree.Find("[data-publication-key='service:roads']").TriggerEvent("oncontextmenu", new MouseEventArgs());
+        var serviceMenu = tree.Find("[data-tree-context-menu='service:roads']");
+        Assert.Equal("/operate/publish-layer?service=roads", serviceMenu.QuerySelector("[data-tree-action='add-layer']")!.GetAttribute("href"));
+        Assert.Equal("/operate/services/roads/settings", serviceMenu.QuerySelector("[data-tree-action='service-settings']")!.GetAttribute("href"));
+        Assert.Equal("/operate/services/roads/settings#endpoints", serviceMenu.QuerySelector("[data-tree-action='open-endpoints']")!.GetAttribute("href"));
+        serviceMenu.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Assert.Empty(tree.FindAll("[data-tree-context-menu]"));
+
+        tree.Find("[data-publication-key='service:roads'] [data-tree-expand]").Click();
+        tree.WaitForAssertion(() => Assert.Single(tree.FindAll("[data-publication-key='service:roads:layer:layer-1']")));
+
+        tree.Find("[data-publication-key='service:roads:layer:layer-1']").TriggerEvent("oncontextmenu", new MouseEventArgs());
+        var layerMenu = tree.Find("[data-tree-context-menu='service:roads:layer:layer-1']");
+        Assert.Equal("/operate/layers/layer-1", layerMenu.QuerySelector("[data-tree-action='layer-settings']")!.GetAttribute("href"));
+        Assert.Equal("/operate/layers/layer-1#layer-preview-heading", layerMenu.QuerySelector("[data-tree-action='layer-preview']")!.GetAttribute("href"));
+        Assert.Equal("/operate/settings/data-security", layerMenu.QuerySelector("[data-tree-action='security-policies']")!.GetAttribute("href"));
+        layerMenu.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+        Assert.Empty(tree.FindAll("[data-tree-context-menu]"));
+    }
+
+    [Fact]
     public async Task DismissingNewFolderDialogDuringSlowReadSkipsFolderCreation()
     {
         using var context = new BunitContext();
@@ -215,6 +245,39 @@ public sealed class ConsoleUxWalkthroughTests
         ctx.Services.AddSingleton<IOperateTransitionDataSource>(new FixedServicesDataSource(detail));
         ctx.Services.AddSingleton<IServiceConfigurationOperation>(new UnsupportedServiceConfigurationOperation());
         return ctx;
+    }
+
+    private sealed class SeededServiceAndLayerNavigationSource : IConsolePublicationNavigationSource
+    {
+        public Task<OperateSectionResult<HonuaAdminServicePage>> ReadServicesAsync(
+            HonuaAdminCatalogQuery query, CancellationToken cancellationToken = default) =>
+            Task.FromResult(OperateSectionResult<HonuaAdminServicePage>.Allowed(new HonuaAdminServicePage
+            {
+                Items =
+                [
+                    new Honua.Sdk.Admin.Models.ServiceSummary
+                    {
+                        ServiceName = "roads",
+                        Title = "Roads",
+                        EnabledProtocols = ["FeatureServer"],
+                        LayerCount = 1
+                    }
+                ],
+                Page = 1,
+                PageSize = 100,
+                Total = 1,
+                LayerTotal = 1
+            }));
+
+        public Task<OperateSectionResult<IReadOnlyList<string>>> ReadConnectionsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(OperateSectionResult<IReadOnlyList<string>>.Allowed(["conn-1"]));
+
+        public Task<OperateSectionResult<IReadOnlyList<ConsolePublicationLayer>>> ReadLayersAsync(
+            string serviceName, IReadOnlyList<string> connections, CancellationToken cancellationToken = default) =>
+            Task.FromResult(OperateSectionResult<IReadOnlyList<ConsolePublicationLayer>>.Allowed(
+            [
+                new ConsolePublicationLayer("layer-1", "Highways", "LineString")
+            ]));
     }
 
     private sealed class EmptyPublicationNavigationSource : IConsolePublicationNavigationSource

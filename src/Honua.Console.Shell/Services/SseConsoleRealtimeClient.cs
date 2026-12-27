@@ -81,7 +81,7 @@ public abstract class SseConsoleRealtimeClient : IConsoleRealtimeCapabilityClien
                     await EnsureCurrentAsync(profileId, server, binding, stop).ConfigureAwait(false);
                     _tracker.MarkConnecting();
                     using var request = new HttpRequestMessage(HttpMethod.Get,
-                        ConsoleServerHttp.BuildUri(server, $"api/v1/admin/live?topics={_topic}"));
+                        ConsoleServerHttp.BuildUri(server, $"api/v1/admin/live?topics={Uri.EscapeDataString(_topic)}"));
                     request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
                     request.Options.Set(ConsoleAuthorityRequestOptions.Expected, binding);
                     if (cursor is { } after)

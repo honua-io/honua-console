@@ -6,6 +6,7 @@
 <figure class="scene-viewer" style="@HeightStyle"
         data-scene-viewer
         data-scene-bound="@(CurrentState == ViewerState.Shown ? "true" : "false")"
+        data-scene-viewer-error-status="@CurrentErrorStatus"
         aria-label="@AriaLabel">
     <div class="scene-viewer-stage">
         <div class="scene-viewer-canvas" @ref="_canvas" data-scene-viewer-canvas></div>
@@ -34,30 +35,25 @@
         Failed
     }
 
+    public sealed record SceneViewerErrorInfo(string? Kind, int? Status, string? Message);
+
     private ElementReference _canvas;
     private IJSObjectReference? _module;
     private ViewerState _state;
+    private string? _errorMessage;
+    private int? _errorStatus;
     private (string? TilesetUrl, string? EnvironmentId) _requested;
-
-    // Tells a load from an earlier one of the same scene.
     private int _load;
 
     [Parameter]
     public string? TilesetUrl { get; set; }
 
-    /// <summary>
-    /// Active environment profile id the same-origin <c>/scene-proxy/{environmentId}/</c> route is
-    /// pinned to, so tiles a scene loads later never come from an environment activated afterwards.
-    /// A server-owned <c>/scenes/</c> tileset URL without it is not proxied and the scene fails to load.
-    /// </summary>
     [Parameter]
     public string? EnvironmentId { get; set; }
 
-    /// <summary>Pixel height of the viewer stage.</summary>
     [Parameter]
     public int Height { get; set; } = 420;
 
-    /// <summary>Accessible label for the whole figure.</summary>
     [Parameter]
     public string AriaLabel { get; set; } = "3D scene viewer";
 
@@ -65,12 +61,17 @@
 
     private ViewerState CurrentState => _requested == (TilesetUrl, EnvironmentId) ? _state : ViewerState.Loading;
 
+    private string? CurrentErrorStatus =>
+        CurrentState == ViewerState.Failed && _errorStatus is { } status
+            ? status.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : null;
+
     private string? Message => (string.IsNullOrWhiteSpace(TilesetUrl), CurrentState) switch
     {
         (true, _) => "No scene is loaded.",
         (_, ViewerState.Loading) => "Loading the scene…",
         (_, ViewerState.LibraryMissing) => "The 3D viewer library could not be loaded, so this scene cannot be shown here.",
-        (_, ViewerState.Failed) => "The scene could not be loaded.",
+        (_, ViewerState.Failed) => string.IsNullOrWhiteSpace(_errorMessage) ? "The scene could not be loaded." : _errorMessage,
         _ => null
     };
 
@@ -81,28 +82,57 @@
 
         _requested = scene;
         _state = ViewerState.Loading;
+        _errorMessage = null;
+        _errorStatus = null;
         var load = ++_load;
         await RemoveSceneAsync();
         if (load != _load || string.IsNullOrWhiteSpace(scene.TilesetUrl)) return;
-        var state = await ShowSceneAsync(scene, load);
+        var (state, error) = await ShowSceneAsync(scene, load);
         if (load != _load) return;
         _state = state;
+        _errorMessage = error?.Message;
+        _errorStatus = error?.Status;
         StateHasChanged();
     }
 
-    private async Task<ViewerState> ShowSceneAsync((string? TilesetUrl, string? EnvironmentId) scene, int load)
+    private async Task<(ViewerState State, SceneViewerErrorInfo? Error)> ShowSceneAsync(
+        (string? TilesetUrl, string? EnvironmentId) scene,
+        int load)
     {
         try
         {
             _module ??= await JS.InvokeAsync<IJSObjectReference>(
                 "import", "./_content/Honua.Console.Shell/scene-viewer.js");
-            if (load != _load) return ViewerState.Loading;
-            if (await _module.InvokeAsync<bool>("init", _canvas, scene.TilesetUrl, scene.EnvironmentId)) return ViewerState.Shown;
-            return await _module.InvokeAsync<bool>("hasViewerLibrary") ? ViewerState.Failed : ViewerState.LibraryMissing;
+            if (load != _load) return (ViewerState.Loading, null);
+            if (await _module.InvokeAsync<bool>("init", _canvas, scene.TilesetUrl, scene.EnvironmentId))
+            {
+                return (ViewerState.Shown, null);
+            }
+
+            if (!await _module.InvokeAsync<bool>("hasViewerLibrary"))
+            {
+                return (ViewerState.LibraryMissing, null);
+            }
+
+            var error = await ReadLastErrorAsync();
+            return (ViewerState.Failed, error);
         }
         catch (Exception ex) when (ConsoleJsInterop.IsBenignFailure(ex))
         {
-            return ViewerState.Failed;
+            return (ViewerState.Failed, null);
+        }
+    }
+
+    private async Task<SceneViewerErrorInfo?> ReadLastErrorAsync()
+    {
+        if (_module is null) return null;
+        try
+        {
+            return await _module.InvokeAsync<SceneViewerErrorInfo?>("getLastError", _canvas);
+        }
+        catch (Exception ex) when (ConsoleJsInterop.IsBenignFailure(ex))
+        {
+            return null;
         }
     }
 

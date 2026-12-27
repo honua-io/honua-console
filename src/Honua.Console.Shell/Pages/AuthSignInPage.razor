@@ -260,6 +260,16 @@
 
     private bool TryApplyTransientFailure(HttpRequestException exception)
     {
+        if (exception.StatusCode == System.Net.HttpStatusCode.BadRequest
+            && (IsHttpsRequired(exception) || IsPlainHttpOrigin()))
+        {
+            _serverAuthHeading = "HTTPS required for sign-in";
+            _serverAuthMessage = IsPlainHttpOrigin()
+                ? "Browser sessions require HTTPS, and Console is open over plain HTTP. Open Console over https:// or configure TLS and forwarded proto headers on your proxy."
+                : "The server rejected the browser session request (HTTP 400). Verify TLS and forwarded proto headers (X-Forwarded-Proto: https) on your proxy.";
+            return true;
+        }
+
         if (exception.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
         {
             _serverAuthHeading = "Too many sign-in attempts";
@@ -279,6 +289,13 @@
 
         return false;
     }
+
+    private static bool IsHttpsRequired(HttpRequestException exception) =>
+        exception.Data[Honua.Console.Shell.Security.ConsoleAuthConstants.HttpsRequiredDataKey] is true;
+
+    private bool IsPlainHttpOrigin() =>
+        Uri.TryCreate(Navigation.Uri, UriKind.Absolute, out var uri)
+        && string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
 
     private static double? ReadRetryAfterSeconds(HttpRequestException exception) =>
         exception.Data[Honua.Console.Contracts.ConsoleFailureReceiptParser.RetryAfterSecondsDataKey] is double seconds

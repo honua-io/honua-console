@@ -1,0 +1,43 @@
+@namespace Honua.Console.Shell.Components.Operate
+@using Honua.Console.Shell.Models
+
+@if (FailingChecks.Count > 0)
+{
+    <section id="failing-checks" class="operate-section" aria-labelledby="failing-checks-heading" data-failing-checks>
+        <div class="operate-section-heading">
+            <div>
+                <h2 id="failing-checks-heading">Failing &amp; degraded checks (@FailingChecks.Count)</h2>
+            </div>
+        </div>
+        <div class="console-panel operate-table-panel">
+            <ConsoleTableRegion Class="operate-table-scroll" Label="Failing health checks">
+                <table class="operate-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Check</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Duration</th>
+                            <th scope="col">Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in FailingChecks)
+                        {
+                            <tr>
+                                <td>@entry.Name</td>
+                                <td><span class="console-status @entry.Status.CssClass">@entry.Status.Label</span></td>
+                                <td>@entry.DurationLabel</td>
+                                <td>@(string.IsNullOrWhiteSpace(entry.Description) ? "—" : entry.Description)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </ConsoleTableRegion>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<OpsHealthCheckEntryView> FailingChecks { get; set; } = [];
+}

@@ -52,6 +52,21 @@ public sealed partial class ConsoleOpsFindingsClientTests
     }
 
     [Fact]
+    public async Task ListFlagsOtherIncompleteEvidenceSources()
+    {
+        const string body = """{"findings":[],"evidencePosture":{"status":"partial","sources":[{"sourceId":"honua_ops_findings.workflow_operations","completeness":"complete"},{"sourceId":"honua_ops_findings.gp_queue","completeness":"unavailable"}]}}""";
+        var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        }));
+
+        var result = await client.ListAsync();
+
+        Assert.True(result.PartialResult);
+        Assert.Contains("honua_ops_findings.gp_queue", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AnswerThatBreaksOff_IsAFailedRead()
     {
         var client = CreateClient(new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)

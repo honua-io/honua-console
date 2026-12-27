@@ -7,8 +7,9 @@ tags: [capabilities, manifest, gates]
 ---
 # Live Console capability gates
 
-Server-backed Console gates consume `GET /api/v1/capabilities/manifest` through
-`Honua.Sdk.Studio`. They use the connected operator's server binding and require
+Server-backed Console gates consume `GET /api/v1/capabilities/manifest` directly
+via `HonuaCapabilityManifestClient` (`Honua.Sdk.Studio` was retired under
+[ADR-0003](adr/0003-retire-embedded-studio-workspace.md)). They use the connected operator's server binding and require
 both `supported` and `available` on the mapped predicate. This enforces the
 2026.1 promise that Console agrees with the server's runtime availability,
 including features that are off by default.

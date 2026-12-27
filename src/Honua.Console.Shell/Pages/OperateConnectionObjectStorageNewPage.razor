@@ -121,19 +121,20 @@
 
     @if (_test is { } test)
     {
-        <div class="console-panel @(test.IsAllowed && test.Value!.IsHealthy ? "console-state-success" : "console-state-warning")" role="status" data-object-storage-test-result>
-            <OperateSectionHeading Text="@(test.IsAllowed && test.Value!.IsHealthy ? "Bucket reachable" : "Bucket not reachable")" />
-            <p>@(test.IsAllowed ? test.Value!.Message ?? "Honua listed one key in the bucket." : test.Message)</p>
+        var healthy = test.IsAllowed && test.Value?.IsHealthy == true;
+        <div class="console-panel @(healthy ? "console-state-success" : "console-state-warning")" role="@(healthy ? "status" : "alert")" data-object-storage-test-result>
+            <OperateSectionHeading Text="@(healthy ? "Bucket reachable" : "Bucket not reachable")" />
+            <p>@(test.IsAllowed ? (test.Value?.Message ?? (healthy ? "Honua listed one key in the bucket." : "The bucket check failed without a diagnostic message.")) : test.Message)</p>
         </div>
     }
 
     @if (_created is { } created)
     {
-        @if (created.IsAllowed)
+        @if (created.IsAllowed && created.Value is { } createdConnection)
         {
             <div class="console-panel console-state-success" role="status" data-object-storage-created>
                 <OperateSectionHeading Text="Connection added" />
-                <a href="@Navigation.ToConsoleHref($"/operate/connections/{created.Value!.Id:D}/objects")">Browse @created.Value.Name</a>
+                <a href="@Navigation.ToConsoleHref($"/operate/connections/{createdConnection.Id:D}/objects")">Browse @createdConnection.Name</a>
             </div>
         }
         else
@@ -239,6 +240,15 @@
                 _test = test;
             }
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (version == _draftVersion)
+            {
+                _test = OperateSectionResult<ObjectStorageTestResponse>.Denied(
+                    OperateSectionStatus.Unavailable,
+                    ConsoleGuardedRunner.SummarizeFailure(ex));
+            }
+        }
         finally
         {
             _busy = false;
@@ -256,6 +266,12 @@
         try
         {
             _created = await Exports.CreateObjectStorageAsync(Draft(), CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _created = OperateSectionResult<ObjectStorageConnectionResponse>.Denied(
+                OperateSectionStatus.Unavailable,
+                ConsoleGuardedRunner.SummarizeFailure(ex));
         }
         finally
         {

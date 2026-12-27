@@ -49,6 +49,13 @@ public sealed class LayerPreviewListV4Tests
 
         list.Find("[data-layer-search]").Input("no-such-layer");
         Assert.Equal("No layers match this search.", list.Find("[data-layer-list-empty]").TextContent);
+
+        list.Find("[data-layer-clear-filters]").Click();
+        Assert.Equal(25, list.FindAll("tbody tr").Count);
+
+        list.Find("[data-layer-search]").Input("Dataset 12");
+        var matched = Assert.Single(list.FindAll("tbody tr"));
+        Assert.Equal("12", matched.GetAttribute("data-layer-id"));
     }
 
     private static BunitContext Context()

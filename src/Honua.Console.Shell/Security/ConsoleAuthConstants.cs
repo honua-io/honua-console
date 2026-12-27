@@ -36,4 +36,6 @@ public static class ConsoleAuthConstants
     public const string DefaultEmailHeader = "X-Forwarded-Email";
     public const string DefaultAccessTokenHeader = "X-Forwarded-Access-Token";
     public const string EdgeTrustHeader = "X-Honua-Edge-Auth";
+
+    public const string HttpsRequiredDataKey = "Honua.HttpsRequired";
 }

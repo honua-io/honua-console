@@ -53,6 +53,14 @@ public static class ConsoleCapabilityKeys
 
     public const string ScenePointCloudIngest = "scene-pointcloud-ingest";
 
+    public const string Serve3dTilesScene = "serve-3d-tiles-scene";
+
+    public const string SceneBimIngest = "scene-bim-ingest";
+
+    public const string ServeI3sScene = "serve-i3s-scene";
+
+    public const string Serve3dGeoVolumes = "serve-3d-geovolumes";
+
     public static string? ServerKey(string consoleKey) =>
         ManifestBackedConsoleCapabilityManifest.Mappings.TryGetValue(consoleKey, out var serverId)
             ? serverId
@@ -100,6 +108,10 @@ public sealed class ManifestBackedConsoleCapabilityManifest : IConsoleCapability
             [ConsoleCapabilityKeys.PersistentCatalog] = "console.content.persistent",
             [ConsoleCapabilityKeys.SceneCatalog] = "scene.catalog",
             [ConsoleCapabilityKeys.ScenePointCloudIngest] = "scene.pointcloud-ingest",
+            [ConsoleCapabilityKeys.Serve3dTilesScene] = "serve.3d-tiles-scene",
+            [ConsoleCapabilityKeys.SceneBimIngest] = "scene.bim-ingest",
+            [ConsoleCapabilityKeys.ServeI3sScene] = "serve.i3s-scene",
+            [ConsoleCapabilityKeys.Serve3dGeoVolumes] = "serve.3d-geovolumes",
         };
 
     private readonly ICapabilityRegistryClient _registry;

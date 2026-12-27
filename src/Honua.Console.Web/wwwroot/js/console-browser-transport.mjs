@@ -37,7 +37,13 @@ function resolveRoute(route, api) {
         throw new Error('A relative Honua API route is required.');
     }
     const routePath = route.split('?')[0];
-    if (routePath.split('/').some(segment => /[\\/]/.test(decodeURIComponent(segment)))) {
+    if (routePath.split('/').some(segment => {
+        try {
+            return /[\\/]/.test(decodeURIComponent(segment));
+        } catch {
+            throw new Error('A relative Honua API route is required.');
+        }
+    })) {
         throw new Error('An encoded API route separator is not allowed.');
     }
     const target = new URL(route, api);
@@ -51,7 +57,7 @@ function resolveRoute(route, api) {
 function requestOptions(init, session, sameOrigin) {
     const headers = new Headers(init.headers);
     for (const name of ['Authorization', 'Cookie', 'X-API-Key', 'X-CSRF-Token', 'X-Honua-CSRF']) headers.delete(name);
-    if (session.accessToken && Date.parse(session.expiresAt) > Date.now()) {
+    if (tokenLive(session)) {
         headers.set('Authorization', `Bearer ${session.accessToken}`);
     } else if (!sameOrigin) {
         throw new Error('Cross-origin Console access requires an operator bearer token.');

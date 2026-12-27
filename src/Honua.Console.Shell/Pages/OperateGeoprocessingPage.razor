@@ -405,7 +405,7 @@
         }
 
         var actionReads = rows
-            .Where(job => !OperateJobStatuses.IsTerminal(job.Status.State) && CancelOffered(job))
+            .Where(job => (!OperateJobStatuses.IsTerminal(job.Status.State) && CancelOffered(job)) || job.CanRetry)
             .Take(MaxActionReads)
             .ToHashSet();
         var merged = await Task.WhenAll(rows.Select(job => actionReads.Contains(job)

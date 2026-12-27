@@ -1,20 +1,21 @@
 @page "/operate/layers"
 @using Honua.Console.Shell.Components.Operate
 @inject IOperateTransitionDataSource OperateData
+@inject NavigationManager Navigation
 
 <section class="console-page">
     <ConsolePageHeading Title="Layers">
-        <p class="console-service-summary" data-layers-summary>@LayersSummary Open a layer as a map, or export its data.</p>
+        <p class="console-service-summary" data-layers-summary>@LayersSummary</p>
     </ConsolePageHeading>
     <ConsoleAgentContext Context="@AgentContext" />
-    <OperateCapabilityStateList States="@_states" />
+    <ConsoleConnectionNotice Heading="Could not read layers" States="_states" Error="@_loadError" OnRetry="LoadAsync" Busy="_loading" />
     @if (_loading)
     {
         <p role="status">Reading layers…</p>
     }
-    else if (_layers.Count == 0 && _states.Count == 0)
+    else if (_layers.Count == 0 && _states.Count == 0 && _loadError is null)
     {
-        <EmptyState Area="operate" Subject="layers" />
+        <EmptyState Area="operate" Subject="layers" ActionHref="@Navigation.ToConsoleHref("/operate/data/new")" ActionText="Add data" />
     }
     else if (_layers.Count > 0)
     {
@@ -23,8 +24,23 @@
 </section>
 
 @code {
-    private string LayersSummary => _loading ? string.Empty
-        : $"{ConsolePublicationTreeContext.FormatCount(_layers.Count, "layer")} across {ConsolePublicationTreeContext.FormatCount(_layers.Select(row => row.Service.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "service")}.";
+    private string LayersSummary
+    {
+        get
+        {
+            if (_loading || _states.Count > 0 || _loadError is not null)
+            {
+                return "Open a layer as a map, or export its data.";
+            }
+
+            var serviceCount = _layers.Select(row => row.Service.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            var counts = $"{ConsolePublicationTreeContext.FormatCount(_layers.Count, "layer")} across {ConsolePublicationTreeContext.FormatCount(serviceCount, "service")}.";
+            return _layers.Count > 0
+                ? $"{counts} Open a layer as a map, or export its data."
+                : $"{counts} Add data or publish a layer to get started.";
+        }
+    }
+
     private ConsoleAgentPageContext AgentContext => new()
     {
         Route = "/operate/layers",
@@ -35,15 +51,32 @@
     private IReadOnlyList<(OperateServiceDetail Service, OperateServiceLayer Layer)> _layers =
         Array.Empty<(OperateServiceDetail, OperateServiceLayer)>();
     private bool _loading = true;
+    private string? _loadError;
     private IReadOnlyList<OperateCapabilityState> _states = Array.Empty<OperateCapabilityState>();
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
     {
-        var view = await OperateData.GetLayersViewAsync();
-        _layers = view.Services
-            .SelectMany(service => service.Layers.Select(layer => (service, layer)))
-            .ToArray();
-        _states = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Layers", "Services");
-        _loading = false;
+        _loading = true;
+        _loadError = null;
+        _layers = Array.Empty<(OperateServiceDetail, OperateServiceLayer)>();
+        _states = Array.Empty<OperateCapabilityState>();
+        try
+        {
+            var view = await OperateData.GetLayersViewAsync();
+            _layers = view.Services
+                .SelectMany(service => service.Layers.Select(layer => (service, layer)))
+                .ToArray();
+            _states = OperateCapabilityStateFilters.ForSurface(view.CapabilityStates, "Layers", "Services");
+        }
+        catch (Exception)
+        {
+            _loadError = "The layers request did not complete. Check the environment and try again.";
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
 }

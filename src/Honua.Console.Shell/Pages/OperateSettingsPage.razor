@@ -264,36 +264,38 @@
 
     @if (_originModalOpen)
     {
-        <div class="console-modal-backdrop" data-cors-modal @onclick="CloseOriginModal">
-            <div class="console-modal" role="dialog" aria-modal="true" aria-labelledby="cors-modal-title" @onclick:stopPropagation="true">
-                <header class="console-modal-header">
-                    <h2 id="cors-modal-title">@(_editingOriginIndex.HasValue ? "Edit allowed origin" : "Add allowed origin")</h2>
-                    <button type="button" class="console-button console-button-secondary console-button-small" aria-label="Close" @onclick="CloseOriginModal">×</button>
-                </header>
-                <div class="console-modal-body">
-                    <label class="console-field">
-                        <span>Origin URL or wildcard pattern</span>
-                        <input class="console-input console-mono"
-                               placeholder="https://maps.example.com or https://*.example.com"
-                               @bind="_modalOriginInput"
-                               data-cors-modal-input />
-                        <small class="console-muted">Include scheme and host (no trailing path). Examples: <code>https://gis.county.gov</code> or <code>https://*.county.gov</code>. The server refuses <code>*</code>.</small>
-                    </label>
-                    @if (!string.IsNullOrWhiteSpace(_modalOriginError))
-                    {
-                        <div class="console-state console-state-danger" role="alert" data-cors-modal-error>
-                            <p>@_modalOriginError</p>
-                        </div>
-                    }
+        <ConsoleOverlayFocusTrap CanDismiss="true" OnDismiss="CloseOriginModal">
+            <div class="console-modal-backdrop" data-cors-modal @onclick="CloseOriginModal">
+                <div class="console-modal" role="dialog" aria-modal="true" aria-labelledby="cors-modal-title" @onclick:stopPropagation="true">
+                    <header class="console-modal-header">
+                        <h2 id="cors-modal-title">@(_editingOriginIndex.HasValue ? "Edit allowed origin" : "Add allowed origin")</h2>
+                        <button type="button" class="console-button console-button-secondary console-button-small" aria-label="Close" @onclick="CloseOriginModal">×</button>
+                    </header>
+                    <div class="console-modal-body">
+                        <label class="console-field">
+                            <span>Origin URL or wildcard pattern</span>
+                            <input class="console-input console-mono"
+                                   placeholder="https://maps.example.com or https://*.example.com"
+                                   @bind="_modalOriginInput"
+                                   data-cors-modal-input />
+                            <small class="console-muted">Include scheme and host (no trailing path). Examples: <code>https://gis.county.gov</code> or <code>https://*.county.gov</code>. The server refuses <code>*</code>.</small>
+                        </label>
+                        @if (!string.IsNullOrWhiteSpace(_modalOriginError))
+                        {
+                            <div class="console-state console-state-danger" role="alert" data-cors-modal-error>
+                                <p>@_modalOriginError</p>
+                            </div>
+                        }
+                    </div>
+                    <footer class="console-modal-footer">
+                        <button type="button" class="console-button console-button-secondary" @onclick="CloseOriginModal">Cancel</button>
+                        <button type="button" class="console-button" @onclick="ApplyOriginModal" data-cors-modal-confirm>
+                            @(_editingOriginIndex.HasValue ? "Update origin" : "Add origin")
+                        </button>
+                    </footer>
                 </div>
-                <footer class="console-modal-footer">
-                    <button type="button" class="console-button console-button-secondary" @onclick="CloseOriginModal">Cancel</button>
-                    <button type="button" class="console-button" @onclick="ApplyOriginModal" data-cors-modal-confirm>
-                        @(_editingOriginIndex.HasValue ? "Update origin" : "Add origin")
-                    </button>
-                </footer>
             </div>
-        </div>
+        </ConsoleOverlayFocusTrap>
     }
 </section>
 

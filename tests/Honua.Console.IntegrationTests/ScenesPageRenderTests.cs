@@ -282,15 +282,163 @@ public sealed class ScenesPageRenderTests
         Assert.Empty(page.FindAll("[data-pointcloud-file]"));
     }
 
-    private sealed class EmptySceneClient : IConsoleSceneClient
+    [Fact]
+    public void PublishTabs_AreGatedByCapabilitiesAndShowExperimentalGeoVolumesLabel()
     {
-        public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default)
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
+        ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
+        ctx.Services.AddSingleton<IConsoleCapabilityManifest>(new ConsoleCapabilityManifest(
+        [
+            ConsoleCapabilityKeys.SceneCatalog,
+            ConsoleCapabilityKeys.ScenePointCloudIngest,
+            ConsoleCapabilityKeys.Serve3dTilesScene,
+            ConsoleCapabilityKeys.SceneBimIngest,
+            ConsoleCapabilityKeys.ServeI3sScene,
+            ConsoleCapabilityKeys.Serve3dGeoVolumes
+        ]));
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+
+        var page = ctx.Render<OperateScenesPage>(p => p.Add(x => x.SceneId, "demo-pointcloud"));
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-scene-endpoints]")));
+        Assert.NotNull(page.Find("[data-scene-endpoint='3dtiles']"));
+        Assert.NotNull(page.Find("[data-scene-endpoint='i3s']"));
+        Assert.NotNull(page.Find("[data-scene-endpoint='geovolumes']"));
+        Assert.Contains("Experimental / Draft", page.Find("[data-scene-geovolumes-experimental]").TextContent, StringComparison.Ordinal);
+
+        var tabs = page.FindAll("[role='tab']").Select(t => t.TextContent).ToArray();
+        Assert.Equal(["Point cloud", "Generate from layer", "Archive / Model", "CityGML / BIM"], tabs);
+
+        page.Find("#scene-tab-generate").Click();
+        Assert.NotNull(page.Find("[data-scene-generate-panel]"));
+        page.Find("#scene-tab-archive").Click();
+        Assert.NotNull(page.Find("[data-scene-archive-panel]"));
+        page.Find("#scene-tab-citygml").Click();
+        Assert.NotNull(page.Find("[data-scene-citygml-panel]"));
+    }
+
+    [Fact]
+    public void EndpointChips_HideI3sAndGeoVolumesWhenNotAdvertised()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
+        ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+
+        var page = ctx.Render<OperateScenesPage>(p => p.Add(x => x.SceneId, "demo-pointcloud"));
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-scene-endpoint='3dtiles']")));
+        Assert.Empty(page.FindAll("[data-scene-endpoint='i3s']"));
+        Assert.Empty(page.FindAll("[data-scene-endpoint='geovolumes']"));
+    }
+
+    [Fact]
+    public void DeactivateButton_ConfirmsBeforeRemovingScene()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
+        ctx.Services.AddSingleton<IConsoleSceneClient>(new InMemoryConsoleSceneClient());
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+
+        var page = ctx.Render<OperateScenesPage>();
+        page.WaitForElement("[data-scene-deactivate='demo-pointcloud']").Click();
+
+        Assert.NotNull(page.WaitForElement("[data-console-confirm]"));
+        page.Find("[data-console-confirm-accept]").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("was deactivated", page.Find("[data-scene-action-notice]").TextContent, StringComparison.Ordinal);
+            Assert.Empty(page.FindAll("[data-scene-id='demo-pointcloud']"));
+        });
+    }
+
+    [Fact]
+    public void JobsPanel_RendersActiveJobsAndSupportsCancel()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
+        var client = new InMemoryConsoleSceneClient();
+        client.AddJob(new SceneJobStatusResult
+        {
+            JobId = "job-active-1",
+            SourceKind = "feature_layer",
+            Status = "running",
+            SceneId = "city-blocks",
+            CreatedAt = DateTimeOffset.Parse("2026-12-25T10:00:00Z")
+        });
+        ctx.Services.AddSingleton<IConsoleSceneClient>(client);
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+
+        var page = ctx.Render<OperateScenesPage>();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-scene-job-id='job-active-1']")));
+        page.Find("[data-scene-job-cancel='job-active-1']").Click();
+
+        page.WaitForAssertion(() =>
+            Assert.Contains("cancelled", page.Find("[data-scene-job-id='job-active-1']").TextContent, StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(page.FindAll("[data-scene-job-cancel='job-active-1']"));
+    }
+
+    [Fact]
+    public void JobsPanel_CancelMissingJob_KeepsJobsPanelAndActiveJobsVisible()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        _ = new NumberCheckInterop(ctx);
+        var client = new MissingCancelSceneClient();
+        ctx.Services.AddSingleton<IConsoleSceneClient>(client);
+        ctx.Services.AddSingleton(SceneTestCapabilities.Served());
+        ctx.Services.AddSingleton(new ConsoleV4Options { Enabled = true });
+
+        var page = ctx.Render<OperateScenesPage>();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[data-scene-job-id='job-active-1']")));
+        page.Find("[data-scene-job-cancel='job-stale-1']").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.NotEmpty(page.FindAll("[data-scene-jobs]"));
+            Assert.NotEmpty(page.FindAll("[data-scene-job-id='job-active-1']"));
+            Assert.Contains("expired", page.Find("[data-scene-jobs-error]").TextContent, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    private sealed class MissingCancelSceneClient() : ForwardingSceneClient(new InMemoryConsoleSceneClient())
+    {
+        private readonly List<SceneJobStatusResult> _jobs =
+        [
+            new() { JobId = "job-stale-1", SourceKind = "feature_layer", Status = "running", SceneId = "stale", CreatedAt = DateTimeOffset.Parse("2026-12-25T10:00:00Z") },
+            new() { JobId = "job-active-1", SourceKind = "feature_layer", Status = "queued", SceneId = "active", CreatedAt = DateTimeOffset.Parse("2026-12-25T10:01:00Z") }
+        ];
+        public override Task<SceneReadResult<IReadOnlyList<SceneJobStatusResult>>> ListJobsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(SceneReadResult<IReadOnlyList<SceneJobStatusResult>>.Ok(_jobs.ToList()));
+        public override Task<SceneReadResult<SceneJobStatusResult>> GetJobAsync(string jobId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SceneReadResult<SceneJobStatusResult>.Denied(SceneReadStatus.Missing, "Job expired."));
+        public override Task<SceneReadResult<bool>> CancelJobAsync(string jobId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(SceneReadResult<bool>.Denied(SceneReadStatus.Missing, "Job expired."));
+    }
+
+    private sealed class EmptySceneClient() : ForwardingSceneClient(new UnsupportedConsoleSceneClient())
+    {
+        public override Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(SceneReadResult<SceneListResponse>.Ok(new SceneListResponse()));
-        public Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default)
-            => Task.FromResult<string?>(null);
-        public Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(
-            PointCloudIngestRequest request, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
+        public override Task<SceneReadResult<IReadOnlyList<SceneDatasetSummary>>> ListDatasetsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(SceneReadResult<IReadOnlyList<SceneDatasetSummary>>.Ok([]));
+        public override Task<SceneReadResult<IReadOnlyList<SceneJobStatusResult>>> ListJobsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(SceneReadResult<IReadOnlyList<SceneJobStatusResult>>.Denied(SceneReadStatus.Unsupported, "unsupported"));
+        public override Task<SceneReadResult<SceneJobStatusResult>> GetJobAsync(string jobId, CancellationToken cancellationToken = default)
+            => Task.FromResult(SceneReadResult<SceneJobStatusResult>.Denied(SceneReadStatus.Unsupported, "unsupported"));
+        public override Task<SceneReadResult<bool>> CancelJobAsync(string jobId, CancellationToken cancellationToken = default)
+            => Task.FromResult(SceneReadResult<bool>.Denied(SceneReadStatus.Unsupported, "unsupported"));
     }
 
     private sealed class LateCapabilityManifest : IConsoleCapabilityManifest
@@ -306,26 +454,23 @@ public sealed class ScenesPageRenderTests
         }
     }
 
-    private sealed class DelayedSceneClient : IConsoleSceneClient
+    private sealed class DelayedSceneClient() : ForwardingSceneClient(new InMemoryConsoleSceneClient())
     {
-        private readonly InMemoryConsoleSceneClient _inner = new();
         private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int ListReads { get; private set; }
         public bool Started { get; private set; }
         public void Complete() => _completion.SetResult();
-        public Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default)
+        public override Task<SceneReadResult<SceneListResponse>> ListScenesAsync(CancellationToken cancellationToken = default)
         {
             ListReads++;
-            return _inner.ListScenesAsync(cancellationToken);
+            return base.ListScenesAsync(cancellationToken);
         }
-        public Task<string?> ResolveTilesetUrlAsync(string sceneId, CancellationToken cancellationToken = default)
-            => _inner.ResolveTilesetUrlAsync(sceneId, cancellationToken);
-        public async Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(
+        public override async Task<SceneReadResult<PointCloudIngestResult>> IngestPointCloudAsync(
             PointCloudIngestRequest request, CancellationToken cancellationToken = default)
         {
             Started = true;
             await _completion.Task.WaitAsync(cancellationToken);
-            return await _inner.IngestPointCloudAsync(request, cancellationToken);
+            return await base.IngestPointCloudAsync(request, cancellationToken);
         }
     }
 

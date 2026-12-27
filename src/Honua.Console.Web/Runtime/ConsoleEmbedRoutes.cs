@@ -11,7 +11,13 @@ internal static class ConsoleEmbedRoutes
 
     internal static bool IsEmbed(string uri)
     {
-        var path = new Uri(uri).AbsolutePath;
+        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed)
+            || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        var path = parsed.AbsolutePath;
         return AudiencePrefixes.Any(prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -188,7 +188,7 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
         return OperateSectionResult<IReadOnlyList<OperateEventRow>>.Allowed(
             events,
             partialResult: fetch.Value!.PartialResult,
-            message: fetch.Value!.PartialResult ? "One or more event sources returned a partial result." : string.Empty);
+            message: BuildEventPartialMessage(fetch.Value!));
     }
 
     public async Task<OperateSectionResult<OperateLogsView>> GetLogsAsync(
@@ -480,7 +480,11 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
                 logsFetch.Status,
                 logsFetch.Message,
                 artifacts.Status,
-                artifacts.Message));
+                artifacts.Message) with
+            {
+                LogsTruncated = logsFetch.Ok && HasNextPage(logsFetch.Value!.NextCursor),
+                LogsNextCursor = logsFetch.Ok ? logsFetch.Value!.NextCursor : null
+            });
     }
 
     public async Task<OperateSectionResult<OperateJobStepsView>> GetJobStepsAsync(
@@ -617,21 +621,21 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
                 profile.Id,
                 profile.ServerBaseUri.Host,
                 "Trace export",
-                ExportStatus("Trace", telemetry.TracingEnabled, telemetry.TraceExportState, telemetry.LastExportError),
+                ExportStatus("Trace", telemetry.TracingEnabled, telemetry.TraceExportState, telemetry),
                 FormatFreshness(NonDefault(telemetry.GeneratedAt)),
                 OperateObservabilityRoutes.Observability + "#telemetry"));
             facts.Add(new(
                 profile.Id,
                 profile.ServerBaseUri.Host,
                 "Metrics export",
-                ExportStatus("Metrics", telemetry.MetricsEnabled, telemetry.MetricsExportState, telemetry.LastExportError),
+                ExportStatus("Metrics", telemetry.MetricsEnabled, telemetry.MetricsExportState, telemetry),
                 FormatFreshness(NonDefault(telemetry.GeneratedAt)),
                 OperateObservabilityRoutes.Observability + "#telemetry"));
             facts.Add(new(
                 profile.Id,
                 profile.ServerBaseUri.Host,
                 "Log export",
-                ExportStatus("Log", telemetry.LogsEnabled, telemetry.LogExportState, telemetry.LastExportError),
+                ExportStatus("Log", telemetry.LogsEnabled, telemetry.LogExportState, telemetry),
                 FormatFreshness(NonDefault(telemetry.GeneratedAt)),
                 OperateObservabilityRoutes.Observability + "#telemetry"));
             facts.Add(new(
@@ -757,7 +761,7 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
 
         if (telemetry is not null && HasTelemetryFailure(telemetry))
         {
-            return new OperateStatus("degraded", FirstNonBlank(telemetry.LastExportError, "One or more telemetry exporters are misconfigured."));
+            return new OperateStatus("degraded", TelemetryFailureMessage(telemetry));
         }
 
         if (migrations?.UpgradeRequired == true)
@@ -772,9 +776,14 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
                 $"{(recentErrors.Errors ?? []).Count.ToString(System.Globalization.CultureInfo.InvariantCulture)} recent server errors are retained in the admin buffer.");
         }
 
-        if (version is not null || capabilities is not null || telemetry is not null || migrations is not null || recentErrors is not null)
+        var respondedCount = (version is not null ? 1 : 0)
+            + (capabilities is not null ? 1 : 0)
+            + (telemetry is not null ? 1 : 0)
+            + (migrations is not null ? 1 : 0)
+            + (recentErrors is not null ? 1 : 0);
+        if (respondedCount > 0)
         {
-            return new OperateStatus("healthy", "Server overview endpoints responded with live admin data.");
+            return ResolveReadCoverageHealth(respondedCount, totalEndpoints: 5);
         }
 
         if (versionFetch.Status == OperateSectionStatus.Forbidden
@@ -903,7 +912,7 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
         _ => new OperateStatus("unknown", FirstNonBlank(message, "The sub-resource is unavailable."))
     };
 
-    private static OperateStatus ExportStatus(string signal, bool enabled, string state, string? lastError)
+    private static OperateStatus ExportStatus(string signal, bool enabled, string state, OperateTelemetryStatusResponse telemetry)
     {
         if (!enabled)
         {
@@ -911,13 +920,12 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
         }
 
         var normalized = NormalizeServerState(state);
-        var description = $"{signal} export state reported as {normalized}.";
-        if (!string.IsNullOrWhiteSpace(lastError) && IsTelemetryFailureState(normalized))
+        if (HasTelemetryFailure(telemetry) || IsTelemetryFailureState(normalized))
         {
-            description = $"{description} Last exporter error: {lastError}";
+            return new OperateStatus("degraded", $"{signal} export is failing: {TelemetryFailureMessage(telemetry)}");
         }
 
-        return new OperateStatus(normalized, description);
+        return new OperateStatus(normalized, $"{signal} export state reported as {normalized}.");
     }
 
     private static OperateStatus RealtimeStatus(OperateRealtimeStatusResponse realtime)
@@ -968,30 +976,6 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
             "warning",
             $"Newest retained error is HTTP {newest.StatusCode.ToString(System.Globalization.CultureInfo.InvariantCulture)} at {newest.Path}.");
     }
-
-    private static OperateStatus TelemetryContractStatus(OperateTelemetryStatusResponse telemetry)
-    {
-        if (HasTelemetryFailure(telemetry))
-        {
-            return new OperateStatus("degraded", FirstNonBlank(telemetry.LastExportError, "One or more telemetry exporters are misconfigured."));
-        }
-
-        if (!telemetry.TracingEnabled && !telemetry.MetricsEnabled && !telemetry.LogsEnabled)
-        {
-            return new OperateStatus("disabled", "Tracing, metrics, and log export are disabled.");
-        }
-
-        return new OperateStatus("healthy", "Telemetry export state returned by honua-server.");
-    }
-
-    private static bool HasTelemetryFailure(OperateTelemetryStatusResponse telemetry) =>
-        IsTelemetryFailureState(NormalizeServerState(telemetry.OtlpExporterState))
-        || IsTelemetryFailureState(NormalizeServerState(telemetry.TraceExportState))
-        || IsTelemetryFailureState(NormalizeServerState(telemetry.MetricsExportState))
-        || IsTelemetryFailureState(NormalizeServerState(telemetry.LogExportState));
-
-    private static bool IsTelemetryFailureState(string state) =>
-        state is "misconfigured" or "failed" or "failing" or "unhealthy";
 
     private static string NormalizeServerState(string? state)
     {
@@ -1313,9 +1297,10 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
 
             if (!response.IsSuccessStatusCode)
             {
+                var fallback = MapControlErrorMessage(response.StatusCode, action, string.Empty);
                 var problem = await ConsoleServerHttp.ReadProblemAsync(
                     response,
-                    MapControlErrorMessage(response.StatusCode, action, string.Empty),
+                    fallback,
                     cancellationToken).ConfigureAwait(false);
                 var body = $"{problem.Message} {problem.Detail}";
                 _logger.LogWarning(
@@ -1324,9 +1309,13 @@ public sealed partial class HttpConsoleOperateObservabilityClient : IConsoleOper
                     relativePath,
                     (int)response.StatusCode,
                     response.ReasonPhrase);
+                var serverProvidedMessage = response.StatusCode == HttpStatusCode.Conflict
+                    && !string.Equals(problem.Message, fallback, StringComparison.Ordinal)
+                    ? problem.Message
+                    : null;
                 return FetchResult<T>.Failed(
                     MapStatus(response.StatusCode),
-                    MapControlErrorMessage(response.StatusCode, action, body),
+                    serverProvidedMessage ?? MapControlErrorMessage(response.StatusCode, action, body),
                     profile,
                     problem.Detail);
             }

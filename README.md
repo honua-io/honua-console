@@ -74,8 +74,8 @@ Prerequisites:
 
 - **.NET 11 SDK**
 - **Node.js >= 20** (pinned browser-asset preparation and smoke/e2e harnesses)
-- Anonymous access to nuget.org. Every package, including `Honua.Sdk.Studio`
-  and `Honua.Sdk.Abstractions`, restores from the single public source declared
+- Anonymous access to nuget.org. Every package, including `Honua.Sdk.Admin`,
+  restores from the single public source declared
   in [NuGet.config](NuGet.config); no GitHub Packages credential or token is
   part of the build contract. Restores are lockfile-strict: after changing a
   package reference, run `dotnet restore Honua.Console.slnx --configfile NuGet.config --force-evaluate`

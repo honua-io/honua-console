@@ -166,8 +166,15 @@
     gap: var(--space-4);
 }
 
+.console-deploy-v4 [data-deploy-summary] .operate-kpi-card,
+.console-deploy-v4 .operate-upgrade-card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .console-deploy-v4 .operate-deploy-operations-filters {
     align-items: flex-end;
+    flex-wrap: wrap;
     gap: var(--space-3);
 }
 
