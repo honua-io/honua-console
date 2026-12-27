@@ -55,7 +55,7 @@ public sealed partial class OperateReleasesPageRenderTests
 
         rendered.Page.WaitForAssertion(
             () => Assert.Contains(
-                "None of the operations of the releases on this page is open.",
+                "No release operations on this page are currently open.",
                 rendered.Page.Find("#deploy-approvals").TextContent, StringComparison.Ordinal),
             TimeSpan.FromSeconds(5));
         Assert.Empty(rendered.Page.FindAll("[data-releases-partial]"));
