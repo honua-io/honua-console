@@ -22,4 +22,13 @@ public sealed class ConsoleEmbedRoutesTests
     {
         Assert.False(ConsoleEmbedRoutes.IsEmbed(uri));
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/console/embed/maps/district")]
+    [InlineData("not a uri")]
+    public void MalformedOrRelativeUrisAreNotEmbeds(string uri)
+    {
+        Assert.False(ConsoleEmbedRoutes.IsEmbed(uri));
+    }
 }

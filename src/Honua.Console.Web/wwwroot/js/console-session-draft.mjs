@@ -98,7 +98,8 @@ export function applyDraft(root, values, dispatch) {
 export function readDraft(storage, now) {
     try {
         const draft = JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null');
-        if (!draft || typeof draft.values !== 'object' || now - draft.savedAt > MAX_AGE_MS) return null;
+        if (!draft || !draft.values || typeof draft.values !== 'object' || Array.isArray(draft.values)
+            || !Number.isFinite(draft.savedAt) || now - draft.savedAt > MAX_AGE_MS) return null;
         return draft;
     } catch {
         return null;
@@ -180,8 +181,12 @@ export function createSessionDraftKeeper({ root, storage, currentRoute, now = ()
             if (previous?.authenticated && !next?.authenticated) {
                 markPending(keeper, previous.principalId);
                 keeper.captureTimer = null;
-            }
-            else if (next?.authenticated && !previous?.authenticated) restore(keeper, next.principalId);
+                keeper.generation++;
+            } else if (previous?.authenticated && next?.authenticated && previous.principalId !== next.principalId) {
+                keeper.captureTimer = null;
+                keeper.generation++;
+                keeper.write(null);
+            } else if (next?.authenticated && !previous?.authenticated) restore(keeper, next.principalId);
         },
         forget() {
             keeper.captureTimer = null;

@@ -371,3 +371,38 @@ test('a draft is dropped after a save the server accepted or an explicit sign-ou
         assert.equal(page.fields[0].value, '', `${settle}: nothing is restored`);
     }
 });
+
+test('corrupted drafts with null values or missing savedAt are ignored', () => {
+    const { keeper, page, storage, flush } = harness();
+    storage.set('honua.console.sessionDraft', JSON.stringify({ principalId: 'operator-a', route: '/console/operate/connections/new', savedAt: 1000, pending: true, values: null }));
+    page.fields = connectionForm();
+    assert.doesNotThrow(() => {
+        keeper.noteSession(signedIn);
+        flush();
+    });
+
+    const stale = harness();
+    stale.storage.set('honua.console.sessionDraft', JSON.stringify({ principalId: 'operator-a', route: '/console/operate/connections/new', pending: true, values: { 'input|Name': { value: 'old' } } }));
+    stale.page.fields = connectionForm();
+    stale.keeper.noteSession(signedIn);
+    stale.flush();
+    assert.equal(stale.page.fields[0].value, '');
+});
+
+test('direct principal switch cancels pending capture and restore timers', () => {
+    const { keeper, page, storage, step, navigate } = harness();
+    keeper.noteSession(signedIn);
+    page.fields = connectionForm();
+    page.fields[0].value = 'operator-a';
+    keeper.noteEdit();
+
+    keeper.noteSession({ authenticated: true, principalId: 'operator-b' });
+    page.fields[0].value = 'operator-b secret';
+    step();
+
+    assert.equal(storage.size, 0);
+
+    keeper.noteSession(signedOut);
+    navigate('/console/operate/connections/new');
+    assert.equal(storage.size, 0);
+});
