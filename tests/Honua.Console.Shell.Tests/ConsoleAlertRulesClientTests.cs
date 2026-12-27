@@ -247,6 +247,54 @@ public sealed partial class ConsoleAlertRulesClientTests
         Assert.Empty(handler.Requests);
     }
 
+    [Fact]
+    public void MapDefinition_DisabledRuleWithDisabledChannelIsNotFailing()
+    {
+        var rule = BuildDwellRule() with { IsActive = false };
+        var health = BuildHealth() with
+        {
+            DeliveryFailureCount = 0,
+            DeliveryChannels = [new AlertRuleDeliveryHealthResponse { Channel = "slack", Status = "disabled" }]
+        };
+        var validation = new AlertRuleTestResponse
+        {
+            IsValid = true,
+            DeliveryChannels = [new AlertChannelValidationResponse { Channel = "slack", IsAllowed = true, IsConfigured = true, Status = "disabled" }]
+        };
+
+        var mapped = OperateAlertRuleMapper.MapDefinition(rule, health, validation);
+
+        Assert.Equal("disabled", mapped.Status.State);
+        Assert.Empty(mapped.ValidationMessages);
+    }
+
+    [Fact]
+    public void MapDefinition_EnabledRuleWithDisabledChannelIsFailing()
+    {
+        var rule = BuildDwellRule() with { IsActive = true };
+        var health = BuildHealth() with
+        {
+            DeliveryFailureCount = 0,
+            DeliveryChannels = [new AlertRuleDeliveryHealthResponse { Channel = "slack", Status = "disabled" }]
+        };
+
+        var mapped = OperateAlertRuleMapper.MapDefinition(rule, health, BuildValidation(isValid: true));
+
+        Assert.Equal("failing", mapped.Status.State);
+        Assert.Contains(mapped.ValidationMessages, msg => msg.Contains("slack", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void MapDefinition_EnabledRuleWithoutHealthIsUnknownNotHealthy()
+    {
+        var rule = BuildDwellRule() with { IsActive = true };
+
+        var mapped = OperateAlertRuleMapper.MapDefinition(rule, health: null, BuildValidation(isValid: true));
+
+        Assert.Equal("unknown", mapped.Status.State);
+        Assert.Contains("could not be read", mapped.Status.Description, StringComparison.OrdinalIgnoreCase);
+    }
+
     // --- Wiring helpers ------------------------------------------------------
 
     private static ServerOperateAlertRulesDataSource CreateDataSource(HttpMessageHandler handler, string? adminApiKey = null)

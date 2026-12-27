@@ -1,4 +1,5 @@
 @page "/operate/alerts/rules/new"
+@using System.Globalization
 @using Honua.Console.Shell.Components
 @inject IOperateAlertRulesDataSource RulesData
 @inject IConsoleCapabilityManifest Capabilities
@@ -51,7 +52,12 @@
                 <label><span>Operator</span><input class="console-input" @bind="_operator" data-rule-operator /></label>
                 <label><span>Threshold</span><input class="console-input" @bind="_threshold" data-rule-threshold /></label>
                 <label><span>Geofence zone ID</span><input class="console-input" @bind="_zone" data-rule-zone /></label>
-                <label><span>Dwell minutes</span><input class="console-input" type="number" @bind="_dwell" data-rule-dwell /></label>
+                <label><span>Dwell minutes</span><input class="console-input" type="text" inputmode="numeric" @bind="_dwellText" aria-invalid="@(_dwellError is not null ? "true" : null)" data-rule-dwell />
+                    @if (_dwellError is not null)
+                    {
+                        <small class="console-state-danger" role="alert" data-rule-dwell-error>@_dwellError</small>
+                    }
+                </label>
                 <label><span>Delivery channels</span><input class="console-input" @bind="_channels" data-rule-channels /></label>
             </div>
             <div class="console-action-row">
@@ -77,7 +83,8 @@
     private string _operator = ">";
     private string _threshold = string.Empty;
     private string _zone = string.Empty;
-    private int? _dwell;
+    private string _dwellText = string.Empty;
+    private string? _dwellError;
     private string _channels = "webhook";
     private bool _saving;
     private bool _loading = true;
@@ -94,20 +101,44 @@
         _loading = false;
     }
 
-    private OperateAlertRuleDraft Draft() => new(
+    private bool TryParseDwellMinutes(out int? dwellMinutes)
+    {
+        dwellMinutes = null;
+        if (string.IsNullOrWhiteSpace(_dwellText))
+        {
+            _dwellError = null;
+            return true;
+        }
+
+        if (int.TryParse(_dwellText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            _dwellError = null;
+            dwellMinutes = parsed;
+            return true;
+        }
+
+        _dwellError = "Dwell minutes must be a whole number.";
+        return false;
+    }
+
+    private OperateAlertRuleDraft Draft(int? dwellMinutes) => new(
         _serviceId, _layerId, _name, _triggerType,
         new OperateAlertRuleCondition(_subject, _operator, _threshold,
-            string.IsNullOrWhiteSpace(_zone) ? null : _zone, _dwell),
+            string.IsNullOrWhiteSpace(_zone) ? null : _zone, dwellMinutes),
         _channels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
-    private Task CreateAsync() => Notifications.RunGuardedAsync(async () =>
+    private Task CreateAsync()
     {
-        _result = await RulesData.CreateRuleAsync(Draft());
-        if (_result.Succeeded)
+        if (!TryParseDwellMinutes(out var dwellMinutes)) return Task.CompletedTask;
+        return Notifications.RunGuardedAsync(async () =>
         {
-            Navigation.NavigateTo(Navigation.ToConsoleHref(OperateAlertRulesRoutes.Detail(_result.Rule!.RuleId)));
-        }
-    }, busy => { _saving = busy; StateHasChanged(); }, "Couldn't create alert rule");
+            _result = await RulesData.CreateRuleAsync(Draft(dwellMinutes));
+            if (_result.Succeeded)
+            {
+                Navigation.NavigateTo(Navigation.ToConsoleHref(OperateAlertRulesRoutes.Detail(_result.Rule!.RuleId)));
+            }
+        }, busy => { _saving = busy; StateHasChanged(); }, "Couldn't create alert rule");
+    }
 
     private static string StateKind(string state) => state switch
     {
