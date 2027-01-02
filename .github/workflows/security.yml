@@ -25,7 +25,7 @@ jobs:
       # The reusable Trivy workflow (238e7feb) reads workflow metadata for its SARIF upload.
       actions: read
       security-events: write
-    uses: honua-io/.github/.github/workflows/reusable-trivy.yml@3818ed9f9287df73993caac150ea1bcf5259ad95 # main
+    uses: honua-io/.github/.github/workflows/reusable-trivy.yml@6579afcc92fd83e05e54f98468030a3878423a5b # main
     with:
       scan-type: fs
 
